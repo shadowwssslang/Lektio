@@ -1069,12 +1069,16 @@ export default function LibraryView({
                 {t.backToLibrary}
               </button>
               <StatsView
+                userId={profile.id}
                 activeLang={activeLang}
                 activity={activity}
                 knownCount={knownCount}
                 weightScore={weightScore}
                 t={t}
                 uiLocale={profile.ui_locale}
+                onHistoryImported={() =>
+                  setActivity(getActivityStats(profile.id, profile.active_target_lang))
+                }
               />
             </div>
           )}

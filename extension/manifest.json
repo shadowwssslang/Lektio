@@ -1,17 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "LingFlow Importer — YouTube & Web to Reader",
-  "version": "1.0.0",
-  "description": "One-click import YouTube subtitles and any web article straight into LingFlow Reader.",
+  "name": "Lektio Importer — YouTube & Web to Reader",
+  "version": "1.1.0",
+  "description": "One-click import YouTube subtitles and any web article straight into Lektio Reader.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": [
+    "https://lektio-7218.netlify.app/*",
     "http://localhost:3000/*",
     "https://*/*",
     "http://*/*"
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Import to LingFlow"
+    "default_title": "Import to Lektio"
   },
   "content_scripts": [
     {

@@ -3,14 +3,14 @@ const serverEl = document.getElementById("serverUrl");
 const btn = document.getElementById("importBtn");
 const statusEl = document.getElementById("status");
 
-chrome.storage.sync.get({ lang: "en", serverUrl: "http://localhost:3000" }, (cfg) => {
+chrome.storage.sync.get({ lang: "en", serverUrl: "https://lektio-7218.netlify.app" }, (cfg) => {
   langEl.value = cfg.lang;
   serverEl.value = cfg.serverUrl;
 });
 
 langEl.addEventListener("change", () => chrome.storage.sync.set({ lang: langEl.value }));
 serverEl.addEventListener("change", () =>
-  chrome.storage.sync.set({ serverUrl: serverEl.value.trim() || "http://localhost:3000" })
+  chrome.storage.sync.set({ serverUrl: serverEl.value.trim() || "https://lektio-7218.netlify.app" })
 );
 
 function extractPageInTab(preferredLang) {
@@ -109,8 +109,8 @@ btn.addEventListener("click", async () => {
       throw new Error(result?.error || "Failed to extract page.");
     }
 
-    const serverUrl = (serverEl.value.trim() || "http://localhost:3000").replace(/\/+$/, "");
-    statusEl.textContent = "Sending to LingFlow...";
+    const serverUrl = (serverEl.value.trim() || "https://lektio-7218.netlify.app").replace(/\/+$/, "");
+    statusEl.textContent = "Sending to Lektio...";
     const res = await fetch(`${serverUrl}/api/import/extension`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -118,10 +118,10 @@ btn.addEventListener("click", async () => {
     });
     const data = await res.json();
     if (!res.ok || !data.token) {
-      throw new Error(data.error || "Make sure LingFlow is running at " + serverUrl);
+      throw new Error(data.error || "Make sure Lektio is reachable at " + serverUrl);
     }
 
-    statusEl.textContent = "Opening in LingFlow Reader ✓";
+    statusEl.textContent = "Opening in Lektio Reader ✓";
     chrome.tabs.create({ url: `${serverUrl}/import-bridge?token=${encodeURIComponent(data.token)}` });
   } catch (err) {
     statusEl.textContent = "Error: " + (err instanceof Error ? err.message : String(err));

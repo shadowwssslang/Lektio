@@ -1,6 +1,6 @@
 (() => {
-  const BTN_ID = "lingflow-yt-import-btn";
-  const DEFAULT_SERVER = "http://localhost:3000";
+  const BTN_ID = "lektio-yt-import-btn";
+  const DEFAULT_SERVER = "https://lektio-7218.netlify.app";
 
   function decodeXml(str) {
     return str
@@ -103,7 +103,7 @@
       });
       const data = await postRes.json();
       if (!postRes.ok || !data.token) {
-        throw new Error(data.error || "LingFlow server did not respond.");
+        throw new Error(data.error || "Lektio server did not respond.");
       }
 
       btn.textContent = "Imported ✓";
@@ -113,7 +113,7 @@
         btn.disabled = false;
       }, 2000);
     } catch (err) {
-      alert(`LingFlow Import Error: ${err instanceof Error ? err.message : String(err)}`);
+      alert(`Lektio Import Error: ${err instanceof Error ? err.message : String(err)}`);
       btn.textContent = originalText;
       btn.disabled = false;
     }
@@ -132,7 +132,7 @@
     const btn = document.createElement("button");
     btn.id = BTN_ID;
     btn.type = "button";
-    btn.textContent = "+ Import to LingFlow";
+    btn.textContent = "+ Import to Lektio";
     btn.style.cssText = [
       "margin-left: 8px",
       "padding: 0 14px",

@@ -162,3 +162,10 @@ create policy "Authenticated users can insert lookup cache"
   on public.lookup_cache for insert
   to authenticated
   with check (true);
+
+-- 5. Table-level grants for authenticated API access (RLS enforces per-user isolation)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.lessons to authenticated;
+grant select, insert, update, delete on public.user_vocab to authenticated;
+grant select, insert on public.lookup_cache to authenticated;

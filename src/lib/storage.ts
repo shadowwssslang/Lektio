@@ -124,7 +124,14 @@ export async function signUpUser(params: {
       },
     });
     if (error) return { error: error.message };
-    if (!data.user) return { error: "Sign up succeeded — please check your email to confirm." };
+    if (!data.user || !data.session) {
+      return {
+        error:
+          params.uiLocale === "zh-CN"
+            ? "注册成功！请先前往邮箱点击确认链接，再切换到「登录」进入 Lektio。"
+            : "Sign up succeeded — please confirm your email first, then sign in.",
+      };
+    }
 
     const profile: UserProfile = {
       id: data.user.id,

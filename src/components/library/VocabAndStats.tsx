@@ -18,7 +18,12 @@ import {
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { SrsReviewModal } from "@/components/review/SrsReviewModal";
-import { UserActivityStats } from "@/lib/gamification";
+import {
+  getLingqHistoryArchive,
+  importLingqHistoryRawJson,
+  LingqLangHistoryArchive,
+  UserActivityStats,
+} from "@/lib/gamification";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import { bulkImportVocabItems, BulkVocabImportEntry } from "@/lib/storage";
@@ -750,41 +755,119 @@ export function VocabListView({
 }
 
 export function StatsView({
+  userId,
   activeLang,
   activity,
   knownCount,
   weightScore,
   t,
   uiLocale,
+  onHistoryImported,
 }: {
+  userId?: string;
   activeLang: LanguageConfig;
   activity: UserActivityStats;
   knownCount: number;
   weightScore: number;
   t: UIStrings;
   uiLocale?: UILocale;
+  onHistoryImported?: () => void;
 }) {
   const isZh = uiLocale === "zh-CN";
+  const [archive, setArchive] = useState<LingqLangHistoryArchive | null>(() =>
+    userId ? getLingqHistoryArchive(userId, activeLang.code) : null
+  );
+  const [importNotice, setImportNotice] = useState<{ msg?: string; err?: string }>({});
+  const historyInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setArchive(userId ? getLingqHistoryArchive(userId, activeLang.code) : null);
+  }, [userId, activeLang.code]);
+
+  async function handleHistoryFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !userId) return;
+    try {
+      const raw = await file.text();
+      const res = importLingqHistoryRawJson(userId, raw);
+      setArchive(getLingqHistoryArchive(userId, activeLang.code));
+      onHistoryImported?.();
+      setImportNotice({
+        msg: isZh
+          ? `导入成功！已同步 ${res.importedLangs.length} 个语种（${res.importedLangs.join(", ")}）全历史学习档案：共 ${res.totalStudyHours} 小时 · ${res.totalReadWords.toLocaleString()} 阅读词数。`
+          : `Imported ${res.importedLangs.length} languages (${res.importedLangs.join(", ")}): ${res.totalStudyHours}h · ${res.totalReadWords.toLocaleString()} words read.`,
+      });
+    } catch (err) {
+      setImportNotice({
+        err: err instanceof Error ? err.message : isZh ? "解析学习历史文件失败" : "Failed to parse file",
+      });
+    }
+  }
+
   const goalPct = Math.min(
     100,
     Math.round((activity.todayCoins / Math.max(1, activity.dailyGoal)) * 100)
   );
+  const recentMonths = archive ? archive.monthly.slice(-12) : [];
+  const maxMonthWords = Math.max(1, ...recentMonths.map((m) => m.readingWords));
 
   return (
-    <section className="space-y-6 pt-1 max-w-3xl">
-      <div className="flex items-center gap-3">
-        <CountryFlag langCode={activeLang.code} size={26} />
-        <div>
-          <h1 className="font-serif text-2xl font-bold text-stone-950 tracking-tight">
-            {activeLang.nativeName} · {isZh ? "学习统计与金币" : "Activity & Coins"}
-          </h1>
-          <p className="text-xs text-stone-500 mt-0.5">
-            {isZh
-              ? "记录每日精读投入、连胜天数与词汇掌握权重"
-              : "Track daily reading coins, streak momentum, and vocabulary weights"}
-          </p>
+    <section className="space-y-6 pt-1 max-w-4xl">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <CountryFlag langCode={activeLang.code} size={26} />
+          <div>
+            <h1 className="font-serif text-2xl font-bold text-stone-950 tracking-tight">
+              {activeLang.nativeName} · {isZh ? "学习统计与金币" : "Activity & Coins"}
+            </h1>
+            <p className="text-xs text-stone-500 mt-0.5">
+              {isZh
+                ? "记录每日精读投入、连胜天数、词汇权重与 LingQ 全历史档案"
+                : "Track daily reading coins, streak momentum, vocabulary weights & LingQ history"}
+            </p>
+          </div>
         </div>
+
+        {userId && (
+          <>
+            <input
+              ref={historyInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleHistoryFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => historyInputRef.current?.click()}
+              className="h-9 px-3.5 rounded-xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100/80 text-xs font-semibold text-emerald-900 inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {isZh ? "导入 LingQ 学习数据" : "Import LingQ History"}
+            </button>
+          </>
+        )}
       </div>
+
+      {(importNotice.msg || importNotice.err) && (
+        <div
+          className={`rounded-2xl border px-4 py-3 text-xs font-semibold flex items-center justify-between gap-2 ${
+            importNotice.err
+              ? "bg-red-50 border-red-200 text-red-800"
+              : "bg-emerald-50/80 border-emerald-200 text-emerald-900"
+          }`}
+        >
+          <span>{importNotice.err || importNotice.msg}</span>
+          <button
+            type="button"
+            onClick={() => setImportNotice({})}
+            className="opacity-60 hover:opacity-100 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
         <div className="bg-white border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs">
@@ -836,6 +919,119 @@ export function StatsView({
           </div>
         </div>
       </div>
+
+      {/* Imported LingQ Lifetime History Dashboard */}
+      {archive && (
+        <div className="bg-white border border-stone-200/85 rounded-2xl p-5 space-y-5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-serif text-lg font-bold text-stone-950">
+                {isZh ? "LingQ 全历史累计档案" : "LingQ All-Time Archive"}
+              </h2>
+              <p className="text-[11px] text-stone-400">
+                {isZh ? `数据快照：${archive.exportedAt}` : `Snapshot: ${archive.exportedAt}`}
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[11px] font-semibold tabular-nums">
+              {archive.wpm} WPM
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
+              <div className="text-[11px] font-semibold text-stone-500">
+                {isZh ? "总学习时长" : "Total Study Time"}
+              </div>
+              <div className="text-xl font-black text-stone-950 mt-0.5 tabular-nums">
+                {archive.studyHours.toLocaleString()}h
+              </div>
+              <div className="text-[10px] text-stone-400 mt-0.5 tabular-nums">
+                {isZh
+                  ? `阅读 ${archive.readingHours}h · 听力 ${archive.listeningHours}h`
+                  : `Read ${archive.readingHours}h · Listen ${archive.listeningHours}h`}
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
+              <div className="text-[11px] font-semibold text-stone-500">
+                {isZh ? "累计阅读词数" : "Total Words Read"}
+              </div>
+              <div className="text-xl font-black text-emerald-700 mt-0.5 tabular-nums">
+                {archive.readWords.toLocaleString()}
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
+              <div className="text-[11px] font-semibold text-stone-500">
+                {isZh ? "累计听力时长" : "Total Listening"}
+              </div>
+              <div className="text-xl font-black text-sky-700 mt-0.5 tabular-nums">
+                {archive.listeningHours.toLocaleString()}h
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
+              <div className="text-[11px] font-semibold text-stone-500">
+                {isZh ? "累计历史金币" : "Lifetime Coins"}
+              </div>
+              <div className="text-xl font-black text-amber-600 mt-0.5 tabular-nums">
+                {archive.earnedCoins.toLocaleString()}
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
+              <div className="text-[11px] font-semibold text-stone-500">
+                {isZh ? "累计创建词卡" : "LingQs Created"}
+              </div>
+              <div className="text-xl font-black text-stone-900 mt-0.5 tabular-nums">
+                {archive.cardsCreated.toLocaleString()}
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
+              <div className="text-[11px] font-semibold text-stone-500">
+                {isZh ? "累计学会词卡" : "LingQs Learned"}
+              </div>
+              <div className="text-xl font-black text-emerald-700 mt-0.5 tabular-nums">
+                {archive.cardsLearned.toLocaleString()}
+              </div>
+            </div>
+          </div>
+
+          {recentMonths.length > 0 && (
+            <div className="space-y-2.5 pt-2 border-t border-stone-100">
+              <div className="flex items-center justify-between text-xs font-semibold text-stone-600">
+                <span>{isZh ? "近 12 个月阅读词数走势" : "Last 12 Months Words Read"}</span>
+                <span className="text-[11px] font-normal text-stone-400">
+                  {isZh ? "悬停柱条查看精确数值" : "Hover bars for details"}
+                </span>
+              </div>
+              <div className="h-36 flex items-end gap-1.5 sm:gap-2 pt-3">
+                {recentMonths.map((m) => {
+                  const pct = Math.max(4, Math.round((m.readingWords / maxMonthWords) * 100));
+                  return (
+                    <div
+                      key={m.period}
+                      title={`${m.period}: ${m.readingWords.toLocaleString()} ${isZh ? "词" : "words"} · ${m.listeningHours}h · +${m.knownAdded} ${isZh ? "熟词" : "known"}`}
+                      className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group"
+                    >
+                      <div className="w-full flex-1 flex items-end">
+                        <div
+                          className="w-full rounded-t-lg bg-emerald-500/80 group-hover:bg-emerald-600 transition-all"
+                          style={{ height: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] text-stone-400 font-mono truncate max-w-full">
+                        {m.period.slice(2)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="bg-[#faf8f0] border border-stone-200/80 rounded-2xl p-5 space-y-2.5 text-xs text-stone-600">
         <div className="font-bold text-stone-900 flex items-center gap-1.5 text-sm">

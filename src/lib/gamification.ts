@@ -167,3 +167,139 @@ export function computeVocabWeightScore(vocabItems: VocabItem[]): number {
   }
   return score;
 }
+
+export interface LingqMonthlyPoint {
+  period: string; // e.g. "2026/12"
+  readingWords: number;
+  listeningHours: number;
+  knownAdded: number;
+  coinsEarned: number;
+}
+
+export interface LingqLangHistoryArchive {
+  langCode: string;
+  exportedAt: string;
+  studyHours: number;
+  readingHours: number;
+  listeningHours: number;
+  readWords: number;
+  wpm: number;
+  earnedCoins: number;
+  cardsCreated: number;
+  cardsLearned: number;
+  monthly: LingqMonthlyPoint[];
+}
+
+const HISTORY_STORAGE_PREFIX = "lektio_lingq_history_v1_";
+
+export function getLingqHistoryArchive(
+  userId: string,
+  langCode: string
+): LingqLangHistoryArchive | null {
+  if (typeof window === "undefined") return null;
+  const shortCode = langCode.split("-")[0].toLowerCase();
+  try {
+    const raw =
+      window.localStorage.getItem(`${HISTORY_STORAGE_PREFIX}${userId}_${langCode}`) ||
+      window.localStorage.getItem(`${HISTORY_STORAGE_PREFIX}${userId}_${shortCode}`);
+    return raw ? (JSON.parse(raw) as LingqLangHistoryArchive) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function importLingqHistoryRawJson(
+  userId: string,
+  rawText: string
+): { importedLangs: string[]; totalReadWords: number; totalStudyHours: number } {
+  const parsed = JSON.parse(rawText) as {
+    exported_at?: string;
+    languages?: Record<
+      string,
+      {
+        summary_all?: {
+          wpm?: number;
+          readWords?: number;
+          listeningTime?: number;
+          studyTime?: number;
+          readingUsage?: number;
+          listeningUsage?: number;
+          earnedCoins?: number;
+          cardsCreated?: number;
+          cardsLearned?: number;
+        };
+        monthly_rows?: Array<{
+          period?: string;
+          reading_val?: number;
+          listening_val?: number;
+          knownWords_val?: number;
+          coins_val?: number;
+        }>;
+      }
+    >;
+  };
+
+  const langsObj = parsed.languages || {};
+  const importedLangs: string[] = [];
+  let totalReadWords = 0;
+  let totalStudyHours = 0;
+
+  for (const [code, langData] of Object.entries(langsObj)) {
+    const s = langData?.summary_all;
+    if (!s) continue;
+    const studyHours = Number(((s.studyTime || 0) / 3600).toFixed(1));
+    const readingHours = Number(((s.readingUsage || 0) / 3600).toFixed(1));
+    const listeningHours = Number((s.listeningTime || (s.listeningUsage || 0) / 3600).toFixed(1));
+    const readWords = Math.round(s.readWords || 0);
+    const earnedCoins = Math.round(s.earnedCoins || 0);
+
+    const monthly: LingqMonthlyPoint[] = (langData.monthly_rows || [])
+      .filter((r) => Boolean(r.period))
+      .map((r) => ({
+        period: String(r.period),
+        readingWords: Math.round(r.reading_val || 0),
+        listeningHours: Number((r.listening_val || 0).toFixed(1)),
+        knownAdded: Math.round(r.knownWords_val || 0),
+        coinsEarned: Math.round(r.coins_val || 0),
+      }));
+
+    const archive: LingqLangHistoryArchive = {
+      langCode: code,
+      exportedAt: parsed.exported_at || new Date().toISOString().slice(0, 10),
+      studyHours,
+      readingHours,
+      listeningHours,
+      readWords,
+      wpm: Math.round(s.wpm || 0),
+      earnedCoins,
+      cardsCreated: Math.round(s.cardsCreated || 0),
+      cardsLearned: Math.round(s.cardsLearned || 0),
+      monthly,
+    };
+
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(
+        `${HISTORY_STORAGE_PREFIX}${userId}_${code}`,
+        JSON.stringify(archive)
+      );
+      // Also sync totalCoins baseline so lifetime coins reflect imported history
+      const curStats = getActivityStats(userId, code);
+      if (earnedCoins > curStats.totalCoins) {
+        window.localStorage.setItem(
+          `${STATS_STORAGE_PREFIX}${userId}_${code}`,
+          JSON.stringify({ ...curStats, totalCoins: earnedCoins })
+        );
+      }
+    }
+
+    importedLangs.push(code);
+    totalReadWords += readWords;
+    totalStudyHours += studyHours;
+  }
+
+  return {
+    importedLangs,
+    totalReadWords,
+    totalStudyHours: Number(totalStudyHours.toFixed(1)),
+  };
+}
