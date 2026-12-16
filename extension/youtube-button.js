@@ -96,18 +96,13 @@
       const serverUrl = (cfg.serverUrl || DEFAULT_SERVER).replace(/\/+$/, "");
       const payload = await extractYouTubeTranscript(cfg.lang);
 
-      const postRes = await fetch(`${serverUrl}/api/import/extension`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await postRes.json();
-      if (!postRes.ok || !data.token) {
-        throw new Error(data.error || "Lektio server did not respond.");
-      }
+      const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
+      let bin = "";
+      for (let i = 0; i < jsonBytes.length; i++) bin += String.fromCharCode(jsonBytes[i]);
+      const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
       btn.textContent = "Imported ✓";
-      window.open(`${serverUrl}/import-bridge?token=${encodeURIComponent(data.token)}`, "_blank");
+      window.open(`${serverUrl}/import-bridge#payload=${b64}`, "_blank");
       setTimeout(() => {
         btn.textContent = originalText;
         btn.disabled = false;

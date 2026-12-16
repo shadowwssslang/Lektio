@@ -110,19 +110,12 @@ btn.addEventListener("click", async () => {
     }
 
     const serverUrl = (serverEl.value.trim() || "https://lektio-7218.netlify.app").replace(/\/+$/, "");
-    statusEl.textContent = "Sending to Lektio...";
-    const res = await fetch(`${serverUrl}/api/import/extension`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(result),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.token) {
-      throw new Error(data.error || "Make sure Lektio is reachable at " + serverUrl);
-    }
-
     statusEl.textContent = "Opening in Lektio Reader ✓";
-    chrome.tabs.create({ url: `${serverUrl}/import-bridge?token=${encodeURIComponent(data.token)}` });
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(result));
+    let bin = "";
+    for (let i = 0; i < jsonBytes.length; i++) bin += String.fromCharCode(jsonBytes[i]);
+    const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    chrome.tabs.create({ url: `${serverUrl}/import-bridge#payload=${b64}` });
   } catch (err) {
     statusEl.textContent = "Error: " + (err instanceof Error ? err.message : String(err));
   } finally {

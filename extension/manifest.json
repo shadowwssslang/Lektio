@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lektio Importer — YouTube & Web to Reader",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "One-click import YouTube subtitles and any web article straight into Lektio Reader.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": [

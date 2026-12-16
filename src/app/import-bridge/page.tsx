@@ -8,29 +8,53 @@ import { createLesson, getCurrentProfile, updateUserPreferences } from "@/lib/st
 function ImportBridgeInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [status, setStatus] = useState("Importing from LingFlow Browser Extension...");
+  const [status, setStatus] = useState("正在从 Lektio 浏览器扩展导入...");
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
     async function run() {
+      const hash = typeof window !== "undefined" ? window.location.hash : "";
+      const hashPayload = hash.startsWith("#payload=") ? hash.slice("#payload=".length) : "";
       const token = searchParams.get("token");
-      if (!token) {
-        setError("Missing import token.");
+
+      if (!hashPayload && !token) {
+        setError("缺少导入数据，请重新在扩展中点击导入。");
         return;
       }
 
       const profile = await getCurrentProfile();
       if (!profile) {
-        setError("Please sign in to LingFlow first, then click Import again.");
+        setError("请先在当前浏览器登录你的 Lektio 账号，然后再点击扩展导入。");
         return;
       }
 
       try {
-        const res = await fetch(`/api/import/extension?token=${encodeURIComponent(token)}`);
-        const data = await res.json();
-        if (!res.ok || !data.content) {
-          throw new Error(data.error || "Import payload expired.");
+        let data: {
+          title?: string;
+          content?: string;
+          language?: string;
+          sourceUrl?: string;
+          error?: string;
+        };
+
+        if (hashPayload) {
+          const normB64 = hashPayload.replace(/-/g, "+").replace(/_/g, "/");
+          const pad = normB64.length % 4 === 0 ? "" : "=".repeat(4 - (normB64.length % 4));
+          const bin = atob(normB64 + pad);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          data = JSON.parse(new TextDecoder().decode(bytes));
+        } else {
+          const res = await fetch(`/api/import/extension?token=${encodeURIComponent(token!)}`);
+          data = await res.json();
+          if (!res.ok || !data.content) {
+            throw new Error(data.error || "导入链接已过期，请重新点击扩展导入。");
+          }
+        }
+
+        if (!data.content) {
+          throw new Error("未提取到有效正文内容。");
         }
 
         const targetLang = data.language || profile.active_target_lang || "en";
@@ -50,7 +74,7 @@ function ImportBridgeInner() {
         const lesson = await createLesson({
           userId: profile.id,
           languageCode: targetLang,
-          title: data.title,
+          title: data.title || "Imported Lesson",
           content: data.content,
           sourceUrl: data.sourceUrl,
         });
@@ -77,7 +101,7 @@ function ImportBridgeInner() {
               onClick={() => router.push("/")}
               className="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
             >
-              Open LingFlow Library
+              返回 Lektio 书库
             </button>
           </>
         ) : (
