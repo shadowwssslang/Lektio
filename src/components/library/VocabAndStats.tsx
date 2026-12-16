@@ -9,8 +9,10 @@ import {
   Filter,
   Flame,
   Layers,
+  Loader2,
   Search,
   Sparkles,
+  Upload,
   Volume2,
   X,
 } from "lucide-react";
@@ -19,24 +21,101 @@ import { SrsReviewModal } from "@/components/review/SrsReviewModal";
 import { UserActivityStats } from "@/lib/gamification";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
+import { bulkImportVocabItems, BulkVocabImportEntry } from "@/lib/storage";
 import { UILocale, VocabItem, VocabStatus } from "@/lib/types";
 
 type VocabSubTab = "all" | "phrases" | "srs";
 
+function parseLingqExportFile(fileName: string, rawText: string): BulkVocabImportEntry[] {
+  const entries: BulkVocabImportEntry[] = [];
+  const lower = fileName.toLowerCase();
+
+  if (lower.endsWith(".json") || rawText.trim().startsWith("{")) {
+    const parsed = JSON.parse(rawText) as {
+      cards?: Array<{
+        term?: string;
+        level?: string | number;
+        raw_status?: number;
+        raw_extended_status?: number | null;
+        is_phrase?: boolean;
+        meaning?: string;
+        fragment?: string;
+        srs_due_date?: string | null;
+      }>;
+      known_words_all?: string[];
+      implicit_white_words?: string[];
+    };
+
+    if (Array.isArray(parsed.cards)) {
+      for (const c of parsed.cards) {
+        const term = (c.term || "").trim();
+        if (!term) continue;
+        let status: VocabStatus = 1;
+        const lvl = String(c.level ?? "").toLowerCase();
+        if (lvl === "known" || (c.raw_status === 3 && c.raw_extended_status === 3)) {
+          status = 5;
+        } else if (lvl === "4" || c.raw_status === 3) {
+          status = 4;
+        } else if (lvl === "3" || c.raw_status === 2) {
+          status = 3;
+        } else if (lvl === "2" || c.raw_status === 1) {
+          status = 2;
+        } else {
+          status = 1;
+        }
+        entries.push({
+          term,
+          is_phrase: Boolean(c.is_phrase),
+          status,
+          meaning: c.meaning || "",
+          context_sentence: c.fragment || "",
+          next_review_at: c.srs_due_date || null,
+        });
+      }
+    }
+
+    const knownArrays = [
+      ...(Array.isArray(parsed.known_words_all) ? parsed.known_words_all : []),
+      ...(Array.isArray(parsed.implicit_white_words) ? parsed.implicit_white_words : []),
+    ];
+    for (const w of knownArrays) {
+      const term = String(w || "").trim();
+      if (!term) continue;
+      entries.push({ term, status: 5 });
+    }
+    return entries;
+  }
+
+  // Plain text known-words export (comma or newline separated, ignoring # markdown headers)
+  for (const line of rawText.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    for (const part of trimmed.split(/[,，]/)) {
+      const term = part.trim();
+      if (term) entries.push({ term, status: 5 });
+    }
+  }
+  return entries;
+}
+
 export function VocabListView({
+  userId,
   activeLang,
   vocabList,
   t,
   uiLocale,
   onUpdateStatus,
   onBulkUpdateStatus,
+  onVocabImported,
 }: {
+  userId?: string;
   activeLang: LanguageConfig;
   vocabList: VocabItem[];
   t: UIStrings;
   uiLocale?: UILocale;
   onUpdateStatus: (item: VocabItem, nextStatus: VocabStatus) => Promise<void>;
   onBulkUpdateStatus: (items: VocabItem[], mode: "plus" | "minus" | "known") => Promise<void>;
+  onVocabImported?: () => Promise<void>;
 }) {
   const isZh = uiLocale === "zh-CN";
   const [subTab, setSubTab] = useState<VocabSubTab>("all");
@@ -47,7 +126,63 @@ export function VocabListView({
   const [statusFilter, setStatusFilter] = useState<number[]>([1, 2, 3, 4, 5]);
   const [selectedTerms, setSelectedTerms] = useState<Set<string>>(new Set());
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [importingState, setImportingState] = useState<{
+    running: boolean;
+    done: number;
+    total: number;
+    message?: string;
+    error?: string;
+  }>({ running: false, done: 0, total: 0 });
   const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const lingqFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleLingqFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !userId) return;
+
+    setImportingState({ running: true, done: 0, total: 0, message: "", error: "" });
+    try {
+      const rawText = await file.text();
+      const entries = parseLingqExportFile(file.name, rawText);
+      if (entries.length === 0) {
+        setImportingState({
+          running: false,
+          done: 0,
+          total: 0,
+          error: isZh ? "未在文件中识别到有效词条。" : "No valid terms found in file.",
+        });
+        return;
+      }
+
+      const res = await bulkImportVocabItems({
+        userId,
+        languageCode: activeLang.code,
+        entries,
+        onProgress: (done, total) => {
+          setImportingState({ running: true, done, total });
+        },
+      });
+
+      await onVocabImported?.();
+      setImportingState({
+        running: false,
+        done: res.imported,
+        total: res.imported,
+        message: isZh
+          ? `导入完成！已同步 ${res.imported.toLocaleString()} 条 LingQ 词汇到当前云端账号。`
+          : `Imported ${res.imported.toLocaleString()} LingQ terms into your account!`,
+        error: res.failedBatches > 0 ? res.lastError : undefined,
+      });
+    } catch (err) {
+      setImportingState({
+        running: false,
+        done: 0,
+        total: 0,
+        error: err instanceof Error ? err.message : "Import failed",
+      });
+    }
+  }
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -178,7 +313,37 @@ export function VocabListView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {userId && (
+            <>
+              <input
+                ref={lingqFileInputRef}
+                type="file"
+                accept=".json,.txt"
+                onChange={handleLingqFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={importingState.running}
+                onClick={() => lingqFileInputRef.current?.click()}
+                className="h-9 px-3.5 rounded-xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100/80 disabled:opacity-50 text-xs font-semibold text-emerald-900 inline-flex items-center gap-1.5 transition cursor-pointer"
+              >
+                {importingState.running ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                {importingState.running
+                  ? isZh
+                    ? `导入中 ${importingState.done}/${importingState.total || "..."}`
+                    : `Importing ${importingState.done}/${importingState.total || "..."}`
+                  : isZh
+                    ? "导入 LingQ 词库"
+                    : "Import LingQ"}
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={exportAnkiTsv}
@@ -198,6 +363,46 @@ export function VocabListView({
           </button>
         </div>
       </div>
+
+      {/* LingQ Import Progress / Result Banner */}
+      {(importingState.running || importingState.message || importingState.error) && (
+        <div
+          className={`rounded-2xl border px-4 py-3 text-xs space-y-2 ${
+            importingState.error
+              ? "bg-red-50 border-red-200 text-red-800"
+              : "bg-emerald-50/70 border-emerald-200/80 text-emerald-900"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 font-semibold">
+            <span>
+              {importingState.running
+                ? isZh
+                  ? `正在同步 LingQ 词库到云端（${importingState.done.toLocaleString()} / ${importingState.total.toLocaleString()}）...`
+                  : `Syncing LingQ vocabulary (${importingState.done.toLocaleString()} / ${importingState.total.toLocaleString()})...`
+                : importingState.error || importingState.message}
+            </span>
+            {!importingState.running && (
+              <button
+                type="button"
+                onClick={() => setImportingState({ running: false, done: 0, total: 0 })}
+                className="opacity-60 hover:opacity-100 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          {importingState.running && importingState.total > 0 && (
+            <div className="h-1.5 w-full rounded-full bg-emerald-200/70 overflow-hidden">
+              <div
+                className="h-full bg-emerald-600 transition-all duration-200"
+                style={{
+                  width: `${Math.min(100, Math.round((importingState.done / importingState.total) * 100))}%`,
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Sub-Tabs & Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-stone-200/80">

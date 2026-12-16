@@ -1040,12 +1040,17 @@ export default function LibraryView({
                 {t.backToLibrary}
               </button>
               <VocabListView
+                userId={profile.id}
                 activeLang={activeLang}
                 vocabList={vocabList}
                 t={t}
                 uiLocale={profile.ui_locale}
                 onUpdateStatus={handleVocabStatusChange}
                 onBulkUpdateStatus={handleBulkVocabUpdate}
+                onVocabImported={async () => {
+                  const fresh = await getVocabMap(profile.id, profile.active_target_lang);
+                  setVocabMap(fresh);
+                }}
               />
             </div>
           )}

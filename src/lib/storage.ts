@@ -571,13 +571,21 @@ export async function getVocabMap(
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
-    const { data } = await supabase
-      .from("user_vocab")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("language_code", languageCode);
-    for (const row of (data as VocabItem[]) ?? []) {
-      map[row.normalized_term] = row;
+    const PAGE = 1000;
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabase
+        .from("user_vocab")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("language_code", languageCode)
+        .range(from, from + PAGE - 1);
+      if (error || !data || data.length === 0) break;
+      for (const row of data as VocabItem[]) {
+        map[row.normalized_term] = row;
+      }
+      if (data.length < PAGE) break;
+      from += PAGE;
     }
     return map;
   }
@@ -589,6 +597,101 @@ export async function getVocabMap(
     }
   }
   return map;
+}
+
+export interface BulkVocabImportEntry {
+  term: string;
+  normalized_term?: string;
+  is_phrase?: boolean;
+  status: VocabStatus;
+  meaning?: string;
+  phonetic?: string;
+  context_sentence?: string;
+  next_review_at?: string | null;
+}
+
+export async function bulkImportVocabItems(params: {
+  userId: string;
+  languageCode: string;
+  entries: BulkVocabImportEntry[];
+  onProgress?: (done: number, total: number) => void;
+}): Promise<{ imported: number; failedBatches: number; lastError?: string }> {
+  const now = new Date().toISOString();
+  // Deduplicate by normalized_term (later entries win only if they carry richer info)
+  const dedup = new Map<string, VocabItem>();
+  for (const raw of params.entries) {
+    const term = raw.term.trim();
+    if (!term) continue;
+    const norm = raw.normalized_term || normalizeTerm(term);
+    if (!norm) continue;
+    const existing = dedup.get(norm);
+    if (existing && existing.meaning && !raw.meaning) continue;
+    dedup.set(norm, {
+      user_id: params.userId,
+      language_code: params.languageCode,
+      term,
+      normalized_term: norm,
+      is_phrase: Boolean(raw.is_phrase || /\s/.test(term)),
+      status: raw.status,
+      meaning: (raw.meaning || "").trim(),
+      phonetic: (raw.phonetic || "").trim(),
+      context_sentence: (raw.context_sentence || "").trim(),
+      next_review_at: raw.next_review_at ?? computeNextReviewAt(raw.status),
+      updated_at: now,
+    });
+  }
+
+  const items = Array.from(dedup.values());
+  const total = items.length;
+  if (total === 0) return { imported: 0, failedBatches: 0 };
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const BATCH = 400;
+    let imported = 0;
+    let failedBatches = 0;
+    let lastError: string | undefined;
+
+    for (let i = 0; i < total; i += BATCH) {
+      const slice = items.slice(i, i + BATCH).map((it) => ({
+        user_id: it.user_id,
+        language_code: it.language_code,
+        term: it.term,
+        normalized_term: it.normalized_term,
+        is_phrase: Boolean(it.is_phrase),
+        status: it.status,
+        meaning: it.meaning,
+        phonetic: it.phonetic,
+        context_sentence: it.context_sentence,
+        next_review_at: it.next_review_at ?? null,
+        updated_at: now,
+      }));
+      const { error } = await supabase
+        .from("user_vocab")
+        .upsert(slice, { onConflict: "user_id,language_code,normalized_term" });
+      if (error) {
+        failedBatches++;
+        lastError = error.message;
+      } else {
+        imported += slice.length;
+      }
+      params.onProgress?.(Math.min(i + slice.length, total), total);
+    }
+    return { imported, failedBatches, lastError };
+  }
+
+  // Local Demo fallback
+  const existingAll = readJson<VocabItem[]>(DEMO_VOCAB_KEY, []);
+  const byKey = new Map<string, VocabItem>();
+  for (const row of existingAll) {
+    byKey.set(`${row.user_id}::${row.language_code}::${row.normalized_term}`, row);
+  }
+  for (const it of items) {
+    byKey.set(`${it.user_id}::${it.language_code}::${it.normalized_term}`, it);
+  }
+  writeJson(DEMO_VOCAB_KEY, Array.from(byKey.values()));
+  params.onProgress?.(total, total);
+  return { imported: total, failedBatches: 0 };
 }
 
 function computeNextReviewAt(status: VocabStatus): string | null {
