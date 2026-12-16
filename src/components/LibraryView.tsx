@@ -1013,6 +1013,7 @@ export default function LibraryView({
                         <GuidedCoursesShelf
                           key={`guided-${activeLang.code}`}
                           activeLang={activeLang}
+                          vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
                           onAddStarterStory={handleAddStarterStory}
@@ -1036,6 +1037,7 @@ export default function LibraryView({
                           key={`mini-${activeLang.code}`}
                           activeLang={activeLang}
                           selectedAccent={selectedAccent}
+                          vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
                           onSelectAccent={setSelectedAccent}
@@ -1072,6 +1074,7 @@ export default function LibraryView({
                           key={`books-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
+                          vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
                           onCourseImported={(course) =>
@@ -1088,6 +1091,7 @@ export default function LibraryView({
                           key={`topic-news-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
+                          vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
                           initialCategory="news"
@@ -1101,6 +1105,7 @@ export default function LibraryView({
                           key={`topic-food-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
+                          vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
                           initialCategory="food"
@@ -1114,6 +1119,7 @@ export default function LibraryView({
                           key={`topic-culture-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
+                          vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
                           initialCategory="culture"
@@ -1127,6 +1133,7 @@ export default function LibraryView({
                           key={`topic-blogs-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
+                          vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
                           initialCategory="blogs"
@@ -1140,6 +1147,7 @@ export default function LibraryView({
                           key={`wiki-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
+                          vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
                         />

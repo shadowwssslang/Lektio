@@ -196,7 +196,7 @@ export function PodcastsShelf({
                 className="group text-left bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col cursor-pointer disabled:opacity-60"
               >
                 <div
-                  className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}
+                  className={`relative aspect-square w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}
                 >
                   <img
                     src={ep.coverUrl || getDistinctCoverImage(`pod-fb-${ep.id}`)}

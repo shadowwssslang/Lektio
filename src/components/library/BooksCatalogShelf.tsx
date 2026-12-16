@@ -18,11 +18,13 @@ import {
   openOrCreateCourseChapter,
   saveUserCourse,
 } from "@/lib/storage";
-import { CatalogBookItem, CourseRecord } from "@/lib/types";
+import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { CatalogBookItem, CourseRecord, VocabItem } from "@/lib/types";
 
 interface BooksCatalogShelfProps {
   userId: string;
   activeLang: LanguageConfig;
+  vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   levelRange?: LevelRange;
   expanded?: boolean;
@@ -45,6 +47,7 @@ const BOOK_GENRES = [
 export function BooksCatalogShelf({
   userId,
   activeLang,
+  vocabMap = {},
   t,
   levelRange = [0, 5],
   expanded = false,
@@ -366,9 +369,23 @@ export function BooksCatalogShelf({
                       <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                         {book.title}
                       </h3>
-                      <p className="text-[11px] text-stone-500 line-clamp-1 mt-1">
-                        {book.author}
-                      </p>
+                      <div className="flex items-center justify-between gap-1.5 mt-1 text-[11px] text-stone-500 tabular-nums">
+                        <span className="truncate">{book.author}</span>
+                        {preloaded?.chapters[0]?.content && (() => {
+                          const st = computeQuickUnknownStats(
+                            preloaded.chapters[0].content,
+                            vocabMap,
+                            activeLang.bcp47
+                          );
+                          if (!st) return null;
+                          return (
+                            <span className="inline-flex items-center gap-1 font-semibold text-stone-700 shrink-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                              {st.newPct}%
+                            </span>
+                          );
+                        })()}
+                      </div>
                     </div>
                   </div>
                 </button>

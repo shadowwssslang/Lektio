@@ -9,11 +9,13 @@ import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import { getPreloadedTopicsForLang } from "@/lib/preloadedCatalog";
 import { createLesson, listLessons } from "@/lib/storage";
-import { TopicArticleItem, TopicCategory } from "@/lib/types";
+import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { TopicArticleItem, TopicCategory, VocabItem } from "@/lib/types";
 
 interface TopicsFeedShelfProps {
   userId: string;
   activeLang: LanguageConfig;
+  vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   levelRange?: LevelRange;
   initialCategory?: TopicCategory | "all";
@@ -25,6 +27,7 @@ interface TopicsFeedShelfProps {
 export function TopicsFeedShelf({
   userId,
   activeLang,
+  vocabMap = {},
   t,
   levelRange = [0, 5],
   initialCategory = "all",
@@ -169,8 +172,18 @@ export function TopicsFeedShelf({
                     {item.summary}
                   </p>
                 </div>
-                <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-100">
-                  <span className="text-stone-400 truncate">{item.sourceLabel}</span>
+                <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-100 tabular-nums">
+                  {(() => {
+                    const st = computeQuickUnknownStats(item.content, vocabMap, activeLang.bcp47);
+                    return st ? (
+                      <span className="inline-flex items-center gap-1 font-semibold text-stone-700">
+                        <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                        {st.newPct}%
+                      </span>
+                    ) : (
+                      <span className="text-stone-400 truncate">{item.sourceLabel}</span>
+                    );
+                  })()}
                   <span className="font-semibold text-emerald-700 shrink-0">{t.readNow} →</span>
                 </div>
               </div>

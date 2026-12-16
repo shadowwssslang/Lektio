@@ -12,7 +12,8 @@ import { localizeLevel, UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
 import { buildCourseSourceUrl } from "@/lib/storage";
-import { Lesson } from "@/lib/types";
+import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { Lesson, VocabItem } from "@/lib/types";
 
 export interface LessonMetric {
   newCount: number;
@@ -266,6 +267,7 @@ export function ForYouShelf({
 export function MiniStoriesShelf({
   activeLang,
   selectedAccent,
+  vocabMap = {},
   t,
   levelRange = [0, 5],
   onSelectAccent,
@@ -273,6 +275,7 @@ export function MiniStoriesShelf({
 }: {
   activeLang: LanguageConfig;
   selectedAccent: string;
+  vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   levelRange?: LevelRange;
   onSelectAccent: (label: string) => void;
@@ -357,6 +360,19 @@ export function MiniStoriesShelf({
                 </h3>
                 <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
                   <span>{story.shortLevel || "Beg 1"}</span>
+                  {(() => {
+                    const st = computeQuickUnknownStats(story.content, vocabMap, activeLang.bcp47);
+                    if (!st) return null;
+                    return (
+                      <>
+                        <span className="text-stone-300">·</span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-stone-700">
+                          <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                          {st.newPct}%
+                        </span>
+                      </>
+                    );
+                  })()}
                   <span className="text-stone-300">·</span>
                   <span className="inline-flex items-center gap-1">
                     <Headphones className="w-3 h-3 text-stone-400" />
@@ -383,11 +399,13 @@ const ALL_SIX_LEVELS = [
 
 export function GuidedCoursesShelf({
   activeLang,
+  vocabMap = {},
   t,
   levelRange = [0, 5],
   onAddStarterStory,
 }: {
   activeLang: LanguageConfig;
+  vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   levelRange?: LevelRange;
   onAddStarterStory: (title: string, content: string, sourceUrl?: string) => void;
@@ -508,9 +526,22 @@ export function GuidedCoursesShelf({
                   <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                     {story.title}
                   </h3>
-                  <p className="text-[11px] text-stone-500 line-clamp-1">
-                    {story.courseTitle}
-                  </p>
+                  <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
+                    <span className="truncate">{story.courseTitle}</span>
+                    {(() => {
+                      const st = computeQuickUnknownStats(story.content, vocabMap, activeLang.bcp47);
+                      if (!st) return null;
+                      return (
+                        <>
+                          <span className="text-stone-300 shrink-0">·</span>
+                          <span className="inline-flex items-center gap-1 font-semibold text-stone-700 shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                            {st.newPct}%
+                          </span>
+                        </>
+                      );
+                    })()}
+                  </div>
                 </div>
               </button>
             );

@@ -30,7 +30,7 @@ interface ImportedShelfProps {
 export function isUserImportedLesson(lesson: Lesson): boolean {
   const url = (lesson.source_url || "").trim();
   if (!url) return true;
-  if (url.startsWith("lingflow://private/")) return true;
+  if (url.startsWith("lingflow://private/") || url.startsWith("lingflow://course/private-")) return true;
   if (url.startsWith("lingflow://course/")) return false;
   if (url.startsWith("lingflow://wiki/")) return false;
   if (url.startsWith("lingflow://topic/")) return false;
@@ -132,7 +132,7 @@ export function ImportedShelf({
         </div>
       )}
 
-      {shownLessons.length === 0 ? (
+      {shownLessons.length === 0 && shownCourses.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-stone-300/80 bg-stone-50/60 p-8 text-center space-y-2.5">
           <p className="text-xs text-stone-600">
             {isZh

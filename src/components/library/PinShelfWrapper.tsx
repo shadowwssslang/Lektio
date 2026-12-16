@@ -35,7 +35,7 @@ export const DEFAULT_SHELF_ORDER: ShelfId[] = [
 
 interface PinShelfWrapperProps {
   shelfId: ShelfId;
-  pinnedIndex: number; // -1 if not pinned, 0..N if pinned
+  pinnedIndex: number;
   pinnedTotal: number;
   isZh: boolean;
   onTogglePin: (id: ShelfId) => void;
@@ -56,61 +56,57 @@ export function PinShelfWrapper({
 
   return (
     <div className="relative group/shelf">
-      <div className="flex items-center gap-1.5 mb-1.5">
+      {/* Inline Pin button aligned cleanly to the left of the shelf H2 title */}
+      <div className="absolute left-0 top-[3px] z-10 flex items-center gap-0.5">
         <button
           type="button"
           onClick={() => onTogglePin(shelfId)}
           title={
             isPinned
               ? isZh
-                ? "取消置顶该栏目"
-                : "Unpin this shelf"
+                ? `已置顶第 ${pinnedIndex + 1} 位（点击取消置顶）`
+                : `Pinned #${pinnedIndex + 1} (click to unpin)`
               : isZh
-                ? "置顶该栏目到最前面"
+                ? "置顶该栏目到前面"
                 : "Pin this shelf to top"
           }
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
             isPinned
-              ? "bg-emerald-50 text-emerald-800 border border-emerald-200/90 hover:bg-emerald-100"
-              : "text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+              ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+              : "text-stone-400 hover:text-stone-800 hover:bg-stone-100"
           }`}
         >
-          <Pin className={`w-3 h-3 ${isPinned ? "fill-emerald-600 text-emerald-700" : ""}`} />
-          <span>
-            {isPinned
-              ? isZh
-                ? `已置顶 #${pinnedIndex + 1}`
-                : `Pinned #${pinnedIndex + 1}`
-              : isZh
-                ? "置顶"
-                : "Pin"}
-          </span>
+          <Pin className={`w-3.5 h-3.5 ${isPinned ? "fill-emerald-600 text-emerald-700" : ""}`} />
         </button>
 
         {isPinned && pinnedTotal > 1 && (
-          <div className="inline-flex items-center gap-0.5">
+          <div className="inline-flex flex-col -space-y-0.5">
             <button
               type="button"
               disabled={pinnedIndex === 0}
               onClick={() => onMovePin(shelfId, -1)}
               title={isZh ? "往前移一位" : "Move up"}
-              className="p-1 rounded-md text-stone-500 hover:text-stone-900 hover:bg-stone-100 disabled:opacity-25 cursor-pointer transition"
+              className="p-0.5 rounded text-stone-500 hover:text-stone-900 disabled:opacity-20 cursor-pointer"
             >
-              <ArrowUp className="w-3 h-3" />
+              <ArrowUp className="w-2.5 h-2.5" />
             </button>
             <button
               type="button"
               disabled={pinnedIndex >= pinnedTotal - 1}
               onClick={() => onMovePin(shelfId, 1)}
               title={isZh ? "往后移一位" : "Move down"}
-              className="p-1 rounded-md text-stone-500 hover:text-stone-900 hover:bg-stone-100 disabled:opacity-25 cursor-pointer transition"
+              className="p-0.5 rounded text-stone-500 hover:text-stone-900 disabled:opacity-20 cursor-pointer"
             >
-              <ArrowDown className="w-3 h-3" />
+              <ArrowDown className="w-2.5 h-2.5" />
             </button>
           </div>
         )}
       </div>
-      {children}
+
+      {/* Indent only the heading (h2) right beside the inline pin button */}
+      <div className={isPinned && pinnedTotal > 1 ? "[&_h2]:pl-12" : "[&_h2]:pl-8"}>
+        {children}
+      </div>
     </div>
   );
 }

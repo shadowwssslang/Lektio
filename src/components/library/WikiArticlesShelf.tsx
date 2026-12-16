@@ -12,11 +12,13 @@ import {
   getPreloadedArticlesForLang,
 } from "@/lib/preloadedCatalog";
 import { createLesson, listLessons } from "@/lib/storage";
-import { CatalogArticleItem } from "@/lib/types";
+import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { CatalogArticleItem, VocabItem } from "@/lib/types";
 
 interface WikiArticlesShelfProps {
   userId: string;
   activeLang: LanguageConfig;
+  vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   levelRange?: LevelRange;
   expanded?: boolean;
@@ -25,6 +27,7 @@ interface WikiArticlesShelfProps {
 export function WikiArticlesShelf({
   userId,
   activeLang,
+  vocabMap = {},
   t,
   levelRange = [0, 5],
   expanded = false,
@@ -303,8 +306,23 @@ export function WikiArticlesShelf({
                       {art.summary}
                     </p>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-100">
-                    <span className="text-stone-400 truncate">{art.sourceLabel}</span>
+                  <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-100 tabular-nums">
+                    {(() => {
+                      const localArt = getPreloadedArticleById(art.id);
+                      const st = computeQuickUnknownStats(
+                        localArt?.content || art.summary,
+                        vocabMap,
+                        activeLang.bcp47
+                      );
+                      return st ? (
+                        <span className="inline-flex items-center gap-1 font-semibold text-stone-700">
+                          <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                          {st.newPct}%
+                        </span>
+                      ) : (
+                        <span className="text-stone-400 truncate">{art.sourceLabel}</span>
+                      );
+                    })()}
                     <span className="font-semibold text-emerald-700 shrink-0">{t.readNow} →</span>
                   </div>
                 </div>
