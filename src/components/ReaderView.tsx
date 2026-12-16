@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Download,
   Flame,
   Languages,
   Loader2,
@@ -34,6 +35,10 @@ import {
   ReaderSettingsPopover,
   saveReaderAppearance,
 } from "@/components/reader/ReaderSettingsPopover";
+import {
+  generateFullLessonAudio,
+  getCachedLessonAudio,
+} from "@/lib/audioGenerator";
 import {
   containsHanzi,
   getChinesePinyin,
@@ -382,6 +387,66 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [audioLoadingKey, setAudioLoadingKey] = useState<string | null>(null);
   const [audioCurrentTime, setAudioCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
+  const [generatedAudioUrl, setGeneratedAudioUrl] = useState<string | null>(null);
+  const [generatingAudio, setGeneratingAudio] = useState(false);
+  const [generateProgress, setGenerateProgress] = useState("");
+  const effectiveAudioUrl = lesson.audio_url || generatedAudioUrl;
+
+  // Auto-restore cached Neural Audiobook MP3 from IndexedDB (0ms on revisit!)
+  useEffect(() => {
+    if (lesson.audio_url) return;
+    let revoked = false;
+    let objUrl: string | null = null;
+    getCachedLessonAudio(lesson.id, voiceId).then((blob) => {
+      if (revoked || !blob) return;
+      objUrl = URL.createObjectURL(blob);
+      setGeneratedAudioUrl(objUrl);
+    });
+    return () => {
+      revoked = true;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [lesson.id, lesson.audio_url, voiceId]);
+
+  async function handleGenerateFullAudio() {
+    if (generatingAudio) return;
+    setGeneratingAudio(true);
+    setGenerateProgress(isZhUI ? "准备生成..." : "Preparing...");
+    try {
+      const blob = await generateFullLessonAudio({
+        lessonId: lesson.id,
+        text: lesson.content,
+        langCode: lesson.language_code,
+        voiceId,
+        onProgress: (done, total) => {
+          setGenerateProgress(
+            isZhUI ? `生成中 ${done}/${total}...` : `Generating ${done}/${total}...`
+          );
+        },
+      });
+      const url = URL.createObjectURL(blob);
+      setGeneratedAudioUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      showToast(
+        isZhUI
+          ? "整篇真人级有声书 MP3 已生成，点击播放即可边听边读！"
+          : "Full Neural MP3 audio ready!"
+      );
+      setTimeout(() => {
+        if (chapterAudioRef.current) {
+          chapterAudioRef.current.playbackRate = playbackRate;
+          chapterAudioRef.current.play().catch(() => {});
+        }
+      }, 150);
+    } catch {
+      showToast(isZhUI ? "音频生成失败，请稍后重试。" : "Audio generation failed. Please try again.");
+    } finally {
+      setGeneratingAudio(false);
+      setGenerateProgress("");
+    }
+  }
 
   const chapterAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -1321,16 +1386,22 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             </div>
           )}
 
-          {lesson.audio_url && (
+          {effectiveAudioUrl && (
             <div className="shrink-0 px-4 sm:px-6 pb-2">
               <div className="max-w-[780px] mx-auto rounded-xl bg-black/[0.05] px-3.5 py-2 flex flex-wrap items-center gap-3 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700 shrink-0">
                   <Volume2 className="w-3.5 h-3.5" />
-                  Human Audiobook MP3
+                  {lesson.audio_url
+                    ? isZhUI
+                      ? "原版音频"
+                      : "Original Audio"
+                    : isZhUI
+                      ? "AI 真人级音频"
+                      : "Neural Audio"}
                 </span>
                 <audio
                   ref={chapterAudioRef}
-                  src={lesson.audio_url}
+                  src={effectiveAudioUrl}
                   controls
                   preload="metadata"
                   onPlay={() => {
@@ -1344,6 +1415,17 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   }}
                   className="h-8 flex-1 min-w-[200px]"
                 />
+                {generatedAudioUrl && !lesson.audio_url && (
+                  <a
+                    href={generatedAudioUrl}
+                    download={`${lesson.title.slice(0, 40)}.mp3`}
+                    title={isZhUI ? "下载整篇 MP3" : "Download MP3"}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-black/10 text-stone-700 font-semibold transition shrink-0"
+                  >
+                    <Download className="w-3 h-3" />
+                    MP3
+                  </a>
+                )}
               </div>
             </div>
           )}
@@ -1971,6 +2053,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         audioDuration={audioDuration}
         isPlaying={playingKey === activeSentenceKey}
         isLoading={audioLoadingKey === activeSentenceKey}
+        hasFullAudio={Boolean(effectiveAudioUrl)}
+        generatingAudio={generatingAudio}
+        generateProgress={generateProgress}
         newWordsCount={newWordsCount}
         panelOpen={panelOpen}
         t={t}
@@ -1997,6 +2082,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               sentenceIndex: currentSentence.index,
             });
         }}
+        onGenerateFullAudio={handleGenerateFullAudio}
         onMarkAllKnown={handleMarkRemainingKnown}
         onTogglePanel={() => {
           setInlineAnchor(null);

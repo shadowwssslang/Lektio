@@ -15,6 +15,7 @@ import {
   RotateCcw,
   RotateCw,
   Settings,
+  Sparkles,
   Square,
   Subtitles,
   Timer,
@@ -48,6 +49,9 @@ interface BottomAudioBarProps {
   audioDuration: number;
   isPlaying: boolean;
   isLoading: boolean;
+  hasFullAudio?: boolean;
+  generatingAudio?: boolean;
+  generateProgress?: string;
   newWordsCount: number;
   panelOpen: boolean;
   t: UIStrings;
@@ -60,6 +64,7 @@ interface BottomAudioBarProps {
   onPrev: () => void;
   onNext: () => void;
   onTogglePlay: () => void;
+  onGenerateFullAudio?: () => void;
   onMarkAllKnown: () => void;
   onTogglePanel: () => void;
   onOpenSettings: () => void;
@@ -80,6 +85,9 @@ export function BottomAudioBar({
   audioDuration,
   isPlaying,
   isLoading,
+  hasFullAudio = false,
+  generatingAudio = false,
+  generateProgress = "",
   newWordsCount,
   panelOpen,
   t,
@@ -92,6 +100,7 @@ export function BottomAudioBar({
   onPrev,
   onNext,
   onTogglePlay,
+  onGenerateFullAudio,
   onMarkAllKnown,
   onTogglePanel,
   onOpenSettings,
@@ -408,18 +417,47 @@ export function BottomAudioBar({
   return (
     <div className="fixed bottom-4 inset-x-0 z-30 pointer-events-none px-5 sm:px-7">
       <div className="max-w-[1440px] mx-auto flex items-end justify-between gap-3">
-        {/* Bottom-Left: Minimal White Circle Play Button */}
-        <button
-          type="button"
-          onClick={() => {
-            setPlayerExpanded(true);
-            onTogglePlay();
-          }}
-          title={`${t.playSentence} (Space)`}
-          className="pointer-events-auto w-11 h-11 rounded-full bg-white hover:bg-slate-50 text-slate-800 shadow-[0_2px_14px_rgba(0,0,0,0.08)] border border-black/[0.06] flex items-center justify-center transition cursor-pointer"
-        >
-          <Play className="w-4 h-4 ml-0.5" />
-        </button>
+        {/* Bottom-Left: Minimal White Circle Play Button + LingQ-style Generate Audio Pill */}
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setPlayerExpanded(true);
+              onTogglePlay();
+            }}
+            title={`${t.playSentence} (Space)`}
+            className="w-11 h-11 rounded-full bg-white hover:bg-slate-50 text-slate-800 shadow-[0_2px_14px_rgba(0,0,0,0.08)] border border-black/[0.06] flex items-center justify-center transition cursor-pointer shrink-0"
+          >
+            <Play className="w-4 h-4 ml-0.5" />
+          </button>
+
+          {!hasFullAudio && onGenerateFullAudio && (
+            <button
+              type="button"
+              disabled={generatingAudio}
+              onClick={onGenerateFullAudio}
+              title={
+                t.chipAll === "全部"
+                  ? "使用微软 Edge Neural 真人级神经语音免费生成整篇有声书 MP3"
+                  : "Generate full natural Neural MP3 audiobook for free"
+              }
+              className="h-11 px-3.5 rounded-full bg-white hover:bg-emerald-50 text-emerald-800 shadow-[0_2px_14px_rgba(0,0,0,0.08)] border border-emerald-200/90 inline-flex items-center gap-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-75"
+            >
+              {generatingAudio ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+              )}
+              <span>
+                {generatingAudio
+                  ? generateProgress || (t.chipAll === "全部" ? "生成中..." : "Generating...")
+                  : t.chipAll === "全部"
+                    ? "创建音频"
+                    : "Generate Audio"}
+              </span>
+            </button>
+          )}
+        </div>
 
         {/* Bottom-Center: Exact LingQ 2-Cell Floating Pill (Mode Switcher + Translate Toggle) */}
         <div className="pointer-events-auto relative" ref={modeRef}>
