@@ -1144,7 +1144,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       className={`h-screen overflow-hidden flex flex-col ${theme.bg} ${theme.text} transition-colors`}
     >
       {/* Exact LingQ Top Bar: Logo + Mini Cover + Title/Source | Streak+Coins + Flag+Known */}
-      <header className="shrink-0 z-20 relative px-4 sm:px-5 h-13 flex items-center justify-between gap-3 bg-inherit">
+      <header className="shrink-0 z-40 relative px-4 sm:px-5 h-13 flex items-center justify-between gap-3 bg-inherit">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/"
@@ -1189,7 +1189,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           <div className="relative" ref={progressRef}>
             <button
               type="button"
-              onClick={() => setProgressOpen((v) => !v)}
+              onClick={() => {
+                setProgressOpen((v) => !v);
+                setAaOpen(false);
+                setMoreMenuOpen(false);
+                setLangMenuOpen(false);
+              }}
               className="hidden sm:flex h-8.5 px-3 rounded-full bg-black/[0.05] hover:bg-black/[0.09] items-center gap-2.5 text-xs font-semibold transition cursor-pointer tabular-nums"
             >
               <span className="inline-flex items-center gap-1">
@@ -1404,6 +1409,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 onClick={() => {
                   setAaOpen((v) => !v);
                   setMoreMenuOpen(false);
+                  setProgressOpen(false);
+                  setLangMenuOpen(false);
                 }}
                 className={`h-8 px-2.5 rounded-lg text-sm font-serif font-bold transition cursor-pointer ${
                   aaOpen ? "bg-black/10" : "hover:bg-black/[0.06]"
@@ -1425,6 +1432,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   onClick={() => {
                     setMoreMenuOpen((v) => !v);
                     setAaOpen(false);
+                    setProgressOpen(false);
+                    setLangMenuOpen(false);
                   }}
                   title={isZhUI ? "更多选项" : "Reader Options"}
                   className={`h-8 w-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
@@ -1579,7 +1588,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 onClick={() => goToPage(pageIdx - 1)}
                 title={isZhUI ? "上一页" : "Previous Page"}
                 aria-label={isZhUI ? "上一页" : "Previous Page"}
-                className="hidden sm:flex items-center justify-center absolute left-2.5 top-2 bottom-2 w-10 z-20 rounded-2xl border border-transparent hover:border-black/35 hover:bg-black/[0.02] text-stone-700 transition cursor-pointer"
+                className="hidden sm:flex items-center justify-center absolute left-2.5 top-2 bottom-2 w-10 z-10 rounded-2xl border border-transparent hover:border-black/35 hover:bg-black/[0.02] text-stone-700 transition cursor-pointer"
               >
                 <ChevronLeft className="w-5 h-5 stroke-[1.75]" />
               </button>
@@ -1590,7 +1599,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 onClick={() => goToPage(pageIdx + 1)}
                 title={isZhUI ? "下一页" : "Next Page"}
                 aria-label={isZhUI ? "下一页" : "Next Page"}
-                className="hidden sm:flex items-center justify-center absolute right-2.5 top-2 bottom-2 w-10 z-20 rounded-2xl border border-transparent hover:border-black/35 hover:bg-black/[0.02] text-stone-700 transition cursor-pointer"
+                className="hidden sm:flex items-center justify-center absolute right-2.5 top-2 bottom-2 w-10 z-10 rounded-2xl border border-transparent hover:border-black/35 hover:bg-black/[0.02] text-stone-700 transition cursor-pointer"
               >
                 <ChevronRight className="w-5 h-5 stroke-[1.75]" />
               </button>
