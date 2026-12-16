@@ -25,6 +25,7 @@ const FEEDS_BY_LANG: Record<string, FeedSourceDef[]> = {
   en: [
     { url: "https://feeds.bbci.co.uk/news/world/rss.xml", source: "BBC World", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
     { url: "https://feeds.bbci.co.uk/news/technology/rss.xml", source: "BBC Tech", category: "tech", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://www.theverge.com/rss/index.xml", source: "The Verge", category: "tech", level: "Intermediate 2", shortLevel: "Int 2" },
     { url: "https://feeds.bbci.co.uk/news/business/rss.xml", source: "BBC Business", category: "business", level: "Advanced 1", shortLevel: "Adv 1" },
     { url: "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", source: "BBC Science", category: "science", level: "Intermediate 2", shortLevel: "Int 2" },
     { url: "https://feeds.npr.org/1001/rss.xml", source: "NPR News", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
@@ -33,9 +34,21 @@ const FEEDS_BY_LANG: Record<string, FeedSourceDef[]> = {
   ],
   es: [
     { url: "https://feeds.bbci.co.uk/mundo/rss.xml", source: "BBC Mundo", category: "news", level: "Intermediate 1", shortLevel: "Int 1" },
+    { url: "https://www.france24.com/es/rss", source: "France 24 Español", category: "news", level: "Intermediate 1", shortLevel: "Int 1" },
     { url: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/tecnologia/portada", source: "El País Tech", category: "tech", level: "Intermediate 2", shortLevel: "Int 2" },
     { url: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/cultura/portada", source: "El País Cultura", category: "culture", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/ciencia/portada", source: "El País Ciencia", category: "science", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/deportes/portada", source: "El País Deportes", category: "sports", level: "Intermediate 1", shortLevel: "Int 1" },
     { url: "https://rss.dw.com/xml/rss-sp-all", source: "DW Español", category: "news", level: "Intermediate 1", shortLevel: "Int 1" },
+  ],
+  zh: [
+    { url: "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml", source: "BBC 中文", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://rss.dw.com/xml/rss-chi-all", source: "德国之声中文", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://cn.nytimes.com/rss/", source: "纽约时报中文网", category: "culture", level: "Advanced 1", shortLevel: "Adv 1" },
+    { url: "https://sspai.com/feed", source: "少数派", category: "tech", level: "Intermediate 1", shortLevel: "Int 1" },
+    { url: "https://www.ifanr.com/feed", source: "爱范儿", category: "tech", level: "Intermediate 1", shortLevel: "Int 1" },
+    { url: "https://www.ithome.com/rss/", source: "IT之家", category: "tech", level: "Intermediate 1", shortLevel: "Int 1" },
+    { url: "https://www.gcores.com/rss", source: "机核网", category: "culture", level: "Intermediate 1", shortLevel: "Int 1" },
   ],
   fr: [
     { url: "https://www.france24.com/fr/rss", source: "France 24", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
@@ -54,8 +67,12 @@ const FEEDS_BY_LANG: Record<string, FeedSourceDef[]> = {
   ],
   ja: [
     { url: "https://www3.nhk.or.jp/rss/news/cat0.xml", source: "NHK News", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://www3.nhk.or.jp/rss/news/cat1.xml", source: "NHK 社会", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://www3.nhk.or.jp/rss/news/cat6.xml", source: "NHK 国際", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
     { url: "https://www3.nhk.or.jp/rss/news/cat3.xml", source: "NHK 科学・文化", category: "science", level: "Intermediate 2", shortLevel: "Int 2" },
     { url: "https://www3.nhk.or.jp/rss/news/cat5.xml", source: "NHK 経済", category: "business", level: "Advanced 1", shortLevel: "Adv 1" },
+    { url: "https://www3.nhk.or.jp/rss/news/cat7.xml", source: "NHK スポーツ", category: "sports", level: "Intermediate 1", shortLevel: "Int 1" },
+    { url: "https://gigazine.net/news/rss_2.0/", source: "GIGAZINE", category: "tech", level: "Intermediate 2", shortLevel: "Int 2" },
   ],
   ko: [
     { url: "https://world.kbs.co.kr/rss/rss_news.htm?lang=k", source: "KBS World", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },

@@ -63,6 +63,34 @@ const CURATED_TITLES: Record<string, { title: string; category: string; level: L
     { title: "Guitarra española", category: "Cultura", level: "Intermediate 1", shortLevel: "Int 1" },
     { title: "Miguel de Cervantes", category: "Literatura", level: "Intermediate 1", shortLevel: "Int 1" },
   ],
+  "zh-wiki": [
+    { title: "茶", category: "文化", level: "Beginner 2", shortLevel: "Beg 2" },
+    { title: "饺子", category: "美食", level: "Beginner 2", shortLevel: "Beg 2" },
+    { title: "火锅", category: "美食", level: "Beginner 2", shortLevel: "Beg 2" },
+    { title: "大熊猫", category: "自然", level: "Beginner 2", shortLevel: "Beg 2" },
+    { title: "故宫", category: "历史", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "万里长城", category: "历史", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "丝绸之路", category: "历史", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "京剧", category: "艺术", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "川菜", category: "美食", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "二十四节气", category: "文化", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "成都", category: "旅行", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "人工智能", category: "科技", level: "Intermediate 2", shortLevel: "Int 2" },
+  ],
+  "ja-wiki": [
+    { title: "寿司", category: "グルメ", level: "Beginner 2", shortLevel: "Beg 2" },
+    { title: "ラーメン", category: "グルメ", level: "Beginner 2", shortLevel: "Beg 2" },
+    { title: "抹茶", category: "文化", level: "Beginner 2", shortLevel: "Beg 2" },
+    { title: "桜", category: "自然", level: "Beginner 2", shortLevel: "Beg 2" },
+    { title: "富士山", category: "旅行", level: "Beginner 2", shortLevel: "Beg 2" },
+    { title: "温泉", category: "旅行", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "新幹線", category: "テクノロジー", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "茶道", category: "文化", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "和食", category: "グルメ", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "浮世絵", category: "芸術", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "スタジオジブリ", category: "映画", level: "Intermediate 1", shortLevel: "Int 1" },
+    { title: "人工知能", category: "テクノロジー", level: "Intermediate 2", shortLevel: "Int 2" },
+  ],
 };
 
 function cleanWikipediaExtract(raw: string, maxWords = 1600): string {
@@ -70,6 +98,8 @@ function cleanWikipediaExtract(raw: string, maxWords = 1600): string {
   const cutPatterns = [
     /\n+(?:References|See also|External links|Further reading|Notes|Bibliography)\s*\n/i,
     /\n+(?:Referencias|Véase también|Enlaces externos|Bibliografía|Notas)\s*\n/i,
+    /\n+(?:参考资料|参考文献|参见|外部链接|注释|延伸阅读)\s*\n/i,
+    /\n+(?:脚注|出典|参考文献|関連項目|外部リンク)\s*\n/i,
   ];
   let text = raw.replace(/\r\n/g, "\n").trim();
   for (const re of cutPatterns) {

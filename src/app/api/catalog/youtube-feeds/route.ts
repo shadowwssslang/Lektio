@@ -27,11 +27,21 @@ const CHANNELS_BY_LANG: Record<string, ChannelDef[]> = {
     { channelId: "UCHaHD477h-FeBbVh9Sh7syA", name: "BBC Learning English", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
     { channelId: "UCLXo7UDZvByw2ixzpQCufnA", name: "Vox", level: "Intermediate 2", shortLevel: "Int 2", topic: "Culture" },
     { channelId: "UCHnyfMqiRRG1u-2MsSQLbXA", name: "Veritasium", level: "Advanced 1", shortLevel: "Adv 1", topic: "Science" },
+    { channelId: "UCX6b17PVsYBQ0ip5gyeme-Q", name: "CrashCourse", level: "Intermediate 2", shortLevel: "Int 2", topic: "Education" },
+    { channelId: "UCYO_jab_esuFRV4b17AJtAw", name: "3Blue1Brown", level: "Advanced 1", shortLevel: "Adv 1", topic: "Science" },
   ],
   es: [
     { channelId: "UCouyFdE9-Lrjo3M_2idKq1A", name: "Dreaming Spanish", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
+    { channelId: "UCoHJ7PkM6T92LwgJgrnDhWA", name: "Español con Juan", level: "Intermediate 1", shortLevel: "Int 1", topic: "Language" },
+    { channelId: "UCAL4AMMMXKxHDu3FqZV6CbQ", name: "Easy Spanish", level: "Intermediate 1", shortLevel: "Int 1", topic: "Culture" },
     { channelId: "UCX16cLWl6dCjlZMgUBxgGkA", name: "CuriosaMente", level: "Intermediate 1", shortLevel: "Int 1", topic: "Science" },
     { channelId: "UC_gUM8rL-Lrg6O3adPW9K1g", name: "BBC News Mundo", level: "Intermediate 2", shortLevel: "Int 2", topic: "News" },
+    { channelId: "UCT4Jg8h03dD0iN3Pb5L0PMA", name: "DW Español", level: "Intermediate 2", shortLevel: "Int 2", topic: "News" },
+  ],
+  zh: [
+    { channelId: "UC2fAiRQHRQT9aj9P_ijYeow", name: "Mandarin Corner", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
+    { channelId: "UCMUnInmOkrWN4gof9KlhNmQ", name: "老高與小茉", level: "Intermediate 1", shortLevel: "Int 1", topic: "Culture" },
+    { channelId: "UCb3TZ4SD_Ys3j4z0-8o6auA", name: "BBC News 中文", level: "Intermediate 2", shortLevel: "Int 2", topic: "News" },
   ],
   fr: [
     { channelId: "UCoUWq2QawqdC3-nRXgbm-Vg", name: "Easy French", level: "Intermediate 1", shortLevel: "Int 1", topic: "Culture" },
@@ -47,7 +57,9 @@ const CHANNELS_BY_LANG: Record<string, ChannelDef[]> = {
   ],
   ja: [
     { channelId: "UCkdmU8hGK4Fg3LghTVtKltQ", name: "Miku Real Japanese", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
-    { channelId: "UC0ujX4S5n3M-4p8d8X5J8wA", name: "Japanese Ammo with Misa", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
+    { channelId: "UC0ujXryUUwILURRKt9Eh7Nw", name: "Sambon Juku 三本塾", level: "Intermediate 1", shortLevel: "Int 1", topic: "Language" },
+    { channelId: "UCQ_MqAw18jFTlBB-f8BP7dw", name: "QuizKnock", level: "Intermediate 2", shortLevel: "Int 2", topic: "Culture" },
+    { channelId: "UCGCZAYq5Xxojl_tSXcVJhiQ", name: "ANNnewsCH", level: "Intermediate 2", shortLevel: "Int 2", topic: "News" },
   ],
   ko: [
     { channelId: "UC5r3WHrX4Z7peSYpSjN755g", name: "Talk To Me In Korean", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },

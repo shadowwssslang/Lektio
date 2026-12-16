@@ -51,7 +51,7 @@ export function toCatalogBookItem(book: PreloadedBookCourse): CatalogBookItem {
 
 export function getPreloadedArticlesForLang(
   langCode: string,
-  source?: "simple-en" | "en-wiki" | "es-wiki"
+  source?: string
 ): PreloadedArticle[] {
   const shortLang = langCode.split("-")[0].toLowerCase();
   return PRELOADED_ARTICLES.filter(
