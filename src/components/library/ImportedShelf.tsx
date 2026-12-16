@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { ArrowRight, FolderLock, Headphones, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Check, FolderLock, Headphones, Loader2, Plus, Share2, Trash2 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { estimateDuration, LessonMetric } from "@/components/library/LessonCards";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
@@ -25,6 +25,11 @@ interface ImportedShelfProps {
   onOpenImport: () => void;
   onDeleteLesson: (e: React.MouseEvent, id: string) => void;
   onDeleteCourse?: (e: React.MouseEvent, slug: string, title: string) => void;
+  onShareCourseToCircle?: (course: CourseRecord) => Promise<void>;
+  onShareAllToCircle?: (courses: CourseRecord[]) => Promise<void>;
+  sharingCourseSlug?: string | null;
+  bulkSharing?: boolean;
+  sharedCourseTitles?: Set<string>;
 }
 
 /**
@@ -54,6 +59,11 @@ export function ImportedShelf({
   onOpenImport,
   onDeleteLesson,
   onDeleteCourse,
+  onShareCourseToCircle,
+  onShareAllToCircle,
+  sharingCourseSlug,
+  bulkSharing = false,
+  sharedCourseTitles,
 }: ImportedShelfProps) {
   const userLessons = useMemo(() => lessons.filter(isUserImportedLesson), [lessons]);
   const shownLessons = expanded ? userLessons : userLessons.slice(0, 6);
@@ -85,7 +95,22 @@ export function ImportedShelf({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onShareAllToCircle && savedCourses.length > 0 && (
+            <button
+              type="button"
+              disabled={bulkSharing || Boolean(sharingCourseSlug)}
+              onClick={() => onShareAllToCircle(savedCourses)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 text-xs font-semibold transition cursor-pointer"
+            >
+              {bulkSharing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5" />
+              )}
+              {isZh ? "一键全部共享到书社" : "Share All to Circle"}
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenImport}
@@ -140,7 +165,53 @@ export function ImportedShelf({
                     {st && <VocabRateBadge stats={st} isZh={isZh} />}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
+                  {onShareCourseToCircle && (() => {
+                    const alreadyShared = sharedCourseTitles?.has(course.title.trim().toLowerCase());
+                    const isSharingThis = sharingCourseSlug === course.slug;
+                    return (
+                      <button
+                        type="button"
+                        disabled={isSharingThis || bulkSharing || alreadyShared}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onShareCourseToCircle(course);
+                        }}
+                        title={
+                          alreadyShared
+                            ? isZh
+                              ? "已共享到私密书社"
+                              : "Already in Circle"
+                            : isZh
+                              ? "一键分享到私密书社"
+                              : "Share to Private Circle"
+                        }
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                          alreadyShared
+                            ? "bg-emerald-50 text-emerald-700 cursor-default"
+                            : "border border-emerald-200/90 bg-emerald-50/70 hover:bg-emerald-700 hover:text-white text-emerald-800"
+                        }`}
+                      >
+                        {isSharingThis ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : alreadyShared ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Share2 className="w-3 h-3" />
+                        )}
+                        <span className="hidden sm:inline">
+                          {alreadyShared
+                            ? isZh
+                              ? "已共享"
+                              : "Shared"
+                            : isZh
+                              ? "分享"
+                              : "Share"}
+                        </span>
+                      </button>
+                    );
+                  })()}
                   {onDeleteCourse && (
                     <button
                       type="button"

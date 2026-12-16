@@ -44,6 +44,8 @@ interface PrivateCircleShelfProps {
   savedCourses: CourseRecord[];
   t: UIStrings;
   isZh: boolean;
+  refreshTick?: number;
+  onCircleStateChange?: (info: { activeCircle: PrivateCircle | null; sharedTitles: Set<string> }) => void;
 }
 
 const LEVEL_CHOICES: { level: LevelName; short: string }[] = [
@@ -89,6 +91,8 @@ export function PrivateCircleShelf({
   savedCourses,
   t,
   isZh,
+  refreshTick = 0,
+  onCircleStateChange,
 }: PrivateCircleShelfProps) {
   const [circles, setCircles] = useState<PrivateCircle[]>([]);
   const [activeCircleId, setActiveCircleId] = useState<string>("");
@@ -136,16 +140,23 @@ export function PrivateCircleShelf({
 
   useEffect(() => {
     if (!activeCircle) {
+      onCircleStateChange?.({ activeCircle: null, sharedTitles: new Set() });
       return;
     }
     let active = true;
     listCircleCourses(activeCircle.id, activeLang.code).then((rows) => {
-      if (active) setCourses(rows);
+      if (active) {
+        setCourses(rows);
+        onCircleStateChange?.({
+          activeCircle,
+          sharedTitles: new Set(rows.map((r) => r.title.trim().toLowerCase())),
+        });
+      }
     });
     return () => {
       active = false;
     };
-  }, [activeCircle, activeLang.code]);
+  }, [activeCircle, activeLang.code, refreshTick, onCircleStateChange]);
 
   async function handleCreateCircle(e: React.FormEvent) {
     e.preventDefault();

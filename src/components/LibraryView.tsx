@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -55,6 +55,7 @@ import {
   setDailyGoal,
   UserActivityStats,
 } from "@/lib/gamification";
+import { PrivateCircle, publishCourseToCircle } from "@/lib/circles";
 import { getBuiltInCoursesForLang } from "@/lib/gradedCourses";
 import { getUIStrings } from "@/lib/i18n";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
@@ -227,6 +228,11 @@ export default function LibraryView({
 
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [savedCourses, setSavedCourses] = useState<CourseRecord[]>([]);
+  const [activeCircle, setActiveCircle] = useState<PrivateCircle | null>(null);
+  const [sharedCircleTitles, setSharedCircleTitles] = useState<Set<string>>(new Set());
+  const [circleRefreshTick, setCircleRefreshTick] = useState(0);
+  const [sharingCourseSlug, setSharingCourseSlug] = useState<string | null>(null);
+  const [bulkSharingCircle, setBulkSharingCircle] = useState(false);
   const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>({});
   const [activity, setActivity] = useState<UserActivityStats>(() =>
     getActivityStats(profile.id, profile.active_target_lang)
@@ -501,6 +507,93 @@ export default function LibraryView({
       isWithinLevelRange(c.level || c.shortLevel, levelRange)
     );
   }, [savedCourses, activeLang.code, levelRange]);
+
+  const handleCircleStateChange = useCallback(
+    (info: { activeCircle: PrivateCircle | null; sharedTitles: Set<string> }) => {
+      setActiveCircle(info.activeCircle);
+      setSharedCircleTitles(info.sharedTitles);
+    },
+    []
+  );
+
+  async function handleShareCourseToCircle(course: CourseRecord) {
+    if (!activeCircle) {
+      window.alert(
+        isZh
+          ? "请先在上方「私密好友书社」创建一个书社或输入邀请码加入，然后再一键分享书籍！"
+          : "Please create or join a Private Reading Circle above first, then click Share!"
+      );
+      return;
+    }
+    setSharingCourseSlug(course.slug);
+    try {
+      const res = await publishCourseToCircle({
+        circleId: activeCircle.id,
+        uploaderId: profile.id,
+        uploaderName: profile.display_name,
+        course,
+      });
+      if (res.error) {
+        window.alert(res.error);
+        return;
+      }
+      setSharedCircleTitles((prev) => new Set(prev).add(course.title.trim().toLowerCase()));
+      setCircleRefreshTick((n) => n + 1);
+    } finally {
+      setSharingCourseSlug(null);
+    }
+  }
+
+  async function handleShareAllCoursesToCircle(coursesToShare: CourseRecord[]) {
+    if (!activeCircle) {
+      window.alert(
+        isZh
+          ? "请先在上方「私密好友书社」创建一个书社或输入邀请码加入，然后再一键批量分享！"
+          : "Please create or join a Private Reading Circle above first!"
+      );
+      return;
+    }
+    const pending = coursesToShare.filter(
+      (c) => !sharedCircleTitles.has(c.title.trim().toLowerCase())
+    );
+    if (pending.length === 0) {
+      window.alert(
+        isZh ? "这些书籍都已经全部共享到书社里啦！" : "All of these courses are already in your circle!"
+      );
+      return;
+    }
+    const ok = window.confirm(
+      isZh
+        ? `确定将这 ${pending.length} 套导入的书籍一键共享到「${activeCircle.name}」书社吗？`
+        : `Share ${pending.length} imported books to "${activeCircle.name}"?`
+    );
+    if (!ok) return;
+
+    setBulkSharingCircle(true);
+    let successCount = 0;
+    try {
+      for (const c of pending) {
+        const res = await publishCourseToCircle({
+          circleId: activeCircle.id,
+          uploaderId: profile.id,
+          uploaderName: profile.display_name,
+          course: c,
+        });
+        if (!res.error) {
+          successCount++;
+          setSharedCircleTitles((prev) => new Set(prev).add(c.title.trim().toLowerCase()));
+        }
+      }
+      setCircleRefreshTick((n) => n + 1);
+      window.alert(
+        isZh
+          ? `成功将 ${successCount} 套书籍共享到「${activeCircle.name}」，好友刷新就能一起精读！`
+          : `Shared ${successCount} books to "${activeCircle.name}"!`
+      );
+    } finally {
+      setBulkSharingCircle(false);
+    }
+  }
 
   function handleDeleteCourse(e: React.MouseEvent, slug: string, title: string) {
     e.preventDefault();
@@ -1053,6 +1146,8 @@ export default function LibraryView({
                           savedCourses={savedCourses}
                           t={t}
                           isZh={isZh}
+                          refreshTick={circleRefreshTick}
+                          onCircleStateChange={handleCircleStateChange}
                         />
                       );
                     } else if (shelfId === "foryou") {
@@ -1085,6 +1180,11 @@ export default function LibraryView({
                           onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
                           onDeleteLesson={handleDelete}
                           onDeleteCourse={handleDeleteCourse}
+                          onShareCourseToCircle={handleShareCourseToCircle}
+                          onShareAllToCircle={handleShareAllCoursesToCircle}
+                          sharingCourseSlug={sharingCourseSlug}
+                          bulkSharing={bulkSharingCircle}
+                          sharedCourseTitles={sharedCircleTitles}
                         />
                       );
                     } else if (shelfId === "guided") {
@@ -1268,6 +1368,11 @@ export default function LibraryView({
                       onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
                       onDeleteLesson={handleDelete}
                       onDeleteCourse={handleDeleteCourse}
+                      onShareCourseToCircle={handleShareCourseToCircle}
+                      onShareAllToCircle={handleShareAllCoursesToCircle}
+                      sharingCourseSlug={sharingCourseSlug}
+                      bulkSharing={bulkSharingCircle}
+                      sharedCourseTitles={sharedCircleTitles}
                     />
                   )}
                   {sourceChip === "podcasts" && (
