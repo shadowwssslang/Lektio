@@ -777,6 +777,10 @@ export function StatsView({
   const [archive, setArchive] = useState<LingqLangHistoryArchive | null>(() =>
     userId ? getLingqHistoryArchive(userId, activeLang.code) : null
   );
+  const [chartType, setChartType] = useState<"line" | "bar">("line");
+  const [chartMetric, setChartMetric] = useState<"reading" | "listening" | "known" | "coins">("reading");
+  const [chartRange, setChartRange] = useState<"6m" | "12m" | "all">("12m");
+  const [hoveredPeriod, setHoveredPeriod] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<{ msg?: string; err?: string }>({});
   const historyInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -809,8 +813,52 @@ export function StatsView({
     100,
     Math.round((activity.todayCoins / Math.max(1, activity.dailyGoal)) * 100)
   );
-  const recentMonths = archive ? archive.monthly.slice(-12) : [];
-  const maxMonthWords = Math.max(1, ...recentMonths.map((m) => m.readingWords));
+  const recentMonths = useMemo(() => {
+    if (!archive) return [];
+    if (chartRange === "6m") return archive.monthly.slice(-6);
+    if (chartRange === "12m") return archive.monthly.slice(-12);
+    return archive.monthly;
+  }, [archive, chartRange]);
+
+  const metricMeta = {
+    reading: {
+      label: isZh ? "阅读词数" : "Words Read",
+      color: "#10b981",
+      format: (v: number) => `${Math.round(v).toLocaleString()} ${isZh ? "词" : "words"}`,
+      get: (m: LingqLangHistoryArchive["monthly"][number]) => m.readingWords,
+    },
+    listening: {
+      label: isZh ? "听力时长" : "Listening",
+      color: "#0284c7",
+      format: (v: number) => `${v.toFixed(1)}h`,
+      get: (m: LingqLangHistoryArchive["monthly"][number]) => m.listeningHours,
+    },
+    known: {
+      label: isZh ? "新增熟词" : "Known Added",
+      color: "#16a34a",
+      format: (v: number) => `+${Math.round(v).toLocaleString()}`,
+      get: (m: LingqLangHistoryArchive["monthly"][number]) => m.knownAdded,
+    },
+    coins: {
+      label: isZh ? "获得金币" : "Coins",
+      color: "#d97706",
+      format: (v: number) => `${Math.round(v).toLocaleString()}`,
+      get: (m: LingqLangHistoryArchive["monthly"][number]) => m.coinsEarned,
+    },
+  }[chartMetric];
+
+  const chartValues = recentMonths.map((m) => metricMeta.get(m));
+  const maxChartVal = Math.max(1, ...chartValues);
+  const formatYM = (period: string) => {
+    const clean = period.replace(/\//g, "-").trim();
+    const parts = clean.split("-");
+    if (parts.length >= 2) return `${parts[0]}-${parts[1].padStart(2, "0")}`;
+    return clean;
+  };
+  const hoveredMonth =
+    recentMonths.find((m) => m.period === hoveredPeriod) ??
+    recentMonths[recentMonths.length - 1] ??
+    null;
 
   return (
     <section className="space-y-6 pt-1 max-w-4xl">
@@ -929,7 +977,9 @@ export function StatsView({
                 {isZh ? "LingQ 全历史累计档案" : "LingQ All-Time Archive"}
               </h2>
               <p className="text-[11px] text-stone-400">
-                {isZh ? `数据快照：${archive.exportedAt}` : `Snapshot: ${archive.exportedAt}`}
+                {isZh
+                  ? `数据快照：${formatYM(archive.exportedAt.slice(0, 7))}`
+                  : `Snapshot: ${formatYM(archive.exportedAt.slice(0, 7))}`}
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[11px] font-semibold tabular-nums">
@@ -999,35 +1049,248 @@ export function StatsView({
           </div>
 
           {recentMonths.length > 0 && (
-            <div className="space-y-2.5 pt-2 border-t border-stone-100">
-              <div className="flex items-center justify-between text-xs font-semibold text-stone-600">
-                <span>{isZh ? "近 12 个月阅读词数走势" : "Last 12 Months Words Read"}</span>
-                <span className="text-[11px] font-normal text-stone-400">
-                  {isZh ? "悬停柱条查看精确数值" : "Hover bars for details"}
-                </span>
-              </div>
-              <div className="h-36 flex items-end gap-1.5 sm:gap-2 pt-3">
-                {recentMonths.map((m) => {
-                  const pct = Math.max(4, Math.round((m.readingWords / maxMonthWords) * 100));
-                  return (
-                    <div
-                      key={m.period}
-                      title={`${m.period}: ${m.readingWords.toLocaleString()} ${isZh ? "词" : "words"} · ${m.listeningHours}h · +${m.knownAdded} ${isZh ? "熟词" : "known"}`}
-                      className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group"
+            <div className="space-y-3.5 pt-3 border-t border-stone-100">
+              {/* Interactive Chart Controls: Metric + Range + Line/Bar Switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-xl bg-stone-100 text-[11px] font-semibold">
+                  {(
+                    [
+                      { id: "reading", label: isZh ? "阅读词数" : "Reading" },
+                      { id: "listening", label: isZh ? "听力时长" : "Listening" },
+                      { id: "known", label: isZh ? "新增熟词" : "Known" },
+                      { id: "coins", label: isZh ? "金币" : "Coins" },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setChartMetric(item.id)}
+                      className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                        chartMetric === item.id
+                          ? "bg-white text-stone-950 shadow-2xs"
+                          : "text-stone-500 hover:text-stone-800"
+                      }`}
                     >
-                      <div className="w-full flex-1 flex items-end">
-                        <div
-                          className="w-full rounded-t-lg bg-emerald-500/80 group-hover:bg-emerald-600 transition-all"
-                          style={{ height: `${pct}%` }}
-                        />
-                      </div>
-                      <span className="text-[10px] text-stone-400 font-mono truncate max-w-full">
-                        {m.period.slice(2)}
-                      </span>
-                    </div>
-                  );
-                })}
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-stone-100 text-[11px] font-semibold">
+                    {(
+                      [
+                        { id: "6m", label: isZh ? "近 6 月" : "6M" },
+                        { id: "12m", label: isZh ? "近 12 月" : "12M" },
+                        { id: "all", label: isZh ? "全部" : "All" },
+                      ] as const
+                    ).map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setChartRange(r.id)}
+                        className={`px-2 py-1 rounded-lg transition cursor-pointer ${
+                          chartRange === r.id
+                            ? "bg-white text-stone-950 shadow-2xs"
+                            : "text-stone-500 hover:text-stone-800"
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-stone-100 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setChartType("line")}
+                      className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                        chartType === "line"
+                          ? "bg-white text-stone-950 shadow-2xs"
+                          : "text-stone-500 hover:text-stone-800"
+                      }`}
+                    >
+                      {isZh ? "折线图" : "Line"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChartType("bar")}
+                      className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                        chartType === "bar"
+                          ? "bg-white text-stone-950 shadow-2xs"
+                          : "text-stone-500 hover:text-stone-800"
+                      }`}
+                    >
+                      {isZh ? "柱状图" : "Bar"}
+                    </button>
+                  </div>
+                </div>
               </div>
+
+              {/* Active / Hovered Month Summary Readout */}
+              {hoveredMonth && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#fafaf9] border border-stone-200/70 text-xs tabular-nums">
+                  <span className="font-bold text-stone-800">
+                    {formatYM(hoveredMonth.period)}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3 text-stone-600">
+                    <span className="font-bold" style={{ color: metricMeta.color }}>
+                      {metricMeta.label}：{metricMeta.format(metricMeta.get(hoveredMonth))}
+                    </span>
+                    <span className="text-stone-300">·</span>
+                    <span>
+                      {isZh ? "阅读" : "Read"} {hoveredMonth.readingWords.toLocaleString()}
+                    </span>
+                    <span>
+                      {isZh ? "听力" : "Listen"} {hoveredMonth.listeningHours}h
+                    </span>
+                    <span>
+                      +{hoveredMonth.knownAdded.toLocaleString()} {isZh ? "熟词" : "known"}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Chart Canvas */}
+              {chartType === "line" ? (
+                <div className="w-full pt-2">
+                  {(() => {
+                    const W = 720;
+                    const H = 180;
+                    const padX = 24;
+                    const padTop = 16;
+                    const padBottom = 14;
+                    const plotW = W - padX * 2;
+                    const plotH = H - padTop - padBottom;
+                    const n = recentMonths.length;
+                    const pts = recentMonths.map((m, i) => {
+                      const val = metricMeta.get(m);
+                      const x = n === 1 ? W / 2 : padX + (i / (n - 1)) * plotW;
+                      const y = padTop + plotH - (val / maxChartVal) * plotH;
+                      return { x, y, val, m };
+                    });
+                    const lineD = pts
+                      .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+                      .join(" ");
+                    const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+
+                    return (
+                      <>
+                        <svg
+                          viewBox={`0 0 ${W} ${H}`}
+                          className="w-full h-44 overflow-visible"
+                          role="img"
+                          aria-label={metricMeta.label}
+                        >
+                          <defs>
+                            <linearGradient id="lektioLineGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor={metricMeta.color} stopOpacity="0.22" />
+                              <stop offset="100%" stopColor={metricMeta.color} stopOpacity="0.01" />
+                            </linearGradient>
+                          </defs>
+                          {/* Subtle horizontal guide lines */}
+                          {[0, 0.5, 1].map((frac) => {
+                            const gy = padTop + plotH * (1 - frac);
+                            return (
+                              <line
+                                key={frac}
+                                x1={padX}
+                                y1={gy}
+                                x2={W - padX}
+                                y2={gy}
+                                stroke="#e7e5e4"
+                                strokeDasharray="3 3"
+                                strokeWidth="1"
+                              />
+                            );
+                          })}
+                          <path d={areaD} fill="url(#lektioLineGrad)" />
+                          <path
+                            d={lineD}
+                            fill="none"
+                            stroke={metricMeta.color}
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          {pts.map((p) => {
+                            const isActive = hoveredMonth?.period === p.m.period;
+                            return (
+                              <g
+                                key={p.m.period}
+                                onMouseEnter={() => setHoveredPeriod(p.m.period)}
+                                className="cursor-pointer"
+                              >
+                                <circle cx={p.x} cy={p.y} r="14" fill="transparent" />
+                                <circle
+                                  cx={p.x}
+                                  cy={p.y}
+                                  r={isActive ? 5.5 : 3.5}
+                                  fill="#ffffff"
+                                  stroke={metricMeta.color}
+                                  strokeWidth={isActive ? 3 : 2}
+                                />
+                              </g>
+                            );
+                          })}
+                        </svg>
+                        <div className="flex items-center justify-between px-2 pt-1 text-[10px] font-mono text-stone-400">
+                          {recentMonths.map((m, idx) => {
+                            const step = recentMonths.length > 12 ? 2 : 1;
+                            const show = idx % step === 0 || idx === recentMonths.length - 1;
+                            return (
+                              <span
+                                key={m.period}
+                                onMouseEnter={() => setHoveredPeriod(m.period)}
+                                className={`cursor-pointer transition ${
+                                  hoveredMonth?.period === m.period
+                                    ? "text-stone-900 font-bold"
+                                    : ""
+                                }`}
+                              >
+                                {show ? formatYM(m.period) : ""}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+              ) : (
+                <div className="h-44 flex items-end gap-1.5 sm:gap-2 pt-3">
+                  {recentMonths.map((m) => {
+                    const val = metricMeta.get(m);
+                    const pct = Math.max(4, Math.round((val / maxChartVal) * 100));
+                    const isActive = hoveredMonth?.period === m.period;
+                    return (
+                      <div
+                        key={m.period}
+                        onMouseEnter={() => setHoveredPeriod(m.period)}
+                        className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end cursor-pointer"
+                      >
+                        <div className="w-full flex-1 flex items-end">
+                          <div
+                            className="w-full rounded-t-lg transition-all"
+                            style={{
+                              height: `${pct}%`,
+                              backgroundColor: metricMeta.color,
+                              opacity: isActive ? 1 : 0.72,
+                            }}
+                          />
+                        </div>
+                        <span
+                          className={`text-[10px] font-mono truncate max-w-full ${
+                            isActive ? "text-stone-900 font-bold" : "text-stone-400"
+                          }`}
+                        >
+                          {formatYM(m.period)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
