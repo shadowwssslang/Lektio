@@ -55,7 +55,7 @@ import {
   setDailyGoal,
   UserActivityStats,
 } from "@/lib/gamification";
-import { PrivateCircle, publishCourseToCircle } from "@/lib/circles";
+import { CircleCourseRecord, PrivateCircle, publishCourseToCircle } from "@/lib/circles";
 import { getBuiltInCoursesForLang } from "@/lib/gradedCourses";
 import { getUIStrings } from "@/lib/i18n";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
@@ -230,6 +230,7 @@ export default function LibraryView({
   const [savedCourses, setSavedCourses] = useState<CourseRecord[]>([]);
   const [activeCircle, setActiveCircle] = useState<PrivateCircle | null>(null);
   const [sharedCircleTitles, setSharedCircleTitles] = useState<Set<string>>(new Set());
+  const [circleCourses, setCircleCourses] = useState<CircleCourseRecord[]>([]);
   const [circleRefreshTick, setCircleRefreshTick] = useState(0);
   const [sharingCourseSlug, setSharingCourseSlug] = useState<string | null>(null);
   const [bulkSharingCircle, setBulkSharingCircle] = useState(false);
@@ -509,9 +510,14 @@ export default function LibraryView({
   }, [savedCourses, activeLang.code, levelRange]);
 
   const handleCircleStateChange = useCallback(
-    (info: { activeCircle: PrivateCircle | null; sharedTitles: Set<string> }) => {
+    (info: {
+      activeCircle: PrivateCircle | null;
+      sharedTitles: Set<string>;
+      courses: CircleCourseRecord[];
+    }) => {
       setActiveCircle(info.activeCircle);
       setSharedCircleTitles(info.sharedTitles);
+      setCircleCourses(info.courses);
     },
     []
   );
@@ -849,6 +855,7 @@ export default function LibraryView({
                   userId={profile.id}
                   activeLang={activeLang}
                   lessons={filteredLessons}
+                  circleCourses={circleCourses}
                   vocabMap={vocabMap}
                   t={t}
                   isZh={effectiveUiLocale.startsWith("zh")}
@@ -1146,6 +1153,7 @@ export default function LibraryView({
                           savedCourses={savedCourses}
                           t={t}
                           isZh={isZh}
+                          levelRange={levelRange}
                           refreshTick={circleRefreshTick}
                           onCircleStateChange={handleCircleStateChange}
                         />

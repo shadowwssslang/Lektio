@@ -6,6 +6,7 @@ import { Headphones, Sparkles } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { estimateDuration } from "@/components/library/LessonCards";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
+import { CircleCourseRecord } from "@/lib/circles";
 import { getDistinctCoverImage } from "@/lib/coverHelper";
 import { getAllOriginalChaptersForLang } from "@/lib/gradedCourses";
 import { UIStrings } from "@/lib/i18n";
@@ -46,6 +47,7 @@ interface SmartRecommendViewProps {
   userId: string;
   activeLang: LanguageConfig;
   lessons: Lesson[];
+  circleCourses?: CircleCourseRecord[];
   vocabMap: Record<string, VocabItem>;
   t: UIStrings;
   isZh: boolean;
@@ -88,6 +90,7 @@ export function SmartRecommendView({
   userId,
   activeLang,
   lessons,
+  circleCourses = [],
   vocabMap,
   t,
   isZh,
@@ -169,6 +172,28 @@ export function SmartRecommendView({
       });
     }
 
+    // 0. Private Circle exclusive courses (ONLY visible to members of the circle!)
+    for (const cc of circleCourses) {
+      for (const ch of cc.chapters.slice(0, 4)) {
+        const title = `${cc.title} — ${ch.title}`;
+        if (seenTitles.has(title) || !ch.content) continue;
+        seenTitles.add(title);
+        const stats = scoreText(ch.content, activeLang.bcp47, vocabMap);
+        items.push({
+          id: `circle-${cc.slug}-${ch.num}`,
+          title,
+          subtitle: cc.uploader_name || cc.author,
+          kind: "stories",
+          kindLabel: isZh ? "私密书社专属" : "Circle Exclusive",
+          content: ch.content,
+          coverUrl: cc.coverImageUrl || getDistinctCoverImage(`rec-circle-${cc.slug}-${ch.num}`),
+          shortLevel: ch.shortLevel || cc.shortLevel || "Int 1",
+          sourceUrl: buildCourseSourceUrl(cc.slug, ch.num),
+          ...stats,
+        });
+      }
+    }
+
     // 4. User's own imported lessons not already represented
     for (const l of lessons) {
       if (seenTitles.has(l.title)) continue;
@@ -190,7 +215,7 @@ export function SmartRecommendView({
     }
 
     return items;
-  }, [activeLang.code, activeLang.bcp47, activeLang.nativeName, lessons, vocabMap, t]);
+  }, [activeLang.code, activeLang.bcp47, activeLang.nativeName, lessons, circleCourses, isZh, vocabMap, t]);
 
   const filteredAndRanked = useMemo(() => {
     const byRange = candidates.filter((c) => isWithinLevelRange(c.shortLevel, levelRange));

@@ -1,6 +1,82 @@
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
 import { CourseChapter, CourseRecord, LevelName } from "./types";
 
+export type CircleCategoryId =
+  | "fantasy"
+  | "mystery"
+  | "podcast_spoken"
+  | "graded_reader"
+  | "biography"
+  | "modern_fiction";
+
+export interface CircleCategoryDef {
+  id: CircleCategoryId;
+  label: string;
+  labelZh: string;
+}
+
+export const CIRCLE_CATEGORIES: CircleCategoryDef[] = [
+  { id: "fantasy", label: "Fantasy & Sci-Fi", labelZh: "奇幻与科幻" },
+  { id: "mystery", label: "Mystery & Thriller", labelZh: "悬疑与侦探" },
+  { id: "graded_reader", label: "Graded Readers", labelZh: "分级读物" },
+  { id: "podcast_spoken", label: "Podcasts & Spoken", labelZh: "播客与口语" },
+  { id: "biography", label: "Biography & Culture", labelZh: "传记与纪实" },
+  { id: "modern_fiction", label: "Modern Fiction", labelZh: "现代小说" },
+];
+
+/**
+ * Automatically classify any uploaded/shared book into a clean modern shelf category
+ * based on explicit `cat:*` tag, title, author, and description.
+ */
+export function inferCircleBookCategory(
+  course: Pick<CourseRecord, "title" | "author" | "description" | "tags">
+): CircleCategoryId {
+  const explicit = (course.tags || []).find((t) => t.startsWith("cat:"));
+  if (explicit) {
+    const id = explicit.slice(4) as CircleCategoryId;
+    if (CIRCLE_CATEGORIES.some((c) => c.id === id)) return id;
+  }
+
+  const hay = `${course.title} ${course.author || ""} ${course.description || ""} ${(course.tags || []).join(" ")}`.toLowerCase();
+
+  if (
+    /harry potter|hogwarts|hobbit|lord of the rings|narnia|dune|magic|wizard|dragon|sci-fi|science fiction|fantasy|percy jackson|hunger games|哈利|魔法|奇幻|科幻/.test(
+      hay
+    )
+  ) {
+    return "fantasy";
+  }
+  if (
+    /murder|agatha|christie|highsmith|strangers on a train|sherlock|holmes|detective|mystery|thriller|crime|killer|gone girl|悬疑|侦探|推理|谋杀/.test(
+      hay
+    )
+  ) {
+    return "mystery";
+  }
+  if (
+    /podcast|6 minute english|britishcouncil|british council|bbc learning|spoken|dialogue|conversation|esl|ielts|toefl|ted talk|播客|口语|对话|听写/.test(
+      hay
+    )
+  ) {
+    return "podcast_spoken";
+  }
+  if (
+    /biography|hepburn|beatles|steve jobs|elon musk|memoir|history|profile|true story|传记|人物|历史|纪实/.test(
+      hay
+    )
+  ) {
+    return "biography";
+  }
+  if (
+    /oxford bookworm|penguin reader|english-e-reader|graded|bookworm|macmillan reader|cambridge english reader|书虫|分级读物/.test(
+      hay
+    )
+  ) {
+    return "graded_reader";
+  }
+  return "modern_fiction";
+}
+
 export interface PrivateCircle {
   id: string;
   name: string;
@@ -299,6 +375,14 @@ export async function publishCourseToCircle(params: {
     .slice(0, 28);
   const slug = `circle-${safeBase || "book"}-${Date.now().toString(36)}`;
   const finalCover = params.coverImageUrl || params.course.coverImageUrl || null;
+  const inferredCat = inferCircleBookCategory(params.course);
+  const mergedTags = Array.from(
+    new Set([
+      ...(params.course.tags || []).filter((t) => !t.startsWith("cat:")),
+      `cat:${inferredCat}`,
+      "circle-shared",
+    ])
+  );
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
@@ -316,7 +400,7 @@ export async function publishCourseToCircle(params: {
         level: params.course.level || "Intermediate 1",
         short_level: params.course.shortLevel || "Int 1",
         cover_image_url: finalCover,
-        tags: params.course.tags || ["circle-shared"],
+        tags: mergedTags,
         chapters: params.course.chapters,
       })
       .select("*")
