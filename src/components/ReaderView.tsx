@@ -32,7 +32,14 @@ import {
   PAPER_THEME_META,
   ReaderAppearance,
   ReaderSettingsPopover,
+  saveReaderAppearance,
 } from "@/components/reader/ReaderSettingsPopover";
+import {
+  containsHanzi,
+  getChinesePinyin,
+  isRubySupportedLang,
+  splitJapaneseRuby,
+} from "@/lib/rubyAnnotator";
 import { WordInspectorPanel } from "@/components/reader/WordInspectorPanel";
 import { SettingsView } from "@/components/settings/SettingsView";
 import {
@@ -133,6 +140,144 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   // Full LingQ Aa Appearance State
   const [appearance, setAppearance] = useState<ReaderAppearance>(DEFAULT_READER_APPEARANCE);
+  const rubyLang = isRubySupportedLang(lesson.language_code);
+  const rubyEnabled = Boolean(rubyLang && appearance.showRubyAnnotation);
+  const [jaFurigana, setJaFurigana] = useState<{
+    readings: Record<string, string>;
+    sentenceReadings: Record<number, Record<string, string>>;
+  }>({ readings: {}, sentenceReadings: {} });
+  const [jaFuriganaLoading, setJaFuriganaLoading] = useState(false);
+
+  const zhPinyinMap = useMemo(() => {
+    if (rubyLang !== "zh" || !appearance.showRubyAnnotation) return {} as Record<string, string>;
+    const map: Record<string, string> = {};
+    for (const s of sentences) {
+      for (const tok of s.tokens) {
+        if (!tok.isWordLike || map[tok.text] || !containsHanzi(tok.text)) continue;
+        const py = getChinesePinyin(tok.text);
+        if (py) map[tok.text] = py;
+      }
+    }
+    return map;
+  }, [rubyLang, appearance.showRubyAnnotation, sentences]);
+
+  useEffect(() => {
+    if (rubyLang !== "ja" || !appearance.showRubyAnnotation) return;
+    let active = true;
+    const cacheKey = `lektio_furigana_v1_${lesson.id}`;
+    if (typeof window !== "undefined") {
+      try {
+        const cached = window.localStorage.getItem(cacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached) as {
+            readings?: Record<string, string>;
+            sentenceReadings?: Record<number, Record<string, string>>;
+          };
+          if (parsed?.readings && Object.keys(parsed.readings).length > 0) {
+            setJaFurigana({
+              readings: parsed.readings,
+              sentenceReadings: parsed.sentenceReadings || {},
+            });
+            return;
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    async function loadFurigana() {
+      setJaFuriganaLoading(true);
+      try {
+        const uniqueKanjiTokens = Array.from(
+          new Set(
+            sentences.flatMap((s) =>
+              s.tokens
+                .filter((tk) => tk.isWordLike && containsHanzi(tk.text))
+                .map((tk) => tk.text)
+            )
+          )
+        );
+        const res = await fetch("/api/furigana", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sentences: sentences.map((s) => s.text),
+            tokens: uniqueKanjiTokens,
+          }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          readings?: Record<string, string>;
+          sentenceReadings?: Record<number, Record<string, string>>;
+        };
+        if (!active) return;
+        const nextVal = {
+          readings: data.readings || {},
+          sentenceReadings: data.sentenceReadings || {},
+        };
+        setJaFurigana(nextVal);
+        if (typeof window !== "undefined" && Object.keys(nextVal.readings).length > 0) {
+          try {
+            window.localStorage.setItem(cacheKey, JSON.stringify(nextVal));
+          } catch {
+            // ignore quota error
+          }
+        }
+      } catch {
+        // silent fallback to plain kanji
+      } finally {
+        if (active) setJaFuriganaLoading(false);
+      }
+    }
+
+    loadFurigana();
+    return () => {
+      active = false;
+    };
+  }, [rubyLang, appearance.showRubyAnnotation, lesson.id, sentences]);
+
+  function toggleRubyAnnotation() {
+    const next = { ...appearance, showRubyAnnotation: !appearance.showRubyAnnotation };
+    saveReaderAppearance(next);
+    setAppearance(next);
+  }
+
+  function renderTokenText(tok: WordToken, sentenceIdx: number) {
+    if (!rubyEnabled || !containsHanzi(tok.text)) return tok.text;
+    if (rubyLang === "zh") {
+      const py = zhPinyinMap[tok.text];
+      if (!py) return tok.text;
+      return (
+        <ruby className="ling-ruby">
+          {tok.text}
+          <rt>{py}</rt>
+        </ruby>
+      );
+    }
+    if (rubyLang === "ja") {
+      const reading =
+        jaFurigana.sentenceReadings[sentenceIdx]?.[tok.text] ||
+        jaFurigana.readings[tok.text];
+      if (!reading) return tok.text;
+      const segments = splitJapaneseRuby(tok.text, reading);
+      return (
+        <>
+          {segments.map((seg, idx) =>
+            seg.ruby ? (
+              <ruby key={idx} className="ling-ruby">
+                {seg.text}
+                <rt>{seg.ruby}</rt>
+              </ruby>
+            ) : (
+              <span key={idx}>{seg.text}</span>
+            )
+          )}
+        </>
+      );
+    }
+    return tok.text;
+  }
   const [aaOpen, setAaOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
@@ -783,7 +928,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   const typographyStyle: React.CSSProperties = {
     fontSize: appearance.fontSize,
-    lineHeight: appearance.lineHeight,
+    lineHeight: rubyEnabled ? Math.max(appearance.lineHeight, 2.35) : appearance.lineHeight,
     wordSpacing: `${appearance.wordSpacing}px`,
     letterSpacing: `${appearance.letterSpacing}px`,
     fontFamily: fontOpt.fontFamily,
@@ -1029,6 +1174,32 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             </Link>
 
             <div className="flex items-center gap-1 relative" ref={aaRef}>
+              {rubyLang && (
+                <button
+                  type="button"
+                  onClick={toggleRubyAnnotation}
+                  className={`h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
+                    appearance.showRubyAnnotation
+                      ? "bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-600/30"
+                      : "hover:bg-black/[0.06] opacity-70 hover:opacity-100"
+                  }`}
+                  title={
+                    rubyLang === "zh"
+                      ? isZhUI
+                        ? "显示/隐藏中文拼音标注"
+                        : "Toggle Chinese Pinyin"
+                      : isZhUI
+                        ? "显示/隐藏日语假名注音 (振り仮名)"
+                        : "Toggle Japanese Furigana"
+                  }
+                >
+                  {rubyLang === "ja" && jaFuriganaLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : null}
+                  <span>{rubyLang === "zh" ? "拼" : "仮名"}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -1042,7 +1213,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               >
                 Aa
               </button>
-              <ReaderSettingsPopover open={aaOpen} value={appearance} onChange={setAppearance} />
+              <ReaderSettingsPopover
+                open={aaOpen}
+                value={appearance}
+                rubyLang={rubyLang}
+                onChange={setAppearance}
+              />
 
               <div className="relative" ref={moreRef}>
                 <button
@@ -1257,7 +1433,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                           }}
                           className={`ling-word ling-status-${st} ${isSelected ? "ling-selected" : ""}`}
                         >
-                          {tok.text}
+                          {renderTokenText(tok, currentSentence.index)}
                         </span>
                       );
                     })}
@@ -1412,7 +1588,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                                         isSelected ? "ling-selected" : ""
                                       }`}
                                     >
-                                      {tok.text}
+                                      {renderTokenText(tok, s.index)}
                                     </span>
                                   );
                                 })}
@@ -1497,7 +1673,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                                   isSelected ? "ling-selected" : ""
                                 }`}
                               >
-                                {tok.text}
+                                {renderTokenText(tok, s.index)}
                               </span>
                             );
                           })}

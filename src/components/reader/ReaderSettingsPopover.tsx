@@ -18,6 +18,7 @@ export interface ReaderAppearance {
   highlightColor: HighlightColorMode;
   showBlueHighlight: boolean;
   showLingqHighlight: boolean;
+  showRubyAnnotation: boolean;
 }
 
 export const DEFAULT_READER_APPEARANCE: ReaderAppearance = {
@@ -32,6 +33,7 @@ export const DEFAULT_READER_APPEARANCE: ReaderAppearance = {
   highlightColor: "green",
   showBlueHighlight: true,
   showLingqHighlight: true,
+  showRubyAnnotation: true,
 };
 
 export interface FontStyleOption {
@@ -150,12 +152,14 @@ export function getFontOption(fontId: string): FontStyleOption {
 interface ReaderSettingsPopoverProps {
   open: boolean;
   value: ReaderAppearance;
+  rubyLang?: "zh" | "ja" | null;
   onChange: (next: ReaderAppearance) => void;
 }
 
 export function ReaderSettingsPopover({
   open,
   value,
+  rubyLang = null,
   onChange,
 }: ReaderSettingsPopoverProps) {
   if (!open) return null;
@@ -425,6 +429,21 @@ export function ReaderSettingsPopover({
               className="accent-slate-900 w-4 h-4 cursor-pointer"
             />
           </label>
+          {rubyLang && (
+            <label className="flex items-center justify-between cursor-pointer pt-1 border-t border-black/[0.06]">
+              <span>
+                {rubyLang === "zh"
+                  ? "Show Pinyin (中文拼音标注)"
+                  : "Show Furigana (日本語振り仮名)"}
+              </span>
+              <input
+                type="checkbox"
+                checked={value.showRubyAnnotation}
+                onChange={(e) => patch({ showRubyAnnotation: e.target.checked })}
+                className="accent-emerald-700 w-4 h-4 cursor-pointer"
+              />
+            </label>
+          )}
         </div>
       </div>
     </div>
