@@ -31,6 +31,10 @@ interface ImportLessonModalProps {
   onSubmit: (title: string, content: string, sourceUrl?: string) => Promise<void>;
   onBulkSubmit?: (items: { title: string; content: string }[]) => Promise<void>;
   onEpubCourseSubmit?: (course: CourseRecord) => Promise<void>;
+  onPrivatePackSubmit?: (
+    courses: CourseRecord[],
+    onProgress: (done: number, total: number) => void
+  ) => Promise<{ coursesCount: number; lessonsAdded: number; error?: string }>;
 }
 
 /** Strip SRT/VTT subtitle timestamps and indices into clean readable text */
@@ -54,6 +58,7 @@ export function ImportLessonModal({
   onSubmit,
   onBulkSubmit,
   onEpubCourseSubmit,
+  onPrivatePackSubmit,
 }: ImportLessonModalProps) {
   const [mode, setMode] = useState<"wizard" | "bulk" | "url" | "youtube">(initialMode);
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -69,8 +74,10 @@ export function ImportLessonModal({
 
   // Bulk files state
   const [bulkItems, setBulkItems] = useState<{ title: string; content: string }[]>([]);
+  const [packProgress, setPackProgress] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const epubInputRef = useRef<HTMLInputElement | null>(null);
+  const packInputRef = useRef<HTMLInputElement | null>(null);
   const bulkInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!open) return null;
@@ -85,6 +92,35 @@ export function ImportLessonModal({
     setImportError("");
     setBulkItems([]);
     onClose();
+  }
+
+  async function handlePrivatePackChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !onPrivatePackSubmit) return;
+    setFetchingRemote(true);
+    setImportError("");
+    setPackProgress("Reading private course pack...");
+    try {
+      const parsed = JSON.parse(await file.text()) as { courses?: CourseRecord[] };
+      const courses = Array.isArray(parsed.courses) ? parsed.courses : [];
+      if (courses.length === 0) {
+        throw new Error("No courses found in this JSON pack.");
+      }
+      const res = await onPrivatePackSubmit(courses, (done, total) => {
+        setPackProgress(`Uploading private lessons to your cloud account: ${done} / ${total}...`);
+      });
+      if (res.error) {
+        setImportError(res.error);
+      } else {
+        resetAndClose();
+      }
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Failed to import private pack.");
+    } finally {
+      setFetchingRemote(false);
+      setPackProgress("");
+    }
   }
 
   async function handleEpubChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -415,6 +451,13 @@ export function ImportLessonModal({
                 onChange={handleEpubChange}
                 className="hidden"
               />
+              <input
+                ref={packInputRef}
+                type="file"
+                accept=".json"
+                onChange={handlePrivatePackChange}
+                className="hidden"
+              />
               {importError && (
                 <div className="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
                   {importError}
@@ -423,7 +466,7 @@ export function ImportLessonModal({
               {fetchingRemote && (
                 <div className="px-3.5 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-semibold text-blue-700 flex items-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Parsing .epub chapters...
+                  {packProgress || "Parsing .epub chapters..."}
                 </div>
               )}
 
@@ -463,6 +506,16 @@ export function ImportLessonModal({
                     <Upload className="w-4 h-4 text-amber-600" />
                     Bulk Lesson Import
                   </button>
+                  {onPrivatePackSubmit && (
+                    <button
+                      type="button"
+                      onClick={() => packInputRef.current?.click()}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 hover:border-emerald-400 text-xs font-bold text-emerald-900 transition cursor-pointer"
+                    >
+                      <Upload className="w-4 h-4 text-emerald-700" />
+                      导入私有课程包 (.json · 仅本人可见)
+                    </button>
+                  )}
                 </div>
 
                 {/* Col 2: Streaming Platforms */}

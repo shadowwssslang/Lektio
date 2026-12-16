@@ -701,6 +701,88 @@ export async function bulkImportVocabItems(params: {
   return { imported: total, failedBatches: 0 };
 }
 
+export async function bulkImportPrivateCourses(params: {
+  userId: string;
+  courses: CourseRecord[];
+  onProgress?: (done: number, total: number) => void;
+}): Promise<{ coursesCount: number; lessonsAdded: number; error?: string }> {
+  const rows: Array<{
+    user_id: string;
+    language_code: string;
+    title: string;
+    content: string;
+    source_url: string;
+    audio_url: string | null;
+    voice_id: string | null;
+    word_count: number;
+    is_public: boolean;
+  }> = [];
+
+  for (const course of params.courses) {
+    saveUserCourse(params.userId, course);
+    const langCfg = getLanguageConfig(course.language_code || "en");
+    const existing = await listLessons(params.userId, course.language_code || "en");
+    const existingUrls = new Set(existing.map((l) => l.source_url).filter(Boolean));
+
+    for (const ch of course.chapters || []) {
+      const sourceUrl = buildCourseSourceUrl(course.slug, ch.num);
+      if (existingUrls.has(sourceUrl)) continue;
+      const content = (ch.content || "").trim();
+      if (!content) continue;
+      rows.push({
+        user_id: params.userId,
+        language_code: course.language_code || "en",
+        title: `${course.title} — ${ch.title}`,
+        content,
+        source_url: sourceUrl,
+        audio_url: ch.audioUrl ?? null,
+        voice_id: langCfg.voices[0]?.id || null,
+        word_count: countWords(content, langCfg.bcp47),
+        is_public: false,
+      });
+    }
+  }
+
+  const total = rows.length;
+  if (total === 0) {
+    return { coursesCount: params.courses.length, lessonsAdded: 0 };
+  }
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const BATCH = 20;
+    let added = 0;
+    let lastError: string | undefined;
+    for (let i = 0; i < total; i += BATCH) {
+      const slice = rows.slice(i, i + BATCH);
+      const { error } = await supabase.from("lessons").insert(slice);
+      if (error) {
+        lastError = error.message;
+      } else {
+        added += slice.length;
+      }
+      params.onProgress?.(Math.min(i + slice.length, total), total);
+    }
+    return { coursesCount: params.courses.length, lessonsAdded: added, error: lastError };
+  }
+
+  // Local Demo fallback
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    await createLesson({
+      userId: r.user_id,
+      languageCode: r.language_code,
+      title: r.title,
+      content: r.content,
+      sourceUrl: r.source_url,
+      audioUrl: r.audio_url,
+      voiceId: r.voice_id,
+    });
+    params.onProgress?.(i + 1, total);
+  }
+  return { coursesCount: params.courses.length, lessonsAdded: rows.length };
+}
+
 function computeNextReviewAt(status: VocabStatus): string | null {
   const now = Date.now();
   const hoursByStatus: Record<number, number> = {

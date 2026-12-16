@@ -56,12 +56,14 @@ import {
   getEffectiveUILocale,
 } from "@/lib/preferences";
 import {
+  bulkImportPrivateCourses,
   createLesson,
   createSampleLesson,
   deduplicateUserLessons,
   deleteLesson,
   ensureStarterLibrarySeeded,
   getVocabMap,
+  listLessons,
   listSavedCourses,
   openOrCreateCourseChapter,
   saveUserCourse,
@@ -1113,6 +1115,17 @@ export default function LibraryView({
         onSubmit={handleCreateLesson}
         onBulkSubmit={handleBulkCreateLessons}
         onEpubCourseSubmit={handleEpubCourseSubmit}
+        onPrivatePackSubmit={async (courses, onProgress) => {
+          const res = await bulkImportPrivateCourses({
+            userId: profile.id,
+            courses,
+            onProgress,
+          });
+          setSavedCourses(listSavedCourses(profile.id, profile.active_target_lang));
+          const refreshed = await listLessons(profile.id, profile.active_target_lang);
+          setLessons(refreshed);
+          return res;
+        }}
       />
     </div>
   );
