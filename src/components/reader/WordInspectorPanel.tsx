@@ -33,6 +33,7 @@ interface WordInspectorPanelProps {
   uiLocale: UILocale;
   isZh?: boolean;
   onTabChange: (tab: "list" | "detail") => void;
+  onClosePanel?: () => void;
   onChangeLookupLocale?: (locale: UILocale) => void;
   lessonVocabList: VocabItem[];
   selectedToken: { token: WordToken; sentenceText: string; isPhrase?: boolean } | null;
@@ -89,6 +90,7 @@ export function WordInspectorPanel({
   uiLocale,
   isZh = false,
   onTabChange,
+  onClosePanel,
   onChangeLookupLocale,
   lessonVocabList,
   selectedToken,
@@ -177,11 +179,16 @@ export function WordInspectorPanel({
         .filter(Boolean)
     : [];
 
-  // TAB 2: Exact LingQ Floating White Word Card
+  // TAB 2: Exact LingQ Floating White Word Card (Desktop sidebar / Mobile Bottom Sheet)
   if (activeTab === "detail" && selectedToken) {
     return (
-      <aside className="w-full lg:w-[348px] shrink-0 h-full min-h-0 flex flex-col pt-2 pb-2 px-4 lg:pl-2 lg:pr-5">
-        <div className="bg-white text-slate-900 rounded-2xl border border-black/[0.08] shadow-[0_6px_28px_rgba(0,0,0,0.07)] overflow-hidden flex flex-col h-full">
+      <>
+        <div
+          onClick={() => onClosePanel?.()}
+          className="lg:hidden fixed inset-0 bg-black/30 backdrop-blur-[1px] z-30"
+        />
+        <aside className="fixed inset-x-0 bottom-0 z-40 h-[68vh] px-2 pb-2 lg:static lg:z-auto lg:w-[348px] lg:h-full lg:pt-2 lg:pb-2 lg:pl-2 lg:pr-5 shrink-0 min-h-0 flex flex-col">
+        <div className="bg-white text-slate-900 rounded-2xl border border-black/[0.08] shadow-[0_6px_28px_rgba(0,0,0,0.14)] lg:shadow-[0_6px_28px_rgba(0,0,0,0.07)] overflow-hidden flex flex-col h-full">
           {/* Header: Word + Speaker + Close (Exact LingQ Top Row) */}
           <div className="px-4 py-3.5 border-b border-black/[0.06] flex items-center justify-between gap-2">
             <h2 className="text-[17px] font-bold text-slate-900 truncate">
@@ -199,8 +206,14 @@ export function WordInspectorPanel({
               </button>
               <button
                 type="button"
-                onClick={() => onTabChange("list")}
-                title={isZh ? "返回词表" : "Close"}
+                onClick={() => {
+                  if (typeof window !== "undefined" && window.innerWidth < 1024 && onClosePanel) {
+                    onClosePanel();
+                  } else {
+                    onTabChange("list");
+                  }
+                }}
+                title={isZh ? "关闭" : "Close"}
                 className="p-1.5 rounded-full hover:bg-black/[0.05] hover:text-slate-950 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -525,13 +538,19 @@ export function WordInspectorPanel({
           </div>
         </div>
       </aside>
+      </>
     );
   }
 
-  // TAB 1: LingQ Page Vocabulary List (Floating White Card)
+  // TAB 1: LingQ Page Vocabulary List (Desktop floating card / Mobile Bottom Sheet)
   return (
-    <aside className="w-full lg:w-[348px] shrink-0 h-full min-h-0 flex flex-col pt-2 pb-2 px-4 lg:pl-2 lg:pr-5">
-      <div className="bg-white text-slate-900 rounded-2xl border border-black/[0.08] shadow-[0_6px_28px_rgba(0,0,0,0.07)] overflow-hidden flex flex-col h-full">
+    <>
+      <div
+        onClick={() => onClosePanel?.()}
+        className="lg:hidden fixed inset-0 bg-black/30 backdrop-blur-[1px] z-30"
+      />
+      <aside className="fixed inset-x-0 bottom-0 z-40 h-[68vh] px-2 pb-2 lg:static lg:z-auto lg:w-[348px] lg:h-full lg:pt-2 lg:pb-2 lg:pl-2 lg:pr-5 shrink-0 min-h-0 flex flex-col">
+      <div className="bg-white text-slate-900 rounded-2xl border border-black/[0.08] shadow-[0_6px_28px_rgba(0,0,0,0.14)] lg:shadow-[0_6px_28px_rgba(0,0,0,0.07)] overflow-hidden flex flex-col h-full">
         <div className="px-4 py-3 border-b border-black/[0.06] flex items-center justify-between">
           <div className="flex items-center gap-1 bg-[#f3f3f1] p-0.5 rounded-lg">
             <button
@@ -560,7 +579,19 @@ export function WordInspectorPanel({
             </button>
           </div>
 
-          <MoreVertical className="w-4 h-4 text-slate-400" />
+          <div className="flex items-center gap-1">
+            {onClosePanel && (
+              <button
+                type="button"
+                onClick={onClosePanel}
+                title={isZh ? "关闭" : "Close"}
+                className="lg:hidden p-1.5 rounded-full hover:bg-black/[0.05] text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+            <MoreVertical className="w-4 h-4 text-slate-400" />
+          </div>
         </div>
 
         <div className="flex-1 flex flex-col min-h-0">
@@ -697,5 +728,6 @@ export function WordInspectorPanel({
         </div>
       </div>
     </aside>
+    </>
   );
 }

@@ -150,6 +150,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [textLayout, setTextLayout] = useState<TextLayoutMode>("paragraphs");
   const [panelOpen, setPanelOpen] = useState(true);
   const [panelTab, setPanelTab] = useState<"list" | "detail">("list");
+
+  // Auto-collapse right vocabulary panel on mobile/tablet so article text fills the screen cleanly
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      setPanelOpen(false);
+    }
+  }, []);
   const [overlayModal, setOverlayModal] = useState<"none" | "settings" | "stats" | "help">("none");
 
   // Smart word-budget pagination for Page Mode (~220 words per page, never splitting a sentence)
@@ -530,9 +537,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     setSelectedToken({ token, sentenceText, isPhrase });
     setActiveSentenceIdx(token.sentenceIndex);
 
-    // Exact LingQ behavior (Video 00:39-00:43):
-    // When right sidebar is open -> show in sidebar; when collapsed -> show inline Micro Pop-up right on the word!
-    if (panelOpen) {
+    // Mobile (<1024px): open bottom-sheet word card cleanly; Desktop: sidebar or inline popup
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 1024;
+    if (isMobile) {
+      setPanelOpen(true);
+      setPanelTab("detail");
+      setInlineAnchor(null);
+    } else if (panelOpen) {
       setPanelTab("detail");
       setInlineAnchor(null);
     } else if (anchor) {
@@ -1616,6 +1627,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           uiLocale={effectiveTranslationLocale}
           isZh={isZhUI}
           onTabChange={setPanelTab}
+          onClosePanel={() => setPanelOpen(false)}
           onChangeLookupLocale={setLookupLocaleOverride}
           lessonVocabList={lessonVocabList}
           selectedToken={selectedToken}
