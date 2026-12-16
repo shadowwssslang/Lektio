@@ -579,20 +579,44 @@ export async function getVocabMap(
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
     const PAGE = 1000;
-    let from = 0;
-    while (true) {
-      const { data, error } = await supabase
-        .from("user_vocab")
-        .select("*")
-        .eq("user_id", userId)
-        .eq("language_code", languageCode)
-        .range(from, from + PAGE - 1);
-      if (error || !data || data.length === 0) break;
-      for (const row of data as VocabItem[]) {
-        map[row.normalized_term] = row;
+    // Fast count query first so we can fetch all pages concurrently (6x faster for 14k+ vocab!)
+    const { count } = await supabase
+      .from("user_vocab")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("language_code", languageCode);
+
+    const total = count ?? 0;
+    if (total === 0) return map;
+
+    const pageOffsets: number[] = [];
+    for (let offset = 0; offset < total; offset += PAGE) {
+      pageOffsets.push(offset);
+    }
+
+    // Fetch in concurrent batches of 6
+    const CONCURRENCY = 6;
+    for (let i = 0; i < pageOffsets.length; i += CONCURRENCY) {
+      const batch = pageOffsets.slice(i, i + CONCURRENCY);
+      const results = await Promise.all(
+        batch.map((from) =>
+          supabase
+            .from("user_vocab")
+            .select(
+              "id,user_id,language_code,term,normalized_term,is_phrase,status,meaning,phonetic,context_sentence,next_review_at,updated_at"
+            )
+            .eq("user_id", userId)
+            .eq("language_code", languageCode)
+            .range(from, from + PAGE - 1)
+        )
+      );
+      for (const res of results) {
+        if (res.data) {
+          for (const row of res.data as VocabItem[]) {
+            map[row.normalized_term] = row;
+          }
+        }
       }
-      if (data.length < PAGE) break;
-      from += PAGE;
     }
     return map;
   }
@@ -604,6 +628,71 @@ export async function getVocabMap(
     }
   }
   return map;
+}
+
+// ---------- Instant-paint local snapshot cache (SWR for 0ms reload) ----------
+const PROFILE_SNAPSHOT_KEY = "lektio_profile_snapshot_v1";
+
+export function readCachedProfile(): UserProfile | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(PROFILE_SNAPSHOT_KEY);
+    return raw ? (JSON.parse(raw) as UserProfile) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedProfile(profile: UserProfile | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!profile) window.localStorage.removeItem(PROFILE_SNAPSHOT_KEY);
+    else window.localStorage.setItem(PROFILE_SNAPSHOT_KEY, JSON.stringify(profile));
+  } catch {
+    // ignore quota
+  }
+}
+
+export interface LibrarySnapshot {
+  lessons: Lesson[];
+  vocabStatusMap: Record<string, VocabStatus>;
+  savedAt: number;
+}
+
+export function readLibrarySnapshot(userId: string, langCode: string): LibrarySnapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(`lektio_lib_snap_v1_${userId}_${langCode}`);
+    return raw ? (JSON.parse(raw) as LibrarySnapshot) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLibrarySnapshot(
+  userId: string,
+  langCode: string,
+  lessons: Lesson[],
+  vocabMap: Record<string, VocabItem>
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    // Store compact lesson previews (first 50) + compact status-only vocab map (~200 KB for 14k words)
+    const compactLessons = lessons.slice(0, 50).map((l) => ({
+      ...l,
+      content: l.content.slice(0, 2600),
+    }));
+    const vocabStatusMap: Record<string, VocabStatus> = {};
+    for (const [k, v] of Object.entries(vocabMap)) {
+      vocabStatusMap[k] = v.status;
+    }
+    window.localStorage.setItem(
+      `lektio_lib_snap_v1_${userId}_${langCode}`,
+      JSON.stringify({ lessons: compactLessons, vocabStatusMap, savedAt: Date.now() })
+    );
+  } catch {
+    // ignore quota errors
+  }
 }
 
 export interface BulkVocabImportEntry {

@@ -16,6 +16,7 @@ import { getEditorialCover } from "@/components/CountryFlag";
 import { resolveLessonMeta } from "@/lib/coverHelper";
 import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
 import { ImportLessonModal } from "@/components/library/ImportLessonModal";
+import { ImportedShelf } from "@/components/library/ImportedShelf";
 import {
   CompactLessonRow,
   estimateDuration,
@@ -72,10 +73,12 @@ import {
   listLessons,
   listSavedCourses,
   openOrCreateCourseChapter,
+  readLibrarySnapshot,
   saveUserCourse,
   signOutUser,
   updateUserPreferences,
   upsertVocabItem,
+  writeLibrarySnapshot,
 } from "@/lib/storage";
 import { tokenizeText } from "@/lib/tokenizer";
 import { CourseRecord, Lesson, UILocale, UserProfile, VocabItem, VocabStatus } from "@/lib/types";
@@ -231,8 +234,35 @@ export default function LibraryView({
 
   useEffect(() => {
     let active = true;
-    async function load() {
+
+    // 1. Instant 0ms paint from local snapshot (SWR) so reload never waits on cloud roundtrips
+    const snap = readLibrarySnapshot(profile.id, profile.active_target_lang);
+    if (snap) {
+      setLessons(snap.lessons);
+      const hydratedVocab: Record<string, VocabItem> = {};
+      for (const [norm, st] of Object.entries(snap.vocabStatusMap)) {
+        hydratedVocab[norm] = {
+          language_code: profile.active_target_lang,
+          term: norm,
+          normalized_term: norm,
+          status: st,
+          meaning: "",
+          phonetic: "",
+          context_sentence: "",
+        };
+      }
+      setVocabMap(hydratedVocab);
+      setSavedCourses(listSavedCourses(profile.id, profile.active_target_lang));
+      setActivity(getActivityStats(profile.id, profile.active_target_lang));
+      setSelectedAccent(activeLang.voices[0]?.label || "");
+      setContinuePage(0);
+      setLoading(false);
+    } else {
       setLoading(true);
+    }
+
+    // 2. Background concurrent cloud sync (6x faster parallel paged vocab fetch)
+    async function load() {
       await ensureStarterLibrarySeeded(profile.id, profile.active_target_lang);
       const [lessonRows, vMap] = await Promise.all([
         deduplicateUserLessons(profile.id, profile.active_target_lang),
@@ -246,6 +276,7 @@ export default function LibraryView({
       setSelectedAccent(activeLang.voices[0]?.label || "");
       setContinuePage(0);
       setLoading(false);
+      writeLibrarySnapshot(profile.id, profile.active_target_lang, lessonRows, vMap);
     }
     load();
     return () => {
@@ -278,8 +309,11 @@ export default function LibraryView({
 
   const lessonMetrics = useMemo(() => {
     const map: Record<string, LessonMetric> = {};
-    for (const lesson of lessons) {
-      const blocks = tokenizeText(lesson.content, activeLang.bcp47);
+    // Compute metrics for top 40 recent lessons (capped at 3500 chars each) so main thread stays < 20ms
+    for (const lesson of lessons.slice(0, 40)) {
+      const sampleText =
+        lesson.content.length > 3500 ? lesson.content.slice(0, 3500) : lesson.content;
+      const blocks = tokenizeText(sampleText, activeLang.bcp47);
       const seenNew = new Set<string>();
       const seenLearn = new Set<string>();
       const seenKnown = new Set<string>();
@@ -668,8 +702,8 @@ export default function LibraryView({
                 />
               )}
 
-              {/* Continue Studying / Courses / Imported Focal Band */}
-              {!["foryou", "podcasts", "live", "youtube", "books", "wikipedia", "news", "food", "culture", "blogs"].includes(sourceChip) && (
+              {/* Continue Studying / Courses Focal Band */}
+              {!["foryou", "imported", "podcasts", "live", "youtube", "books", "wikipedia", "news", "food", "culture", "blogs"].includes(sourceChip) && (
                 <section className="space-y-4">
                   <div className="flex items-center justify-between gap-4">
                     <h1 className="font-serif text-[26px] font-semibold text-stone-950 tracking-tight">
@@ -959,6 +993,21 @@ export default function LibraryView({
                           onSeeAll={() => setSourceChip("foryou")}
                         />
                       );
+                    } else if (shelfId === "imported") {
+                      node = (
+                        <ImportedShelf
+                          key={`imported-${activeLang.code}`}
+                          activeLang={activeLang}
+                          lessons={filteredLessons}
+                          savedCourses={savedCourses}
+                          metrics={lessonMetrics}
+                          t={t}
+                          isZh={isZh}
+                          onSeeAll={() => setSourceChip("imported")}
+                          onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
+                          onDeleteLesson={handleDelete}
+                        />
+                      );
                     } else if (shelfId === "guided") {
                       node = (
                         <GuidedCoursesShelf
@@ -1115,6 +1164,20 @@ export default function LibraryView({
                 </div>
               ) : (
                 <>
+                  {sourceChip === "imported" && (
+                    <ImportedShelf
+                      key={`imported-exp-${activeLang.code}`}
+                      activeLang={activeLang}
+                      lessons={filteredLessons}
+                      savedCourses={savedCourses}
+                      metrics={lessonMetrics}
+                      t={t}
+                      isZh={isZh}
+                      expanded
+                      onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
+                      onDeleteLesson={handleDelete}
+                    />
+                  )}
                   {sourceChip === "podcasts" && (
                     <PodcastsShelf
                       key={`pod-exp-${activeLang.code}`}

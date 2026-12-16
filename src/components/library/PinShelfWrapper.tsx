@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Pin } from "lucide-react";
 
 export type ShelfId =
   | "foryou"
+  | "imported"
   | "guided"
   | "podcasts"
   | "ministories"
@@ -18,6 +19,7 @@ export type ShelfId =
 
 export const DEFAULT_SHELF_ORDER: ShelfId[] = [
   "foryou",
+  "imported",
   "guided",
   "podcasts",
   "ministories",

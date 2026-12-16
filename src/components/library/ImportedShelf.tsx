@@ -1,0 +1,205 @@
+"use client";
+
+import { useMemo } from "react";
+import Link from "next/link";
+import { ArrowRight, FolderLock, Headphones, Plus, Trash2 } from "lucide-react";
+import { getEditorialCover } from "@/components/CountryFlag";
+import { estimateDuration, LessonMetric } from "@/components/library/LessonCards";
+import { resolveLessonMeta } from "@/lib/coverHelper";
+import { UIStrings } from "@/lib/i18n";
+import { LanguageConfig } from "@/lib/languages";
+import { CourseRecord, Lesson } from "@/lib/types";
+
+interface ImportedShelfProps {
+  activeLang: LanguageConfig;
+  lessons: Lesson[];
+  savedCourses: CourseRecord[];
+  metrics: Record<string, LessonMetric>;
+  t: UIStrings;
+  isZh: boolean;
+  expanded?: boolean;
+  onSeeAll?: () => void;
+  onOpenImport: () => void;
+  onDeleteLesson: (e: React.MouseEvent, id: string) => void;
+}
+
+/**
+ * Determine if a lesson was imported by the user themselves (private course pack,
+ * manual paste/file/EPUB, browser extension, URL/YouTube import) vs system built-in catalog.
+ */
+export function isUserImportedLesson(lesson: Lesson): boolean {
+  const url = (lesson.source_url || "").trim();
+  if (!url) return true;
+  if (url.startsWith("lingflow://private/")) return true;
+  if (url.startsWith("lingflow://course/")) return false;
+  if (url.startsWith("lingflow://wiki/")) return false;
+  if (url.startsWith("lingflow://topic/")) return false;
+  return true;
+}
+
+export function ImportedShelf({
+  activeLang,
+  lessons,
+  savedCourses,
+  metrics,
+  t,
+  isZh,
+  expanded = false,
+  onSeeAll,
+  onOpenImport,
+  onDeleteLesson,
+}: ImportedShelfProps) {
+  const userLessons = useMemo(() => lessons.filter(isUserImportedLesson), [lessons]);
+  const shownLessons = expanded ? userLessons : userLessons.slice(0, 6);
+  const shownCourses = expanded ? savedCourses : savedCourses.slice(0, 6);
+  const totalCount = userLessons.length + savedCourses.length;
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+              {isZh ? "我的导入课程" : "My Imported Courses"}
+            </h2>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold">
+              <FolderLock className="w-3 h-3" />
+              {isZh ? "仅本人可见" : "Private"}
+            </span>
+          </div>
+          <p className="text-xs text-stone-500 mt-1">
+            {isZh
+              ? `只展示你自己导入的 ${activeLang.nativeName} 私有课程包、EPUB、网页、YouTube 与文本课文（共 ${userLessons.length} 篇）。`
+              : `Only your own imported ${activeLang.nativeName} lessons, private packs, EPUBs, and web/YouTube imports (${userLessons.length} lessons).`}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenImport}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {isZh ? "导入新课程" : "Import"}
+          </button>
+          {onSeeAll && !expanded && totalCount > 0 && (
+            <button
+              type="button"
+              onClick={onSeeAll}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
+            >
+              {t.seeAll} ({userLessons.length})
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {shownCourses.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {shownCourses.map((course) => {
+            const cover = getEditorialCover(`my-course-${course.slug}`);
+            return (
+              <Link
+                key={course.slug}
+                href={`/courses/${course.slug}?lang=${activeLang.code}`}
+                className="group bg-white border border-stone-200/80 rounded-2xl p-3.5 hover:border-stone-300 hover:shadow-sm transition flex items-center gap-3.5"
+              >
+                <div
+                  className={`relative w-16 h-16 rounded-xl ${cover.bg} overflow-hidden shrink-0 flex items-center justify-center`}
+                >
+                  {course.coverImageUrl && (
+                    <img
+                      src={course.coverImageUrl}
+                      alt={course.title}
+                      className="w-full h-full object-cover"
+                    />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold text-sm text-stone-950 group-hover:text-emerald-800 transition line-clamp-1">
+                    {course.title}
+                  </h3>
+                  <p className="text-[11px] text-stone-500 mt-0.5 line-clamp-1">
+                    {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-emerald-700 shrink-0" />
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      {shownLessons.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-stone-300/80 bg-stone-50/60 p-8 text-center space-y-2.5">
+          <p className="text-xs text-stone-600">
+            {isZh
+              ? `你在 ${activeLang.nativeName} 下还没有手动导入过课程，点击上方「导入新课程」或使用浏览器扩展一键导入吧。`
+              : `No personal imported lessons in ${activeLang.nativeName} yet. Click Import above or use the browser extension.`}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+          {shownLessons.map((lesson) => {
+            const m = metrics[lesson.id];
+            const cover = getEditorialCover(`imp-${lesson.id}-${lesson.title}`);
+            const meta = resolveLessonMeta(lesson);
+            return (
+              <Link
+                key={lesson.id}
+                href={`/lessons/${lesson.id}`}
+                className="group bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col"
+              >
+                <div
+                  className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}
+                >
+                  <img
+                    src={meta.coverImage}
+                    alt={lesson.title}
+                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                  <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/75 text-white text-[10px] font-semibold">
+                    {lesson.audio_url ? "MP3" : `${lesson.word_count}w`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => onDeleteLesson(e, lesson.id)}
+                    title={t.delete}
+                    className="relative z-10 p-1 rounded-md bg-stone-950/55 hover:bg-red-600 text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+
+                <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+                  <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                    {lesson.title}
+                  </h3>
+                  <div className="flex items-center justify-between text-[11px] text-stone-500 pt-1.5 border-t border-stone-100 tabular-nums">
+                    {m ? (
+                      <span className="font-semibold text-stone-700">
+                        {isZh ? `生词 ${m.unknownTotalPct}%` : `Unk ${m.unknownTotalPct}%`}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <Headphones className="w-3 h-3 text-stone-400" />
+                        {estimateDuration(lesson.word_count)}
+                      </span>
+                    )}
+                    <span className="font-semibold text-emerald-700">{t.readNow} →</span>
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

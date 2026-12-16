@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import AuthView from "@/components/AuthView";
 import LibraryView from "@/components/LibraryView";
-import { getCurrentProfile } from "@/lib/storage";
+import { getCurrentProfile, readCachedProfile, writeCachedProfile } from "@/lib/storage";
 import { UserProfile } from "@/lib/types";
 
 export default function HomePage() {
@@ -11,29 +11,50 @@ export default function HomePage() {
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
+    // 0ms instant hydration from local profile snapshot so reload never blocks on a blank spinner
+    const cached = readCachedProfile();
+    if (cached) {
+      setProfile(cached);
+      setChecking(false);
+    }
+
     getCurrentProfile().then((p) => {
       setProfile(p);
+      writeCachedProfile(p);
       setChecking(false);
     });
   }, []);
 
   if (checking) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-slate-400">
-        Loading LingFlow...
+      <div className="min-h-screen flex items-center justify-center text-sm text-stone-400">
+        Loading Lektio...
       </div>
     );
   }
 
   if (!profile) {
-    return <AuthView onAuthenticated={(p) => setProfile(p)} />;
+    return (
+      <AuthView
+        onAuthenticated={(p) => {
+          writeCachedProfile(p);
+          setProfile(p);
+        }}
+      />
+    );
   }
 
   return (
     <LibraryView
       profile={profile}
-      onProfileChange={(next) => setProfile(next)}
-      onSignedOut={() => setProfile(null)}
+      onProfileChange={(next) => {
+        writeCachedProfile(next);
+        setProfile(next);
+      }}
+      onSignedOut={() => {
+        writeCachedProfile(null);
+        setProfile(null);
+      }}
     />
   );
 }
