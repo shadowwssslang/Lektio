@@ -5,7 +5,7 @@ export const ENGLISH_GRADED_COURSES: CourseRecord[] = [
     slug: "en-beg1-maple-street",
     language_code: "en",
     title: "Everyday Moments on Maple Street",
-    author: "LingFlow Originals",
+    author: "Lektio Originals",
     description:
       "Clear, natural everyday stories for Beginner 1 learners. High-frequency verbs, simple sentences, and practical daily situations ideal for shadowing.",
     level: "Beginner 1",
@@ -65,7 +65,7 @@ export const ENGLISH_GRADED_COURSES: CourseRecord[] = [
     slug: "en-beg2-new-city",
     language_code: "en",
     title: "New Job, New City",
-    author: "LingFlow Originals",
+    author: "Lektio Originals",
     description:
       "A connected Beginner 2 story arc following David as he leaves an office job to manage a railway bookshop in a coastal city. Great for past tense and phrasal verbs.",
     level: "Beginner 2",
@@ -116,7 +116,7 @@ export const ENGLISH_GRADED_COURSES: CourseRecord[] = [
     slug: "en-int1-lighthouse-notebook",
     language_code: "en",
     title: "The Lighthouse Keeper's Notebook",
-    author: "LingFlow Originals",
+    author: "Lektio Originals",
     description:
       "An Intermediate 1 mystery set in a quiet seaside town. Designed to expand descriptive vocabulary, dialogue nuances, and reading stamina.",
     level: "Intermediate 1",
@@ -271,6 +271,192 @@ export const ENGLISH_GRADED_COURSES: CourseRecord[] = [
         likes: 488,
         content:
           "Returning after ten years to a place one once knew intimately is an exercise in double vision. The promenade looks narrower than memory insisted; the stone breakwater has weathered into a softer shade of slate, yet the salt tang carried off the harbor instantly collapses the intervening decade.\n\nWe tend to imagine nostalgia as a longing for vanished scenery, when in truth it is usually a conversation with an earlier version of ourselves. Standing beside the sea wall, watching fishing trawlers rock against their moorings, one notices both what has endured and what has quietly been outgrown.\n\nThe tide neither hurries nor apologizes. It simply withdraws, reveals the contours of the shore, and returns with fresh water—offering, to anyone willing to look closely, an unsentimental lesson in renewal.",
+      },
+    ],
+  },
+  {
+    slug: "en-beg1-flat-4b-london",
+    language_code: "en",
+    title: "Flat 4B: First Week in London",
+    author: "Lektio Modern Series",
+    description:
+      "A lighthearted modern sitcom-style story for Beginner 1. Follow Mia as she moves into a shared London flat with two funny roommates—natural everyday spoken English.",
+    level: "Beginner 1",
+    shortLevel: "Beg 1",
+    sourceType: "original",
+    coverImageUrl: "/covers/topic-wv-en-blog-digital.jpg",
+    tags: ["beginner-1", "modern-dialogue", "sitcom", "london"],
+    chapters: [
+      {
+        num: "01",
+        title: "01 - Two Suitcases and Four Flights of Stairs",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 1120,
+        content:
+          "\"No elevator?\" Mia asks, staring up at the narrow wooden stairs.\n\n\"Welcome to London,\" laughs her new roommate, Sam. He picks up her heavy blue suitcase with one hand. \"Don't worry. After one month here, you won't need a gym membership.\"\n\nMia smiles and carries her backpack up to the fourth floor. Flat 4B is small, bright, and slightly messy. There is a yellow sofa near the window, a shelf full of comic books, and a tiny kitchen that smells like toasted bread.\n\n\"That's your room on the left,\" Sam says. \"And the Wi-Fi password is taped to the fridge. By the way, do you drink tea or coffee?\"\n\n\"Both,\" Mia replies immediately. \"Especially after four flights of stairs.\"",
+      },
+      {
+        num: "02",
+        title: "02 - The Mystery of the Missing Milk",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 985,
+        content:
+          "The next morning, Mia opens the fridge and frowns. Her carton of oat milk is almost empty. Right behind her, her other roommate, Chloe, walks in wearing huge headphones and bunny slippers.\n\n\"Hey, did you use my oat milk?\" Mia asks politely.\n\nChloe takes off her headphones. \"Oh no! I thought that was Sam's! I made a giant iced matcha latte ten minutes ago.\"\n\nMia laughs. \"It's totally fine. Just tell me where the nearest supermarket is.\"\n\n\"There's a tiny shop right across the street,\" Chloe says, grabbing her jacket. \"Actually, let me walk with you. I owe you a coffee anyway—and I can show you the best croissant spot in the neighborhood.\"",
+      },
+      {
+        num: "03",
+        title: "03 - Wrong Bus, Right Street",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 932,
+        content:
+          "On Wednesday afternoon, Mia tries to take a red double-decker bus to her language school. She sits on the top deck in the very front seat because the view of the city looks like a movie.\n\nTwenty minutes later, she checks the map on her phone and realizes a small problem: she took the bus going the opposite direction.\n\nInstead of panicking, she gets off at the next stop beside a sunny street market. People are selling vintage vinyl records, spicy street tacos, and handmade silver rings. Mia buys a hot churro, laughs at herself, and crosses the road to catch the right bus back. Getting lost in a new city, she decides, is sometimes the best part of the week.",
+      },
+      {
+        num: "04",
+        title: "04 - Friday Night Pizza & Bad Movies",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 904,
+        content:
+          "By Friday night, Mia feels completely exhausted from her first week of classes. When she unlocks the front door, two giant pizza boxes are already sitting on the coffee table.\n\n\"House rule number one,\" Sam announces from the sofa. \"On Fridays, nobody cooks, and we watch a terribly funny 90s movie.\"\n\nChloe hands Mia a warm slice of pepperoni pizza. \"So, honest review: how was week one?\"\n\nMia takes a bite and looks around the cozy living room. \"Honestly? I climbed a hundred stairs, got on the wrong bus, and lost my oat milk. Best week I've had all year.\"",
+      },
+    ],
+  },
+  {
+    slug: "en-beg2-midnight-ramen",
+    language_code: "en",
+    title: "Midnight Ramen & Rain",
+    author: "Lektio Modern Series",
+    description:
+      "Warm, cinematic Beginner 2 stories set inside a tiny late-night noodle bar that only opens after 10 PM. Modern conversational English with memorable characters.",
+    level: "Beginner 2",
+    shortLevel: "Beg 2",
+    sourceType: "original",
+    coverImageUrl: "/covers/topic-wv-en-food-japan.jpg",
+    tags: ["beginner-2", "slice-of-life", "cozy", "modern-fiction"],
+    chapters: [
+      {
+        num: "01",
+        title: "01 - The Neon Sign in the Alley",
+        level: "Beginner 2",
+        shortLevel: "Beg 2",
+        likes: 1088,
+        content:
+          "Most restaurants on Cedar Avenue close at nine, which is exactly why Kenji opens his wooden sliding door at ten. His shop only has eight stools, a steaming pot of rich broth, and a soft jazz playlist humming from a vintage speaker.\n\nTonight, heavy rain splashes against the glass. The first customer pushes open the door, shaking out a broken umbrella. She wears a hospital badge clipped to her coat and looks like she has been standing for twelve straight hours.\n\n\"Rough shift?\" Kenji asks without looking up from the noodles.\n\n\"You have no idea,\" she sighs, dropping onto stool number three. \"Give me whatever is hottest and spiciest.\"\n\nFive minutes later, a steaming bowl lands in front of her. After the first spoonful, her shoulders finally drop. \"Okay,\" she whispers. \"Maybe tonight isn't completely ruined.\"",
+      },
+      {
+        num: "02",
+        title: "02 - The Guy Who Forgot His Guitar",
+        level: "Beginner 2",
+        shortLevel: "Beg 2",
+        likes: 964,
+        content:
+          "Around midnight, a young street musician named Lucas rushes in breathless, scanning the corner beside the coat rack.\n\n\"Please tell me my guitar case is still here,\" he begs.\n\nKenji reaches behind the counter and lifts a scratched black case onto a stool. \"Right where you left it. Sit down—you look like you ran three miles.\"\n\nLucas lets out a huge breath of relief. \"I got on the subway, stared at my empty hands, and nearly had a heart attack. That guitar belonged to my grandfather.\"\n\n\"Good thing you came back before I decided to start a rock band,\" Kenji jokes, sliding a free cup of hot barley tea across the wooden counter.",
+      },
+      {
+        num: "03",
+        title: "03 - Two Strangers, One Last Order",
+        level: "Beginner 2",
+        shortLevel: "Beg 2",
+        likes: 912,
+        content:
+          "At one thirty in the morning, only two customers remain: an architecture student sketching furiously on a tablet and an older taxi driver reading a paperback mystery.\n\n\"Excuse me,\" the driver says, glancing at the tablet. \"Is that the old theater on Fifth Street?\"\n\nThe student looks up surprised. \"Yeah! I'm redesigning the lobby for my final project, but I can't figure out how the original entrance looked.\"\n\nThe driver grins and taps the table. \"Kid, I picked up passengers outside that theater for thirty years. Pass me a napkin and a pen—I'll draw the whole staircase for you.\"",
+      },
+    ],
+  },
+  {
+    slug: "en-int1-girl-on-815-train",
+    language_code: "en",
+    title: "The Girl on the 8:15 Train",
+    author: "Lektio Modern Series",
+    description:
+      "A gripping modern commuter thriller written specifically for Intermediate 1 learners. Short cliffhanger chapters, natural dialogue, and 5–8% sweet-spot vocabulary.",
+    level: "Intermediate 1",
+    shortLevel: "Int 1",
+    sourceType: "original",
+    coverImageUrl: "/covers/topic-wv-es-blog-cine.jpg",
+    tags: ["intermediate-1", "thriller", "page-turner", "modern-fiction"],
+    chapters: [
+      {
+        num: "01",
+        title: "01 - The Red Notebook on Seat 14B",
+        level: "Intermediate 1",
+        shortLevel: "Int 1",
+        likes: 1340,
+        content:
+          "Every weekday morning, Ethan boards the 8:15 express into downtown, puts in his earbuds, and zones out until Central Station. He almost never notices the other commuters—except for the woman in the camel coat who always sits across the aisle in seat 14B.\n\nShe never looks at her phone. Instead, she writes nonstop in a thick red notebook with a silver fountain pen.\n\nOn Tuesday morning, the train brakes suddenly at Riverside Junction. The woman glances out the window, freezes as if she just spotted someone on the platform, and darts off the train two seconds before the doors hiss shut. In her rush, the red notebook slides off her lap and lands right beside Ethan's sneaker.\n\nHe picks it up expecting a diary or grocery lists. Instead, the open page contains only one sentence written in neat ink: \"If I don't make it to Pier 9 by noon, do not trust the man with the green umbrella.\"",
+      },
+      {
+        num: "02",
+        title: "02 - Coffee, Clues, and a Missed Call",
+        level: "Intermediate 1",
+        shortLevel: "Int 1",
+        likes: 1215,
+        content:
+          "Ethan stares at the sentence for three whole stops. Part of him thinks it has to be a draft for a crime novel—half the people in this city are secretly writing screenplays on the subway.\n\nStill, he flips to the inside cover. There is no name, no phone number, only a stamped receipt from a 24-hour copy shop near Harbor Square dated 6:40 AM this morning, along with a small silver luggage key taped neatly beneath it.\n\nWhen Ethan steps out at Central Station, light rain is falling. Across the plaza, standing completely still beneath the station clock, a tall man in a charcoal trench coat opens a bright green umbrella and slowly scans the crowd exiting the 8:15 train.",
+      },
+      {
+        num: "03",
+        title: "03 - Locker 42 at Harbor Square",
+        level: "Intermediate 1",
+        shortLevel: "Int 1",
+        likes: 1180,
+        content:
+          "Ethan's pulse kicks into overdrive. He ducks behind a newspaper kiosk, pulls his hood up, and slips out the side exit toward the waterfront. Calling the police sounds logical, except what would he even say? \"Someone dropped a dramatic notebook and a guy owns a green umbrella\"?\n\nAt Harbor Square, the silver key matches Locker 42 inside the ferry terminal. Inside sits a single padded envelope addressed to an investigative journalist at the City Chronicle—and taped to the back is a sticky note: \"Ethan? If you're the guy with the blue headphones from 14A, thanks for noticing. Meet me at Pier 9 cafe.\"\n\nHe wasn't just a random bystander. She had picked him on purpose.",
+      },
+      {
+        num: "04",
+        title: "04 - Noon at Pier 9",
+        level: "Intermediate 1",
+        shortLevel: "Int 1",
+        likes: 1142,
+        content:
+          "The cafe at Pier 9 smells like roasted espresso and sea salt. The woman in the camel coat is already waiting at a corner table facing the door, two untouched cups in front of her.\n\n\"Before you freak out,\" she says softly as Ethan slides into the chair, \"my name is Nora, and I'm a junior auditor at Meridian Logistics. Yesterday I found proof that my company has been dumping toxic waste off the coast—and the guy with the green umbrella is our head of security.\"\n\nEthan sets the padded envelope on the table. \"And why did you drag me into it?\"\n\nNora offers a tired half-smile. \"Because for six months, you've been the only person on the 8:15 train who always gives up his seat for elderly passengers. I figured you were someone I could trust for twenty minutes.\"",
+      },
+    ],
+  },
+  {
+    slug: "en-int2-startup-nights-sf",
+    language_code: "en",
+    title: "Startup Nights in San Francisco",
+    author: "Lektio Modern Series",
+    description:
+      "Fast-paced Intermediate 2 contemporary drama about a three-person AI startup racing toward Demo Day. Sharp modern workplace vocabulary, tech idioms, and authentic dialogue.",
+    level: "Intermediate 2",
+    shortLevel: "Int 2",
+    sourceType: "original",
+    coverImageUrl: "/covers/topic-wv-es-news-ia.jpg",
+    tags: ["intermediate-2", "tech", "workplace", "modern-drama"],
+    chapters: [
+      {
+        num: "01",
+        title: "01 - 48 Hours Before Demo Day",
+        level: "Intermediate 2",
+        shortLevel: "Int 2",
+        likes: 1095,
+        content:
+          "At 2:14 AM in a cramped Mission District loft, the whiteboard looks like a crime scene of red arrows and crossed-out metrics. Maya rubs her eyes as the live demo crashes for the fourth time in an hour.\n\n\"Tell me that was just a rate-limit error,\" says Devon, her co-founder, balancing three takeout boxes of Thai noodles.\n\n\"Worse,\" Maya mutters. \"Every time more than fifty users hit the voice model simultaneously, latency spikes to nine seconds. If that happens onstage in front of two hundred investors on Thursday, we're toast.\"\n\nDevon sets the noodles down and pulls up a chair. \"Okay, breathe. We didn't quit our jobs and burn through nine months of savings to fold two days before the finish line. Show me the logs—let's strip out everything we don't need and make this rock-solid.\"",
+      },
+      {
+        num: "02",
+        title: "02 - The Coffee Meeting on Sand Hill Road",
+        level: "Intermediate 2",
+        shortLevel: "Int 2",
+        likes: 980,
+        content:
+          "The next afternoon, Maya sits across from Clara Vance, a legendary partner at a venture fund who has backed three billion-dollar consumer apps. Clara doesn't even glance at the slide deck.\n\n\"Skip the market-size slide,\" Clara says briskly. \"Every founder tells me their market is worth fifty billion. Tell me why a tired college student at midnight opens your app instead of scrolling TikTok.\"\n\nMaya closes her laptop. \"Because scrolling leaves you feeling empty, whereas finishing a chapter in a foreign language gives you a quiet rush of momentum. People don't actually hate learning—they hate feeling stupid while they learn.\"\n\nFor the first time in the meeting, Clara leans forward and picks up her pen. \"Now that's a pitch. Show me the product.\"",
+      },
+      {
+        num: "03",
+        title: "03 - Three Minutes Onstage",
+        level: "Intermediate 2",
+        shortLevel: "Int 2",
+        likes: 940,
+        content:
+          "The stage lights are blinding. Maya steps up to the microphone, clicks the remote, and launches the live demo—no pre-recorded backup video, no safety net. In the front row, Devon crosses his fingers under the table.\n\nThe response streams back in 380 milliseconds flat. A ripple of genuine surprise moves through the auditorium as a Japanese podcast clip transforms into an interactive transcript in real time.\n\nThree minutes later, when Maya walks offstage to steady applause, her phone buzzes nonstop in her pocket: seven meeting requests before she even reaches the hallway. Whatever happens next, the all-nighters were worth it.",
       },
     ],
   },

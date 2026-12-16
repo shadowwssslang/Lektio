@@ -22,13 +22,13 @@ interface ChannelDef {
 
 const CHANNELS_BY_LANG: Record<string, ChannelDef[]> = {
   en: [
-    { channelId: "UCsooa4yRKGN_zEE8iknghZA", name: "TED-Ed", level: "Intermediate 1", shortLevel: "Int 1", topic: "Education" },
-    { channelId: "UCsXVk37bltHxD1rDPwtNM8Q", name: "Kurzgesagt", level: "Intermediate 2", shortLevel: "Int 2", topic: "Science" },
+    { channelId: "UCxJGMJbjokfnr2-s4_WgBYQ", name: "Speak English With Vanessa", level: "Beginner 2", shortLevel: "Beg 2", topic: "Daily English" },
+    { channelId: "UCz4tgANd4yy8Oe0iXCdSWfA", name: "English with Lucy", level: "Intermediate 1", shortLevel: "Int 1", topic: "Modern British" },
     { channelId: "UCHaHD477h-FeBbVh9Sh7syA", name: "BBC Learning English", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
+    { channelId: "UCsooa4yRKGN_zEE8iknghZA", name: "TED-Ed", level: "Intermediate 1", shortLevel: "Int 1", topic: "Stories & Ideas" },
+    { channelId: "UCsXVk37bltHxD1rDPwtNM8Q", name: "Kurzgesagt", level: "Intermediate 2", shortLevel: "Int 2", topic: "Science" },
     { channelId: "UCLXo7UDZvByw2ixzpQCufnA", name: "Vox", level: "Intermediate 2", shortLevel: "Int 2", topic: "Culture" },
     { channelId: "UCHnyfMqiRRG1u-2MsSQLbXA", name: "Veritasium", level: "Advanced 1", shortLevel: "Adv 1", topic: "Science" },
-    { channelId: "UCX6b17PVsYBQ0ip5gyeme-Q", name: "CrashCourse", level: "Intermediate 2", shortLevel: "Int 2", topic: "Education" },
-    { channelId: "UCYO_jab_esuFRV4b17AJtAw", name: "3Blue1Brown", level: "Advanced 1", shortLevel: "Adv 1", topic: "Science" },
   ],
   es: [
     { channelId: "UCouyFdE9-Lrjo3M_2idKq1A", name: "Dreaming Spanish", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },

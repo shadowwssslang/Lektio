@@ -38,6 +38,7 @@ import {
   ShelfId,
 } from "@/components/library/PinShelfWrapper";
 import { PodcastsShelf } from "@/components/library/PodcastsShelf";
+import { PrivateCircleShelf } from "@/components/library/PrivateCircleShelf";
 import { NavTab, SidebarRail } from "@/components/library/SidebarRail";
 import { SmartRecommendView } from "@/components/library/SmartRecommendView";
 import { TopHeaderBar } from "@/components/library/TopHeaderBar";
@@ -1042,7 +1043,19 @@ export default function LibraryView({
                 <div className="space-y-8">
                   {orderedShelfIds.map((shelfId) => {
                     let node: React.ReactNode = null;
-                    if (shelfId === "foryou") {
+                    if (shelfId === "circle") {
+                      node = (
+                        <PrivateCircleShelf
+                          key={`circle-${activeLang.code}`}
+                          profile={profile}
+                          activeLang={activeLang}
+                          vocabMap={vocabMap}
+                          savedCourses={savedCourses}
+                          t={t}
+                          isZh={isZh}
+                        />
+                      );
+                    } else if (shelfId === "foryou") {
                       node = (
                         <ForYouShelf
                           lessons={filteredLessons}

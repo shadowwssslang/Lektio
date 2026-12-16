@@ -3,7 +3,7 @@ import { getPreloadedArticlesForLang, getPreloadedTopicsForLang } from "./preloa
 import { parseCourseSourceUrl } from "./storage";
 import { Lesson } from "./types";
 
-// All verified local cover images saved in public/covers/
+// Verified modern lifestyle/travel/city/cafe covers (NO vintage book scans or wiki maps)
 export const LOCAL_PHOTO_COVERS: string[] = [
   "/covers/topic-wv-en-blog-coffee.jpg",
   "/covers/topic-wv-en-food-italy.jpg",
@@ -23,16 +23,6 @@ export const LOCAL_PHOTO_COVERS: string[] = [
   "/covers/topic-voa-1.jpg",
   "/covers/topic-voa-3.jpg",
   "/covers/topic-voa-5.jpg",
-  "/covers/book-11.jpg",
-  "/covers/book-21.jpg",
-  "/covers/book-46.jpg",
-  "/covers/book-55.jpg",
-  "/covers/book-1342.jpg",
-  "/covers/book-1661.jpg",
-  "/covers/wiki-simple-en-3674.jpg",
-  "/covers/wiki-simple-en-4715.jpg",
-  "/covers/wiki-simple-en-800.jpg",
-  "/covers/wiki-en-wiki-27805.jpg",
 ];
 
 function hashIndex(seed: string, max: number): number {
@@ -60,7 +50,7 @@ export function resolveLessonMeta(lesson: Lesson): {
     if (course) {
       const ch = course.chapters.find((c) => c.num === parsed.chapterNum);
       const coverImage =
-        course.sourceType === "gutenberg" && course.coverImageUrl
+        course.coverImageUrl
           ? course.coverImageUrl
           : getDistinctCoverImage(`${course.slug}-${parsed.chapterNum}-${lesson.title}`);
       return {

@@ -45,8 +45,8 @@ export function getBuiltInCoursesForLang(langCode: string): CourseRecord[] {
     {
       slug: "mini-stories",
       language_code: langCode,
-      title: `LingFlow Mini Stories — ${lang.nativeName}`,
-      author: "LingFlow Originals",
+      title: `Lektio Mini Stories — ${lang.nativeName}`,
+      author: "Lektio Originals",
       description: `Curated ${lang.nativeName} shadowing stories designed for daily listening and reading.`,
       level: "Beginner 1",
       shortLevel: "Beg 1",
@@ -62,6 +62,33 @@ export function getBuiltInCoursesForLang(langCode: string): CourseRecord[] {
       })),
     },
   ];
+}
+
+/**
+ * Returns ONLY modern graded original series chapters (no 19th-century Gutenberg books)
+ * so Guided Courses and Mini Stories stay modern, conversational, and visually appealing.
+ */
+export function getModernGradedChaptersForLang(langCode: string): (CourseChapter & {
+  courseSlug: string;
+  courseTitle: string;
+  coverImageUrl?: string;
+})[] {
+  const graded = getGradedCoursesForLang(langCode);
+  const sources = graded.length > 0 ? graded : getBuiltInCoursesForLang(langCode).filter((c) => c.sourceType === "original");
+  const list: (CourseChapter & { courseSlug: string; courseTitle: string; coverImageUrl?: string })[] = [];
+  for (const c of sources) {
+    for (const ch of c.chapters) {
+      list.push({
+        ...ch,
+        level: ch.level || c.level,
+        shortLevel: ch.shortLevel || c.shortLevel,
+        courseSlug: c.slug,
+        courseTitle: c.title,
+        coverImageUrl: c.coverImageUrl || undefined,
+      });
+    }
+  }
+  return list;
 }
 
 export function getAllOriginalChaptersForLang(langCode: string): (CourseChapter & {
@@ -105,8 +132,8 @@ export function getBuiltInCourseBySlug(
       title:
         slug === "guided"
           ? `${lang.nativeName} Guided Courses (All Levels)`
-          : `LingFlow Mini Stories — ${lang.nativeName}`,
-      author: "LingFlow Originals",
+          : `Lektio Mini Stories — ${lang.nativeName}`,
+      author: "Lektio Originals",
       description:
         langCode === "en"
           ? "Complete graded English series from Beginner 1 to Advanced 1 with instant Edge Neural TTS shadowing."

@@ -1,0 +1,765 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  Copy,
+  Image as ImageIcon,
+  KeyRound,
+  Loader2,
+  Lock,
+  Plus,
+  Share2,
+  Trash2,
+  Upload,
+  Users,
+  X,
+} from "lucide-react";
+import { getEditorialCover } from "@/components/CountryFlag";
+import { VocabRateBadge } from "@/components/library/VocabRateBadge";
+import {
+  CircleCourseRecord,
+  createPrivateCircle,
+  deleteCircleCourse,
+  joinPrivateCircleByCode,
+  listCircleCourses,
+  listMyCircles,
+  PrivateCircle,
+  publishCourseToCircle,
+  updateCircleCourseCover,
+} from "@/lib/circles";
+import { parseEpubToCourse } from "@/lib/epubParser";
+import { UIStrings } from "@/lib/i18n";
+import { LanguageConfig } from "@/lib/languages";
+import { computeCourseQuickStats } from "@/lib/quickMetrics";
+import { CourseRecord, LevelName, UserProfile, VocabItem } from "@/lib/types";
+
+interface PrivateCircleShelfProps {
+  profile: UserProfile;
+  activeLang: LanguageConfig;
+  vocabMap: Record<string, VocabItem>;
+  savedCourses: CourseRecord[];
+  t: UIStrings;
+  isZh: boolean;
+}
+
+const LEVEL_CHOICES: { level: LevelName; short: string }[] = [
+  { level: "Beginner 1", short: "Beg 1" },
+  { level: "Beginner 2", short: "Beg 2" },
+  { level: "Intermediate 1", short: "Int 1" },
+  { level: "Intermediate 2", short: "Int 2" },
+  { level: "Advanced 1", short: "Adv 1" },
+  { level: "Advanced 2", short: "Adv 2" },
+];
+
+/** Compress uploaded cover image to a clean 480px JPEG DataURL so cloud storage stays fast */
+async function compressCoverFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read image"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file"));
+      img.onload = () => {
+        const maxW = 480;
+        const scale = Math.min(1, maxW / img.width);
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("Canvas unavailable"));
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function PrivateCircleShelf({
+  profile,
+  activeLang,
+  vocabMap,
+  savedCourses,
+  t,
+  isZh,
+}: PrivateCircleShelfProps) {
+  const [circles, setCircles] = useState<PrivateCircle[]>([]);
+  const [activeCircleId, setActiveCircleId] = useState<string>("");
+  const [courses, setCourses] = useState<CircleCourseRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [schemaMissing, setSchemaMissing] = useState(false);
+
+  // Modals & forms
+  const [modalMode, setModalMode] = useState<"none" | "create" | "join" | "shareLocal">("none");
+  const [circleName, setCircleName] = useState("");
+  const [circleDesc, setCircleDesc] = useState("");
+  const [inviteInput, setInviteInput] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  // Upload EPUB directly to circle
+  const [uploading, setUploading] = useState(false);
+  const [uploadLevel, setUploadLevel] = useState<LevelName>("Intermediate 1");
+  const [uploadMsg, setUploadMsg] = useState("");
+  const epubInputRef = useRef<HTMLInputElement | null>(null);
+  const coverTargetCourseIdRef = useRef<string | null>(null);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeCircle = circles.find((c) => c.id === activeCircleId) ?? circles[0] ?? null;
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      const res = await listMyCircles(profile.id);
+      if (!active) return;
+      setSchemaMissing(Boolean(res.schemaMissing));
+      setCircles(res.circles);
+      setActiveCircleId((prev) =>
+        prev && res.circles.some((c) => c.id === prev) ? prev : res.circles[0]?.id || ""
+      );
+      setLoading(false);
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [profile.id]);
+
+  useEffect(() => {
+    if (!activeCircle) {
+      return;
+    }
+    let active = true;
+    listCircleCourses(activeCircle.id, activeLang.code).then((rows) => {
+      if (active) setCourses(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeCircle, activeLang.code]);
+
+  async function handleCreateCircle(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError("");
+    setSubmitting(true);
+    try {
+      const res = await createPrivateCircle({
+        userId: profile.id,
+        displayName: profile.display_name,
+        name: circleName,
+        description: circleDesc,
+      });
+      if (res.error || !res.circle) {
+        setFormError(res.error || "Failed to create circle");
+        return;
+      }
+      setCircles((prev) => [res.circle!, ...prev]);
+      setActiveCircleId(res.circle.id);
+      setCourses([]);
+      setCircleName("");
+      setCircleDesc("");
+      setModalMode("none");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleJoinCircle(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError("");
+    setSubmitting(true);
+    try {
+      const res = await joinPrivateCircleByCode({
+        userId: profile.id,
+        displayName: profile.display_name,
+        inviteCode: inviteInput,
+      });
+      if (res.error || !res.circle) {
+        setFormError(res.error || "Invalid invite code");
+        return;
+      }
+      const refreshed = await listMyCircles(profile.id);
+      setCircles(refreshed.circles);
+      setActiveCircleId(res.circle.id);
+      setInviteInput("");
+      setModalMode("none");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleUploadEpubToCircle(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !activeCircle) return;
+    setUploading(true);
+    setUploadMsg(isZh ? `正在解析《${file.name}》并同步到书社云端...` : `Parsing ${file.name}...`);
+    try {
+      const parsed = await parseEpubToCourse(file, activeLang.code);
+      const lvlObj = LEVEL_CHOICES.find((l) => l.level === uploadLevel) ?? LEVEL_CHOICES[2];
+      const course: CourseRecord = {
+        ...parsed,
+        level: lvlObj.level,
+        shortLevel: lvlObj.short,
+      };
+      const res = await publishCourseToCircle({
+        circleId: activeCircle.id,
+        uploaderId: profile.id,
+        uploaderName: profile.display_name,
+        course,
+      });
+      if (res.error || !res.course) {
+        setUploadMsg(res.error || "Upload failed");
+        return;
+      }
+      setCourses((prev) => [res.course!, ...prev]);
+      setUploadMsg(
+        isZh
+          ? `已上传《${res.course.title}》（${res.course.chapters.length} 章），圈内好友刷新即可一起精读！`
+          : `Published "${res.course.title}" (${res.course.chapters.length} chapters) to your circle!`
+      );
+      setTimeout(() => setUploadMsg(""), 5000);
+    } catch (err) {
+      setUploadMsg(err instanceof Error ? err.message : "Failed to parse EPUB");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleShareLocalCourse(localCourse: CourseRecord) {
+    if (!activeCircle) return;
+    setSubmitting(true);
+    setFormError("");
+    try {
+      const res = await publishCourseToCircle({
+        circleId: activeCircle.id,
+        uploaderId: profile.id,
+        uploaderName: profile.display_name,
+        course: localCourse,
+      });
+      if (res.error || !res.course) {
+        setFormError(res.error || "Share failed");
+        return;
+      }
+      setCourses((prev) => [res.course!, ...prev]);
+      setModalMode("none");
+      setUploadMsg(
+        isZh
+          ? `已将《${res.course.title}》同步到私密书社！`
+          : `Shared "${res.course.title}" to your Private Circle!`
+      );
+      setTimeout(() => setUploadMsg(""), 4000);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleCoverFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    const targetId = coverTargetCourseIdRef.current;
+    if (!file || !targetId) return;
+    try {
+      const dataUrl = await compressCoverFile(file);
+      await updateCircleCourseCover(targetId, dataUrl);
+      setCourses((prev) =>
+        prev.map((c) => (c.id === targetId ? { ...c, coverImageUrl: dataUrl } : c))
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleDeleteCourse(e: React.MouseEvent, course: CircleCourseRecord) {
+    e.preventDefault();
+    e.stopPropagation();
+    const ok = window.confirm(
+      isZh
+        ? `确定从书社中移除《${course.title}》吗？所有成员将不再看到本书。`
+        : `Remove "${course.title}" from this circle for all members?`
+    );
+    if (!ok) return;
+    await deleteCircleCourse(course.id);
+    setCourses((prev) => prev.filter((c) => c.id !== course.id));
+  }
+
+  function copyInviteCode(code: string) {
+    navigator.clipboard?.writeText(code).catch(() => {});
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  }
+
+  if (loading) return null;
+
+  return (
+    <section className="space-y-4">
+      <input
+        ref={epubInputRef}
+        type="file"
+        accept=".epub"
+        onChange={handleUploadEpubToCircle}
+        className="hidden"
+      />
+      <input
+        ref={coverInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleCoverFileChange}
+        className="hidden"
+      />
+
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+              {activeCircle
+                ? activeCircle.name
+                : isZh
+                  ? "私密好友书社 · Private Circle"
+                  : "Private Reading Circle"}
+            </h2>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[10px] font-semibold">
+              <Lock className="w-3 h-3" />
+              {isZh ? "仅受邀成员可见" : "Invite-Only"}
+            </span>
+            {activeCircle && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold">
+                <Users className="w-3 h-3" />
+                {activeCircle.memberCount || 1} {isZh ? "位成员" : "members"}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-stone-500 mt-1">
+            {activeCircle
+              ? isZh
+                ? `圈内共享 ${activeLang.nativeName} 私有书架（共 ${courses.length} 套）· 公开访客完全不可见 · 各自生词进度独立。`
+                : `Shared ${activeLang.nativeName} bookshelf (${courses.length} books) · Hidden from public visitors · Personal vocab tracked separately.`
+              : isZh
+                ? "创建属于你和好友的私密书社（或输入邀请码加入），共享现代畅销书 EPUB、牛津书虫与课程包，非圈内成员完全看不到。"
+                : "Create or join an invite-only circle with friends to share EPUBs & modern book shelves privately. Invisible to non-members."}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {activeCircle && (
+            <>
+              <button
+                type="button"
+                onClick={() => copyInviteCode(activeCircle.invite_code)}
+                title={isZh ? "点击复制邀请码发给好友" : "Copy invite code for friends"}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-mono font-semibold text-stone-800 transition cursor-pointer"
+              >
+                {copiedCode ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-stone-400" />
+                )}
+                <span>{activeCircle.invite_code}</span>
+              </button>
+
+              {savedCourses.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormError("");
+                    setModalMode("shareLocal");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  {isZh ? "共享我的书" : "Share My Book"}
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => epubInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
+              >
+                {uploading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                {isZh ? "上传 EPUB 到书社" : "Upload EPUB"}
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setFormError("");
+              setModalMode("join");
+            }}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-semibold transition cursor-pointer"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            {isZh ? "输入邀请码" : "Join Code"}
+          </button>
+
+          {!activeCircle && (
+            <button
+              type="button"
+              onClick={() => {
+                setFormError("");
+                setModalMode("create");
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-stone-950 hover:bg-stone-800 text-white text-xs font-semibold transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {isZh ? "创建私密书社" : "Create Circle"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Multi-circle switcher if member of >1 circle */}
+      {circles.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {circles.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setActiveCircleId(c.id)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                activeCircle?.id === c.id
+                  ? "bg-stone-900 text-white"
+                  : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {schemaMissing && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 leading-relaxed">
+          {isZh
+            ? "提示：云端私密书社数据表尚未初始化。请将项目内的 supabase/circles.sql 复制到 Supabase SQL Editor 执行一次，即可开启多人跨设备云端共享书架。"
+            : "Supabase private circle tables are not initialized yet. Run supabase/circles.sql once in your Supabase SQL Editor to enable cloud circle shelves."}
+        </div>
+      )}
+
+      {uploadMsg && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-900">
+          {uploadMsg}
+        </div>
+      )}
+
+      {/* Circle Bookshelf */}
+      {!activeCircle ? (
+        <div className="rounded-2xl border border-stone-200/80 bg-gradient-to-br from-emerald-50/50 via-white to-amber-50/40 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+              <BookOpen className="w-4 h-4" />
+              {isZh ? "打造你和朋友的专属现代分级书库" : "Build Your Private Modern Reading Club"}
+            </div>
+            <p className="text-xs text-stone-600 max-w-2xl leading-relaxed">
+              {isZh
+                ? "建好书社后把邀请码发给女朋友或朋友，你们可以上传自己的《哈利·波特》、牛津书虫、现代小说 EPUB 与精美封面；只有受邀成员能看到，公开访客完全看不到。"
+                : "Share your invite code with close friends to read modern novels, graded readers, and EPUBs together privately with full cloud sync."}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setFormError("");
+                setModalMode("create");
+              }}
+              className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition cursor-pointer"
+            >
+              {isZh ? "+ 创建私密书社" : "+ Create Circle"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFormError("");
+                setModalMode("join");
+              }}
+              className="px-4 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 text-xs font-semibold transition cursor-pointer"
+            >
+              {isZh ? "我有邀请码" : "Enter Code"}
+            </button>
+          </div>
+        </div>
+      ) : courses.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-stone-300/80 bg-stone-50/60 p-7 text-center space-y-3">
+          <p className="text-xs text-stone-600">
+            {isZh
+              ? `「${activeCircle.name}」在 ${activeLang.nativeName} 下还没有书。点上方「上传 EPUB 到书社」或「共享我的书」，传一次全圈同步！`
+              : `"${activeCircle.name}" has no ${activeLang.nativeName} books yet. Upload an EPUB or share one of your imported books above!`}
+          </p>
+          <div className="flex items-center justify-center gap-2 text-xs">
+            <span className="text-stone-500">{isZh ? "上传默认难度：" : "Upload level:"}</span>
+            <select
+              value={uploadLevel}
+              onChange={(e) => setUploadLevel(e.target.value as LevelName)}
+              className="h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-xs font-medium text-stone-700"
+            >
+              {LEVEL_CHOICES.map((l) => (
+                <option key={l.level} value={l.level}>
+                  {l.level}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+          {courses.map((course) => {
+            const cover = getEditorialCover(`circle-book-${course.slug}`);
+            const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
+            const canManage =
+              course.uploader_id === profile.id || activeCircle.myRole === "owner";
+
+            return (
+              <Link
+                key={course.id}
+                href={`/courses/${course.slug}?lang=${activeLang.code}`}
+                className="group bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-emerald-300 hover:shadow-md transition flex flex-col"
+              >
+                {/* Modern 3:4 Book Cover Presentation */}
+                <div
+                  className={`relative aspect-[3/4] w-full ${cover.bg} overflow-hidden p-2.5 flex flex-col justify-between`}
+                >
+                  {course.coverImageUrl ? (
+                    <img
+                      src={course.coverImageUrl}
+                      alt={course.title}
+                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-stone-900 via-emerald-950 to-stone-900">
+                      <span className="font-serif text-base font-bold text-white/95 line-clamp-3 leading-snug">
+                        {course.title}
+                      </span>
+                      <span className="text-[10px] text-emerald-300/90 mt-2 uppercase tracking-wider">
+                        {course.shortLevel}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="relative z-10 flex items-start justify-between gap-1">
+                    <span className="px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
+                      {course.shortLevel}
+                    </span>
+                    {canManage && (
+                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                        <button
+                          type="button"
+                          title={isZh ? "更换封面图" : "Change cover"}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            coverTargetCourseIdRef.current = course.id;
+                            coverInputRef.current?.click();
+                          }}
+                          className="p-1.5 rounded-md bg-stone-950/70 hover:bg-emerald-700 text-white cursor-pointer"
+                        >
+                          <ImageIcon className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title={t.delete}
+                          onClick={(e) => handleDeleteCourse(e, course)}
+                          className="p-1.5 rounded-md bg-stone-950/70 hover:bg-red-600 text-white cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <span className="relative z-10 self-start px-2 py-0.5 rounded-md bg-white/90 text-stone-900 text-[10px] font-semibold tabular-nums">
+                    {course.chapters.length} {t.chaptersUnit}
+                  </span>
+                </div>
+
+                <div className="p-3 flex-1 flex flex-col justify-between gap-2">
+                  <div>
+                    <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                      {course.title}
+                    </h3>
+                    <p className="text-[11px] text-stone-400 truncate mt-0.5">
+                      {course.uploader_name || course.author}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-stone-100">
+                    {st ? (
+                      <VocabRateBadge stats={st} isZh={isZh} />
+                    ) : (
+                      <span className="text-[11px] text-stone-400">{course.shortLevel}</span>
+                    )}
+                    <ArrowRight className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal: Create / Join / Share Local */}
+      {modalMode !== "none" && (
+        <div
+          onClick={() => setModalMode("none")}
+          className="fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-2xl border border-stone-200 shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif text-lg font-bold text-stone-950">
+                {modalMode === "create"
+                  ? isZh
+                    ? "创建私密好友书社"
+                    : "Create Private Circle"
+                  : modalMode === "join"
+                    ? isZh
+                      ? "输入邀请码加入书社"
+                      : "Join with Invite Code"
+                    : isZh
+                      ? "一键共享我的本地书到书社"
+                      : "Share My Imported Books to Circle"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalMode("none")}
+                className="p-1 rounded-lg text-stone-400 hover:text-stone-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {formError && (
+              <div className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                {formError}
+              </div>
+            )}
+
+            {modalMode === "create" && (
+              <form onSubmit={handleCreateCircle} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    {isZh ? "书社名称" : "Circle Name"}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={circleName}
+                    onChange={(e) => setCircleName(e.target.value)}
+                    placeholder={isZh ? "例如：我们的双人英语读书会" : "e.g. Our Cozy Reading Club"}
+                    className="w-full h-10 px-3 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    {isZh ? "简介（可选）" : "Description (optional)"}
+                  </label>
+                  <input
+                    type="text"
+                    value={circleDesc}
+                    onChange={(e) => setCircleDesc(e.target.value)}
+                    placeholder={isZh ? "哈利波特、牛津书虫、现代小说共享" : "Modern novels & graded series"}
+                    className="w-full h-10 px-3 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full h-10 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer"
+                >
+                  {submitting
+                    ? isZh
+                      ? "创建中..."
+                      : "Creating..."
+                    : isZh
+                      ? "创建并生成专属邀请码"
+                      : "Create & Generate Invite Code"}
+                </button>
+              </form>
+            )}
+
+            {modalMode === "join" && (
+              <form onSubmit={handleJoinCircle} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    {isZh ? "好友分享的邀请码" : "Invite Code"}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={inviteInput}
+                    onChange={(e) => setInviteInput(e.target.value.toUpperCase())}
+                    placeholder="LK-XXXX-XXXX"
+                    className="w-full h-10 px-3 rounded-xl border border-stone-200 font-mono text-sm uppercase tracking-wider focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full h-10 rounded-xl bg-stone-950 hover:bg-stone-800 disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer"
+                >
+                  {submitting
+                    ? isZh
+                      ? "验证中..."
+                      : "Joining..."
+                    : isZh
+                      ? "立即加入私密书社"
+                      : "Join Private Circle"}
+                </button>
+              </form>
+            )}
+
+            {modalMode === "shareLocal" && (
+              <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                <p className="text-xs text-stone-500">
+                  {isZh
+                    ? "点击任意已导入课程，即可同步到当前书社云端，圈内所有好友立即可见："
+                    : "Click any of your imported courses to sync it to this circle's private cloud shelf:"}
+                </p>
+                {savedCourses.map((c) => (
+                  <div
+                    key={c.slug}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl border border-stone-200 hover:border-emerald-300 transition"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-xs text-stone-950 truncate">{c.title}</div>
+                      <div className="text-[11px] text-stone-500">
+                        {c.chapters.length} {t.chaptersUnit} · {c.shortLevel}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleShareLocalCourse(c)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                    >
+                      {isZh ? "共享" : "Share"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

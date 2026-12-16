@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { CountryFlag, getEditorialCover } from "@/components/CountryFlag";
 import { estimateDuration } from "@/components/library/LessonCards";
+import { getCircleCourseBySlug } from "@/lib/circles";
 import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
 import { getUIStrings } from "@/lib/i18n";
 import { getLanguageConfig } from "@/lib/languages";
@@ -64,6 +65,16 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
       if (!active) return;
       setExistingLessons(ls);
       setVocabMap(vm);
+
+      // 0. Check Private Circle shared cloud courses (strict RLS: only circle members see it)
+      if (courseKey.startsWith("circle-")) {
+        const circleCourse = await getCircleCourseBySlug(courseKey);
+        if (active && circleCourse) {
+          setCourse(circleCourse);
+          setLoadingCourse(false);
+          return;
+        }
+      }
 
       // 1. Check user's saved courses (e.g., Gutenberg auto-chaptered books)
       const saved = getSavedCourse(profile.id, langCode, courseKey);

@@ -7,7 +7,11 @@ import { getEditorialCover } from "@/components/CountryFlag";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { getDistinctCoverImage, resolveLessonMeta } from "@/lib/coverHelper";
 import { getPreloadedArticlesForLang } from "@/lib/preloadedCatalog";
-import { getAllOriginalChaptersForLang, getBuiltInCoursesForLang } from "@/lib/gradedCourses";
+import {
+  getBuiltInCoursesForLang,
+  getGradedCoursesForLang,
+  getModernGradedChaptersForLang,
+} from "@/lib/gradedCourses";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
@@ -282,7 +286,7 @@ export function MiniStoriesShelf({
   onSelectAccent: (label: string) => void;
   onAddStarterStory: (title: string, content: string, sourceUrl?: string) => void;
 }) {
-  const allChapters = getAllOriginalChaptersForLang(activeLang.code).filter((ch) =>
+  const allChapters = getModernGradedChaptersForLang(activeLang.code).filter((ch) =>
     isWithinLevelRange(ch.level || ch.shortLevel, levelRange)
   );
   const stories = allChapters.slice(0, 6);
@@ -323,7 +327,9 @@ export function MiniStoriesShelf({
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
         {stories.map((story, idx) => {
           const cover = getEditorialCover(`${activeLang.code}-story-${idx}-${story.title}`);
-          const photoUrl = getDistinctCoverImage(`mini-story-${activeLang.code}-${idx}-${story.title}`);
+          const photoUrl =
+            story.coverImageUrl ||
+            getDistinctCoverImage(`mini-story-${activeLang.code}-${idx}-${story.title}`);
           const displayNum = String(idx + 1).padStart(2, "0");
           return (
             <button
@@ -410,30 +416,35 @@ export function GuidedCoursesShelf({
     ? selectedLevel
     : levels[0];
 
-  const builtInCourses = getBuiltInCoursesForLang(activeLang.code);
-  const matchingCourse = builtInCourses.find((c) => c.level === effectiveLevel);
-  const allChapters = getAllOriginalChaptersForLang(activeLang.code);
+  const builtInCourses = getGradedCoursesForLang(activeLang.code);
+  const matchingCourse =
+    builtInCourses.find((c) => c.level === effectiveLevel) ||
+    getBuiltInCoursesForLang(activeLang.code).find((c) => c.level === effectiveLevel);
+  const allChapters = getModernGradedChaptersForLang(activeLang.code);
   const matchingChapters = allChapters.filter((ch) => ch.level === effectiveLevel);
 
-  // Also include preloaded wiki articles of this exact level so every level tab (Beg 1 -> Adv 2) is rich
-  const matchingWiki = getPreloadedArticlesForLang(activeLang.code)
-    .filter((a) => a.level === effectiveLevel)
-    .map((a, idx) => ({
-      num: String(idx + 1).padStart(2, "0"),
-      title: a.title,
-      content: a.content,
-      level: a.level,
-      shortLevel: a.shortLevel,
-      courseSlug: `wiki-${a.id}`,
-      courseTitle: a.sourceLabel,
-      coverUrl: a.thumbnail || null,
-      sourceUrl: `lingflow://wiki/${a.source}/${encodeURIComponent(a.title)}`,
-    }));
+  // Only fall back to preloaded wiki articles when a level tab has fewer than 4 modern chapters
+  const matchingWiki =
+    matchingChapters.length >= 4
+      ? []
+      : getPreloadedArticlesForLang(activeLang.code)
+          .filter((a) => a.level === effectiveLevel)
+          .map((a, idx) => ({
+            num: String(idx + 1).padStart(2, "0"),
+            title: a.title,
+            content: a.content,
+            level: a.level,
+            shortLevel: a.shortLevel,
+            courseSlug: `wiki-${a.id}`,
+            courseTitle: a.sourceLabel,
+            coverUrl: a.thumbnail || null,
+            sourceUrl: `lingflow://wiki/${a.source}/${encodeURIComponent(a.title)}`,
+          }));
 
   const combined = [
     ...matchingChapters.map((ch) => ({
       ...ch,
-      coverUrl: null as string | null,
+      coverUrl: ch.coverImageUrl || null,
       sourceUrl: buildCourseSourceUrl(ch.courseSlug, ch.num),
     })),
     ...matchingWiki,
