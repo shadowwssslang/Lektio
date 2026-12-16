@@ -444,29 +444,17 @@ export function PrivateCircleShelf({
             </>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setFormError("");
-              setModalMode("join");
-            }}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-semibold transition cursor-pointer"
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            {isZh ? "输入邀请码" : "Join Code"}
-          </button>
-
-          {!activeCircle && (
+          {activeCircle && (
             <button
               type="button"
               onClick={() => {
                 setFormError("");
-                setModalMode("create");
+                setModalMode("join");
               }}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-stone-950 hover:bg-stone-800 text-white text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-semibold transition cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              {isZh ? "创建私密书社" : "Create Circle"}
+              <KeyRound className="w-3.5 h-3.5" />
+              {isZh ? "输入邀请码" : "Join Code"}
             </button>
           )}
         </div>

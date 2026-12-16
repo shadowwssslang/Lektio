@@ -444,7 +444,7 @@ export function GuidedCoursesShelf({
   const combined = [
     ...matchingChapters.map((ch) => ({
       ...ch,
-      coverUrl: ch.coverImageUrl || null,
+      coverUrl: null as string | null,
       sourceUrl: buildCourseSourceUrl(ch.courseSlug, ch.num),
     })),
     ...matchingWiki,

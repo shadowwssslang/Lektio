@@ -377,7 +377,7 @@ export const ENGLISH_GRADED_COURSES: CourseRecord[] = [
     level: "Intermediate 1",
     shortLevel: "Int 1",
     sourceType: "original",
-    coverImageUrl: "/covers/topic-wv-es-blog-cine.jpg",
+    coverImageUrl: "/covers/topic-wv-en-culture-lisbon.jpg",
     tags: ["intermediate-1", "thriller", "page-turner", "modern-fiction"],
     chapters: [
       {

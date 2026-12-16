@@ -17,7 +17,6 @@ export const LOCAL_PHOTO_COVERS: string[] = [
   "/covers/topic-wv-es-blog-mate.jpg",
   "/covers/topic-wv-es-culture-barcelona.jpg",
   "/covers/topic-wv-es-culture-buenosaires.jpg",
-  "/covers/topic-wv-es-blog-cine.jpg",
   "/covers/topic-wv-es-news-ciencia.jpg",
   "/covers/topic-wv-es-news-ia.jpg",
   "/covers/topic-voa-1.jpg",
