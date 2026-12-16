@@ -104,7 +104,10 @@ export async function parseEpubToCourse(
     if (!entry) continue;
     const raw = await entry.async("string");
     const { heading, text } = extractReadableText(raw);
-    const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
+    const trimmedText = text.trim();
+    const cjkChars = (trimmedText.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u0e00-\u0e7f]/g) || []).length;
+    const spaceWords = trimmedText ? trimmedText.split(/\s+/).length : 0;
+    const wordCount = cjkChars > spaceWords ? Math.round(cjkChars / 1.6) : spaceWords;
     if (wordCount < 45) continue;
 
     const num = String(chapters.length + 1).padStart(2, "0");

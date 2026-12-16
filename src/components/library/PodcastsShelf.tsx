@@ -9,11 +9,15 @@ import type { PodcastEpisodeItem } from "@/app/api/catalog/podcasts/route";
 import { getDistinctCoverImage } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
+import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { createLesson, listLessons } from "@/lib/storage";
+import { VocabItem } from "@/lib/types";
 
 interface PodcastsShelfProps {
   userId: string;
   activeLang: LanguageConfig;
+  vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   isZh: boolean;
   levelRange?: LevelRange;
@@ -24,6 +28,7 @@ interface PodcastsShelfProps {
 export function PodcastsShelf({
   userId,
   activeLang,
+  vocabMap = {},
   t,
   isZh,
   levelRange = [0, 5],
@@ -235,11 +240,23 @@ export function PodcastsShelf({
                       {ep.showName}
                     </p>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-stone-100">
-                    <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
-                      <Headphones className="w-3 h-3" />
-                      {isZh ? "原声播客" : "Audio"}
-                    </span>
+                  <div className="flex items-center justify-between gap-1 text-[11px] pt-1.5 border-t border-stone-100">
+                    {(() => {
+                      const st = computeQuickUnknownStats(
+                        `${ep.title} ${ep.summary || ""}`,
+                        vocabMap,
+                        activeLang.bcp47,
+                        8
+                      );
+                      return st ? (
+                        <VocabRateBadge stats={st} isZh={isZh} estimated />
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+                          <Headphones className="w-3 h-3" />
+                          {isZh ? "原声播客" : "Audio"}
+                        </span>
+                      );
+                    })()}
                     <span className="font-semibold text-emerald-700 shrink-0">
                       {isZh ? "精听 →" : "Listen →"}
                     </span>

@@ -10,6 +10,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { clearAllCachedLessonAudio } from "@/lib/audioGenerator";
 import { CountryFlag } from "@/components/CountryFlag";
 import {
   DEFAULT_READER_APPEARANCE,
@@ -881,6 +882,29 @@ export function SettingsView({
                   <div className="text-xl font-bold text-stone-950 mt-0.5 tabular-nums">{lessonsCount}</div>
                 </div>
               </div>
+              <div className="pt-3 border-t border-stone-200/70 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await clearAllCachedLessonAudio();
+                    if (typeof window !== "undefined") {
+                      for (const key of Object.keys(window.localStorage)) {
+                        if (key.startsWith("lektio_lib_snap_v1_")) {
+                          window.localStorage.removeItem(key);
+                        }
+                      }
+                    }
+                    window.alert(
+                      isZh
+                        ? "已清空本地离线音频缓存与书库快照，下次打开将重新同步最新云端数据。"
+                        : "Cleared local offline audio cache and library snapshots."
+                    );
+                  }}
+                  className="px-4 py-2 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-xs font-semibold text-stone-700 transition cursor-pointer"
+                >
+                  {isZh ? "清理本地缓存与离线音频" : "Clear Local Cache & Offline Audio"}
+                </button>
+              </div>
             </div>
           )}
 
@@ -890,8 +914,8 @@ export function SettingsView({
                 {isZh ? "金币与词重规则" : "Coins & Word Weights"}
               </h2>
               <div className="text-sm text-stone-600 space-y-2 leading-relaxed">
-                <p>• {isZh ? "新建生词卡（蓝词 → 1–4 级）：" : "Create a LingQ (Blue → Status 1–4): "}<strong>+10 Coins</strong></p>
-                <p>• {isZh ? "提升生词熟悉度（1→2、2→3、3→4）：" : "Level up a LingQ (1→2, 2→3, 3→4): "}<strong>+5 Coins</strong></p>
+                <p>• {isZh ? "新建生词卡（蓝词 → 1–4 级）：" : "Create a Vocab Card (Blue → Status 1–4): "}<strong>+10 Coins</strong></p>
+                <p>• {isZh ? "提升生词熟悉度（1→2、2→3、3→4）：" : "Level up a Vocab Card (1→2, 2→3, 3→4): "}<strong>+5 Coins</strong></p>
                 <p>• {isZh ? "标记已知词（含翻页自动结算）：" : "Mark a word Known (or Turn-Page Auto-Known): "}<strong>+5 Coins / word</strong></p>
                 <p>• {isZh ? "词重权重：1 级 = 1，2 级 = 2，3 级 = 3，4 级 = 4，已知词 = 5" : "Word Weights: Status 1 = 1, Status 2 = 2, Status 3 = 3, Status 4 = 4, Known = 5"}</p>
               </div>

@@ -9,11 +9,15 @@ import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeS
 import type { LiveFeedItem } from "@/app/api/catalog/feeds/route";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
+import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { createLesson, listLessons } from "@/lib/storage";
+import { VocabItem } from "@/lib/types";
 
 interface LiveFeedsShelfProps {
   userId: string;
   activeLang: LanguageConfig;
+  vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   isZh: boolean;
   levelRange?: LevelRange;
@@ -34,6 +38,7 @@ const FEED_CATS = [
 export function LiveFeedsShelf({
   userId,
   activeLang,
+  vocabMap = {},
   t,
   isZh,
   levelRange = [0, 5],
@@ -136,7 +141,7 @@ export function LiveFeedsShelf({
   if (!loading && shown.length === 0 && !expanded) return null;
 
   return (
-    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+    <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
@@ -255,8 +260,20 @@ export function LiveFeedsShelf({
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-100">
-                    <span className="text-stone-400 truncate">{item.source}</span>
+                  <div className="flex items-center justify-between gap-1 text-[11px] pt-2 border-t border-stone-100">
+                    {(() => {
+                      const st = computeQuickUnknownStats(
+                        `${item.title} ${item.summary || ""}`,
+                        vocabMap,
+                        activeLang.bcp47,
+                        8
+                      );
+                      return st ? (
+                        <VocabRateBadge stats={st} isZh={isZh} estimated />
+                      ) : (
+                        <span className="text-stone-400 truncate">{item.source}</span>
+                      );
+                    })()}
                     <span className="font-semibold text-emerald-700 shrink-0">{t.readNow} →</span>
                   </div>
                 </div>

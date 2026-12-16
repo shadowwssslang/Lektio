@@ -197,11 +197,15 @@ export function getLingqHistoryArchive(
   langCode: string
 ): LingqLangHistoryArchive | null {
   if (typeof window === "undefined") return null;
-  const shortCode = langCode.split("-")[0].toLowerCase();
+  const lower = langCode.toLowerCase();
+  // Keep regional variants (zh-TW, zh-HK, ar-MA, ar-EG) strictly isolated from base code
+  const fallbackShort = lower.includes("-") ? null : lower;
   try {
     const raw =
       window.localStorage.getItem(`${HISTORY_STORAGE_PREFIX}${userId}_${langCode}`) ||
-      window.localStorage.getItem(`${HISTORY_STORAGE_PREFIX}${userId}_${shortCode}`);
+      (fallbackShort
+        ? window.localStorage.getItem(`${HISTORY_STORAGE_PREFIX}${userId}_${fallbackShort}`)
+        : null);
     return raw ? (JSON.parse(raw) as LingqLangHistoryArchive) : null;
   } catch {
     return null;

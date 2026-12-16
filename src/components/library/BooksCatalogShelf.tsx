@@ -18,7 +18,8 @@ import {
   openOrCreateCourseChapter,
   saveUserCourse,
 } from "@/lib/storage";
-import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { computeCourseQuickStats } from "@/lib/quickMetrics";
+import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { CatalogBookItem, CourseRecord, VocabItem } from "@/lib/types";
 
 interface BooksCatalogShelfProps {
@@ -54,7 +55,8 @@ export function BooksCatalogShelf({
   onCourseImported,
 }: BooksCatalogShelfProps) {
   const router = useRouter();
-  const shortLang = activeLang.code.split("-")[0];
+  const shortLang =
+    activeLang.code.toLowerCase() === "zh-tw" ? "zh-TW" : activeLang.code.split("-")[0];
   const levelOptions = shortLang === "es" ? ES_LEVELS : EN_LEVELS;
 
   const preloadedCourses = useMemo(
@@ -212,7 +214,7 @@ export function BooksCatalogShelf({
   const displayed = expanded ? books : books.slice(0, 12);
 
   return (
-    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+    <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
@@ -312,7 +314,7 @@ export function BooksCatalogShelf({
         </div>
       ) : displayed.length === 0 ? (
         <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
-          No books matched this level filter.
+          {isZh ? "当前等级筛选下暂无匹配的书籍。" : "No books matched this level filter."}
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
@@ -369,21 +371,16 @@ export function BooksCatalogShelf({
                       <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                         {book.title}
                       </h3>
-                      <div className="flex items-center justify-between gap-1.5 mt-1 text-[11px] text-stone-500 tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-1 mt-1 text-[11px] text-stone-500 tabular-nums">
                         <span className="truncate">{book.author}</span>
-                        {preloaded?.chapters[0]?.content && (() => {
-                          const st = computeQuickUnknownStats(
-                            preloaded.chapters[0].content,
+                        {preloaded?.chapters && (() => {
+                          const st = computeCourseQuickStats(
+                            preloaded.chapters,
                             vocabMap,
                             activeLang.bcp47
                           );
                           if (!st) return null;
-                          return (
-                            <span className="inline-flex items-center gap-1 font-semibold text-stone-700 shrink-0">
-                              <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                              {st.newPct}%
-                            </span>
-                          );
+                          return <VocabRateBadge stats={st} isZh={isZh} />;
                         })()}
                       </div>
                     </div>

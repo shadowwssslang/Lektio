@@ -68,6 +68,7 @@ import {
   createSampleLesson,
   deduplicateUserLessons,
   deleteLesson,
+  deleteUserCourse,
   ensureStarterLibrarySeeded,
   getVocabMap,
   listLessons,
@@ -77,6 +78,7 @@ import {
   saveUserCourse,
   signOutUser,
   updateUserPreferences,
+  updateVocabStatusOnly,
   upsertVocabItem,
   writeLibrarySnapshot,
 } from "@/lib/storage";
@@ -499,30 +501,92 @@ export default function LibraryView({
     );
   }, [savedCourses, activeLang.code, levelRange]);
 
+  function handleDeleteCourse(e: React.MouseEvent, slug: string, title: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    const ok = window.confirm(
+      isZh
+        ? `确定要从「我的导入课程」中移除《${title}》吗？`
+        : `Remove course "${title}" from My Imported Courses?`
+    );
+    if (!ok) return;
+    deleteUserCourse(profile.id, profile.active_target_lang, slug);
+    setSavedCourses((prev) => prev.filter((c) => c.slug !== slug));
+  }
+
+  const filteredSavedCourses = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return savedCourses;
+    return savedCourses.filter((c) => c.title.toLowerCase().includes(q));
+  }, [savedCourses, searchQuery]);
+
   async function handleLoadSample() {
     const lesson = await createSampleLesson(profile.id, profile.active_target_lang);
-    setLessons((prev) => [lesson, ...prev]);
+    setLessons((prev) => {
+      const next = [lesson, ...prev];
+      writeLibrarySnapshot(profile.id, profile.active_target_lang, next, vocabMap);
+      return next;
+    });
   }
 
   async function handleDelete(e: React.MouseEvent, id: string) {
     e.preventDefault();
     e.stopPropagation();
-    await deleteLesson(id);
-    setLessons((prev) => prev.filter((l) => l.id !== id));
+    const target = lessons.find((l) => l.id === id);
+    const ok = window.confirm(
+      isZh
+        ? `确定要删除课文「${target?.title || ""}」吗？此操作无法撤销。`
+        : `Delete lesson "${target?.title || ""}"? This cannot be undone.`
+    );
+    if (!ok) return;
+    try {
+      await deleteLesson(id);
+      setLessons((prev) => {
+        const next = prev.filter((l) => l.id !== id);
+        writeLibrarySnapshot(profile.id, profile.active_target_lang, next, vocabMap);
+        return next;
+      });
+    } catch (err) {
+      window.alert(
+        err instanceof Error
+          ? err.message
+          : isZh
+            ? "删除失败，请稍后重试。"
+            : "Failed to delete lesson."
+      );
+    }
   }
 
   async function handleVocabStatusChange(item: VocabItem, nextStatus: VocabStatus) {
-    const saved = await upsertVocabItem(profile.id, {
-      language_code: profile.active_target_lang,
-      term: item.term,
-      normalized_term: item.normalized_term,
-      is_phrase: item.is_phrase,
-      status: nextStatus,
-      meaning: item.meaning,
-      phonetic: item.phonetic,
-      context_sentence: item.context_sentence,
+    // If item came from an unhydrated SWR skeleton snapshot (no id & blank meaning),
+    // only patch status so we NEVER overwrite existing cloud meaning/phonetic/context.
+    let saved: VocabItem | null = null;
+    if (!item.id && !item.meaning && !item.context_sentence) {
+      saved = await updateVocabStatusOnly(
+        profile.id,
+        profile.active_target_lang,
+        item.normalized_term,
+        nextStatus
+      );
+    }
+    if (!saved) {
+      saved = await upsertVocabItem(profile.id, {
+        language_code: profile.active_target_lang,
+        term: item.term,
+        normalized_term: item.normalized_term,
+        is_phrase: item.is_phrase,
+        status: nextStatus,
+        meaning: item.meaning,
+        phonetic: item.phonetic,
+        context_sentence: item.context_sentence,
+      });
+    }
+    const finalItem = saved;
+    setVocabMap((prev) => {
+      const next = { ...prev, [finalItem.normalized_term]: finalItem };
+      writeLibrarySnapshot(profile.id, profile.active_target_lang, lessons, next);
+      return next;
     });
-    setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
     const coins = computeTransitionCoins(item.status, nextStatus);
     if (coins > 0) {
       setActivity(awardCoins(profile.id, profile.active_target_lang, coins));
@@ -999,13 +1063,15 @@ export default function LibraryView({
                           key={`imported-${activeLang.code}`}
                           activeLang={activeLang}
                           lessons={filteredLessons}
-                          savedCourses={savedCourses}
+                          savedCourses={filteredSavedCourses}
                           metrics={lessonMetrics}
+                          vocabMap={vocabMap}
                           t={t}
                           isZh={isZh}
                           onSeeAll={() => setSourceChip("imported")}
                           onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
                           onDeleteLesson={handleDelete}
+                          onDeleteCourse={handleDeleteCourse}
                         />
                       );
                     } else if (shelfId === "guided") {
@@ -1025,6 +1091,7 @@ export default function LibraryView({
                           key={`pod-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
+                          vocabMap={vocabMap}
                           t={t}
                           isZh={isZh}
                           levelRange={levelRange}
@@ -1050,6 +1117,7 @@ export default function LibraryView({
                           key={`live-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
+                          vocabMap={vocabMap}
                           t={t}
                           isZh={isZh}
                           levelRange={levelRange}
@@ -1062,6 +1130,7 @@ export default function LibraryView({
                           key={`yt-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
+                          vocabMap={vocabMap}
                           t={t}
                           isZh={isZh}
                           levelRange={levelRange}
@@ -1177,13 +1246,15 @@ export default function LibraryView({
                       key={`imported-exp-${activeLang.code}`}
                       activeLang={activeLang}
                       lessons={filteredLessons}
-                      savedCourses={savedCourses}
+                      savedCourses={filteredSavedCourses}
                       metrics={lessonMetrics}
+                      vocabMap={vocabMap}
                       t={t}
                       isZh={isZh}
                       expanded
                       onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
                       onDeleteLesson={handleDelete}
+                      onDeleteCourse={handleDeleteCourse}
                     />
                   )}
                   {sourceChip === "podcasts" && (
@@ -1191,6 +1262,7 @@ export default function LibraryView({
                       key={`pod-exp-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
+                      vocabMap={vocabMap}
                       t={t}
                       isZh={isZh}
                       levelRange={levelRange}
@@ -1202,6 +1274,7 @@ export default function LibraryView({
                       key={`live-exp-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
+                      vocabMap={vocabMap}
                       t={t}
                       isZh={isZh}
                       levelRange={levelRange}
@@ -1213,6 +1286,7 @@ export default function LibraryView({
                       key={`yt-exp-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
+                      vocabMap={vocabMap}
                       t={t}
                       isZh={isZh}
                       levelRange={levelRange}
@@ -1223,6 +1297,7 @@ export default function LibraryView({
                     <GuidedCoursesShelf
                       key={`guided-exp-${activeLang.code}`}
                       activeLang={activeLang}
+                      vocabMap={vocabMap}
                       t={t}
                       levelRange={levelRange}
                       onAddStarterStory={handleAddStarterStory}
@@ -1233,6 +1308,7 @@ export default function LibraryView({
                       key={`books-exp-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
+                      vocabMap={vocabMap}
                       t={t}
                       levelRange={levelRange}
                       expanded
@@ -1252,6 +1328,7 @@ export default function LibraryView({
                       key={`topic-${sourceChip}-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
+                      vocabMap={vocabMap}
                       t={t}
                       levelRange={levelRange}
                       initialCategory={sourceChip}
@@ -1263,6 +1340,7 @@ export default function LibraryView({
                       key={`wiki-exp-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
+                      vocabMap={vocabMap}
                       t={t}
                       levelRange={levelRange}
                       expanded
@@ -1352,6 +1430,7 @@ export default function LibraryView({
       </div>
 
       <ImportLessonModal
+        key={`import-modal-${importModal.open}-${importModal.mode}`}
         open={importModal.open}
         initialMode={importModal.mode}
         activeLang={activeLang}

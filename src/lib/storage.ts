@@ -560,7 +560,8 @@ export async function createSampleLesson(userId: string, languageCode: string): 
 export async function deleteLesson(lessonId: string): Promise<void> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
-    await supabase.from("lessons").delete().eq("id", lessonId);
+    const { error } = await supabase.from("lessons").delete().eq("id", lessonId);
+    if (error) throw new Error(error.message);
     return;
   }
   const all = readJson<Lesson[]>(DEMO_LESSONS_KEY, []);
@@ -580,12 +581,13 @@ export async function getVocabMap(
     const supabase = getSupabaseBrowserClient()!;
     const PAGE = 1000;
     // Fast count query first so we can fetch all pages concurrently (6x faster for 14k+ vocab!)
-    const { count } = await supabase
+    const { count, error: countErr } = await supabase
       .from("user_vocab")
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId)
       .eq("language_code", languageCode);
 
+    if (countErr) throw new Error(countErr.message);
     const total = count ?? 0;
     if (total === 0) return map;
 
@@ -611,6 +613,7 @@ export async function getVocabMap(
         )
       );
       for (const res of results) {
+        if (res.error) throw new Error(res.error.message);
         if (res.data) {
           for (const row of res.data as VocabItem[]) {
             map[row.normalized_term] = row;
@@ -957,23 +960,52 @@ export async function bulkMarkWordsKnown(
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
-    const rows = unique.map((w) => ({
-      user_id: userId,
-      language_code: languageCode,
-      term: w.term,
-      normalized_term: w.normalized,
-      is_phrase: false,
-      status: 5 as VocabStatus,
-      meaning: "",
-      phonetic: "",
-      context_sentence: w.contextSentence,
-      updated_at: now,
-    }));
-    const { data } = await supabase
-      .from("user_vocab")
-      .upsert(rows, { onConflict: "user_id,language_code,normalized_term" })
-      .select("*");
-    return (data as VocabItem[]) ?? [];
+    const BATCH = 400;
+    const savedAll: VocabItem[] = [];
+
+    for (let i = 0; i < unique.length; i += BATCH) {
+      const chunk = unique.slice(i, i + BATCH);
+      const norms = chunk.map((w) => w.normalized);
+      // Preserve existing meaning/phonetic/is_phrase so marking known never wipes user notes
+      const { data: existingRows } = await supabase
+        .from("user_vocab")
+        .select("normalized_term,meaning,phonetic,is_phrase,context_sentence")
+        .eq("user_id", userId)
+        .eq("language_code", languageCode)
+        .in("normalized_term", norms);
+
+      const existingMap = new Map<
+        string,
+        { meaning?: string; phonetic?: string; is_phrase?: boolean; context_sentence?: string }
+      >();
+      for (const r of existingRows || []) {
+        existingMap.set(r.normalized_term, r);
+      }
+
+      const rows = chunk.map((w) => {
+        const prev = existingMap.get(w.normalized);
+        return {
+          user_id: userId,
+          language_code: languageCode,
+          term: w.term,
+          normalized_term: w.normalized,
+          is_phrase: prev?.is_phrase ?? false,
+          status: 5 as VocabStatus,
+          meaning: prev?.meaning ?? "",
+          phonetic: prev?.phonetic ?? "",
+          context_sentence: prev?.context_sentence || w.contextSentence,
+          updated_at: now,
+        };
+      });
+
+      const { data, error } = await supabase
+        .from("user_vocab")
+        .upsert(rows, { onConflict: "user_id,language_code,normalized_term" })
+        .select("*");
+      if (error) throw new Error(error.message);
+      if (data) savedAll.push(...(data as VocabItem[]));
+    }
+    return savedAll;
   }
 
   const all = readJson<VocabItem[]>(DEMO_VOCAB_KEY, []);
@@ -1003,4 +1035,75 @@ export async function bulkMarkWordsKnown(
   }
   writeJson(DEMO_VOCAB_KEY, all);
   return saved;
+}
+
+export async function deleteVocabItem(
+  userId: string,
+  languageCode: string,
+  normalizedTerm: string
+): Promise<void> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { error } = await supabase
+      .from("user_vocab")
+      .delete()
+      .eq("user_id", userId)
+      .eq("language_code", languageCode)
+      .eq("normalized_term", normalizedTerm);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const all = readJson<VocabItem[]>(DEMO_VOCAB_KEY, []);
+  writeJson(
+    DEMO_VOCAB_KEY,
+    all.filter(
+      (v) =>
+        !(
+          v.user_id === userId &&
+          v.language_code === languageCode &&
+          v.normalized_term === normalizedTerm
+        )
+    )
+  );
+}
+
+/**
+ * Safely update only the status/next_review_at of an existing vocab row without
+ * touching meaning/phonetic/context_sentence (prevents SWR skeleton snapshots from wiping data).
+ */
+export async function updateVocabStatusOnly(
+  userId: string,
+  languageCode: string,
+  normalizedTerm: string,
+  nextStatus: VocabStatus
+): Promise<VocabItem | null> {
+  const now = new Date().toISOString();
+  const hours = nextStatus === 1 ? 6 : nextStatus === 2 ? 24 : nextStatus === 3 ? 72 : nextStatus === 4 ? 168 : 0;
+  const nextReviewAt = hours > 0 ? new Date(Date.now() + hours * 3600_000).toISOString() : null;
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { data, error } = await supabase
+      .from("user_vocab")
+      .update({ status: nextStatus, next_review_at: nextReviewAt, updated_at: now })
+      .eq("user_id", userId)
+      .eq("language_code", languageCode)
+      .eq("normalized_term", normalizedTerm)
+      .select("*")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as VocabItem) ?? null;
+  }
+
+  const all = readJson<VocabItem[]>(DEMO_VOCAB_KEY, []);
+  const idx = all.findIndex(
+    (v) =>
+      v.user_id === userId &&
+      v.language_code === languageCode &&
+      v.normalized_term === normalizedTerm
+  );
+  if (idx < 0) return null;
+  all[idx] = { ...all[idx], status: nextStatus, next_review_at: nextReviewAt, updated_at: now };
+  writeJson(DEMO_VOCAB_KEY, all);
+  return all[idx];
 }

@@ -148,8 +148,9 @@ export function SmartRecommendView({
       });
     }
 
-    // 3. Preloaded Wikipedia Full Articles
-    const shortLang = activeLang.code.split("-")[0];
+    // 3. Preloaded Wikipedia Full Articles (preserve zh-TW instead of truncating to zh)
+    const shortLang =
+      activeLang.code.toLowerCase() === "zh-tw" ? "zh-TW" : activeLang.code.split("-")[0];
     for (const art of getPreloadedArticlesForLang(shortLang)) {
       if (!art.content || seenTitles.has(art.title)) continue;
       seenTitles.add(art.title);

@@ -95,12 +95,15 @@ export async function POST(req: NextRequest) {
 
     // 3. MyMemory fallback
     try {
-      const fromCode = targetLang.split("-")[0];
-      const toCode = uiLocale === "zh-CN" ? "zh-CN" : uiLocale.split("-")[0];
+      const fromCode =
+        targetLang.toLowerCase() === "zh-tw" ? "zh-TW" : targetLang.split("-")[0];
+      const toCode =
+        uiLocale === "zh-CN" || uiLocale === "zh-TW" ? uiLocale : uiLocale.split("-")[0];
       const mmRes = await fetch(
         `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
           sentence
-        )}&langpair=${encodeURIComponent(`${fromCode}|${toCode}`)}`
+        )}&langpair=${encodeURIComponent(`${fromCode}|${toCode}`)}`,
+        { signal: AbortSignal.timeout(8000) }
       );
       if (mmRes.ok) {
         const mmData = await mmRes.json();

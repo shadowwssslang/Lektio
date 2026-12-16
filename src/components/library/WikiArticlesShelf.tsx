@@ -13,6 +13,7 @@ import {
 } from "@/lib/preloadedCatalog";
 import { createLesson, listLessons } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { CatalogArticleItem, VocabItem } from "@/lib/types";
 
 interface WikiArticlesShelfProps {
@@ -105,7 +106,6 @@ export function WikiArticlesShelf({
   const articles = (usingRemote ? remoteArticles : preloaded).filter((a) =>
     isWithinLevelRange(a.level || a.shortLevel, levelRange)
   );
-  if (!usingRemote && articles.length === 0) return null;
 
   async function handleOpenArticle(article: CatalogArticleItem) {
     setErrorMsg("");
@@ -163,7 +163,7 @@ export function WikiArticlesShelf({
   const shown = expanded ? articles : articles.slice(0, 6);
 
   return (
-    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+    <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
@@ -190,7 +190,7 @@ export function WikiArticlesShelf({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={shortLang === "en" ? t.searchMoreWiki : "Buscar más en Wikipedia..."}
+            placeholder={t.searchMoreWiki}
             className="w-full h-9 pl-8 pr-3 rounded-xl border border-stone-200/90 bg-stone-50/70 focus:bg-white text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
           />
         </form>
@@ -306,7 +306,7 @@ export function WikiArticlesShelf({
                       {art.summary}
                     </p>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-100 tabular-nums">
+                  <div className="flex items-center justify-between gap-1 text-[11px] pt-2 border-t border-stone-100 tabular-nums">
                     {(() => {
                       const localArt = getPreloadedArticleById(art.id);
                       const st = computeQuickUnknownStats(
@@ -315,10 +315,7 @@ export function WikiArticlesShelf({
                         activeLang.bcp47
                       );
                       return st ? (
-                        <span className="inline-flex items-center gap-1 font-semibold text-stone-700">
-                          <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                          {st.newPct}%
-                        </span>
+                        <VocabRateBadge stats={st} isZh={isZh} estimated={!localArt?.content} />
                       ) : (
                         <span className="text-stone-400 truncate">{art.sourceLabel}</span>
                       );

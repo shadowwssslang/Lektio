@@ -1,31 +1,19 @@
-# LingFlow — Project Handoff
+# Lektio — Project Handoff
 
-> Any AI coding assistant (Antigravity, Claude Code, Cursor, Codex, Gemini Tasks) can read `AGENTS.md`, `ARCHITECTURE.md`, and this file to resume immediately.
+- **Updated**: 2026-12-16 17:45
+- **Live URL**: `https://lektio-7218.netlify.app`
+- **Repo**: `https://github.com/shadowwssslang/Lektio.git`
+- **Backend**: Supabase (`https://dmgfgabeofileegxahip.supabase.co`)
 
-## Current Status (2026-12-16)
-- **Workspace**: `C:\Users\Lenovo\.gemini\antigravity\scratch\lingflow`
-- **Dev Server**: `npm.cmd run dev` (`http://localhost:3000`) — `npx.cmd tsc --noEmit` & `npm.cmd run build` passing with 0 errors (19/19 routes).
-
-### Priority 1 COMPLETED: Built-in Pre-Imported Content Library (168+ Ready-to-Read Chapters/Articles!)
-- **Original Graded Series**: English (`Beginner 1` → `Advanced 1`, 5 courses / 22 chapters) & Spanish (`Beginner 1` → `Intermediate 1`, 3 courses / 15 chapters), all with local covers.
-- **Classic Books + LibriVox CC0 Human Audiobooks**: 10 pre-imported books (102 chapters) in `src/data/preloadedBooks.json`, 8/10 books (76 chapters) matched with real LibriVox CC0 human-read chapter MP3s + in-Reader Human Audiobook MP3 Player (`ReaderView.tsx`).
-- **Open-Licensed News, Food, Culture, Blogs & Wikipedia**: 19 News/Food/Culture/Blogs articles (`src/data/preloadedTopics.json`) + 10 Wikipedia full articles (`src/data/preloadedArticles.json`), 37 local cover images in `public/covers/`, plus live Gutendex & Wikipedia search.
-
-### Priority 2 COMPLETED: Core LingQ Features + Browser Extension + Google Translate Dictionary
-- **Real Importers**: Web URL (`/api/import/url`), YouTube Subtitles (`/api/import/youtube`), Local `.epub` Auto-Chapter Splitter (`src/lib/epubParser.ts`), and **Chrome / Edge Manifest V3 Extension (`extension/`)**.
-- **4-Mode SRS Review System (`src/components/review/SrsReviewModal.tsx`)**: Flashcards, Cloze Test, Multiple Choice, and Dictation with real `next_review_at` scheduling.
-- **AI Lesson Tools (`/api/ai/lesson`)** & **Google Translate Dictionary (`/api/lookup`, `/api/translate`)**.
-
-### Priority 3 COMPLETED: Full-Site Editorial UI/UX Redesign (All 4 Screens) + Complete Chinese i18n
-- **Screen 1 (Library, Shell, Settings & 4 Content Engines)**: Editorial warm-paper + ink-black/emerald visual system across Library, Sidebar, TopHeaderBar, Settings, 16-locale i18n, RTL fixes, per-target-language lookup locale, 3-segment unknown rate (`New% · Learning% · Σ Total%`), 6-level dual-slider filter, live RSS news (`/api/catalog/feeds`), YouTube channel wall (`/api/catalog/youtube-feeds`), Gutenberg 70k+ books & Wikipedia feeds.
-- **Screen 2 (Reader — Exact LingQ Parity)**: Restored 1:1 LingQ two-tier minimal top chrome (removed unknown rate & word count from Reader), floating white `WordInspectorPanel` (with clickable dictionary-language flag switcher, expandable Suggested Meanings sub-view, bolded target word in Sentence box, and light-blue Generate button), and minimal 3-point `BottomAudioBar`.
-- **Screen 3 (Auth & Course Detail)**:
-  - `AuthView.tsx`: Redesigned to warm-paper editorial theme with live 5-level highlight preview card and full zh-CN/EN copy.
-  - `CourseDetailView.tsx`: Sticky top bar, editorial hero with smart resume-chapter CTA, 4-metric vocab overview + 3-segment unknown bar + sweet-spot badge, All/Started chapter filter, and full zh-CN/EN copy.
-- **Screen 4 (Vocabulary, Stats & SRS Review)**:
-  - `VocabAndStats.tsx`: Segmented tab bar, click-outside popover dismissal, editorial vocab cards, stats goal progress bar, and full zh-CN/EN copy.
-  - `SrsReviewModal.tsx`: Warm-paper modal redesign across all 4 modes (Flashcards / Cloze / Choice / Dictation) with complete zh-CN/EN localization.
-
-## IMMEDIATE NEXT TASK (Priority 4: Cloud Deployment & Live Polish)
-1. **Browser QA**: Launch `npm.cmd run dev` and visually verify all 4 screens in the browser if desired.
-2. **Cloud Deployment**: Connect Supabase (`supabase/schema.sql`) + `AI_API_KEY` + deploy to Vercel Free Tier for friends.
+## Latest Milestone: 4-Language Content Catalog Expansion (ZH / EN / ES / JA)
+- **Graded Original Courses**: Added 3 Chinese series (`src/lib/gradedCoursesZh.ts`, 15 chapters) & 3 Japanese series (`src/lib/gradedCoursesJa.ts`, 15 chapters), wired into `src/lib/gradedCourses.ts`.
+- **Public-Domain Classics (`src/data/preloadedBooks.json`, 58 books total, 5.55 MB)**:
+  - `en`: 27 books (fixed *Little Women* to 12 ch + added *Jane Eyre*, *Wuthering Heights*, *20,000 Leagues under the Sea*, *Huckleberry Finn*, *The Jungle Book*, *White Fang*)
+  - `es`: 12 books (+8 classics: *Niebla*, *Leyendas*, *Doña Perfecta*, *El sombrero de tres picos*, *Trafalgar*, *Pepita Jiménez*, *La Regenta*, *Fábulas en verso*)
+  - `zh`: 10 books (Simplified Chinese converted: 《呐喊》《朝花夕拾》、四大名著精选、《儒林外史》《老残游记》《论语》《道德经》)
+  - `ja`: 9 books (Aozora Bunko modern orthography: 《走れメロス》《ごん狐》《蜘蛛の糸》《羅生門》《鼻》《注文の多い料理店》《銀河鉄道の夜》《坊っちゃん》《こころ》)
+- **Wikipedia Deep Articles (`src/data/preloadedArticles.json`, 120 articles)**: `en` 49 (fixed 28 missing `language` fields), `es` 24, `ja` 24, `zh` 23.
+- **Curated Topics (`src/data/preloadedTopics.json`, 44 articles)**: `en` 16, `es` 12, `zh` 8, `ja` 8.
+- **Live Feeds & YouTube (`feeds/route.ts`, `youtube-feeds/route.ts`, `articles/route.ts`, `books/route.ts`)**: All verified HTTP 200 across ZH/JA/ES/EN; replaced dead JA YouTube channel ID; fixed language-switch shelf reset & ZH/JA preloaded wiki unlock.
+- **Chinese Pinyin & Japanese Furigana Ruby Toggles**: Added `pinyin-pro` (client-side Mandarin Pinyin) + `/api/furigana` (`kuromoji` morphological analyzer + okurigana splitting + `localStorage` caching), with quick toggle button (`拼` / `仮名`) next to `Aa` and synced in `ReaderSettingsPopover`.
+- **Build**: `npm.cmd run build` passed with 0 errors.

@@ -7,11 +7,15 @@ import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeS
 import type { YouTubeFeedItem } from "@/app/api/catalog/youtube-feeds/route";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
+import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { createLesson, listLessons } from "@/lib/storage";
+import { VocabItem } from "@/lib/types";
 
 interface YouTubeShelfProps {
   userId: string;
   activeLang: LanguageConfig;
+  vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   isZh: boolean;
   levelRange?: LevelRange;
@@ -22,6 +26,7 @@ interface YouTubeShelfProps {
 export function YouTubeShelf({
   userId,
   activeLang,
+  vocabMap = {},
   t,
   isZh,
   levelRange = [0, 5],
@@ -104,8 +109,8 @@ export function YouTubeShelf({
         setBlockedVideo(video);
         setErrorMsg(
           isZh
-            ? "YouTube 限制了服务端匿名直拉该视频字幕。点右侧按钮打开视频页，点击页面内的绿色「+ Import to LingFlow」扩展按钮即可 100% 导入。"
-            : "YouTube blocked server-side caption fetch for this video. Open it on YouTube and click the green '+ Import to LingFlow' browser extension button."
+            ? "YouTube 限制了服务端匿名直拉该视频字幕。点右侧按钮打开视频页，点击页面内的绿色「+ Import to Lektio」扩展按钮即可 100% 导入。"
+            : "YouTube blocked server-side caption fetch for this video. Open it on YouTube and click the green '+ Import to Lektio' browser extension button."
         );
         return;
       }
@@ -134,7 +139,7 @@ export function YouTubeShelf({
   if (!loading && shown.length === 0 && !expanded) return null;
 
   return (
-    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+    <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
           <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
@@ -254,11 +259,21 @@ export function YouTubeShelf({
                 </div>
 
                 <div className="p-3 flex-1 flex flex-col justify-between gap-2">
-                  <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
-                    {video.title}
-                  </h3>
-                  <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-stone-100">
-                    <span className="text-stone-500 truncate">{video.channelName}</span>
+                  <div>
+                    <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                      {video.title}
+                    </h3>
+                    <p className="text-[11px] text-stone-400 truncate mt-1">{video.channelName}</p>
+                  </div>
+                  <div className="flex items-center justify-between gap-1 text-[11px] pt-1.5 border-t border-stone-100">
+                    {(() => {
+                      const st = computeQuickUnknownStats(video.title, vocabMap, activeLang.bcp47, 6);
+                      return st ? (
+                        <VocabRateBadge stats={st} isZh={isZh} estimated />
+                      ) : (
+                        <span className="text-stone-500 truncate">{video.channelName}</span>
+                      );
+                    })()}
                     <span className="font-semibold text-emerald-700 shrink-0">
                       {isZh ? "导字幕 →" : "Import →"}
                     </span>

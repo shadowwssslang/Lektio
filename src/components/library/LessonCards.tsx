@@ -13,6 +13,7 @@ import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
 import { buildCourseSourceUrl } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { Lesson, VocabItem } from "@/lib/types";
 
 export interface LessonMetric {
@@ -94,7 +95,7 @@ export function ForYouShelf({
   });
 
   return (
-    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+    <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2.5">
           <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
@@ -288,7 +289,7 @@ export function MiniStoriesShelf({
   if (stories.length === 0) return null;
 
   return (
-    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+    <section className="space-y-4">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
           {t.miniStories}
@@ -358,7 +359,7 @@ export function MiniStoriesShelf({
                 <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                   {story.title}
                 </h3>
-                <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
                   <span>{story.shortLevel || "Beg 1"}</span>
                   {(() => {
                     const st = computeQuickUnknownStats(story.content, vocabMap, activeLang.bcp47);
@@ -366,18 +367,10 @@ export function MiniStoriesShelf({
                     return (
                       <>
                         <span className="text-stone-300">·</span>
-                        <span className="inline-flex items-center gap-1 font-semibold text-stone-700">
-                          <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                          {st.newPct}%
-                        </span>
+                        <VocabRateBadge stats={st} isZh={t.chipAll === "全部"} />
                       </>
                     );
                   })()}
-                  <span className="text-stone-300">·</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Headphones className="w-3 h-3 text-stone-400" />
-                    {estimateDuration(story.content.split(/\s+/).length)}
-                  </span>
                 </div>
               </div>
             </button>
@@ -526,20 +519,12 @@ export function GuidedCoursesShelf({
                   <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                     {story.title}
                   </h3>
-                  <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-stone-500 tabular-nums">
                     <span className="truncate">{story.courseTitle}</span>
                     {(() => {
                       const st = computeQuickUnknownStats(story.content, vocabMap, activeLang.bcp47);
                       if (!st) return null;
-                      return (
-                        <>
-                          <span className="text-stone-300 shrink-0">·</span>
-                          <span className="inline-flex items-center gap-1 font-semibold text-stone-700 shrink-0">
-                            <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                            {st.newPct}%
-                          </span>
-                        </>
-                      );
+                      return <VocabRateBadge stats={st} isZh={t.chipAll === "全部"} />;
                     })()}
                   </div>
                 </div>

@@ -175,9 +175,7 @@ export async function GET(req: NextRequest) {
           id: `${source}-${p.pageid}`,
           title: p.title,
           summary: (p.extract || "").trim(),
-          source: (source === "simple-en" || source === "en-wiki" || source === "es-wiki"
-            ? source
-            : "en-wiki") as CatalogArticleItem["source"],
+          source: source as CatalogArticleItem["source"],
           sourceLabel: meta.label,
           language: lang,
           level: meta.defaultLevel,

@@ -74,7 +74,9 @@ function unwrapParagraphs(block: string): string {
 function approxWordCount(text: string): number {
   const trimmed = text.trim();
   if (!trimmed) return 0;
-  return trimmed.split(/\s+/).length;
+  const cjkChars = (trimmed.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u0e00-\u0e7f]/g) || []).length;
+  const spaceWords = trimmed.split(/\s+/).length;
+  return cjkChars > spaceWords ? Math.round(cjkChars / 1.6) : spaceWords;
 }
 
 /**

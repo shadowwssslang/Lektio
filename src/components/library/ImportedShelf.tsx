@@ -5,22 +5,26 @@ import Link from "next/link";
 import { ArrowRight, FolderLock, Headphones, Plus, Trash2 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { estimateDuration, LessonMetric } from "@/components/library/LessonCards";
+import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { resolveLessonMeta } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
-import { CourseRecord, Lesson } from "@/lib/types";
+import { computeCourseQuickStats } from "@/lib/quickMetrics";
+import { CourseRecord, Lesson, VocabItem } from "@/lib/types";
 
 interface ImportedShelfProps {
   activeLang: LanguageConfig;
   lessons: Lesson[];
   savedCourses: CourseRecord[];
   metrics: Record<string, LessonMetric>;
+  vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   isZh: boolean;
   expanded?: boolean;
   onSeeAll?: () => void;
   onOpenImport: () => void;
   onDeleteLesson: (e: React.MouseEvent, id: string) => void;
+  onDeleteCourse?: (e: React.MouseEvent, slug: string, title: string) => void;
 }
 
 /**
@@ -42,17 +46,24 @@ export function ImportedShelf({
   lessons,
   savedCourses,
   metrics,
+  vocabMap = {},
   t,
   isZh,
   expanded = false,
   onSeeAll,
   onOpenImport,
   onDeleteLesson,
+  onDeleteCourse,
 }: ImportedShelfProps) {
   const userLessons = useMemo(() => lessons.filter(isUserImportedLesson), [lessons]);
   const shownLessons = expanded ? userLessons : userLessons.slice(0, 6);
   const shownCourses = expanded ? savedCourses : savedCourses.slice(0, 6);
+  const totalChapters = useMemo(
+    () => savedCourses.reduce((acc, c) => acc + c.chapters.length, 0),
+    [savedCourses]
+  );
   const totalCount = userLessons.length + savedCourses.length;
+  const totalReadableUnits = userLessons.length + totalChapters;
 
   return (
     <section className="space-y-4">
@@ -69,8 +80,8 @@ export function ImportedShelf({
           </div>
           <p className="text-xs text-stone-500 mt-1">
             {isZh
-              ? `只展示你自己导入的 ${activeLang.nativeName} 私有课程包、EPUB、网页、YouTube 与文本课文（共 ${userLessons.length} 篇）。`
-              : `Only your own imported ${activeLang.nativeName} lessons, private packs, EPUBs, and web/YouTube imports (${userLessons.length} lessons).`}
+              ? `只展示你自己导入的 ${activeLang.nativeName} 私有课程包、EPUB、网页、YouTube 与文本课文（${savedCourses.length} 套课程 / ${totalReadableUnits} 篇内容）。`
+              : `Only your own imported ${activeLang.nativeName} lessons, private packs, EPUBs, and web/YouTube imports (${savedCourses.length} courses · ${totalReadableUnits} chapters/lessons).`}
           </p>
         </div>
 
@@ -89,7 +100,7 @@ export function ImportedShelf({
               onClick={onSeeAll}
               className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
             >
-              {t.seeAll} ({userLessons.length})
+              {t.seeAll} ({totalCount})
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
@@ -100,6 +111,7 @@ export function ImportedShelf({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {shownCourses.map((course) => {
             const cover = getEditorialCover(`my-course-${course.slug}`);
+            const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
             return (
               <Link
                 key={course.slug}
@@ -117,15 +129,30 @@ export function ImportedShelf({
                     />
                   )}
                 </div>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <h3 className="font-semibold text-sm text-stone-950 group-hover:text-emerald-800 transition line-clamp-1">
                     {course.title}
                   </h3>
-                  <p className="text-[11px] text-stone-500 mt-0.5 line-clamp-1">
-                    {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
+                    <span>
+                      {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
+                    </span>
+                    {st && <VocabRateBadge stats={st} isZh={isZh} />}
+                  </div>
                 </div>
-                <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-emerald-700 shrink-0" />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onDeleteCourse && (
+                    <button
+                      type="button"
+                      onClick={(e) => onDeleteCourse(e, course.slug, course.title)}
+                      title={t.delete}
+                      className="p-1.5 rounded-lg text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-emerald-700 shrink-0" />
+                </div>
               </Link>
             );
           })}
@@ -140,7 +167,7 @@ export function ImportedShelf({
               : `No personal imported lessons in ${activeLang.nativeName} yet. Click Import above or use the browser extension.`}
           </p>
         </div>
-      ) : (
+      ) : shownLessons.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
           {shownLessons.map((lesson) => {
             const m = metrics[lesson.id];
@@ -183,9 +210,7 @@ export function ImportedShelf({
                   </h3>
                   <div className="flex items-center justify-between text-[11px] text-stone-500 pt-1.5 border-t border-stone-100 tabular-nums">
                     {m ? (
-                      <span className="font-semibold text-stone-700">
-                        {isZh ? `生词 ${m.unknownTotalPct}%` : `Unk ${m.unknownTotalPct}%`}
-                      </span>
+                      <VocabRateBadge stats={m} isZh={isZh} />
                     ) : (
                       <span className="inline-flex items-center gap-1">
                         <Headphones className="w-3 h-3 text-stone-400" />
@@ -199,7 +224,7 @@ export function ImportedShelf({
             );
           })}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

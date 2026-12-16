@@ -42,37 +42,42 @@ export async function POST(req: NextRequest) {
           ? `Rewrite the following ${langConfig.name} text at a simpler, clearer level (A2/B1) using shorter sentences and everyday vocabulary while preserving the full story and meaning. Keep clean paragraph breaks. Output ONLY the rewritten ${langConfig.name} text.`
           : `Write a fresh, engaging variation of the following ${langConfig.name} lesson using a similar level and reusing key vocabulary in a slightly new scenario. Keep clean paragraph breaks. Output ONLY the new ${langConfig.name} text.`;
 
-      const aiRes = await fetch(`${baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          temperature: mode === "regenerate" ? 0.7 : 0.3,
-          messages: [
-            {
-              role: "user",
-              content: `${instruction}\n\n---\n${content.slice(0, 6000)}`,
-            },
-          ],
-        }),
-      });
+      try {
+        const aiRes = await fetch(`${baseUrl}/chat/completions`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          signal: AbortSignal.timeout(18000),
+          body: JSON.stringify({
+            model,
+            temperature: mode === "regenerate" ? 0.7 : 0.3,
+            messages: [
+              {
+                role: "user",
+                content: `${instruction}\n\n---\n${content.slice(0, 6000)}`,
+              },
+            ],
+          }),
+        });
 
-      if (aiRes.ok) {
-        const data = await aiRes.json();
-        const resultText = String(data?.choices?.[0]?.message?.content || "").trim();
-        if (resultText.length > 40) {
-          return NextResponse.json({
-            title:
-              mode === "simplify"
-                ? `${title} (Simplified)`
-                : `${title} (AI Variation)`,
-            content: resultText,
-            source: "ai",
-          });
+        if (aiRes.ok) {
+          const data = await aiRes.json();
+          const resultText = String(data?.choices?.[0]?.message?.content || "").trim();
+          if (resultText.length > 40) {
+            return NextResponse.json({
+              title:
+                mode === "simplify"
+                  ? `${title} (Simplified)`
+                  : `${title} (AI Variation)`,
+              content: resultText,
+              source: "ai",
+            });
+          }
         }
+      } catch (aiErr) {
+        console.warn("AI lesson upstream failed, using fallback:", aiErr);
       }
     }
 

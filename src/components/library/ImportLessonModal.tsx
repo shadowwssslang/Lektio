@@ -316,8 +316,8 @@ export function ImportLessonModal({
               </div>
               <p className="text-xs text-slate-500">
                 {mode === "youtube"
-                  ? "Paste any YouTube URL with captions/subtitles. LingFlow automatically extracts the transcript and formats paragraphs."
-                  : "Paste any blog, news, or article URL. LingFlow extracts the clean readable text automatically."}
+                  ? "Paste any YouTube URL with captions/subtitles. Lektio automatically extracts the transcript and formats paragraphs."
+                  : "Paste any blog, news, or article URL. Lektio extracts the clean readable text automatically."}
               </p>
               <input
                 type="url"

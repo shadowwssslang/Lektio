@@ -25,6 +25,7 @@ import {
   UserActivityStats,
 } from "@/lib/gamification";
 import { UIStrings } from "@/lib/i18n";
+import { loadReaderBehavior } from "@/components/settings/SettingsView";
 import { LanguageConfig } from "@/lib/languages";
 import { bulkImportVocabItems, BulkVocabImportEntry } from "@/lib/storage";
 import { UILocale, VocabItem, VocabStatus } from "@/lib/types";
@@ -122,7 +123,7 @@ export function VocabListView({
   onBulkUpdateStatus: (items: VocabItem[], mode: "plus" | "minus" | "known") => Promise<void>;
   onVocabImported?: () => Promise<void>;
 }) {
-  const isZh = uiLocale === "zh-CN";
+  const isZh = uiLocale === "zh-CN" || uiLocale === "zh-TW";
   const [subTab, setSubTab] = useState<VocabSubTab>("all");
   const [query, setQuery] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -131,6 +132,10 @@ export function VocabListView({
   const [statusFilter, setStatusFilter] = useState<number[]>([1, 2, 3, 4, 5]);
   const [selectedTerms, setSelectedTerms] = useState<Set<string>>(new Set());
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewSessionDeck, setReviewSessionDeck] = useState<VocabItem[]>([]);
+  const [reviewSessionId, setReviewSessionId] = useState(0);
+  const speakAudioRef = useRef<HTMLAudioElement | null>(null);
+  const speakUrlRef = useRef<string | null>(null);
   const [importingState, setImportingState] = useState<{
     running: boolean;
     done: number;
@@ -262,6 +267,26 @@ export function VocabListView({
     [vocabList, selectedTerms]
   );
 
+  function exportJsonBackup() {
+    const list = selectedItems.length > 0 ? selectedItems : vocabList;
+    const payload = {
+      exported_at: new Date().toISOString(),
+      language: activeLang.code,
+      total: list.length,
+      items: list,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `lektio-${activeLang.code}-vocab-backup.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setActionsOpen(false);
+  }
+
   function exportAnkiTsv() {
     const rows = (selectedItems.length > 0 ? selectedItems : filtered).map(
       (v) =>
@@ -271,14 +296,35 @@ export function VocabListView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `lingflow-${activeLang.code}-anki.tsv`;
+    a.download = `lektio-${activeLang.code}-anki.tsv`;
     a.click();
     URL.revokeObjectURL(url);
     setActionsOpen(false);
   }
 
+  useEffect(() => {
+    return () => {
+      if (speakAudioRef.current) {
+        speakAudioRef.current.pause();
+        speakAudioRef.current = null;
+      }
+      if (speakUrlRef.current) {
+        URL.revokeObjectURL(speakUrlRef.current);
+        speakUrlRef.current = null;
+      }
+    };
+  }, []);
+
   async function speakWord(text: string) {
     try {
+      if (speakAudioRef.current) {
+        speakAudioRef.current.pause();
+        speakAudioRef.current = null;
+      }
+      if (speakUrlRef.current) {
+        URL.revokeObjectURL(speakUrlRef.current);
+        speakUrlRef.current = null;
+      }
       const res = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -291,14 +337,31 @@ export function VocabListView({
       if (!res.ok) return;
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
+      speakUrlRef.current = url;
       const audio = new Audio(url);
-      audio.play().catch(() => {});
+      speakAudioRef.current = audio;
+      const cleanup = () => {
+        if (speakUrlRef.current === url) {
+          URL.revokeObjectURL(url);
+          speakUrlRef.current = null;
+        }
+      };
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+      audio.play().catch(cleanup);
     } catch {
       // ignore
     }
   }
 
-  const reviewDeck = srsDueList.slice(0, 15);
+  function startSrsSession() {
+    const limit = Math.max(5, loadReaderBehavior().cardsPerSession || 15);
+    const snapshot = srsDueList.slice(0, limit);
+    if (snapshot.length === 0) return;
+    setReviewSessionDeck(snapshot);
+    setReviewSessionId((n) => n + 1);
+    setReviewOpen(true);
+  }
 
   return (
     <section className="space-y-5 pt-1">
@@ -359,12 +422,22 @@ export function VocabListView({
           </button>
           <button
             type="button"
-            disabled={reviewDeck.length === 0}
-            onClick={() => setReviewOpen(true)}
+            onClick={exportJsonBackup}
+            className="h-9 px-3.5 rounded-xl border border-stone-200/90 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {isZh ? "备份 JSON" : "Backup JSON"}
+          </button>
+          <button
+            type="button"
+            disabled={srsDueList.length === 0}
+            onClick={startSrsSession}
             className="h-9 px-4 rounded-xl bg-stone-950 hover:bg-stone-800 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer tabular-nums"
           >
             <Layers className="w-3.5 h-3.5 text-emerald-400" />
-            {isZh ? `开始 SRS 复习 (${reviewDeck.length})` : `SRS Review (${reviewDeck.length})`}
+            {isZh
+              ? `开始 SRS 复习 (${Math.min(srsDueList.length, Math.max(5, loadReaderBehavior().cardsPerSession || 15))})`
+              : `SRS Review (${Math.min(srsDueList.length, Math.max(5, loadReaderBehavior().cardsPerSession || 15))})`}
           </button>
         </div>
       </div>
@@ -524,6 +597,7 @@ export function VocabListView({
                     { val: 3, label: isZh ? "3 - 基本认识" : "3 - Not Sure" },
                     { val: 4, label: isZh ? "4 - 接近掌握" : "4 - Learned" },
                     { val: 5, label: isZh ? "✓ - 已掌握熟词" : "✓ - Known words" },
+                    { val: -1, label: isZh ? "✕ - 已忽略词汇" : "✕ - Ignored words" },
                   ] as const
                 ).map((s) => (
                   <label
@@ -740,10 +814,11 @@ export function VocabListView({
         </div>
       )}
 
-      {/* Full 4-Mode SRS Review Modal */}
+      {/* Full 4-Mode SRS Review Modal (snapshot deck prevents mid-session card skipping) */}
       <SrsReviewModal
+        key={`srs-session-${reviewSessionId}`}
         open={reviewOpen}
-        deck={reviewDeck}
+        deck={reviewSessionDeck}
         allVocab={vocabList}
         uiLocale={uiLocale}
         onSpeak={speakWord}
@@ -773,7 +848,7 @@ export function StatsView({
   uiLocale?: UILocale;
   onHistoryImported?: () => void;
 }) {
-  const isZh = uiLocale === "zh-CN";
+  const isZh = uiLocale === "zh-CN" || uiLocale === "zh-TW";
   const [archive, setArchive] = useState<LingqLangHistoryArchive | null>(() =>
     userId ? getLingqHistoryArchive(userId, activeLang.code) : null
   );

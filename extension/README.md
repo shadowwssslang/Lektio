@@ -1,11 +1,11 @@
-# LingFlow Importer — Chrome / Edge Extension (Manifest V3)
+# Lektio Importer — Chrome / Edge Extension (Manifest V3)
 
-One-click import **YouTube subtitles** and **any web article / blog / news page** directly into LingFlow Reader!
+One-click import **YouTube subtitles** and **any web article / blog / news page** directly into Lektio Reader!
 
 ## 10-Second Install (Chrome or Edge)
-1. Open `chrome://extensions` (or `edge://extensions`).
-2. Turn on **Developer mode** (top-right toggle).
-3. Click **Load unpacked** and select this folder:
-   `C:\Users\Lenovo\.gemini\antigravity\scratch\lingflow\extension`
-4. Open any **YouTube video** -> click the green **`+ Import to LingFlow`** button right below the video (or click the extension icon on any website!).
-5. LingFlow opens automatically and loads the lesson straight into the Reader!
+1. Unzip this folder anywhere on your computer.
+2. Open `chrome://extensions` (or `edge://extensions`).
+3. Turn on **Developer mode** (top-right toggle).
+4. Click **Load unpacked** and select this extracted folder.
+5. Open any **YouTube video** -> click the green **`+ Import to Lektio`** button right below the video (or click the extension icon on any website!).
+6. Lektio opens automatically and loads the lesson straight into the Reader!

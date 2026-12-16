@@ -9,7 +9,10 @@ export interface RubySegment {
 }
 
 export function isRubySupportedLang(langCode: string): "zh" | "ja" | null {
-  const short = langCode.split("-")[0].toLowerCase();
+  const lower = langCode.toLowerCase();
+  // Cantonese (zh-HK) uses Jyutping, not Mandarin Pinyin
+  if (lower === "zh-hk" || lower === "yue") return null;
+  const short = lower.split("-")[0];
   if (short === "zh") return "zh";
   if (short === "ja") return "ja";
   return null;

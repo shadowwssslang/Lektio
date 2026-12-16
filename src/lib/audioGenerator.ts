@@ -8,6 +8,7 @@
 
 const DB_NAME = "lektio_audio_cache_v1";
 const STORE_NAME = "lesson_audio";
+const MAX_CACHE_ENTRIES = 24;
 
 function openAudioDB(): Promise<IDBDatabase | null> {
   if (typeof window === "undefined" || !("indexedDB" in window)) return Promise.resolve(null);
@@ -39,9 +40,19 @@ export async function getCachedLessonAudio(
     try {
       const tx = db.transaction(STORE_NAME, "readonly");
       const req = tx.objectStore(STORE_NAME).get(key);
-      req.onsuccess = () => resolve((req.result as Blob) || null);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        db.close();
+        const val = req.result;
+        if (val instanceof Blob) resolve(val);
+        else if (val && val.blob instanceof Blob) resolve(val.blob as Blob);
+        else resolve(null);
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(null);
+      };
     } catch {
+      db.close();
       resolve(null);
     }
   });
@@ -58,10 +69,51 @@ export async function saveCachedLessonAudio(
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).put(blob, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
+      const store = tx.objectStore(STORE_NAME);
+      // Enforce LRU entry cap so IndexedDB never grows unbounded
+      const keysReq = store.getAllKeys();
+      keysReq.onsuccess = () => {
+        const allKeys = keysReq.result || [];
+        if (allKeys.length >= MAX_CACHE_ENTRIES) {
+          const evictCount = allKeys.length - MAX_CACHE_ENTRIES + 1;
+          for (let i = 0; i < evictCount; i++) {
+            if (allKeys[i] !== key) store.delete(allKeys[i]);
+          }
+        }
+        store.put({ blob, savedAt: Date.now() }, key);
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
     } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+export async function clearAllCachedLessonAudio(): Promise<void> {
+  const db = await openAudioDB();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
       resolve();
     }
   });
@@ -120,8 +172,11 @@ export async function generateFullLessonAudio(params: {
   text: string;
   langCode: string;
   voiceId: string;
+  signal?: AbortSignal;
   onProgress?: (done: number, total: number) => void;
 }): Promise<Blob> {
+  if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+
   const cached = await getCachedLessonAudio(params.lessonId, params.voiceId);
   if (cached) {
     params.onProgress?.(1, 1);
@@ -143,14 +198,21 @@ export async function generateFullLessonAudio(params: {
 
   async function worker() {
     while (cursor < chunks.length) {
+      if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
       const idx = cursor++;
       const chunkText = chunks[idx];
       let lastErr: Error | null = null;
       for (let attempt = 0; attempt < 2; attempt++) {
+        if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        const chunkCtrl = new AbortController();
+        const timer = setTimeout(() => chunkCtrl.abort(), 18000);
+        const onParentAbort = () => chunkCtrl.abort();
+        params.signal?.addEventListener("abort", onParentAbort, { once: true });
         try {
           const res = await fetch("/api/tts", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
+            signal: chunkCtrl.signal,
             body: JSON.stringify({
               text: chunkText,
               lang: params.langCode,
@@ -165,7 +227,14 @@ export async function generateFullLessonAudio(params: {
           lastErr = null;
           break;
         } catch (err) {
+          if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
           lastErr = err instanceof Error ? err : new Error(String(err));
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 600));
+          }
+        } finally {
+          clearTimeout(timer);
+          params.signal?.removeEventListener("abort", onParentAbort);
         }
       }
       if (lastErr) throw lastErr;
@@ -178,6 +247,7 @@ export async function generateFullLessonAudio(params: {
     Array.from({ length: Math.min(CONCURRENCY, chunks.length) }, () => worker())
   );
 
+  if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
   const fullBlob = new Blob(buffers, { type: "audio/mpeg" });
   await saveCachedLessonAudio(params.lessonId, params.voiceId, fullBlob);
   return fullBlob;

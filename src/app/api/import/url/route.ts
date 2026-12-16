@@ -62,6 +62,32 @@ function extractArticleFromHtml(html: string, fallbackUrl: string): { title: str
   return { title, content };
 }
 
+function isBlockedPrivateHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    h === "localhost" ||
+    h === "0.0.0.0" ||
+    h === "::1" ||
+    h.endsWith(".local") ||
+    h.endsWith(".internal") ||
+    h === "metadata.google.internal"
+  ) {
+    return true;
+  }
+  // IPv4 private / link-local / loopback / cloud metadata (169.254.169.254)
+  const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+  if (/^(fc|fd|fe80):/i.test(h)) return true;
+  return false;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -80,9 +106,12 @@ export async function POST(req: NextRequest) {
     if (!["http:", "https:"].includes(parsed.protocol)) {
       return NextResponse.json({ error: "Only http/https URLs are supported." }, { status: 400 });
     }
+    if (isBlockedPrivateHost(parsed.hostname)) {
+      return NextResponse.json({ error: "Private or local network URLs are not allowed." }, { status: 400 });
+    }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), 12000);
     const res = await fetch(parsed.toString(), {
       headers: {
         "User-Agent":
@@ -94,6 +123,18 @@ export async function POST(req: NextRequest) {
     });
     clearTimeout(timer);
 
+    // Also guard redirect destination against SSRF
+    if (res.url) {
+      try {
+        const finalHost = new URL(res.url).hostname;
+        if (isBlockedPrivateHost(finalHost)) {
+          return NextResponse.json({ error: "Blocked redirect target." }, { status: 400 });
+        }
+      } catch {
+        // ignore
+      }
+    }
+
     if (!res.ok) {
       return NextResponse.json(
         { error: `Could not fetch URL (HTTP ${res.status}). Some sites block automated fetching.` },
@@ -101,7 +142,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const html = await res.text();
+    const contentLen = Number(res.headers.get("content-length") || "0");
+    if (contentLen > 4_000_000) {
+      return NextResponse.json({ error: "Web page is too large (>4 MB)." }, { status: 413 });
+    }
+    const rawHtml = await res.text();
+    const html = rawHtml.length > 4_000_000 ? rawHtml.slice(0, 4_000_000) : rawHtml;
     const { title, content } = extractArticleFromHtml(html, parsed.hostname);
 
     if (!content || content.length < 60) {

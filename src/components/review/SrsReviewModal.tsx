@@ -36,9 +36,16 @@ function escapeRegExp(s: string): string {
 
 function makeClozeSentence(sentence: string, term: string): string {
   if (!sentence) return "______";
-  const re = new RegExp(`\\b${escapeRegExp(term)}\\b`, "i");
+  const cleanTerm = term.trim();
+  if (!cleanTerm) return sentence;
+  // Use \b word boundaries only for pure ASCII Latin words; CJK/accented scripts match directly
+  const isAsciiWord = /^[A-Za-z0-9'-]+$/.test(cleanTerm);
+  const re = new RegExp(
+    isAsciiWord ? `\\b${escapeRegExp(cleanTerm)}\\b` : escapeRegExp(cleanTerm),
+    "i"
+  );
   if (re.test(sentence)) return sentence.replace(re, "______");
-  return sentence.replace(term, "______");
+  return sentence.replace(cleanTerm, "______");
 }
 
 export function SrsReviewModal({
@@ -50,9 +57,11 @@ export function SrsReviewModal({
   onRate,
   onClose,
 }: SrsReviewModalProps) {
-  const isZh = uiLocale === "zh-CN";
+  const isZh = uiLocale === "zh-CN" || uiLocale === "zh-TW";
   const [mode, setMode] = useState<SrsMode>("flashcards");
   const [idx, setIdx] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const [ratedCount, setRatedCount] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [typed, setTyped] = useState("");
   const [checkedResult, setCheckedResult] = useState<"idle" | "correct" | "wrong">("idle");
@@ -80,7 +89,48 @@ export function SrsReviewModal({
     return [...combined.slice(shift), ...combined.slice(0, shift)];
   }, [card, allVocab, idx, isZh]);
 
-  if (!open || !card) return null;
+  if (!open) return null;
+
+  if (!card || finished) {
+    return (
+      <div className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-stone-200 shadow-2xl p-6 text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <Check className="w-6 h-6" />
+          </div>
+          <h3 className="font-serif text-xl font-bold text-stone-950">
+            {finished
+              ? isZh
+                ? "本组复习完成！"
+                : "Review Session Complete!"
+              : isZh
+                ? "暂无待复习词条"
+                : "No Cards Due for Review"}
+          </h3>
+          {finished ? (
+            <p className="text-sm text-stone-600 tabular-nums">
+              {isZh
+                ? `已完成 ${ratedCount} 张词卡复习${correctCount > 0 ? ` · 测验答对 ${correctCount} 题` : ""}。记忆曲线已自动更新。`
+                : `Reviewed ${ratedCount} cards${correctCount > 0 ? ` · ${correctCount} quiz correct` : ""}. SRS schedule updated.`}
+            </p>
+          ) : (
+            <p className="text-sm text-stone-500">
+              {isZh
+                ? "去阅读器里点击生词并创建词卡后，这里会自动安排间隔复习。"
+                : "Click new words in the Reader to create vocab cards, then review them here."}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-semibold transition cursor-pointer"
+          >
+            {isZh ? "返回词库" : "Back to Vocabulary"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   function resetCardState() {
     setFlipped(false);
@@ -94,13 +144,13 @@ export function SrsReviewModal({
     if (idx + 1 < deck.length) {
       setIdx((i) => i + 1);
     } else {
-      setIdx(0);
-      onClose();
+      setFinished(true);
     }
   }
 
   async function handleRate(status: VocabStatus) {
     await onRate(card, status);
+    setRatedCount((n) => n + 1);
     advanceNext();
   }
 

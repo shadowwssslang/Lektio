@@ -353,6 +353,75 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [loopSentence, setLoopSentence] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState(true);
 
+  // Persist & restore reading position (pageIdx + activeSentenceIdx) per user + lesson
+  const readerPosKey = `lektio_reader_pos_v1_${profile.id}_${lesson.id}`;
+  const vocabNotesKey = `lektio_vocab_notes_v1_${profile.id}_${lesson.language_code}`;
+  const posRestoredRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    posRestoredRef.current = false;
+    try {
+      const raw = window.localStorage.getItem(readerPosKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { pageIdx?: number; activeSentenceIdx?: number };
+        if (typeof parsed.pageIdx === "number" && parsed.pageIdx >= 0) {
+          setPageIdx(Math.min(parsed.pageIdx, Math.max(0, totalPages - 1)));
+        }
+        if (typeof parsed.activeSentenceIdx === "number" && parsed.activeSentenceIdx >= 0) {
+          setActiveSentenceIdx(Math.min(parsed.activeSentenceIdx, Math.max(0, sentences.length - 1)));
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      posRestoredRef.current = true;
+    }
+  }, [readerPosKey, totalPages, sentences.length]);
+
+  useEffect(() => {
+    if (!posRestoredRef.current || typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        readerPosKey,
+        JSON.stringify({ pageIdx, activeSentenceIdx, updatedAt: Date.now() })
+      );
+    } catch {
+      // ignore
+    }
+  }, [readerPosKey, pageIdx, activeSentenceIdx]);
+
+  const readSavedVocabNote = useCallback(
+    (normalizedTerm: string): string => {
+      if (typeof window === "undefined") return "";
+      try {
+        const raw = window.localStorage.getItem(vocabNotesKey);
+        if (!raw) return "";
+        const map = JSON.parse(raw) as Record<string, string>;
+        return map[normalizedTerm] || "";
+      } catch {
+        return "";
+      }
+    },
+    [vocabNotesKey]
+  );
+
+  const writeSavedVocabNote = useCallback(
+    (normalizedTerm: string, note: string) => {
+      if (typeof window === "undefined") return;
+      try {
+        const raw = window.localStorage.getItem(vocabNotesKey);
+        const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+        if (note.trim()) map[normalizedTerm] = note.trim();
+        else delete map[normalizedTerm];
+        window.localStorage.setItem(vocabNotesKey, JSON.stringify(map));
+      } catch {
+        // ignore
+      }
+    },
+    [vocabNotesKey]
+  );
+
   // Sentence translation cache & toggle
   const [showTranslation, setShowTranslation] = useState(false);
   const [translations, setTranslations] = useState<Record<number, string>>({});
@@ -408,8 +477,18 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     };
   }, [lesson.id, lesson.audio_url, voiceId]);
 
+  const audioGenCtrlRef = useRef<AbortController | null>(null);
+
   async function handleGenerateFullAudio() {
-    if (generatingAudio) return;
+    if (generatingAudio) {
+      audioGenCtrlRef.current?.abort();
+      audioGenCtrlRef.current = null;
+      setGeneratingAudio(false);
+      setGenerateProgress("");
+      return;
+    }
+    const ctrl = new AbortController();
+    audioGenCtrlRef.current = ctrl;
     setGeneratingAudio(true);
     setGenerateProgress(isZhUI ? "准备生成..." : "Preparing...");
     try {
@@ -418,12 +497,15 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         text: lesson.content,
         langCode: lesson.language_code,
         voiceId,
+        signal: ctrl.signal,
         onProgress: (done, total) => {
+          if (ctrl.signal.aborted) return;
           setGenerateProgress(
             isZhUI ? `生成中 ${done}/${total}...` : `Generating ${done}/${total}...`
           );
         },
       });
+      if (ctrl.signal.aborted) return;
       const url = URL.createObjectURL(blob);
       setGeneratedAudioUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
@@ -440,11 +522,15 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           chapterAudioRef.current.play().catch(() => {});
         }
       }, 150);
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       showToast(isZhUI ? "音频生成失败，请稍后重试。" : "Audio generation failed. Please try again.");
     } finally {
-      setGeneratingAudio(false);
-      setGenerateProgress("");
+      if (audioGenCtrlRef.current === ctrl) {
+        audioGenCtrlRef.current = null;
+        setGeneratingAudio(false);
+        setGenerateProgress("");
+      }
     }
   }
 
@@ -452,11 +538,38 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCacheRef = useRef<Map<string, string>>(new Map());
   const audioReqIdRef = useRef(0);
+  const lookupReqIdRef = useRef(0);
+  const lastPhraseSelectAtRef = useRef(0);
   const loopRef = useRef(loopSentence);
   loopRef.current = loopSentence;
   const autoAdvanceRef = useRef(autoAdvance);
   autoAdvanceRef.current = autoAdvance;
   const sentenceRefs = useRef<Record<number, HTMLParagraphElement | null>>({});
+
+  // Sync playbackRate live to any currently playing audio element
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+    }
+    if (chapterAudioRef.current) {
+      chapterAudioRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate]);
+
+  // Abort ongoing full-audio synthesis & revoke all cached ObjectURLs on unmount
+  useEffect(() => {
+    const cache = audioCacheRef.current;
+    return () => {
+      audioGenCtrlRef.current?.abort();
+      for (const u of cache.values()) {
+        URL.revokeObjectURL(u);
+      }
+      cache.clear();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setAppearance(loadReaderAppearance());
@@ -605,6 +718,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     if (chapterAudioRef.current && !chapterAudioRef.current.paused) {
       chapterAudioRef.current.pause();
     }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
     setPlayingKey(null);
     setAudioLoadingKey(null);
     setAudioCurrentTime(0);
@@ -709,6 +825,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     sentenceText: string,
     overrideLocale?: UILocale
   ) {
+    const reqId = ++lookupReqIdRef.current;
     setLookupLoading(true);
     try {
       const targetLookupLocale =
@@ -725,14 +842,18 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           uiLocale: targetLookupLocale,
         }),
       });
+      if (lookupReqIdRef.current !== reqId) return;
       if (res.ok) {
         const data: LookupResult = await res.json();
+        if (lookupReqIdRef.current !== reqId) return;
         if (data.phonetic) setPhoneticInput(data.phonetic);
         if (data.meaning) setMeaningInput(data.meaning);
         if (data.grammarNote) setGrammarNote(data.grammarNote);
       }
     } finally {
-      setLookupLoading(false);
+      if (lookupReqIdRef.current === reqId) {
+        setLookupLoading(false);
+      }
     }
   }
 
@@ -743,6 +864,16 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     anchor?: { x: number; y: number }
   ) {
     if (!token.isWordLike) return;
+    // Do not swallow a multi-word drag selection immediately followed by click
+    if (
+      !isPhrase &&
+      Date.now() - lastPhraseSelectAtRef.current < 260 &&
+      typeof window !== "undefined" &&
+      (window.getSelection()?.toString().trim().length ?? 0) >= 2
+    ) {
+      return;
+    }
+    lookupReqIdRef.current += 1;
     setPhraseDraft(null);
     setSelectedToken({ token, sentenceText, isPhrase });
     setActiveSentenceIdx(token.sentenceIndex);
@@ -766,7 +897,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const existing = vocabMap[token.normalized];
     setMeaningInput(existing?.meaning || "");
     setPhoneticInput(existing?.phonetic || "");
-    setGrammarNote("");
+    setGrammarNote(readSavedVocabNote(token.normalized));
 
     playNativeTTS(token.text, `word-${token.normalized}`);
     if (!existing?.meaning) {
@@ -779,6 +910,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (!selectedToken) return;
       const { token, sentenceText, isPhrase } = selectedToken;
       const prevStatus: VocabStatus = vocabMap[token.normalized]?.status ?? 0;
+      writeSavedVocabNote(token.normalized, grammarNote);
       const saved = await upsertVocabItem(profile.id, {
         language_code: lesson.language_code,
         term: token.text,
@@ -861,6 +993,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const wordParts = sel.split(/\s+/).filter(Boolean);
     const isMultiCharNonSpace = wordParts.length === 1 && sel.length >= 2 && /[\u3040-\u9fff\u0600-\u06ff\u0e00-\u0e7f]/.test(sel);
     if (wordParts.length >= 2 || isMultiCharNonSpace) {
+      lastPhraseSelectAtRef.current = Date.now();
       setPhraseDraft({ text: sel, sentenceText, sentenceIdx });
     } else {
       setPhraseDraft(null);
@@ -873,6 +1006,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       language_code: lesson.language_code,
       term: item.term,
       normalized_term: item.normalized_term,
+      is_phrase: item.is_phrase,
       status: nextStatus,
       meaning: item.meaning,
       phonetic: item.phonetic,
@@ -1774,6 +1908,33 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 )}
               </div>
 
+              {/* Mobile (<640px) Page Mode Prev/Next Controls */}
+              {mode === "page" && totalPages > 1 && (
+                <div className="sm:hidden mt-6 flex items-center justify-between gap-2 pt-3 border-t border-black/10">
+                  <button
+                    type="button"
+                    disabled={pageIdx <= 0}
+                    onClick={() => goToPage(pageIdx - 1)}
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-black/15 bg-white/80 text-xs font-semibold text-slate-800 disabled:opacity-35 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    {isZhUI ? "上一页" : "Prev"}
+                  </button>
+                  <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                    {pageIdx + 1} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={pageIdx >= totalPages - 1}
+                    onClick={() => goToPage(pageIdx + 1)}
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-black/15 bg-white/80 text-xs font-semibold text-slate-800 disabled:opacity-35 cursor-pointer"
+                  >
+                    {isZhUI ? "下一页" : "Next"}
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
               {/* Exact LingQ Full-Width "Finish Lesson" Button (only on last page in Page Mode) */}
               {(mode !== "page" || pageIdx >= totalPages - 1) && (
               <div className="mt-8 pb-8 space-y-4">
@@ -1782,7 +1943,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   onClick={async () => {
                     await handleMarkRemainingKnown();
                     if (nextChapter) {
-                      showToast("Lesson finished! Opening next chapter...");
+                      showToast(
+                        isZhUI
+                          ? "本课已完成！正在打开下一章..."
+                          : "Lesson finished! Opening next chapter..."
+                      );
+                      await handleGoToChapter(nextChapter.num);
                     }
                   }}
                   className="w-full py-3 rounded-lg border border-emerald-500/45 bg-emerald-50/45 hover:bg-emerald-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
@@ -1957,8 +2123,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   setAppearance(loadReaderAppearance());
                   setOverlayModal("none");
                 }}
-                onChangeUILocale={() => {}}
-                onChangeDailyGoal={() => {}}
+                onChangeUILocale={async (locale) => {
+                  await updateUserPreferences(profile.id, { ui_locale: locale });
+                }}
+                onChangeDailyGoal={(coins) => {
+                  setActivity(setDailyGoal(profile.id, lesson.language_code, coins));
+                }}
                 onRemoveLanguage={() => {}}
               />
             )}

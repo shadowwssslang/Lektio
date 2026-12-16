@@ -10,6 +10,7 @@ import { LanguageConfig } from "@/lib/languages";
 import { getPreloadedTopicsForLang } from "@/lib/preloadedCatalog";
 import { createLesson, listLessons } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { TopicArticleItem, TopicCategory, VocabItem } from "@/lib/types";
 
 interface TopicsFeedShelfProps {
@@ -92,7 +93,7 @@ export function TopicsFeedShelf({
             : t.allTopics;
 
   return (
-    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+    <section className="space-y-4">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
           {title || defaultTitle}
@@ -172,14 +173,11 @@ export function TopicsFeedShelf({
                     {item.summary}
                   </p>
                 </div>
-                <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-100 tabular-nums">
+                <div className="flex items-center justify-between gap-1 text-[11px] pt-2 border-t border-stone-100 tabular-nums">
                   {(() => {
                     const st = computeQuickUnknownStats(item.content, vocabMap, activeLang.bcp47);
                     return st ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-stone-700">
-                        <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                        {st.newPct}%
-                      </span>
+                      <VocabRateBadge stats={st} isZh={t.chipAll === "全部"} />
                     ) : (
                       <span className="text-stone-400 truncate">{item.sourceLabel}</span>
                     );

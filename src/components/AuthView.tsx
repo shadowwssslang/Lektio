@@ -24,7 +24,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
   const [loading, setLoading] = useState(false);
 
   const t = getUIStrings(uiLocale);
-  const isZh = uiLocale === "zh-CN";
+  const isZh = uiLocale === "zh-CN" || uiLocale === "zh-TW";
   const isRtlUI = uiLocale === "ar";
   const isDemo = !isSupabaseConfigured();
 
