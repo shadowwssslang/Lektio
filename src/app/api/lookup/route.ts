@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
-import { LookupResult } from "@/lib/types";
+import { DictionaryCandidate, LookupResult } from "@/lib/types";
 
 function getLocaleName(code: string): string {
   return UI_LOCALES.find((l) => l.code === code)?.label ?? "Simplified Chinese";
@@ -12,78 +12,177 @@ function toGoogleLang(code: string): string {
   return code.split("-")[0].toLowerCase();
 }
 
-async function googleTranslateClient5(
+/**
+ * Free Google Translate Dictionary mode (`dt=t&dt=bd`):
+ * Returns both primary contextual translation and multi-meaning dictionary entries.
+ */
+async function fetchGoogleDictionary(
   text: string,
   fromLang: string,
   toLang: string
-): Promise<string | null> {
+): Promise<{ primary: string; entries: string[] }> {
   try {
     const sl = toGoogleLang(fromLang);
     const tl = toGoogleLang(toLang);
-    const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
       sl
-    )}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
+    )}&tl=${encodeURIComponent(tl)}&dt=t&dt=bd&q=${encodeURIComponent(text)}`;
     const res = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0" },
-      signal: controller.signal,
+      signal: AbortSignal.timeout(6500),
     });
-    clearTimeout(timer);
-    if (!res.ok) return null;
+    if (!res.ok) return { primary: "", entries: [] };
     const data = await res.json();
-    if (Array.isArray(data)) {
-      const first = data[0];
-      if (typeof first === "string") return first.trim();
-      if (Array.isArray(first) && typeof first[0] === "string") return first[0].trim();
+
+    let primary = "";
+    if (Array.isArray(data?.[0])) {
+      primary = data[0]
+        .map((seg: unknown) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
+        .join("")
+        .trim();
     }
-    return null;
+
+    const entries: string[] = [];
+    if (primary) entries.push(primary);
+
+    // data[1] holds POS-grouped dictionary meanings: [[pos, [word1, word2, ...]], ...]
+    if (Array.isArray(data?.[1])) {
+      for (const group of data[1]) {
+        if (!Array.isArray(group)) continue;
+        const pos = typeof group[0] === "string" ? group[0] : "";
+        const terms = Array.isArray(group[1])
+          ? (group[1] as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 6)
+          : [];
+        if (terms.length > 0) {
+          const line = pos ? `${pos}: ${terms.join("、")}` : terms.join("、");
+          if (!entries.includes(line)) entries.push(line);
+        }
+      }
+    }
+    return { primary, entries };
   } catch {
-    return null;
+    return { primary: "", entries: [] };
   }
 }
 
-async function fetchYoudaoZhMeaning(term: string): Promise<string> {
+/** Free Youdao Dictionary API (best for English -> Chinese) */
+async function fetchYoudaoZh(term: string): Promise<string[]> {
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
     const res = await fetch(
-      `https://dict.youdao.com/suggest?num=2&doctype=json&q=${encodeURIComponent(term)}`,
-      { signal: controller.signal }
+      `https://dict.youdao.com/suggest?num=3&doctype=json&q=${encodeURIComponent(term)}`,
+      { signal: AbortSignal.timeout(4500) }
     );
-    clearTimeout(timer);
-    if (!res.ok) return "";
+    if (!res.ok) return [];
     const data = await res.json();
-    const entry = data?.data?.entries?.[0];
-    if (entry?.entry?.toLowerCase() === term.toLowerCase() && entry?.explain) {
-      return String(entry.explain).trim();
+    const list: string[] = [];
+    for (const entry of data?.data?.entries || []) {
+      if (entry?.entry?.toLowerCase() === term.toLowerCase() && entry?.explain) {
+        const exp = String(entry.explain).trim();
+        if (exp && !list.includes(exp)) list.push(exp);
+      }
     }
-    return "";
+    return list;
   } catch {
-    return "";
+    return [];
   }
 }
 
-async function fetchEnglishIpa(term: string): Promise<string> {
+/** Free Dictionary API (English IPA + English-to-English definitions) */
+async function fetchFreeEnglishDictionary(
+  term: string
+): Promise<{ phonetic: string; entries: string[] }> {
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
     const res = await fetch(
       `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(term.toLowerCase())}`,
-      { signal: controller.signal }
+      { signal: AbortSignal.timeout(4500) }
     );
-    clearTimeout(timer);
-    if (!res.ok) return "";
-    const entries = await res.json();
-    const first = entries?.[0];
-    return (
+    if (!res.ok) return { phonetic: "", entries: [] };
+    const data = await res.json();
+    const first = data?.[0];
+    const phonetic =
       first?.phonetic ||
       first?.phonetics?.find((p: { text?: string }) => p.text)?.text ||
-      ""
-    );
+      "";
+    const entries: string[] = [];
+    for (const m of first?.meanings || []) {
+      const pos = m.partOfSpeech ? `${m.partOfSpeech}: ` : "";
+      for (const d of (m.definitions || []).slice(0, 2)) {
+        if (d.definition) {
+          entries.push(`${pos}${String(d.definition).trim()}`);
+        }
+      }
+      if (entries.length >= 4) break;
+    }
+    return { phonetic, entries };
   } catch {
-    return "";
+    return { phonetic: "", entries: [] };
   }
+}
+
+/** Free Wiktionary REST API (multi-language authoritative definitions) */
+async function fetchWiktionary(term: string, targetLang: string): Promise<string[]> {
+  try {
+    const res = await fetch(
+      `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(term)}`,
+      {
+        headers: { "User-Agent": "LektioApp/1.0" },
+        signal: AbortSignal.timeout(4500),
+      }
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    const short = targetLang.split("-")[0].toLowerCase();
+    const sections = data?.[short] || data?.en || [];
+    const entries: string[] = [];
+    for (const sec of sections) {
+      const pos = sec.partOfSpeech ? `${sec.partOfSpeech}: ` : "";
+      for (const def of (sec.definitions || []).slice(0, 2)) {
+        const clean = String(def.definition || "")
+          .replace(/<[^>]+>/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (clean) entries.push(`${pos}${clean}`);
+      }
+      if (entries.length >= 4) break;
+    }
+    return entries;
+  } catch {
+    return [];
+  }
+}
+
+/** Free Jisho.org API (Japanese readings + meanings) */
+async function fetchJisho(term: string): Promise<{ phonetic: string; entries: string[] }> {
+  try {
+    const res = await fetch(
+      `https://jisho.org/api/v1/search/words?keyword=${encodeURIComponent(term)}`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (!res.ok) return { phonetic: "", entries: [] };
+    const data = await res.json();
+    const first = data?.data?.[0];
+    if (!first) return { phonetic: "", entries: [] };
+    const phonetic = first?.japanese?.[0]?.reading || "";
+    const entries: string[] = [];
+    for (const sense of (first.senses || []).slice(0, 4)) {
+      const defs = (sense.english_definitions || []).slice(0, 4).join(", ");
+      if (defs) entries.push(defs);
+    }
+    return { phonetic, entries };
+  } catch {
+    return { phonetic: "", entries: [] };
+  }
+}
+
+function renderCustomPrompt(
+  template: string,
+  vars: { word: string; sentence: string; targetLang: string; meaningLang: string }
+): string {
+  return template
+    .replace(/\{\{\s*word\s*\}\}/gi, vars.word)
+    .replace(/\{\{\s*sentence\s*\}\}/gi, vars.sentence)
+    .replace(/\{\{\s*targetLang\s*\}\}/gi, vars.targetLang)
+    .replace(/\{\{\s*meaningLang\s*\}\}/gi, vars.meaningLang);
 }
 
 export async function POST(req: NextRequest) {
@@ -93,6 +192,10 @@ export async function POST(req: NextRequest) {
     const sentence = String(body.sentence || "").trim();
     const targetLang = String(body.targetLang || "en");
     const uiLocale = String(body.uiLocale || "zh-CN");
+    const useAi = body.useAi !== false;
+    const customAi = body.customAi as
+      | { baseUrl?: string; apiKey?: string; model?: string; promptTemplate?: string }
+      | undefined;
 
     if (!term) {
       return NextResponse.json({ error: "Missing term" }, { status: 400 });
@@ -100,95 +203,162 @@ export async function POST(req: NextRequest) {
 
     const langConfig = getLanguageConfig(targetLang);
     const uiLangName = getLocaleName(uiLocale);
-    const apiKey = process.env.AI_API_KEY;
-    const baseUrl = (
-      process.env.AI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai"
-    ).replace(/\/+$/, "");
-    const model = process.env.AI_MODEL || "gemini-2.5-flash";
+    const shortLang = targetLang.split("-")[0].toLowerCase();
 
-    // 1. Primary when AI_API_KEY is configured: AI Contextual Lookup in exact uiLocale
-    if (apiKey && !apiKey.includes("your-ai-api-key")) {
-      const prompt = `You are a precise language tutor.
+    // Always gather free multi-dictionary candidates in parallel (fast & 0 cost)
+    const freeDictPromise = Promise.all([
+      fetchGoogleDictionary(term, targetLang, uiLocale),
+      shortLang === "en" && uiLocale.startsWith("zh") && !term.includes(" ")
+        ? fetchYoudaoZh(term)
+        : Promise.resolve([] as string[]),
+      shortLang === "en" && !term.includes(" ")
+        ? fetchFreeEnglishDictionary(term)
+        : Promise.resolve({ phonetic: "", entries: [] as string[] }),
+      !term.includes(" ") && term.length <= 36
+        ? fetchWiktionary(term, targetLang)
+        : Promise.resolve([] as string[]),
+      shortLang === "ja"
+        ? fetchJisho(term)
+        : Promise.resolve({ phonetic: "", entries: [] as string[] }),
+    ]);
+
+    // Determine AI credentials: User BYOK customAi takes top priority, then server env AI_API_KEY
+    const effectiveApiKey =
+      (customAi?.apiKey || "").trim() ||
+      (process.env.AI_API_KEY && !process.env.AI_API_KEY.includes("your-ai-api-key")
+        ? process.env.AI_API_KEY
+        : "");
+    const effectiveBaseUrl = (
+      (customAi?.baseUrl || "").trim() ||
+      process.env.AI_BASE_URL ||
+      "https://generativelanguage.googleapis.com/v1beta/openai"
+    ).replace(/\/+$/, "");
+    const effectiveModel =
+      (customAi?.model || "").trim() || process.env.AI_MODEL || "gemini-2.5-flash";
+
+    const aiPromise =
+      useAi && effectiveApiKey
+        ? (async (): Promise<Partial<LookupResult> | null> => {
+            const prompt = customAi?.promptTemplate?.trim()
+              ? renderCustomPrompt(customAi.promptTemplate, {
+                  word: term,
+                  sentence,
+                  targetLang: `${langConfig.name} (${targetLang})`,
+                  meaningLang: `${uiLangName} (${uiLocale})`,
+                })
+              : `You are a precise language tutor.
 Target language: ${langConfig.name} (${langConfig.bcp47})
 User's native explanation language: ${uiLangName} (${uiLocale})
 Word/Phrase: "${term}"
 Context sentence: "${sentence}"
 
-Return strictly valid JSON with these 3 string fields (no markdown fences):
+Return strictly valid JSON with these fields (no markdown fences):
+- "skip": boolean (true ONLY if pure proper noun/place name with no ordinary meaning)
 - "phonetic": Accurate pronunciation guide for "${term}" in ${langConfig.name}.
 - "meaning": Concise, natural meaning of "${term}" specifically in this sentence, written strictly in ${uiLangName}.
-- "grammarNote": Brief 1-sentence note on base form / conjugation / nuance in this context, written strictly in ${uiLangName}.`;
+- "grammarNote": Brief note on base form / nuance in this context, written strictly in ${uiLangName}.`;
 
-      try {
-        const aiRes = await fetch(`${baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model,
-            temperature: 0.2,
-            messages: [{ role: "user", content: prompt }],
-            response_format: { type: "json_object" },
-          }),
-        });
+            try {
+              const aiRes = await fetch(`${effectiveBaseUrl}/chat/completions`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${effectiveApiKey}`,
+                },
+                signal: AbortSignal.timeout(18000),
+                body: JSON.stringify({
+                  model: effectiveModel,
+                  temperature: 0.2,
+                  messages: [{ role: "user", content: prompt }],
+                  response_format: { type: "json_object" },
+                }),
+              });
+              if (!aiRes.ok) return null;
+              const data = await aiRes.json();
+              const raw = String(data?.choices?.[0]?.message?.content || "{}")
+                .replace(/^```json\s*|\s*```$/g, "")
+                .trim();
+              const parsed = JSON.parse(raw);
+              return {
+                skip: Boolean(parsed.skip),
+                phonetic: String(parsed.phonetic || ""),
+                meaning: String(parsed.meaning || ""),
+                grammarNote: String(parsed.grammarNote || ""),
+                source: "ai",
+              };
+            } catch {
+              return null;
+            }
+          })()
+        : Promise.resolve(null);
 
-        if (aiRes.ok) {
-          const data = await aiRes.json();
-          const raw = data?.choices?.[0]?.message?.content || "{}";
-          const parsed = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, "").trim());
-          const result: LookupResult = {
-            term,
-            phonetic: String(parsed.phonetic || ""),
-            meaning: String(parsed.meaning || ""),
-            grammarNote: String(parsed.grammarNote || ""),
-            source: "ai",
-          };
-          return NextResponse.json(result);
-        }
-      } catch {
-        // Fall through to Google Translate
-      }
-    }
-
-    // 2. Free Google Translate (clients5) + Youdao (for EN->zh-CN POS) + English IPA
-    const [gtMeaning, ydMeaning, ipa] = await Promise.all([
-      googleTranslateClient5(term, targetLang, uiLocale),
-      targetLang.startsWith("en") && uiLocale === "zh-CN" && !term.includes(" ")
-        ? fetchYoudaoZhMeaning(term)
-        : Promise.resolve(""),
-      targetLang.startsWith("en") && !term.includes(" ")
-        ? fetchEnglishIpa(term)
-        : Promise.resolve(""),
+    const [[gtRes, ydEntries, freeEnRes, wiktEntries, jishoRes], aiRes] = await Promise.all([
+      freeDictPromise,
+      aiPromise,
     ]);
 
-    const finalMeaning = ydMeaning || gtMeaning || "";
-    if (finalMeaning) {
-      const result: LookupResult = {
-        term,
-        phonetic: ipa,
-        meaning: finalMeaning,
-        grammarNote:
-          gtMeaning && ydMeaning && gtMeaning !== ydMeaning
-            ? `Google 翻译：${gtMeaning}`
-            : uiLocale === "zh-CN"
-            ? "Google 翻译词典释义（在 .env.local 填入 AI_API_KEY 可升级语境精讲）"
-            : "Google Translate dictionary (add AI_API_KEY in .env.local for AI contextual notes).",
-        source: "dictionary",
-      };
-      return NextResponse.json(result);
+    const dictionaries: DictionaryCandidate[] = [];
+    if (ydEntries.length > 0) {
+      dictionaries.push({ source: "youdao", label: "有道词典 (Youdao)", entries: ydEntries });
     }
+    if (gtRes.entries.length > 0) {
+      dictionaries.push({
+        source: "google",
+        label: uiLocale.startsWith("zh") ? "Google 多义词典" : "Google Dictionary",
+        entries: gtRes.entries,
+      });
+    }
+    if (jishoRes.entries.length > 0) {
+      dictionaries.push({
+        source: "jisho",
+        label: "Jisho 日语词典",
+        entries: jishoRes.entries,
+        phonetic: jishoRes.phonetic,
+      });
+    }
+    if (freeEnRes.entries.length > 0) {
+      dictionaries.push({
+        source: "freedict",
+        label: "Free Dictionary (EN-EN)",
+        entries: freeEnRes.entries,
+        phonetic: freeEnRes.phonetic,
+      });
+    }
+    if (wiktEntries.length > 0) {
+      dictionaries.push({
+        source: "wiktionary",
+        label: "Wiktionary",
+        entries: wiktEntries,
+      });
+    }
+
+    const bestPhonetic = aiRes?.phonetic || freeEnRes.phonetic || jishoRes.phonetic || "";
+
+    if (aiRes) {
+      return NextResponse.json({
+        term,
+        phonetic: bestPhonetic,
+        meaning: aiRes.meaning || "",
+        grammarNote: aiRes.grammarNote || "",
+        skip: Boolean(aiRes.skip),
+        dictionaries,
+        source: "ai",
+      } satisfies LookupResult);
+    }
+
+    const primaryMeaning =
+      ydEntries[0] || gtRes.primary || jishoRes.entries[0] || freeEnRes.entries[0] || wiktEntries[0] || "";
 
     return NextResponse.json({
       term,
-      phonetic: ipa,
-      meaning: "",
+      phonetic: bestPhonetic,
+      meaning: primaryMeaning,
       grammarNote:
-        uiLocale === "zh-CN"
-          ? "暂未获取到释义，请检查网络连接或手动输入保存。"
-          : "Lookup temporarily unavailable. You can type and save your own meaning.",
-      source: "fallback",
+        gtRes.primary && ydEntries[0] && gtRes.primary !== ydEntries[0]
+          ? `Google 翻译：${gtRes.primary}`
+          : "",
+      dictionaries,
+      source: primaryMeaning ? "dictionary" : "fallback",
     } satisfies LookupResult);
   } catch (err) {
     console.error("Lookup error:", err);

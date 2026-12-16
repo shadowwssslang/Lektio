@@ -25,11 +25,23 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { UIStrings } from "@/lib/i18n";
 import { UI_LOCALES } from "@/lib/languages";
 import { WordToken } from "@/lib/tokenizer";
-import { UILocale, VocabItem, VocabStatus } from "@/lib/types";
+import { DictionaryCandidate, UILocale, VocabItem, VocabStatus } from "@/lib/types";
+
+export interface AutoPreprocessProgress {
+  running: boolean;
+  done: number;
+  total: number;
+  skipped: number;
+  pendingBlue: number;
+  pendingYellow: number;
+  currentTerm?: string;
+  error?: string;
+}
 
 interface WordInspectorPanelProps {
   open: boolean;
   activeTab: "list" | "detail";
+  targetLang?: string;
   uiLocale: UILocale;
   isZh?: boolean;
   onTabChange: (tab: "list" | "detail") => void;
@@ -42,12 +54,18 @@ interface WordInspectorPanelProps {
   phoneticInput: string;
   meaningInput: string;
   grammarNote: string;
+  dictionaries?: DictionaryCandidate[];
   lookupLoading: boolean;
+  hasCustomAi?: boolean;
+  preprocessState?: AutoPreprocessProgress;
+  onStartPreprocess?: () => void;
+  onStopPreprocess?: () => void;
+  onOpenAiSettings?: () => void;
   t: UIStrings;
   onPhoneticChange: (v: string) => void;
   onMeaningChange: (v: string) => void;
   onNoteChange: (v: string) => void;
-  onRunLookup: (overrideLocale?: UILocale) => void;
+  onRunLookup: (overrideLocale?: UILocale, forceAi?: boolean) => void;
   onPlayWord: (text: string, slow?: boolean) => void;
   onPlaySentence: (text: string) => void;
   onSaveStatus: (status: VocabStatus) => void;
@@ -87,6 +105,7 @@ function renderBoldTermInSentence(sentence: string, term: string) {
 export function WordInspectorPanel({
   open,
   activeTab,
+  targetLang = "en",
   uiLocale,
   isZh = false,
   onTabChange,
@@ -99,7 +118,13 @@ export function WordInspectorPanel({
   phoneticInput,
   meaningInput,
   grammarNote,
+  dictionaries = [],
   lookupLoading,
+  hasCustomAi = false,
+  preprocessState,
+  onStartPreprocess,
+  onStopPreprocess,
+  onOpenAiSettings,
   t,
   onPhoneticChange,
   onMeaningChange,
@@ -179,7 +204,45 @@ export function WordInspectorPanel({
         .filter(Boolean)
     : [];
 
-  // TAB 2: Exact LingQ Floating White Word Card (Desktop sidebar / Mobile Bottom Sheet)
+  const shortTargetLang = targetLang.split("-")[0].toLowerCase();
+  const externalDictLinks = useMemo(() => {
+    const q = encodeURIComponent(selectedToken?.token.text || "");
+    if (shortTargetLang === "es") {
+      return [
+        { label: "SpanishDict", href: `https://www.spanishdict.com/translate/${q}` },
+        { label: "WordReference ES", href: `https://www.wordreference.com/es/en/translation.asp?spen=${q}` },
+        { label: "RAE", href: `https://dle.rae.es/${q}` },
+      ];
+    }
+    if (shortTargetLang === "ja") {
+      return [
+        { label: "Jisho", href: `https://jisho.org/search/${q}` },
+        { label: "Weblio", href: `https://www.weblio.jp/content/${q}` },
+        { label: "Mazii", href: `https://mazii.net/zh-CN/search/word/javi/${q}` },
+      ];
+    }
+    if (shortTargetLang === "zh") {
+      return [
+        { label: "MDBG", href: `https://www.mdbg.net/chinese/dictionary?page=worddict&wdrst=0&wdqb=${q}` },
+        { label: "汉典", href: `https://www.zdic.net/hans/${q}` },
+      ];
+    }
+    if (shortTargetLang === "fr" || shortTargetLang === "de" || shortTargetLang === "it") {
+      return [
+        { label: "WordReference", href: `https://www.wordreference.com/${shortTargetLang}en/${q}` },
+        { label: "Wiktionary", href: `https://en.wiktionary.org/wiki/${q}` },
+        { label: "Reverso", href: `https://context.reverso.net/translation/${q}` },
+      ];
+    }
+    return [
+      { label: "WordReference", href: `https://www.wordreference.com/definition/${q}` },
+      { label: "Cambridge", href: `https://dictionary.cambridge.org/search/direct/?datasetsearch=english-chinese-simplified&q=${q}` },
+      { label: "有道词典", href: `https://www.youdao.com/result?word=${q}&lang=en` },
+      { label: "Etymonline", href: `https://www.etymonline.com/search?q=${q}` },
+    ];
+  }, [shortTargetLang, selectedToken?.token.text]);
+
+  // TAB 2: Exact LingQ Floating White Word Card (Desktop sidebar 420px / Mobile Bottom Sheet)
   if (activeTab === "detail" && selectedToken) {
     return (
       <>
@@ -187,11 +250,11 @@ export function WordInspectorPanel({
           onClick={() => onClosePanel?.()}
           className="lg:hidden fixed inset-0 bg-black/30 backdrop-blur-[1px] z-30"
         />
-        <aside className="fixed inset-x-0 bottom-0 z-40 h-[68vh] px-2 pb-2 lg:static lg:z-auto lg:w-[348px] lg:h-full lg:pt-2 lg:pb-2 lg:pl-2 lg:pr-5 shrink-0 min-h-0 flex flex-col">
+        <aside className="fixed inset-x-0 bottom-0 z-40 h-[72vh] px-2 pb-2 lg:static lg:z-auto lg:w-[420px] lg:h-full lg:pt-2 lg:pb-2 lg:pl-2 lg:pr-5 shrink-0 min-h-0 flex flex-col">
         <div className="bg-white text-slate-900 rounded-2xl border border-black/[0.08] shadow-[0_6px_28px_rgba(0,0,0,0.14)] lg:shadow-[0_6px_28px_rgba(0,0,0,0.07)] overflow-hidden flex flex-col h-full">
           {/* Header: Word + Speaker + Close (Exact LingQ Top Row) */}
           <div className="px-4 py-3.5 border-b border-black/[0.06] flex items-center justify-between gap-2">
-            <h2 className="text-[17px] font-bold text-slate-900 truncate">
+            <h2 className="text-[19px] font-bold text-slate-900 truncate">
               {selectedToken.token.text}
             </h2>
 
@@ -240,37 +303,60 @@ export function WordInspectorPanel({
                 <span className="w-7" />
               </div>
 
-              <div className="rounded-xl bg-[#f5f5f3] px-3.5 py-2.5 flex items-start justify-between gap-2">
+              <div className="rounded-xl bg-[#f5f5f3] px-3.5 py-3 flex items-start justify-between gap-2 relative">
                 <textarea
                   ref={expandedMeaningRef}
-                  rows={1}
+                  rows={2}
                   value={meaningInput}
                   onChange={(e) => onMeaningChange(e.target.value)}
                   placeholder={t.meaningPlaceholder}
-                  className="flex-1 bg-transparent text-xs font-medium text-slate-900 leading-relaxed resize-none overflow-hidden focus:outline-none"
+                  className="flex-1 bg-transparent text-[13.5px] font-medium text-slate-900 leading-relaxed resize-none overflow-hidden focus:outline-none"
                 />
-                <CountryFlag
-                  langCode={uiLocaleToFlagCode(uiLocale)}
-                  size={16}
-                  className="mt-0.5 shrink-0"
-                />
+                {/* Clickable Language Switcher inside Meanings Expanded View */}
+                <div className="relative shrink-0" ref={flagMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setFlagMenuOpen((v) => !v)}
+                    title={isZh ? "切换释义语言" : "Switch meaning language"}
+                    className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg hover:bg-black/[0.06] transition cursor-pointer"
+                  >
+                    <CountryFlag langCode={uiLocaleToFlagCode(uiLocale)} size={16} />
+                    <ChevronDown className="w-3 h-3 text-slate-500" />
+                  </button>
+                  {flagMenuOpen && (
+                    <div className="absolute right-0 mt-1.5 w-44 bg-white border border-black/[0.1] rounded-xl shadow-xl p-1 z-50 space-y-0.5">
+                      {quickLookupLocales.map((loc) => {
+                        const active = loc.code === uiLocale;
+                        return (
+                          <button
+                            key={loc.code}
+                            type="button"
+                            onClick={() => {
+                              setFlagMenuOpen(false);
+                              onChangeLookupLocale?.(loc.code);
+                              onRunLookup(loc.code, false);
+                            }}
+                            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer ${
+                              active
+                                ? "bg-[#f3f3f1] font-semibold text-slate-950"
+                                : "text-slate-700 hover:bg-[#f7f7f5]"
+                            }`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <CountryFlag langCode={uiLocaleToFlagCode(loc.code)} size={15} />
+                              <span>{loc.nativeLabel}</span>
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 text-slate-600" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  {
-                    label: "WordReference",
-                    href: `https://www.wordreference.com/definition/${encodeURIComponent(selectedToken.token.text)}`,
-                  },
-                  {
-                    label: "Cambridge",
-                    href: `https://dictionary.cambridge.org/search/direct/?datasetsearch=english-chinese-simplified&q=${encodeURIComponent(selectedToken.token.text)}`,
-                  },
-                  {
-                    label: "Youdao",
-                    href: `https://www.youdao.com/result?word=${encodeURIComponent(selectedToken.token.text)}&lang=en`,
-                  },
-                ].map((dict) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {externalDictLinks.map((dict) => (
                   <a
                     key={dict.label}
                     href={dict.href}
@@ -278,27 +364,78 @@ export function WordInspectorPanel({
                     rel="noreferrer"
                     className="px-2.5 py-1 rounded-lg bg-[#f3f3f1] hover:bg-[#e8e8e5] text-[11px] font-medium text-slate-700 transition"
                   >
-                    {dict.label}
+                    {dict.label} ↗
                   </a>
                 ))}
               </div>
 
-              <div className="pt-2 border-t border-black/[0.06] space-y-2.5">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-                  <span>{isZh ? "推荐释义" : "Suggested Meanings"}</span>
-                  <button
-                    type="button"
-                    onClick={() => onRunLookup(uiLocale)}
-                    disabled={lookupLoading}
-                    className="text-blue-600 hover:underline cursor-pointer"
-                  >
-                    {lookupLoading ? (isZh ? "查询中..." : "Loading...") : isZh ? "重新查词" : "Refresh"}
-                  </button>
+              {/* Multi-Source Free Dictionaries + Custom AI Trigger */}
+              <div className="pt-2.5 border-t border-black/[0.06] space-y-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                  <span>{isZh ? "免费多词典释义" : "Free Dictionaries"}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onRunLookup(uiLocale, false)}
+                      disabled={lookupLoading}
+                      className="text-[11px] text-slate-500 hover:text-slate-900 cursor-pointer"
+                    >
+                      {lookupLoading ? (isZh ? "查询中..." : "Loading...") : isZh ? "刷新词典" : "Refresh"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        hasCustomAi ? onRunLookup(uiLocale, true) : onOpenAiSettings?.()
+                      }
+                      disabled={lookupLoading}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-[11px] font-semibold transition cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      {hasCustomAi
+                        ? isZh
+                          ? "按模板 AI 查词"
+                          : "Custom AI"
+                        : isZh
+                          ? "配置 AI API"
+                          : "Setup AI API"}
+                    </button>
+                  </div>
                 </div>
 
-                {suggestedMeanings.length === 0 ? (
+                {dictionaries.length > 0 ? (
+                  <div className="space-y-3">
+                    {dictionaries.map((dict) => (
+                      <div key={dict.source} className="space-y-1.5">
+                        <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide flex items-center justify-between">
+                          <span>{dict.label}</span>
+                          {dict.phonetic && (
+                            <span className="font-mono normal-case text-slate-500">
+                              {dict.phonetic}
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-1.5">
+                          {dict.entries.map((entry, eIdx) => (
+                            <button
+                              key={`${dict.source}-${eIdx}`}
+                              type="button"
+                              onClick={() => {
+                                onMeaningChange(entry);
+                                setMeaningsExpanded(false);
+                              }}
+                              className="w-full text-left rounded-xl bg-[#f5f5f3] hover:bg-[#eaeae6] px-3.5 py-2.5 flex items-start justify-between gap-2 text-[13px] text-slate-800 transition cursor-pointer"
+                            >
+                              <span className="leading-relaxed">{entry}</span>
+                              <Plus className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : suggestedMeanings.length === 0 ? (
                   <div className="text-xs text-slate-400 py-4 text-center">
-                    {isZh ? "点击上方重新查词获取释义" : "Click Refresh to fetch meanings"}
+                    {isZh ? "点击上方刷新词典获取多词典释义" : "Click Refresh to fetch dictionary meanings"}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -310,7 +447,7 @@ export function WordInspectorPanel({
                           onMeaningChange(item);
                           setMeaningsExpanded(false);
                         }}
-                        className="w-full text-left rounded-xl bg-[#f5f5f3] hover:bg-[#ecece9] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-slate-800 transition cursor-pointer"
+                        className="w-full text-left rounded-xl bg-[#f5f5f3] hover:bg-[#ecece9] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[13px] text-slate-800 transition cursor-pointer"
                       >
                         <span className="leading-relaxed">{item}</span>
                         <Plus className="w-3.5 h-3.5 text-blue-600 shrink-0" />
@@ -324,29 +461,55 @@ export function WordInspectorPanel({
             <div className="flex-1 overflow-y-auto p-4 space-y-5 ling-scroll">
               {/* Section 1: Meanings */}
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                     <AlignLeft className="w-3.5 h-3.5 text-slate-500" />
                     {isZh ? "释义" : "Meanings"}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setMeaningsExpanded(true)}
-                    title={isZh ? "更多词典与推荐释义" : "More Meanings"}
-                    className="w-6 h-6 rounded-full hover:bg-black/[0.05] text-slate-500 flex items-center justify-center transition cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={lookupLoading}
+                      onClick={() =>
+                        hasCustomAi ? onRunLookup(uiLocale, true) : onOpenAiSettings?.()
+                      }
+                      title={
+                        hasCustomAi
+                          ? isZh
+                            ? "使用我的自定义 AI API + 模板生成释义与笔记"
+                            : "Translate with your Custom AI API & Prompt"
+                          : isZh
+                            ? "点击前往设置配置你的专属 AI 翻译 API"
+                            : "Configure your Custom AI Translation API in Settings"
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                    >
+                      {lookupLoading ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3 h-3" />
+                      )}
+                      <span>{hasCustomAi ? "AI" : isZh ? "配 API" : "AI API"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMeaningsExpanded(true)}
+                      title={isZh ? "更多免费词典与切换语言" : "More Free Dictionaries"}
+                      className="w-6 h-6 rounded-full hover:bg-black/[0.05] text-slate-500 flex items-center justify-center transition cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="rounded-xl bg-[#f5f5f3] px-3.5 py-2.5 flex items-start justify-between gap-2 relative">
+                <div className="rounded-xl bg-[#f5f5f3] px-3.5 py-3 flex items-start justify-between gap-2 relative">
                   <textarea
                     ref={meaningTextareaRef}
-                    rows={1}
+                    rows={2}
                     value={meaningInput}
                     onChange={(e) => onMeaningChange(e.target.value)}
                     placeholder={lookupLoading ? (isZh ? "正在查词..." : "Looking up...") : t.meaningPlaceholder}
-                    className="flex-1 bg-transparent text-xs font-medium text-slate-900 leading-relaxed resize-none overflow-hidden focus:outline-none"
+                    className="flex-1 bg-transparent text-[13.5px] font-medium text-slate-900 leading-relaxed resize-none overflow-hidden focus:outline-none"
                   />
 
                   {/* Clickable Lookup Language Flag Switcher (Exact LingQ frame_08) */}
@@ -422,11 +585,11 @@ export function WordInspectorPanel({
                 </div>
 
                 <div className="rounded-xl bg-[#f5f5f3] p-3.5 space-y-2">
-                  <p className="text-xs text-slate-800 leading-relaxed">
+                  <p className="text-[13px] text-slate-800 leading-relaxed">
                     {renderBoldTermInSentence(selectedToken.sentenceText, selectedToken.token.text)}
                   </p>
                   {selectedSentenceTranslation && (
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <p className="text-[13px] text-slate-600 leading-relaxed">
                       {selectedSentenceTranslation}
                     </p>
                   )}
@@ -468,7 +631,9 @@ export function WordInspectorPanel({
                   </span>
                   <button
                     type="button"
-                    onClick={() => onRunLookup(uiLocale)}
+                    onClick={() =>
+                      hasCustomAi ? onRunLookup(uiLocale, true) : onOpenAiSettings?.()
+                    }
                     disabled={lookupLoading}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-xs font-semibold transition cursor-pointer"
                   >
@@ -483,11 +648,11 @@ export function WordInspectorPanel({
 
                 <textarea
                   ref={noteTextareaRef}
-                  rows={2}
+                  rows={3}
                   value={grammarNote}
                   onChange={(e) => onNoteChange(e.target.value)}
                   placeholder={isZh ? "添加你的笔记..." : "Add your note here ..."}
-                  className="w-full rounded-xl bg-[#f5f5f3] px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 leading-relaxed resize-none overflow-hidden focus:outline-none focus:ring-1 focus:ring-black/15"
+                  className="w-full rounded-xl bg-[#f5f5f3] px-3.5 py-3 text-[13px] text-slate-800 placeholder:text-slate-400 leading-relaxed resize-none overflow-hidden focus:outline-none focus:ring-1 focus:ring-black/15"
                 />
               </div>
             </div>
@@ -542,14 +707,14 @@ export function WordInspectorPanel({
     );
   }
 
-  // TAB 1: LingQ Page Vocabulary List (Desktop floating card / Mobile Bottom Sheet)
+  // TAB 1: LingQ Page Vocabulary List (Desktop floating card 420px / Mobile Bottom Sheet)
   return (
     <>
       <div
         onClick={() => onClosePanel?.()}
         className="lg:hidden fixed inset-0 bg-black/30 backdrop-blur-[1px] z-30"
       />
-      <aside className="fixed inset-x-0 bottom-0 z-40 h-[68vh] px-2 pb-2 lg:static lg:z-auto lg:w-[348px] lg:h-full lg:pt-2 lg:pb-2 lg:pl-2 lg:pr-5 shrink-0 min-h-0 flex flex-col">
+      <aside className="fixed inset-x-0 bottom-0 z-40 h-[72vh] px-2 pb-2 lg:static lg:z-auto lg:w-[420px] lg:h-full lg:pt-2 lg:pb-2 lg:pl-2 lg:pr-5 shrink-0 min-h-0 flex flex-col">
       <div className="bg-white text-slate-900 rounded-2xl border border-black/[0.08] shadow-[0_6px_28px_rgba(0,0,0,0.14)] lg:shadow-[0_6px_28px_rgba(0,0,0,0.07)] overflow-hidden flex flex-col h-full">
         <div className="px-4 py-3 border-b border-black/[0.06] flex items-center justify-between">
           <div className="flex items-center gap-1 bg-[#f3f3f1] p-0.5 rounded-lg">
@@ -595,6 +760,76 @@ export function WordInspectorPanel({
         </div>
 
         <div className="flex-1 flex flex-col min-h-0">
+          {/* V2.0 Auto/One-Click Lesson Vocab Preprocessing Bar */}
+          {preprocessState && (preprocessState.pendingBlue + preprocessState.pendingYellow > 0 || preprocessState.running) && (
+            <div className="px-3.5 pt-3 pb-2.5 border-b border-black/[0.06] bg-gradient-to-r from-emerald-50/70 to-sky-50/50 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-bold text-slate-800 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="truncate">
+                      {preprocessState.running
+                        ? isZh
+                          ? `V2.0 预处理中 ${preprocessState.done}/${preprocessState.total}`
+                          : `V2.0 Filling ${preprocessState.done}/${preprocessState.total}`
+                        : isZh
+                          ? `本课待处理：${preprocessState.pendingBlue} 蓝词 · ${preprocessState.pendingYellow} 旧黄词`
+                          : `Pending: ${preprocessState.pendingBlue} blue · ${preprocessState.pendingYellow} yellow`}
+                    </span>
+                  </div>
+                  {preprocessState.running && preprocessState.currentTerm && (
+                    <div className="text-[10.5px] text-slate-500 truncate mt-0.5">
+                      {isZh ? "当前词：" : "Now: "}
+                      <span className="font-semibold text-slate-700">{preprocessState.currentTerm}</span>
+                      {preprocessState.skipped > 0
+                        ? isZh
+                          ? ` · 已跳过 ${preprocessState.skipped} 纯人名/地名`
+                          : ` · skipped ${preprocessState.skipped}`
+                        : ""}
+                    </div>
+                  )}
+                </div>
+
+                {preprocessState.running ? (
+                  <button
+                    type="button"
+                    onClick={onStopPreprocess}
+                    className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-semibold shrink-0 cursor-pointer"
+                  >
+                    {isZh ? "停止" : "Stop"}
+                  </button>
+                ) : hasCustomAi ? (
+                  <button
+                    type="button"
+                    onClick={onStartPreprocess}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
+                  >
+                    {isZh ? "一键 V2.0 填词" : "Auto-Fill V2.0"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onOpenAiSettings}
+                    className="px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
+                  >
+                    {isZh ? "配 AI API" : "Setup API"}
+                  </button>
+                )}
+              </div>
+
+              {preprocessState.running && preprocessState.total > 0 && (
+                <div className="h-1.5 w-full rounded-full bg-white/80 overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-600 transition-all duration-300"
+                    style={{
+                      width: `${Math.min(100, Math.round((preprocessState.done / preprocessState.total) * 100))}%`,
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="p-3.5 space-y-2.5 border-b border-black/[0.06]">
             <div className="relative flex items-center">
               <input

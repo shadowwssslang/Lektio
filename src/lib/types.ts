@@ -146,11 +146,21 @@ export interface TopicArticleItem {
   publishedAt?: string;
 }
 
+export interface DictionaryCandidate {
+  source: string;
+  label: string;
+  entries: string[];
+  phonetic?: string;
+}
+
 export interface LookupResult {
   term: string;
   phonetic: string;
   meaning: string;
   grammarNote: string;
+  dictionaries?: DictionaryCandidate[];
+  skip?: boolean;
+  skipReason?: string;
   cached?: boolean;
   source: "ai" | "dictionary" | "fallback";
 }

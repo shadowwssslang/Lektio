@@ -10,6 +10,16 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import {
+  AI_PROVIDER_PRESETS,
+  CustomAiLookupConfig,
+  CustomAiProvider,
+  DEFAULT_CUSTOM_AI_CONFIG,
+  loadCustomAiConfig,
+  PROMPT_PRESETS,
+  PromptPresetId,
+  saveCustomAiConfig,
+} from "@/lib/aiLookupConfig";
 import { clearAllCachedLessonAudio } from "@/lib/audioGenerator";
 import { CountryFlag } from "@/components/CountryFlag";
 import {
@@ -36,7 +46,7 @@ import {
 } from "@/lib/preferences";
 import { UILocale, UserProfile } from "@/lib/types";
 
-type SettingsTab = "general" | "reader" | "review" | "languages" | "account" | "points";
+type SettingsTab = "general" | "reader" | "review" | "languages" | "ai" | "account" | "points";
 
 export interface ReaderBehaviorPrefs {
   autoPlayWordOnClick: boolean;
@@ -82,6 +92,7 @@ interface SettingsViewProps {
   knownCount: number;
   learningCount: number;
   lessonsCount: number;
+  initialTab?: SettingsTab;
   t: UIStrings;
   onBack: () => void;
   onChangeUILocale: (locale: UILocale) => void;
@@ -111,6 +122,7 @@ export function SettingsView({
   knownCount,
   learningCount,
   lessonsCount,
+  initialTab = "general",
   t,
   onBack,
   onChangeUILocale,
@@ -119,9 +131,11 @@ export function SettingsView({
   onRemoveLanguage,
   onAddLanguage,
 }: SettingsViewProps) {
-  const [tab, setTab] = useState<SettingsTab>("general");
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [appearance, setAppearance] = useState<ReaderAppearance>(DEFAULT_READER_APPEARANCE);
   const [behavior, setBehavior] = useState<ReaderBehaviorPrefs>(DEFAULT_BEHAVIOR_PREFS);
+  const [aiCfg, setAiCfg] = useState<CustomAiLookupConfig>(DEFAULT_CUSTOM_AI_CONFIG);
+  const [aiSavedHint, setAiSavedHint] = useState(false);
   const [topicsOpen, setTopicsOpen] = useState(true);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     appearance: true,
@@ -141,7 +155,16 @@ export function SettingsView({
   useEffect(() => {
     setAppearance(loadReaderAppearance());
     setBehavior(loadReaderBehavior());
+    setAiCfg(loadCustomAiConfig());
   }, []);
+
+  function patchAiCfg(p: Partial<CustomAiLookupConfig>) {
+    const next = { ...aiCfg, ...p };
+    setAiCfg(next);
+    saveCustomAiConfig(next);
+    setAiSavedHint(true);
+    setTimeout(() => setAiSavedHint(false), 1600);
+  }
 
   function patchAppearance(p: Partial<ReaderAppearance>) {
     const next = { ...appearance, ...p };
@@ -218,6 +241,7 @@ export function SettingsView({
               [
                 { id: "general", label: isZh ? "常规与偏好话题" : "General" },
                 { id: "languages", label: isZh ? "语言与翻译映射" : "Languages & Translation" },
+                { id: "ai", label: isZh ? "✨ AI 翻译 API 与模板" : "✨ Custom AI & Prompt" },
                 { id: "reader", label: isZh ? "阅读器外观" : "Reader" },
                 { id: "review", label: isZh ? "SRS 复习" : "Review" },
               ] as const
@@ -849,6 +873,252 @@ export function SettingsView({
                   <option value={20}>20</option>
                   <option value={50}>50</option>
                 </select>
+              </div>
+            </div>
+          )}
+
+          {tab === "ai" && (
+            <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-xl font-semibold text-stone-950 flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-emerald-600" />
+                    {isZh ? "自定义 AI 查词 API 与 V2.0 模板" : "Custom AI Lookup API & Prompt"}
+                  </h2>
+                  <p className="text-xs text-stone-500 mt-1 leading-relaxed">
+                    {isZh
+                      ? "填入你自己的 Gemini / DeepSeek / OpenAI 兼容 Key（仅安全保存在本机浏览器，绝不上传公库）。配置后可在阅读器一键单查，或进课自动按 V2.0 规范批量把本课蓝词与旧黄词全部填好。"
+                      : "Bring your own Gemini / DeepSeek / OpenAI-compatible API Key (stored strictly in your local browser). Powers one-click custom AI lookup and automatic V2.0 lesson vocab preprocessing."}
+                  </p>
+                </div>
+                {aiSavedHint && (
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold shrink-0">
+                    {isZh ? "已自动保存 ✓" : "Saved ✓"}
+                  </span>
+                )}
+              </div>
+
+              {/* Master Toggle */}
+              <label className="flex items-center justify-between p-4 rounded-xl bg-[#fafaf9] border border-stone-200/80 cursor-pointer">
+                <div>
+                  <div className="text-sm font-semibold text-stone-900">
+                    {isZh ? "启用自定义 AI 查词与预处理" : "Enable Custom AI API"}
+                  </div>
+                  <div className="text-xs text-stone-500 mt-0.5">
+                    {isZh
+                      ? "关闭时全站继续使用免费多词典（有道 / Google 多义 / Free Dictionary / Wiktionary / Jisho）。"
+                      : "When off, Lektio uses free multi-source dictionaries (Youdao, Google, Free Dictionary, Wiktionary, Jisho)."}
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={aiCfg.enabled}
+                  onChange={(e) => patchAiCfg({ enabled: e.target.checked })}
+                  className="w-5 h-5 accent-emerald-700 cursor-pointer"
+                />
+              </label>
+
+              {/* Provider Presets */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-stone-700">
+                  {isZh ? "服务商预设（一键填充接口地址）" : "Provider Preset"}
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(["gemini", "deepseek", "openai", "custom"] as CustomAiProvider[]).map((prov) => (
+                    <button
+                      key={prov}
+                      type="button"
+                      onClick={() => {
+                        const preset = AI_PROVIDER_PRESETS[prov];
+                        patchAiCfg({
+                          provider: prov,
+                          baseUrl: preset.baseUrl || aiCfg.baseUrl,
+                          model: preset.defaultModel || aiCfg.model,
+                          enabled: true,
+                        });
+                      }}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                        aiCfg.provider === prov
+                          ? "bg-stone-950 text-white border-stone-950"
+                          : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
+                      }`}
+                    >
+                      {prov === "gemini"
+                        ? "Gemini"
+                        : prov === "deepseek"
+                          ? "DeepSeek"
+                          : prov === "openai"
+                            ? "OpenAI"
+                            : isZh
+                              ? "自定义中转"
+                              : "Custom"}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-stone-500">
+                  {isZh
+                    ? AI_PROVIDER_PRESETS[aiCfg.provider].hintZh
+                    : AI_PROVIDER_PRESETS[aiCfg.provider].hintEn}
+                </p>
+              </div>
+
+              {/* Endpoint / Key / Model */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    API Key
+                  </label>
+                  <input
+                    type="password"
+                    value={aiCfg.apiKey}
+                    onChange={(e) => patchAiCfg({ apiKey: e.target.value, enabled: Boolean(e.target.value.trim()) || aiCfg.enabled })}
+                    placeholder="sk-... / AIza..."
+                    className="w-full h-10 px-3 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Base URL
+                  </label>
+                  <input
+                    type="url"
+                    value={aiCfg.baseUrl}
+                    onChange={(e) => patchAiCfg({ baseUrl: e.target.value })}
+                    placeholder="https://generativelanguage.googleapis.com/v1beta/openai"
+                    className="w-full h-10 px-3 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Model
+                  </label>
+                  <input
+                    type="text"
+                    value={aiCfg.model}
+                    onChange={(e) => patchAiCfg({ model: e.target.value })}
+                    placeholder="gemini-2.5-flash"
+                    className="w-full h-10 px-3 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+              </div>
+
+              {/* Automation switches */}
+              <div className="space-y-3 pt-2 border-t border-stone-200/70">
+                <label className="flex items-center justify-between gap-4 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800">
+                      {isZh
+                        ? "进入课文时自动运行 V2.0 课前生词预处理"
+                        : "Auto-run V2.0 lesson preprocessing on open"}
+                    </div>
+                    <div className="text-[11px] text-stone-500">
+                      {isZh
+                        ? "自动跳过纯人名/地名，其余蓝词直接建为 1 级黄词并写入 V2.0 释义与分块 Notes，旧黄词同步升级。"
+                        : "Automatically skips proper nouns, creates Status 1 cards with V2.0 meanings & Notes, and upgrades older yellow words."}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={aiCfg.autoPreprocessLesson}
+                    onChange={(e) => patchAiCfg({ autoPreprocessLesson: e.target.checked })}
+                    className="w-4 h-4 accent-emerald-700 cursor-pointer shrink-0"
+                  />
+                </label>
+
+                <div className="flex items-center justify-between gap-4">
+                  <div className="text-xs font-medium text-stone-700">
+                    {isZh
+                      ? "单课自动开跑上限（超过此词数时显示手动按钮防误耗额度）"
+                      : "Auto-run max pending words per lesson"}
+                  </div>
+                  <select
+                    value={aiCfg.autoPreprocessLimit}
+                    onChange={(e) => patchAiCfg({ autoPreprocessLimit: Number(e.target.value) })}
+                    className="h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-xs font-semibold text-stone-800"
+                  >
+                    <option value={20}>20</option>
+                    <option value={40}>40</option>
+                    <option value={80}>80</option>
+                    <option value={150}>150</option>
+                  </select>
+                </div>
+
+                <label className="flex items-center justify-between gap-4 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800">
+                      {isZh
+                        ? "单点无释义新词时自动调用自定义 AI（关闭则先走免费多词典，点 ✨AI 再调用）"
+                        : "Auto-call custom AI when clicking an unknown word"}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={aiCfg.autoLookupNewWord}
+                    onChange={(e) => patchAiCfg({ autoLookupNewWord: e.target.checked })}
+                    className="w-4 h-4 accent-emerald-700 cursor-pointer shrink-0"
+                  />
+                </label>
+              </div>
+
+              {/* Prompt Preset & Custom Editor */}
+              <div className="space-y-2.5 pt-2 border-t border-stone-200/70">
+                <label className="block text-xs font-semibold text-stone-700">
+                  {isZh ? "翻译规范模板（Prompt）" : "Translation Prompt Template"}
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(["v2_spec", "concise", "en_en", "custom"] as PromptPresetId[]).map((pid) => {
+                    const meta = pid === "custom" ? null : PROMPT_PRESETS[pid];
+                    return (
+                      <button
+                        key={pid}
+                        type="button"
+                        onClick={() =>
+                          patchAiCfg({
+                            presetId: pid,
+                            customPrompt: meta ? meta.template : aiCfg.customPrompt,
+                          })
+                        }
+                        className={`text-left p-3 rounded-xl border transition cursor-pointer ${
+                          aiCfg.presetId === pid
+                            ? "border-emerald-600 bg-emerald-50/60"
+                            : "border-stone-200 hover:bg-stone-50"
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-stone-900">
+                          {meta
+                            ? isZh
+                              ? meta.labelZh
+                              : meta.labelEn
+                            : isZh
+                              ? "完全自定义 Prompt"
+                              : "Fully Custom Prompt"}
+                        </div>
+                        <div className="text-[11px] text-stone-500 mt-0.5 line-clamp-2">
+                          {meta
+                            ? isZh
+                              ? meta.descZh
+                              : meta.descEn
+                            : isZh
+                              ? "自由编写自己的查词要求，支持 {{word}}、{{sentence}}、{{targetLang}}、{{meaningLang}} 变量。"
+                              : "Write your own rules using {{word}}, {{sentence}}, {{targetLang}}, {{meaningLang}}."}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <textarea
+                  rows={8}
+                  value={
+                    aiCfg.presetId === "custom"
+                      ? aiCfg.customPrompt
+                      : PROMPT_PRESETS[aiCfg.presetId].template
+                  }
+                  onChange={(e) =>
+                    patchAiCfg({ presetId: "custom", customPrompt: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-stone-200 p-3 text-xs font-mono text-stone-800 leading-relaxed focus:outline-none focus:border-emerald-600"
+                />
               </div>
             </div>
           )}

@@ -45,8 +45,18 @@ import {
   isRubySupportedLang,
   splitJapaneseRuby,
 } from "@/lib/rubyAnnotator";
-import { WordInspectorPanel } from "@/components/reader/WordInspectorPanel";
+import {
+  AutoPreprocessProgress,
+  WordInspectorPanel,
+} from "@/components/reader/WordInspectorPanel";
 import { SettingsView } from "@/components/settings/SettingsView";
+import {
+  isCustomAiReady,
+  loadCustomAiConfig,
+  loadV2UpgradedSet,
+  markV2UpgradedTerms,
+  resolveActivePromptTemplate,
+} from "@/lib/aiLookupConfig";
 import {
   awardCoins,
   computeTransitionCoins,
@@ -72,6 +82,7 @@ import {
 import { normalizeTerm, tokenizeText, WordToken } from "@/lib/tokenizer";
 import {
   CourseRecord,
+  DictionaryCandidate,
   Lesson,
   LookupResult,
   UILocale,
@@ -447,8 +458,21 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [meaningInput, setMeaningInput] = useState("");
   const [phoneticInput, setPhoneticInput] = useState("");
   const [grammarNote, setGrammarNote] = useState("");
+  const [lookupDictionaries, setLookupDictionaries] = useState<DictionaryCandidate[]>([]);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupLocaleOverride, setLookupLocaleOverride] = useState<UILocale | null>(null);
+  const [customAiCfg, setCustomAiCfg] = useState(() => loadCustomAiConfig());
+  const [settingsInitialTab, setSettingsInitialTab] = useState<"general" | "ai">("general");
+  const [preprocessRunState, setPreprocessRunState] = useState<{
+    running: boolean;
+    done: number;
+    total: number;
+    skipped: number;
+    currentTerm?: string;
+  }>({ running: false, done: 0, total: 0, skipped: 0 });
+  const preprocessAbortRef = useRef<AbortController | null>(null);
+  const autoPreprocessTriggeredRef = useRef(false);
+  const [vocabLoaded, setVocabLoaded] = useState(false);
   const [toast, setToast] = useState("");
 
   // Audio playback & live timer
@@ -616,14 +640,214 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   useEffect(() => {
     let mounted = true;
+    autoPreprocessTriggeredRef.current = false;
+    setVocabLoaded(false);
     getVocabMap(profile.id, lesson.language_code).then((map) => {
-      if (mounted) setVocabMap(map);
+      if (mounted) {
+        setVocabMap(map);
+        setVocabLoaded(true);
+      }
     });
     return () => {
       mounted = false;
+      preprocessAbortRef.current?.abort();
       stopAudio();
     };
   }, [profile.id, lesson.language_code]);
+
+  // Compute pending blue + non-V2 yellow words for this lesson
+  const pendingPreprocessQueue = useMemo(() => {
+    const upgradedSet = loadV2UpgradedSet(profile.id, lesson.language_code);
+    const seen = new Set<string>();
+    const queue: {
+      term: string;
+      normalized: string;
+      sentenceText: string;
+      isBlue: boolean;
+      existingStatus: VocabStatus;
+    }[] = [];
+
+    for (const s of sentences) {
+      for (const tok of s.tokens) {
+        if (!tok.isWordLike || seen.has(tok.normalized)) continue;
+        // Skip pure digits / single-char ASCII noise
+        if (/^\d+$/.test(tok.normalized) || (tok.normalized.length <= 1 && /^[a-z]$/i.test(tok.normalized))) {
+          continue;
+        }
+        seen.add(tok.normalized);
+        const existing = vocabMap[tok.normalized];
+        if (!existing || existing.status === 0) {
+          if (!upgradedSet.has(tok.normalized)) {
+            queue.push({
+              term: tok.text,
+              normalized: tok.normalized,
+              sentenceText: s.text,
+              isBlue: true,
+              existingStatus: 0,
+            });
+          }
+        } else if (existing.status >= 1 && existing.status <= 3 && !upgradedSet.has(tok.normalized)) {
+          queue.push({
+            term: existing.term || tok.text,
+            normalized: tok.normalized,
+            sentenceText: existing.context_sentence || s.text,
+            isBlue: false,
+            existingStatus: existing.status,
+          });
+        }
+      }
+    }
+    return queue;
+  }, [sentences, vocabMap, profile.id, lesson.language_code]);
+
+  const stopLessonV2Preprocess = useCallback(() => {
+    preprocessAbortRef.current?.abort();
+    preprocessAbortRef.current = null;
+    setPreprocessRunState((s) => ({ ...s, running: false, currentTerm: undefined }));
+  }, []);
+
+  const startLessonV2Preprocess = useCallback(async () => {
+    const cfg = loadCustomAiConfig();
+    setCustomAiCfg(cfg);
+    if (!isCustomAiReady(cfg)) {
+      setSettingsInitialTab("ai");
+      setOverlayModal("settings");
+      return;
+    }
+    if (preprocessAbortRef.current) return;
+
+    const snapshot = [...pendingPreprocessQueue];
+    const isZhToast = profile.ui_locale.startsWith("zh");
+    if (snapshot.length === 0) {
+      showToast(isZhToast ? "本课所有生词均已完成 V2.0 处理！" : "All words in this lesson are already V2.0 ready!");
+      return;
+    }
+
+    const ctrl = new AbortController();
+    preprocessAbortRef.current = ctrl;
+    setPreprocessRunState({
+      running: true,
+      done: 0,
+      total: snapshot.length,
+      skipped: 0,
+      currentTerm: snapshot[0]?.term,
+    });
+
+    const targetLookupLocale =
+      lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
+    const promptTemplate = resolveActivePromptTemplate(cfg);
+    let done = 0;
+    let skipped = 0;
+
+    try {
+      for (const item of snapshot) {
+        if (ctrl.signal.aborted) break;
+        setPreprocessRunState((s) => ({ ...s, currentTerm: item.term }));
+
+        try {
+          const res = await fetch("/api/lookup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              term: item.term,
+              sentence: item.sentenceText,
+              targetLang: lesson.language_code,
+              uiLocale: targetLookupLocale,
+              useAi: true,
+              customAi: {
+                baseUrl: cfg.baseUrl,
+                apiKey: cfg.apiKey,
+                model: cfg.model,
+                promptTemplate,
+              },
+            }),
+          });
+
+          if (ctrl.signal.aborted) break;
+          if (res.ok) {
+            const data: LookupResult = await res.json();
+            if (data.skip) {
+              skipped++;
+              markV2UpgradedTerms(profile.id, lesson.language_code, [item.normalized]);
+            } else if (data.meaning) {
+              const targetStatus: VocabStatus = item.isBlue ? 1 : item.existingStatus;
+              const saved = await upsertVocabItem(profile.id, {
+                language_code: lesson.language_code,
+                term: item.term,
+                normalized_term: item.normalized,
+                is_phrase: false,
+                status: targetStatus,
+                meaning: data.meaning.trim(),
+                phonetic: (data.phonetic || "").trim(),
+                context_sentence: item.sentenceText,
+              });
+              if (data.grammarNote) {
+                writeSavedVocabNote(item.normalized, data.grammarNote);
+              }
+              markV2UpgradedTerms(profile.id, lesson.language_code, [item.normalized]);
+              setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+            }
+          }
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") break;
+        }
+
+        done++;
+        setPreprocessRunState((s) => ({ ...s, done, skipped }));
+
+        // Gentle throttle (750ms) to avoid upstream 429 rate-limits
+        if (done < snapshot.length && !ctrl.signal.aborted) {
+          await new Promise((r) => setTimeout(r, 750));
+        }
+      }
+
+      if (!ctrl.signal.aborted) {
+        showToast(
+          isZhToast
+            ? `V2.0 预处理完成：已处理 ${done - skipped} 词${skipped > 0 ? `，跳过 ${skipped} 个纯人名/地名` : ""}！`
+            : `V2.0 complete: ${done - skipped} terms updated${skipped > 0 ? `, ${skipped} proper nouns skipped` : ""}!`
+        );
+      }
+    } finally {
+      if (preprocessAbortRef.current === ctrl) {
+        preprocessAbortRef.current = null;
+        setPreprocessRunState((s) => ({ ...s, running: false, currentTerm: undefined }));
+      }
+    }
+  }, [
+    pendingPreprocessQueue,
+    lookupLocaleOverride,
+    profile,
+    lesson.language_code,
+    writeSavedVocabNote,
+  ]);
+
+  // Auto-run V2.0 preprocessing on lesson open when configured & within safe auto-run limit
+  useEffect(() => {
+    if (!vocabLoaded || autoPreprocessTriggeredRef.current) return;
+    const cfg = loadCustomAiConfig();
+    setCustomAiCfg(cfg);
+    if (
+      isCustomAiReady(cfg) &&
+      cfg.autoPreprocessLesson &&
+      pendingPreprocessQueue.length > 0 &&
+      pendingPreprocessQueue.length <= (cfg.autoPreprocessLimit || 40)
+    ) {
+      autoPreprocessTriggeredRef.current = true;
+      startLessonV2Preprocess();
+    }
+  }, [vocabLoaded, pendingPreprocessQueue.length, startLessonV2Preprocess]);
+
+  const preprocessProgress: AutoPreprocessProgress = useMemo(() => {
+    const pendingBlue = pendingPreprocessQueue.filter((q) => q.isBlue).length;
+    const pendingYellow = pendingPreprocessQueue.length - pendingBlue;
+    return {
+      ...preprocessRunState,
+      pendingBlue,
+      pendingYellow,
+    };
+  }, [pendingPreprocessQueue, preprocessRunState]);
 
   // Fetch sentence translation automatically when enabled
   useEffect(() => {
@@ -823,7 +1047,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   async function runContextualLookup(
     term: string,
     sentenceText: string,
-    overrideLocale?: UILocale
+    overrideLocale?: UILocale,
+    forceAi = false
   ) {
     const reqId = ++lookupReqIdRef.current;
     setLookupLoading(true);
@@ -832,6 +1057,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         overrideLocale ||
         lookupLocaleOverride ||
         getEffectiveTranslationLocale(profile, lesson.language_code);
+      const aiReady = isCustomAiReady(customAiCfg);
+      const shouldUseAi = forceAi || (aiReady && customAiCfg.autoLookupNewWord);
       const res = await fetch("/api/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -840,15 +1067,28 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           sentence: sentenceText,
           targetLang: lesson.language_code,
           uiLocale: targetLookupLocale,
+          useAi: shouldUseAi,
+          customAi:
+            shouldUseAi && aiReady
+              ? {
+                  baseUrl: customAiCfg.baseUrl,
+                  apiKey: customAiCfg.apiKey,
+                  model: customAiCfg.model,
+                  promptTemplate: resolveActivePromptTemplate(customAiCfg),
+                }
+              : undefined,
         }),
       });
       if (lookupReqIdRef.current !== reqId) return;
       if (res.ok) {
         const data: LookupResult = await res.json();
         if (lookupReqIdRef.current !== reqId) return;
+        if (data.dictionaries) setLookupDictionaries(data.dictionaries);
         if (data.phonetic) setPhoneticInput(data.phonetic);
         if (data.meaning) setMeaningInput(data.meaning);
-        if (data.grammarNote) setGrammarNote(data.grammarNote);
+        if (typeof data.grammarNote === "string" && (data.grammarNote || data.source === "ai")) {
+          setGrammarNote(data.grammarNote);
+        }
       }
     } finally {
       if (lookupReqIdRef.current === reqId) {
@@ -2057,6 +2297,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         <WordInspectorPanel
           open={panelOpen}
           activeTab={panelTab}
+          targetLang={lesson.language_code}
           uiLocale={effectiveTranslationLocale}
           isZh={isZhUI}
           onTabChange={setPanelTab}
@@ -2071,17 +2312,27 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           phoneticInput={phoneticInput}
           meaningInput={meaningInput}
           grammarNote={grammarNote}
+          dictionaries={lookupDictionaries}
           lookupLoading={lookupLoading}
+          hasCustomAi={isCustomAiReady(customAiCfg)}
+          preprocessState={preprocessProgress}
+          onStartPreprocess={startLessonV2Preprocess}
+          onStopPreprocess={stopLessonV2Preprocess}
+          onOpenAiSettings={() => {
+            setSettingsInitialTab("ai");
+            setOverlayModal("settings");
+          }}
           t={t}
           onPhoneticChange={setPhoneticInput}
           onMeaningChange={setMeaningInput}
           onNoteChange={setGrammarNote}
-          onRunLookup={(overrideLocale) => {
+          onRunLookup={(overrideLocale, forceAi) => {
             if (selectedToken) {
               runContextualLookup(
                 selectedToken.token.text,
                 selectedToken.sentenceText,
-                overrideLocale
+                overrideLocale,
+                forceAi
               );
             }
           }}
@@ -2122,14 +2373,18 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           >
             {overlayModal === "settings" && (
               <SettingsView
+                key={`reader-settings-${settingsInitialTab}`}
                 profile={profile}
                 activity={activity}
                 knownCount={totalKnownAll}
                 learningCount={lessonVocabList.length}
                 lessonsCount={1}
+                initialTab={settingsInitialTab}
                 t={t}
                 onBack={() => {
                   setAppearance(loadReaderAppearance());
+                  setCustomAiCfg(loadCustomAiConfig());
+                  setSettingsInitialTab("general");
                   setOverlayModal("none");
                 }}
                 onChangeUILocale={async (locale) => {

@@ -25,10 +25,17 @@ import {
   UserActivityStats,
 } from "@/lib/gamification";
 import { UIStrings } from "@/lib/i18n";
+import {
+  isCustomAiReady,
+  loadCustomAiConfig,
+  loadV2UpgradedSet,
+  markV2UpgradedTerms,
+  resolveActivePromptTemplate,
+} from "@/lib/aiLookupConfig";
 import { loadReaderBehavior } from "@/components/settings/SettingsView";
 import { LanguageConfig } from "@/lib/languages";
-import { bulkImportVocabItems, BulkVocabImportEntry } from "@/lib/storage";
-import { UILocale, VocabItem, VocabStatus } from "@/lib/types";
+import { bulkImportVocabItems, BulkVocabImportEntry, upsertVocabItem } from "@/lib/storage";
+import { LookupResult, UILocale, VocabItem, VocabStatus } from "@/lib/types";
 
 type VocabSubTab = "all" | "phrases" | "srs";
 
@@ -134,6 +141,14 @@ export function VocabListView({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewSessionDeck, setReviewSessionDeck] = useState<VocabItem[]>([]);
   const [reviewSessionId, setReviewSessionId] = useState(0);
+  const [v2BatchState, setV2BatchState] = useState<{
+    running: boolean;
+    done: number;
+    total: number;
+    currentTerm?: string;
+    message?: string;
+  }>({ running: false, done: 0, total: 0 });
+  const v2AbortRef = useRef<AbortController | null>(null);
   const speakAudioRef = useRef<HTMLAudioElement | null>(null);
   const speakUrlRef = useRef<string | null>(null);
   const [importingState, setImportingState] = useState<{
@@ -363,6 +378,138 @@ export function VocabListView({
     setReviewOpen(true);
   }
 
+  async function runVocabV2BatchUpgrade() {
+    if (!userId) return;
+    if (v2BatchState.running) {
+      v2AbortRef.current?.abort();
+      v2AbortRef.current = null;
+      setV2BatchState((s) => ({ ...s, running: false, currentTerm: undefined }));
+      return;
+    }
+
+    const cfg = loadCustomAiConfig();
+    if (!isCustomAiReady(cfg)) {
+      window.alert(
+        isZh
+          ? "请先前往「设置 → ✨ AI 翻译 API 与模板」填入你的 API Key 并启用自定义 AI。"
+          : "Please configure your API Key in Settings -> Custom AI & Prompt first."
+      );
+      return;
+    }
+
+    const upgradedSet = loadV2UpgradedSet(userId, activeLang.code);
+    const candidates =
+      selectedItems.length > 0
+        ? selectedItems
+        : learningList
+            .filter((v) => v.status >= 1 && v.status <= 3 && !upgradedSet.has(v.normalized_term))
+            .slice(0, 30);
+
+    if (candidates.length === 0) {
+      window.alert(
+        isZh
+          ? "当前没有待升级的 Status 1–3 黄词（或请勾选想重新生成的词条）。"
+          : "No pending Status 1–3 words to upgrade (or select specific words first)."
+      );
+      return;
+    }
+
+    const ok = window.confirm(
+      isZh
+        ? `即将按你的 V2.0 模板批量升级 ${candidates.length} 个词条的释义与 Notes，是否开始？`
+        : `Upgrade ${candidates.length} terms using your V2.0 AI prompt template?`
+    );
+    if (!ok) return;
+
+    const ctrl = new AbortController();
+    v2AbortRef.current = ctrl;
+    const promptTemplate = resolveActivePromptTemplate(cfg);
+    const notesKey = `lektio_vocab_notes_v1_${userId}_${activeLang.code}`;
+    setV2BatchState({
+      running: true,
+      done: 0,
+      total: candidates.length,
+      currentTerm: candidates[0]?.term,
+      message: "",
+    });
+
+    let done = 0;
+    try {
+      for (const item of candidates) {
+        if (ctrl.signal.aborted) break;
+        setV2BatchState((s) => ({ ...s, currentTerm: item.term }));
+        try {
+          const res = await fetch("/api/lookup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              term: item.term,
+              sentence: item.context_sentence || item.term,
+              targetLang: activeLang.code,
+              uiLocale: uiLocale || "zh-CN",
+              useAi: true,
+              customAi: {
+                baseUrl: cfg.baseUrl,
+                apiKey: cfg.apiKey,
+                model: cfg.model,
+                promptTemplate,
+              },
+            }),
+          });
+          if (ctrl.signal.aborted) break;
+          if (res.ok) {
+            const data: LookupResult = await res.json();
+            if (!data.skip && data.meaning) {
+              await upsertVocabItem(userId, {
+                language_code: activeLang.code,
+                term: item.term,
+                normalized_term: item.normalized_term,
+                is_phrase: item.is_phrase,
+                status: item.status,
+                meaning: data.meaning.trim(),
+                phonetic: (data.phonetic || item.phonetic || "").trim(),
+                context_sentence: item.context_sentence,
+              });
+              if (data.grammarNote && typeof window !== "undefined") {
+                try {
+                  const raw = window.localStorage.getItem(notesKey);
+                  const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+                  map[item.normalized_term] = data.grammarNote.trim();
+                  window.localStorage.setItem(notesKey, JSON.stringify(map));
+                } catch {
+                  // ignore
+                }
+              }
+              markV2UpgradedTerms(userId, activeLang.code, [item.normalized_term]);
+            }
+          }
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") break;
+        }
+        done++;
+        setV2BatchState((s) => ({ ...s, done }));
+        if (done < candidates.length && !ctrl.signal.aborted) {
+          await new Promise((r) => setTimeout(r, 750));
+        }
+      }
+      await onVocabImported?.();
+      setV2BatchState({
+        running: false,
+        done,
+        total: candidates.length,
+        message: isZh
+          ? `已完成 ${done} 个词条的 V2.0 模板升级！`
+          : `Upgraded ${done} terms with your V2.0 template!`,
+      });
+    } finally {
+      if (v2AbortRef.current === ctrl) {
+        v2AbortRef.current = null;
+        setV2BatchState((s) => ({ ...s, running: false, currentTerm: undefined }));
+      }
+    }
+  }
+
   return (
     <section className="space-y-5 pt-1">
       {/* Header Bar */}
@@ -412,6 +559,32 @@ export function VocabListView({
               </button>
             </>
           )}
+          <button
+            type="button"
+            onClick={runVocabV2BatchUpgrade}
+            className={`h-9 px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+              v2BatchState.running
+                ? "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                : "border-blue-200 bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8]"
+            }`}
+          >
+            {v2BatchState.running ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5" />
+            )}
+            {v2BatchState.running
+              ? isZh
+                ? `停止 V2.0 (${v2BatchState.done}/${v2BatchState.total})`
+                : `Stop V2.0 (${v2BatchState.done}/${v2BatchState.total})`
+              : isZh
+                ? selectedItems.length > 0
+                  ? `V2.0 升级选中 (${selectedItems.length})`
+                  : "V2.0 批量升级"
+                : selectedItems.length > 0
+                  ? `V2.0 Upgrade (${selectedItems.length})`
+                  : "V2.0 Batch Upgrade"}
+          </button>
           <button
             type="button"
             onClick={exportAnkiTsv}

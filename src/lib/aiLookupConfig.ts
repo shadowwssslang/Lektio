@@ -1,0 +1,202 @@
+export type CustomAiProvider = "gemini" | "deepseek" | "openai" | "custom";
+export type PromptPresetId = "v2_spec" | "concise" | "en_en" | "custom";
+
+export interface CustomAiLookupConfig {
+  enabled: boolean;
+  provider: CustomAiProvider;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  presetId: PromptPresetId;
+  customPrompt: string;
+  /** Whether clicking an unknown word automatically calls the custom AI API */
+  autoLookupNewWord: boolean;
+  /** Whether entering a lesson automatically runs V2.0 batch vocab preprocessing */
+  autoPreprocessLesson: boolean;
+  /** Max words per lesson to auto-run without manual click confirmation */
+  autoPreprocessLimit: number;
+}
+
+export const AI_PROVIDER_PRESETS: Record<
+  CustomAiProvider,
+  { label: string; baseUrl: string; defaultModel: string; hintZh: string; hintEn: string }
+> = {
+  gemini: {
+    label: "Google Gemini (OpenAI Compatible)",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    defaultModel: "gemini-2.5-flash",
+    hintZh: "免费额度大、速度快，填入 Gemini API Key 即可直接用。",
+    hintEn: "Generous free tier & fast. Paste your Gemini API Key.",
+  },
+  deepseek: {
+    label: "DeepSeek",
+    baseUrl: "https://api.deepseek.com/v1",
+    defaultModel: "deepseek-chat",
+    hintZh: "中文释义与生活画面感极强，价格极低。",
+    hintEn: "Excellent Chinese explanations & very affordable.",
+  },
+  openai: {
+    label: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+    defaultModel: "gpt-4o-mini",
+    hintZh: "标准 OpenAI 接口。",
+    hintEn: "Standard OpenAI API endpoint.",
+  },
+  custom: {
+    label: "Custom OpenAI-Compatible",
+    baseUrl: "",
+    defaultModel: "",
+    hintZh: "支持 OpenRouter、硅基流动、OneAPI 等任意 OpenAI 兼容中转。",
+    hintEn: "Any OpenAI-compatible proxy (OpenRouter, SiliconFlow, OneAPI, etc.).",
+  },
+};
+
+export const V2_SPEC_PROMPT_TEMPLATE = `你是一位严格遵守【V2.0 查词规范】的外语精读词卡专家。
+目标语言：{{targetLang}}
+用户母语/释义语言：{{meaningLang}}
+当前词/短语："{{word}}"
+所在原句："{{sentence}}"
+
+【绝对禁令】
+1. 零词性缩写（严禁出现 n. / v. / vt. / vi. / adj. / adv. 等）。
+2. 零语法术语（严禁出现名词、动词、形容词、副词、及物、不及物、虚拟式、分词、从句、系动词等）。
+3. 严禁使用竖线 "｜" 切分释义，严禁开头寒暄或底部总结。
+
+【纯人名/地名/他语拦截】
+- 若 "{{word}}" 在现代目标语里完全没有常见普通实义，只是纯人名、纯地名、他语穿插词或无意义碎片（如 Bruno、Ascher's、Monsieur），返回 "skip": true，其余字段留空。
+- 若本句用作人名/地名但本身有常见普通实义（如 Willows、Baker、Brown），绝不跳过（skip: false），只写纯通用常见释义，绝不提“本句用作人名”。
+
+【分轨输出规则】
+- 若目标语言为英语（en）：
+  1) 轻词档（单义具体词、日常称呼、单核抽象词）：
+     - meaning：单行零换行，<= 40 汉字，自然人话，严禁同义词堆砌；若为变形词补“（原形 xxx）”。
+     - grammarNote：留空 ""。
+  2) 重词档（高频多义词、抽象动作词、带微妙手感/情绪褒贬或易混词、高频同形异义词）：
+     - meaning：单段零换行，45–65 汉字（硬上限 68 字），禁用“｜”，用“冒号前 6–12 字自然带出核心意思＋具体生活画面”（如“心里暖乎乎的偏爱：……”）；变形词补“（原形 xxx）”。
+     - grammarNote：140–240 汉字，2–3 个以 "▌ " 开头的具体场景短块（如 "▌ 情绪与手感\\n...\\n• 短语：中文"），写清与熟词的画面/手感差异，不复读 meaning。
+- 若目标语言为西班牙语（es）或意大利语（it）：
+  - meaning：单行零换行，<= 150 英文字符，全用秒懂的简单英文，零目标语短语和例句；动词变位前端带英文主语和自然时态并标 "(from 原形)"；一对多分化词加 2 词场景括号如 "(state/location)"；假朋友词末尾加 "[≠ 易混英文]"。
+  - grammarNote：留空 ""。
+- 其他语种（如日语/法语/德语/中文）：
+  - meaning：严格用 {{meaningLang}} 输出简洁精准的语境自然人话（零词性缩写与语法术语，<= 65 字）。
+  - grammarNote：仅在多义/易混时用 1–2 个 "▌ " 块补充手感差异与 2 条搭配，否则留空 ""。
+
+严格仅输出合法 JSON（不要 Markdown 代码块）：
+{"skip": false, "phonetic": "准确音标或读音", "meaning": "释义", "grammarNote": "分块 Notes 或留空"}`;
+
+export const CONCISE_PROMPT_TEMPLATE = `You are a concise contextual dictionary assistant.
+Target language: {{targetLang}}
+Explanation language: {{meaningLang}}
+Word/Phrase: "{{word}}"
+Context sentence: "{{sentence}}"
+
+Return strictly valid JSON (no markdown fences):
+{"skip": false, "phonetic": "pronunciation/IPA", "meaning": "clear natural contextual meaning in {{meaningLang}}", "grammarNote": "1 brief helpful nuance or base form note in {{meaningLang}}"}`;
+
+export const EN_EN_PROMPT_TEMPLATE = `You are a clear English-to-English learner's dictionary.
+Word/Phrase: "{{word}}"
+Context sentence: "{{sentence}}"
+
+Explain "{{word}}" in simple, vivid everyday English (B1 level) with 1 short usage note.
+Return strictly valid JSON (no markdown fences):
+{"skip": false, "phonetic": "IPA", "meaning": "simple everyday English definition", "grammarNote": "1 short usage/collocation tip in English"}`;
+
+export const PROMPT_PRESETS: Record<
+  Exclude<PromptPresetId, "custom">,
+  { labelZh: string; labelEn: string; descZh: string; descEn: string; template: string }
+> = {
+  v2_spec: {
+    labelZh: "V2.0 精读双轨规范（推荐）",
+    labelEn: "V2.0 Dual-Track Immersion Spec (Recommended)",
+    descZh: "零词性缩写/零语法术语；英语轻重词分档 + ▌分块 Notes；西/意单行简单英文防雷；自动跳过纯人名地名。",
+    descEn: "Zero POS/grammar jargon; EN light/heavy tiers + block Notes; ES/IT single-line simple English; skips pure proper nouns.",
+    template: V2_SPEC_PROMPT_TEMPLATE,
+  },
+  concise: {
+    labelZh: "简洁语境释义",
+    labelEn: "Concise Contextual Meaning",
+    descZh: "快速给出当前句子里的精准释义 + 1 句简短用法提示。",
+    descEn: "Fast contextual definition + 1 brief usage note.",
+    template: CONCISE_PROMPT_TEMPLATE,
+  },
+  en_en: {
+    labelZh: "英英原版解释",
+    labelEn: "Simple English-to-English",
+    descZh: "用简单易懂的 B1 英文解释英文词，彻底摆脱中译英。",
+    descEn: "Clear everyday B1 English explanations.",
+    template: EN_EN_PROMPT_TEMPLATE,
+  },
+};
+
+const STORAGE_KEY = "lektio_custom_ai_lookup_v1";
+
+export const DEFAULT_CUSTOM_AI_CONFIG: CustomAiLookupConfig = {
+  enabled: false,
+  provider: "gemini",
+  baseUrl: AI_PROVIDER_PRESETS.gemini.baseUrl,
+  apiKey: "",
+  model: AI_PROVIDER_PRESETS.gemini.defaultModel,
+  presetId: "v2_spec",
+  customPrompt: V2_SPEC_PROMPT_TEMPLATE,
+  autoLookupNewWord: false,
+  autoPreprocessLesson: true,
+  autoPreprocessLimit: 40,
+};
+
+export function loadCustomAiConfig(): CustomAiLookupConfig {
+  if (typeof window === "undefined") return DEFAULT_CUSTOM_AI_CONFIG;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_CUSTOM_AI_CONFIG;
+    return { ...DEFAULT_CUSTOM_AI_CONFIG, ...(JSON.parse(raw) as Partial<CustomAiLookupConfig>) };
+  } catch {
+    return DEFAULT_CUSTOM_AI_CONFIG;
+  }
+}
+
+export function saveCustomAiConfig(cfg: CustomAiLookupConfig): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+  } catch {
+    // ignore
+  }
+}
+
+export function isCustomAiReady(cfg: CustomAiLookupConfig): boolean {
+  return Boolean(cfg.enabled && cfg.apiKey.trim() && cfg.baseUrl.trim() && cfg.model.trim());
+}
+
+export function resolveActivePromptTemplate(cfg: CustomAiLookupConfig): string {
+  if (cfg.presetId === "custom") {
+    return cfg.customPrompt.trim() || V2_SPEC_PROMPT_TEMPLATE;
+  }
+  return PROMPT_PRESETS[cfg.presetId]?.template || V2_SPEC_PROMPT_TEMPLATE;
+}
+
+// Track terms already upgraded with V2.0 spec locally so batch preprocessing never redoes them
+export function loadV2UpgradedSet(userId: string, langCode: string): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(`lektio_v2_upgraded_v1_${userId}_${langCode}`);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set(arr.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function markV2UpgradedTerms(userId: string, langCode: string, norms: string[]): void {
+  if (typeof window === "undefined" || norms.length === 0) return;
+  const set = loadV2UpgradedSet(userId, langCode);
+  for (const n of norms) set.add(n);
+  try {
+    window.localStorage.setItem(
+      `lektio_v2_upgraded_v1_${userId}_${langCode}`,
+      JSON.stringify(Array.from(set))
+    );
+  } catch {
+    // ignore
+  }
+}
