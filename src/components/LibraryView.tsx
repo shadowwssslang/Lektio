@@ -31,6 +31,12 @@ import {
   LevelRangeSlider,
 } from "@/components/library/LevelRangeSlider";
 import { LiveFeedsShelf } from "@/components/library/LiveFeedsShelf";
+import {
+  DEFAULT_SHELF_ORDER,
+  PinShelfWrapper,
+  ShelfId,
+} from "@/components/library/PinShelfWrapper";
+import { PodcastsShelf } from "@/components/library/PodcastsShelf";
 import { NavTab, SidebarRail } from "@/components/library/SidebarRail";
 import { SmartRecommendView } from "@/components/library/SmartRecommendView";
 import { TopHeaderBar } from "@/components/library/TopHeaderBar";
@@ -96,6 +102,59 @@ export default function LibraryView({
   const [levelRange, setLevelRange] = useState<LevelRange>([0, 5]);
 
   const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
+  const pinStorageKey = `lektio_pinned_shelves_${profile.id}_${profile.active_target_lang}`;
+  const [pinnedShelves, setPinnedShelves] = useState<ShelfId[]>([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(pinStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setPinnedShelves(parsed.filter((x): x is ShelfId => DEFAULT_SHELF_ORDER.includes(x)));
+          return;
+        }
+      }
+      setPinnedShelves([]);
+    } catch {
+      setPinnedShelves([]);
+    }
+  }, [pinStorageKey]);
+
+  function savePinnedShelves(next: ShelfId[]) {
+    setPinnedShelves(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(pinStorageKey, JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+    }
+  }
+
+  function handleTogglePinShelf(id: ShelfId) {
+    if (pinnedShelves.includes(id)) {
+      savePinnedShelves(pinnedShelves.filter((x) => x !== id));
+    } else {
+      savePinnedShelves([...pinnedShelves, id]);
+    }
+  }
+
+  function handleMovePinShelf(id: ShelfId, dir: -1 | 1) {
+    const idx = pinnedShelves.indexOf(id);
+    if (idx < 0) return;
+    const target = idx + dir;
+    if (target < 0 || target >= pinnedShelves.length) return;
+    const next = [...pinnedShelves];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    savePinnedShelves(next);
+  }
+
+  const orderedShelfIds = useMemo(() => {
+    const rest = DEFAULT_SHELF_ORDER.filter((id) => !pinnedShelves.includes(id));
+    return [...pinnedShelves, ...rest];
+  }, [pinnedShelves]);
 
   // Restore saved levelRange & difficultyZone per (user, target language)
   useEffect(() => {
@@ -458,6 +517,7 @@ export default function LibraryView({
   const sourceChips = [
     { id: "all", label: t.chipAll },
     { id: "foryou", label: t.forYou },
+    { id: "podcasts", label: isZh ? "播客 Podcasts" : "Podcasts" },
     { id: "live", label: isZh ? "今日外刊" : "Live Press" },
     { id: "youtube", label: isZh ? "YouTube 频道" : "YouTube" },
     { id: "courses", label: t.chipCourses },
@@ -609,7 +669,7 @@ export default function LibraryView({
               )}
 
               {/* Continue Studying / Courses / Imported Focal Band */}
-              {!["foryou", "live", "youtube", "books", "wikipedia", "news", "food", "culture", "blogs"].includes(sourceChip) && (
+              {!["foryou", "podcasts", "live", "youtube", "books", "wikipedia", "news", "food", "culture", "blogs"].includes(sourceChip) && (
                 <section className="space-y-4">
                   <div className="flex items-center justify-between gap-4">
                     <h1 className="font-serif text-[26px] font-semibold text-stone-950 tracking-tight">
@@ -880,161 +940,264 @@ export default function LibraryView({
                 </section>
               )}
 
-              {sourceChip === "all" && (
-                <>
-                  <ForYouShelf
-                    lessons={filteredLessons}
-                    metrics={lessonMetrics}
-                    activeLang={activeLang}
-                    t={t}
-                    isZh={effectiveUiLocale.startsWith("zh")}
-                    difficultyZone={difficultyZone}
-                    customRange={customRange}
-                    onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
-                    onChangeCustomRange={(range) => persistFilters({ customRange: range })}
-                    onSeeAll={() => setSourceChip("foryou")}
-                  />
-
-                  <MiniStoriesShelf
-                    key={`mini-${activeLang.code}`}
-                    activeLang={activeLang}
-                    selectedAccent={selectedAccent}
-                    t={t}
-                    levelRange={levelRange}
-                    onSelectAccent={setSelectedAccent}
-                    onAddStarterStory={handleAddStarterStory}
-                  />
-                </>
-              )}
-
-              {(sourceChip === "all" || sourceChip === "live") && (
-                <LiveFeedsShelf
-                  key={`live-${activeLang.code}`}
-                  userId={profile.id}
-                  activeLang={activeLang}
-                  t={t}
-                  isZh={isZh}
-                  levelRange={levelRange}
-                  expanded={sourceChip === "live"}
-                  onSeeAll={() => setSourceChip("live")}
-                />
-              )}
-
-              {(sourceChip === "all" || sourceChip === "youtube") && (
-                <YouTubeShelf
-                  key={`yt-${activeLang.code}`}
-                  userId={profile.id}
-                  activeLang={activeLang}
-                  t={t}
-                  isZh={isZh}
-                  levelRange={levelRange}
-                  expanded={sourceChip === "youtube"}
-                  onSeeAll={() => setSourceChip("youtube")}
-                />
-              )}
-
-              {(sourceChip === "all" || sourceChip === "courses") && (
-                <GuidedCoursesShelf
-                  key={`guided-${activeLang.code}`}
-                  activeLang={activeLang}
-                  t={t}
-                  levelRange={levelRange}
-                  onAddStarterStory={handleAddStarterStory}
-                />
-              )}
-
-              {((sourceChip === "all" && preferredTopics.has("books")) || sourceChip === "books") && (
-                <BooksCatalogShelf
-                  key={`books-${activeLang.code}`}
-                  userId={profile.id}
-                  activeLang={activeLang}
-                  t={t}
-                  levelRange={levelRange}
-                  expanded={sourceChip === "books"}
-                  onCourseImported={(course) =>
-                    setSavedCourses((prev) => [
-                      course,
-                      ...prev.filter((c) => c.slug !== course.slug),
-                    ])
-                  }
-                />
-              )}
-
               {sourceChip === "all" ? (
+                <div className="space-y-8">
+                  {orderedShelfIds.map((shelfId) => {
+                    let node: React.ReactNode = null;
+                    if (shelfId === "foryou") {
+                      node = (
+                        <ForYouShelf
+                          lessons={filteredLessons}
+                          metrics={lessonMetrics}
+                          activeLang={activeLang}
+                          t={t}
+                          isZh={effectiveUiLocale.startsWith("zh")}
+                          difficultyZone={difficultyZone}
+                          customRange={customRange}
+                          onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
+                          onChangeCustomRange={(range) => persistFilters({ customRange: range })}
+                          onSeeAll={() => setSourceChip("foryou")}
+                        />
+                      );
+                    } else if (shelfId === "guided") {
+                      node = (
+                        <GuidedCoursesShelf
+                          key={`guided-${activeLang.code}`}
+                          activeLang={activeLang}
+                          t={t}
+                          levelRange={levelRange}
+                          onAddStarterStory={handleAddStarterStory}
+                        />
+                      );
+                    } else if (shelfId === "podcasts") {
+                      node = (
+                        <PodcastsShelf
+                          key={`pod-${activeLang.code}`}
+                          userId={profile.id}
+                          activeLang={activeLang}
+                          t={t}
+                          isZh={isZh}
+                          levelRange={levelRange}
+                          onSeeAll={() => setSourceChip("podcasts")}
+                        />
+                      );
+                    } else if (shelfId === "ministories") {
+                      node = (
+                        <MiniStoriesShelf
+                          key={`mini-${activeLang.code}`}
+                          activeLang={activeLang}
+                          selectedAccent={selectedAccent}
+                          t={t}
+                          levelRange={levelRange}
+                          onSelectAccent={setSelectedAccent}
+                          onAddStarterStory={handleAddStarterStory}
+                        />
+                      );
+                    } else if (shelfId === "live") {
+                      node = (
+                        <LiveFeedsShelf
+                          key={`live-${activeLang.code}`}
+                          userId={profile.id}
+                          activeLang={activeLang}
+                          t={t}
+                          isZh={isZh}
+                          levelRange={levelRange}
+                          onSeeAll={() => setSourceChip("live")}
+                        />
+                      );
+                    } else if (shelfId === "youtube") {
+                      node = (
+                        <YouTubeShelf
+                          key={`yt-${activeLang.code}`}
+                          userId={profile.id}
+                          activeLang={activeLang}
+                          t={t}
+                          isZh={isZh}
+                          levelRange={levelRange}
+                          onSeeAll={() => setSourceChip("youtube")}
+                        />
+                      );
+                    } else if (shelfId === "books" && preferredTopics.has("books")) {
+                      node = (
+                        <BooksCatalogShelf
+                          key={`books-${activeLang.code}`}
+                          userId={profile.id}
+                          activeLang={activeLang}
+                          t={t}
+                          levelRange={levelRange}
+                          onCourseImported={(course) =>
+                            setSavedCourses((prev) => [
+                              course,
+                              ...prev.filter((c) => c.slug !== course.slug),
+                            ])
+                          }
+                        />
+                      );
+                    } else if (shelfId === "news" && preferredTopics.has("news")) {
+                      node = (
+                        <TopicsFeedShelf
+                          key={`topic-news-${activeLang.code}`}
+                          userId={profile.id}
+                          activeLang={activeLang}
+                          t={t}
+                          levelRange={levelRange}
+                          initialCategory="news"
+                          title={t.newsTitle}
+                          onSeeAll={() => setSourceChip("news")}
+                        />
+                      );
+                    } else if (shelfId === "food" && preferredTopics.has("food")) {
+                      node = (
+                        <TopicsFeedShelf
+                          key={`topic-food-${activeLang.code}`}
+                          userId={profile.id}
+                          activeLang={activeLang}
+                          t={t}
+                          levelRange={levelRange}
+                          initialCategory="food"
+                          title={t.foodTitle}
+                          onSeeAll={() => setSourceChip("food")}
+                        />
+                      );
+                    } else if (shelfId === "culture" && preferredTopics.has("culture")) {
+                      node = (
+                        <TopicsFeedShelf
+                          key={`topic-culture-${activeLang.code}`}
+                          userId={profile.id}
+                          activeLang={activeLang}
+                          t={t}
+                          levelRange={levelRange}
+                          initialCategory="culture"
+                          title={t.cultureTitle}
+                          onSeeAll={() => setSourceChip("culture")}
+                        />
+                      );
+                    } else if (shelfId === "blogs" && preferredTopics.has("travel")) {
+                      node = (
+                        <TopicsFeedShelf
+                          key={`topic-blogs-${activeLang.code}`}
+                          userId={profile.id}
+                          activeLang={activeLang}
+                          t={t}
+                          levelRange={levelRange}
+                          initialCategory="blogs"
+                          title={t.blogsTitle}
+                          onSeeAll={() => setSourceChip("blogs")}
+                        />
+                      );
+                    } else if (shelfId === "wikipedia") {
+                      node = (
+                        <WikiArticlesShelf
+                          key={`wiki-${activeLang.code}`}
+                          userId={profile.id}
+                          activeLang={activeLang}
+                          t={t}
+                          levelRange={levelRange}
+                        />
+                      );
+                    }
+                    if (!node) return null;
+                    return (
+                      <div key={`wrap-${shelfId}-${activeLang.code}`} className="pt-5 border-t border-stone-200/70 first:pt-0 first:border-t-0">
+                        <PinShelfWrapper
+                          shelfId={shelfId}
+                          pinnedIndex={pinnedShelves.indexOf(shelfId)}
+                          pinnedTotal={pinnedShelves.length}
+                          isZh={isZh}
+                          onTogglePin={handleTogglePinShelf}
+                          onMovePin={handleMovePinShelf}
+                        >
+                          {node}
+                        </PinShelfWrapper>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
                 <>
-                  {preferredTopics.has("news") && (
-                    <TopicsFeedShelf
-                      key={`topic-news-${activeLang.code}`}
+                  {sourceChip === "podcasts" && (
+                    <PodcastsShelf
+                      key={`pod-exp-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
                       t={t}
+                      isZh={isZh}
                       levelRange={levelRange}
-                      initialCategory="news"
-                      title={t.newsTitle}
-                      onSeeAll={() => setSourceChip("news")}
+                      expanded
                     />
                   )}
-                  {preferredTopics.has("food") && (
-                    <TopicsFeedShelf
-                      key={`topic-food-${activeLang.code}`}
+                  {sourceChip === "live" && (
+                    <LiveFeedsShelf
+                      key={`live-exp-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
                       t={t}
+                      isZh={isZh}
                       levelRange={levelRange}
-                      initialCategory="food"
-                      title={t.foodTitle}
-                      onSeeAll={() => setSourceChip("food")}
+                      expanded
                     />
                   )}
-                  {preferredTopics.has("culture") && (
-                    <TopicsFeedShelf
-                      key={`topic-culture-${activeLang.code}`}
+                  {sourceChip === "youtube" && (
+                    <YouTubeShelf
+                      key={`yt-exp-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
                       t={t}
+                      isZh={isZh}
                       levelRange={levelRange}
-                      initialCategory="culture"
-                      title={t.cultureTitle}
-                      onSeeAll={() => setSourceChip("culture")}
+                      expanded
                     />
                   )}
-                  {preferredTopics.has("travel") && (
-                    <TopicsFeedShelf
-                      key={`topic-blogs-${activeLang.code}`}
+                  {sourceChip === "courses" && (
+                    <GuidedCoursesShelf
+                      key={`guided-exp-${activeLang.code}`}
+                      activeLang={activeLang}
+                      t={t}
+                      levelRange={levelRange}
+                      onAddStarterStory={handleAddStarterStory}
+                    />
+                  )}
+                  {sourceChip === "books" && (
+                    <BooksCatalogShelf
+                      key={`books-exp-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
                       t={t}
                       levelRange={levelRange}
-                      initialCategory="blogs"
-                      title={t.blogsTitle}
-                      onSeeAll={() => setSourceChip("blogs")}
+                      expanded
+                      onCourseImported={(course) =>
+                        setSavedCourses((prev) => [
+                          course,
+                          ...prev.filter((c) => c.slug !== course.slug),
+                        ])
+                      }
+                    />
+                  )}
+                  {(sourceChip === "news" ||
+                    sourceChip === "food" ||
+                    sourceChip === "culture" ||
+                    sourceChip === "blogs") && (
+                    <TopicsFeedShelf
+                      key={`topic-${sourceChip}-${activeLang.code}`}
+                      userId={profile.id}
+                      activeLang={activeLang}
+                      t={t}
+                      levelRange={levelRange}
+                      initialCategory={sourceChip}
+                      expanded
+                    />
+                  )}
+                  {sourceChip === "wikipedia" && (
+                    <WikiArticlesShelf
+                      key={`wiki-exp-${activeLang.code}`}
+                      userId={profile.id}
+                      activeLang={activeLang}
+                      t={t}
+                      levelRange={levelRange}
+                      expanded
                     />
                   )}
                 </>
-              ) : sourceChip === "news" ||
-                sourceChip === "food" ||
-                sourceChip === "culture" ||
-                sourceChip === "blogs" ? (
-                <TopicsFeedShelf
-                  key={`topic-${sourceChip}-${activeLang.code}`}
-                  userId={profile.id}
-                  activeLang={activeLang}
-                  t={t}
-                  levelRange={levelRange}
-                  initialCategory={sourceChip}
-                  expanded
-                />
-              ) : null}
-
-              {(sourceChip === "all" || sourceChip === "wikipedia") && (
-                <WikiArticlesShelf
-                  key={`wiki-${activeLang.code}`}
-                  userId={profile.id}
-                  activeLang={activeLang}
-                  t={t}
-                  levelRange={levelRange}
-                  expanded={sourceChip === "wikipedia"}
-                />
               )}
             </div>
           )}

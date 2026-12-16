@@ -6,6 +6,7 @@ import { ArrowRight, Headphones, Trash2 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { getDistinctCoverImage, resolveLessonMeta } from "@/lib/coverHelper";
+import { getPreloadedArticlesForLang } from "@/lib/preloadedCatalog";
 import { getAllOriginalChaptersForLang, getBuiltInCoursesForLang } from "@/lib/gradedCourses";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
@@ -371,15 +372,14 @@ export function MiniStoriesShelf({
   );
 }
 
-const GUIDED_LEVELS_EN = [
+const ALL_SIX_LEVELS = [
   "Beginner 1",
   "Beginner 2",
   "Intermediate 1",
   "Intermediate 2",
   "Advanced 1",
+  "Advanced 2",
 ] as const;
-
-const GUIDED_LEVELS_ES = ["Beginner 1", "Beginner 2", "Intermediate 1"] as const;
 
 export function GuidedCoursesShelf({
   activeLang,
@@ -392,9 +392,7 @@ export function GuidedCoursesShelf({
   levelRange?: LevelRange;
   onAddStarterStory: (title: string, content: string, sourceUrl?: string) => void;
 }) {
-  const levels = (activeLang.code === "es" ? GUIDED_LEVELS_ES : GUIDED_LEVELS_EN).filter((lvl) =>
-    isWithinLevelRange(lvl, levelRange)
-  );
+  const levels = ALL_SIX_LEVELS.filter((lvl) => isWithinLevelRange(lvl, levelRange));
   const [selectedLevel, setSelectedLevel] = useState<string>("Beginner 1");
   if (levels.length === 0) return null;
   const effectiveLevel = (levels as readonly string[]).includes(selectedLevel)
@@ -405,23 +403,49 @@ export function GuidedCoursesShelf({
   const matchingCourse = builtInCourses.find((c) => c.level === effectiveLevel);
   const allChapters = getAllOriginalChaptersForLang(activeLang.code);
   const matchingChapters = allChapters.filter((ch) => ch.level === effectiveLevel);
-  const shown = (matchingChapters.length > 0 ? matchingChapters : allChapters).slice(0, 6);
+
+  // Also include preloaded wiki articles of this exact level so every level tab (Beg 1 -> Adv 2) is rich
+  const matchingWiki = getPreloadedArticlesForLang(activeLang.code)
+    .filter((a) => a.level === effectiveLevel)
+    .map((a, idx) => ({
+      num: String(idx + 1).padStart(2, "0"),
+      title: a.title,
+      content: a.content,
+      level: a.level,
+      shortLevel: a.shortLevel,
+      courseSlug: `wiki-${a.id}`,
+      courseTitle: a.sourceLabel,
+      coverUrl: a.thumbnail || null,
+      sourceUrl: `lingflow://wiki/${a.source}/${encodeURIComponent(a.title)}`,
+    }));
+
+  const combined = [
+    ...matchingChapters.map((ch) => ({
+      ...ch,
+      coverUrl: null as string | null,
+      sourceUrl: buildCourseSourceUrl(ch.courseSlug, ch.num),
+    })),
+    ...matchingWiki,
+  ];
+  const shown = combined.slice(0, 6);
 
   return (
-    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+    <section className="space-y-4">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
           {t.guidedCourses}
         </h2>
-        {matchingCourse && (
-          <Link
-            href={`/courses/${matchingCourse.slug}?lang=${activeLang.code}`}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition"
-          >
-            {t.seeAll} ({matchingCourse.chapters.length} {t.chaptersUnit})
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        )}
+        <Link
+          href={
+            matchingCourse
+              ? `/courses/${matchingCourse.slug}?lang=${activeLang.code}`
+              : `/courses/guided?lang=${activeLang.code}`
+          }
+          className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition"
+        >
+          {t.seeAll} ({combined.length})
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -441,54 +465,58 @@ export function GuidedCoursesShelf({
         ))}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-        {shown.map((story, idx) => {
-          const cover = getEditorialCover(`guided-${effectiveLevel}-${idx}-${story.title}`);
-          const distinctPhoto = getDistinctCoverImage(
-            `guided-photo-${story.courseSlug}-${story.num}-${story.title}`
-          );
-          return (
-            <button
-              key={`${story.courseSlug}-${story.num}`}
-              type="button"
-              onClick={() =>
-                onAddStarterStory(
-                  story.title,
-                  story.content,
-                  buildCourseSourceUrl(story.courseSlug, story.num)
-                )
-              }
-              className="group text-left flex flex-col cursor-pointer"
-            >
-              <div
-                className={`relative aspect-[16/10] w-full rounded-xl ${cover.bg} border border-stone-200/70 overflow-hidden`}
+      {shown.length === 0 ? (
+        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
+          {t.chipAll === "全部"
+            ? `该等级（${localizeLevel(effectiveLevel, t)}）暂无课程，切换上方其他等级试试。`
+            : `No items yet for ${effectiveLevel}. Try another level tab above.`}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+          {shown.map((story, idx) => {
+            const cover = getEditorialCover(`guided-${effectiveLevel}-${idx}-${story.title}`);
+            const distinctPhoto =
+              story.coverUrl ||
+              getDistinctCoverImage(`guided-photo-${story.courseSlug}-${story.num}-${story.title}`);
+            return (
+              <button
+                key={`${story.courseSlug}-${story.num}-${idx}`}
+                type="button"
+                onClick={() =>
+                  onAddStarterStory(story.title, story.content, story.sourceUrl)
+                }
+                className="group text-left flex flex-col cursor-pointer"
               >
-                <img
-                  src={distinctPhoto}
-                  alt={story.title}
-                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                  loading="lazy"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
-                />
-                <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-[10px] font-semibold text-white">
-                  {story.shortLevel || "Beg 1"}
-                </span>
-              </div>
+                <div
+                  className={`relative aspect-[16/10] w-full rounded-xl ${cover.bg} border border-stone-200/70 overflow-hidden`}
+                >
+                  <img
+                    src={distinctPhoto}
+                    alt={story.title}
+                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                  <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-[10px] font-semibold text-white">
+                    {story.shortLevel || "Beg 1"}
+                  </span>
+                </div>
 
-              <div className="mt-2.5 space-y-0.5">
-                <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
-                  {story.title}
-                </h3>
-                <p className="text-[11px] text-stone-500 line-clamp-1">
-                  {story.courseTitle}
-                </p>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+                <div className="mt-2.5 space-y-0.5">
+                  <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                    {story.title}
+                  </h3>
+                  <p className="text-[11px] text-stone-500 line-clamp-1">
+                    {story.courseTitle}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
