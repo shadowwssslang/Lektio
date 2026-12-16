@@ -1,0 +1,1110 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Headphones,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { getEditorialCover } from "@/components/CountryFlag";
+import { resolveLessonMeta } from "@/lib/coverHelper";
+import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
+import { ImportLessonModal } from "@/components/library/ImportLessonModal";
+import {
+  CompactLessonRow,
+  estimateDuration,
+  estimateLevel,
+  ForYouShelf,
+  GuidedCoursesShelf,
+  LessonMetric,
+  MiniStoriesShelf,
+} from "@/components/library/LessonCards";
+import {
+  isWithinLevelRange,
+  LevelRange,
+  LevelRangeSlider,
+} from "@/components/library/LevelRangeSlider";
+import { LiveFeedsShelf } from "@/components/library/LiveFeedsShelf";
+import { NavTab, SidebarRail } from "@/components/library/SidebarRail";
+import { SmartRecommendView } from "@/components/library/SmartRecommendView";
+import { TopHeaderBar } from "@/components/library/TopHeaderBar";
+import { TopicsFeedShelf } from "@/components/library/TopicsFeedShelf";
+import { VocabListView, StatsView } from "@/components/library/VocabAndStats";
+import { WikiArticlesShelf } from "@/components/library/WikiArticlesShelf";
+import { YouTubeShelf } from "@/components/library/YouTubeShelf";
+import { SettingsView } from "@/components/settings/SettingsView";
+import {
+  awardCoins,
+  computeTransitionCoins,
+  computeVocabWeightScore,
+  getActivityStats,
+  setDailyGoal,
+  UserActivityStats,
+} from "@/lib/gamification";
+import { getBuiltInCoursesForLang } from "@/lib/gradedCourses";
+import { getUIStrings } from "@/lib/i18n";
+import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
+import {
+  DifficultyZoneId,
+  getActivePreferredTopics,
+  getEffectiveUILocale,
+} from "@/lib/preferences";
+import {
+  createLesson,
+  createSampleLesson,
+  deduplicateUserLessons,
+  deleteLesson,
+  ensureStarterLibrarySeeded,
+  getVocabMap,
+  listSavedCourses,
+  openOrCreateCourseChapter,
+  saveUserCourse,
+  signOutUser,
+  updateUserPreferences,
+  upsertVocabItem,
+} from "@/lib/storage";
+import { tokenizeText } from "@/lib/tokenizer";
+import { CourseRecord, Lesson, UILocale, UserProfile, VocabItem, VocabStatus } from "@/lib/types";
+
+interface LibraryViewProps {
+  profile: UserProfile;
+  onProfileChange: (next: UserProfile) => void;
+  onSignedOut: () => void;
+}
+
+export default function LibraryView({
+  profile,
+  onProfileChange,
+  onSignedOut,
+}: LibraryViewProps) {
+  const router = useRouter();
+  const [activeNav, setActiveNav] = useState<NavTab>("library");
+  const [sourceChip, setSourceChip] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedAccent, setSelectedAccent] = useState<string>("");
+  const [continuePage, setContinuePage] = useState(0);
+  const [difficultyZone, setDifficultyZone] = useState<DifficultyZoneId>("sweet");
+  const [customRange, setCustomRange] = useState<{ min: number; max: number }>({ min: 5, max: 8 });
+  const [levelRange, setLevelRange] = useState<LevelRange>([0, 5]);
+
+  const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
+
+  // Restore saved levelRange & difficultyZone per (user, target language)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(filterStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          levelRange?: LevelRange;
+          difficultyZone?: DifficultyZoneId;
+          customRange?: { min: number; max: number };
+        };
+        if (
+          Array.isArray(parsed.levelRange) &&
+          parsed.levelRange.length === 2 &&
+          typeof parsed.levelRange[0] === "number" &&
+          typeof parsed.levelRange[1] === "number"
+        ) {
+          setLevelRange(parsed.levelRange);
+        } else {
+          setLevelRange([0, 5]);
+        }
+        if (parsed.difficultyZone) setDifficultyZone(parsed.difficultyZone);
+        if (parsed.customRange) setCustomRange(parsed.customRange);
+      } else {
+        setLevelRange([0, 5]);
+      }
+    } catch {
+      setLevelRange([0, 5]);
+    }
+  }, [filterStorageKey]);
+
+  function persistFilters(next: {
+    levelRange?: LevelRange;
+    difficultyZone?: DifficultyZoneId;
+    customRange?: { min: number; max: number };
+  }) {
+    const nextLevel = next.levelRange ?? levelRange;
+    const nextZone = next.difficultyZone ?? difficultyZone;
+    const nextCustom = next.customRange ?? customRange;
+    if (next.levelRange) setLevelRange(nextLevel);
+    if (next.difficultyZone) setDifficultyZone(nextZone);
+    if (next.customRange) setCustomRange(nextCustom);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(
+          filterStorageKey,
+          JSON.stringify({
+            levelRange: nextLevel,
+            difficultyZone: nextZone,
+            customRange: nextCustom,
+          })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  }
+
+  const [importModal, setImportModal] = useState<{ open: boolean; mode: "wizard" | "bulk" }>({
+    open: false,
+    mode: "wizard",
+  });
+
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [savedCourses, setSavedCourses] = useState<CourseRecord[]>([]);
+  const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>({});
+  const [activity, setActivity] = useState<UserActivityStats>(() =>
+    getActivityStats(profile.id, profile.active_target_lang)
+  );
+  const [loading, setLoading] = useState(true);
+
+  const activeLang = getLanguageConfig(profile.active_target_lang);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      await ensureStarterLibrarySeeded(profile.id, profile.active_target_lang);
+      const [lessonRows, vMap] = await Promise.all([
+        deduplicateUserLessons(profile.id, profile.active_target_lang),
+        getVocabMap(profile.id, profile.active_target_lang),
+      ]);
+      if (!active) return;
+      setLessons(lessonRows);
+      setSavedCourses(listSavedCourses(profile.id, profile.active_target_lang));
+      setVocabMap(vMap);
+      setActivity(getActivityStats(profile.id, profile.active_target_lang));
+      setSelectedAccent(activeLang.voices[0]?.label || "");
+      setContinuePage(0);
+      setLoading(false);
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [profile.id, profile.active_target_lang, activeLang.voices]);
+
+  const vocabList = useMemo(
+    () =>
+      Object.values(vocabMap).sort((a, b) =>
+        (b.updated_at || "").localeCompare(a.updated_at || "")
+      ),
+    [vocabMap]
+  );
+
+  const knownCount = vocabList.filter((v) => v.status === 5).length;
+  const learningCount = vocabList.filter((v) => v.status >= 1 && v.status <= 4).length;
+  const weightScore = useMemo(() => computeVocabWeightScore(vocabList), [vocabList]);
+
+  const {
+    locale: effectiveUiLocale,
+    isAutoImmersed,
+    threshold: immerseThreshold,
+  } = getEffectiveUILocale(profile, profile.active_target_lang, knownCount);
+  const t = getUIStrings(effectiveUiLocale);
+  const isRtlUI = effectiveUiLocale === "ar";
+  const preferredTopics = useMemo(() => getActivePreferredTopics(profile), [profile]);
+  const baseLocaleLabel =
+    UI_LOCALES.find((l) => l.code === profile.ui_locale)?.nativeLabel || profile.ui_locale;
+
+  const lessonMetrics = useMemo(() => {
+    const map: Record<string, LessonMetric> = {};
+    for (const lesson of lessons) {
+      const blocks = tokenizeText(lesson.content, activeLang.bcp47);
+      const seenNew = new Set<string>();
+      const seenLearn = new Set<string>();
+      const seenKnown = new Set<string>();
+      for (const b of blocks) {
+        for (const tok of b.tokens) {
+          if (!tok.isWordLike) continue;
+          const st = vocabMap[tok.normalized]?.status ?? 0;
+          if (st === 0) seenNew.add(tok.normalized);
+          else if (st >= 1 && st <= 4) seenLearn.add(tok.normalized);
+          else if (st === 5) seenKnown.add(tok.normalized);
+        }
+      }
+      const total = Math.max(1, seenNew.size + seenLearn.size + seenKnown.size);
+      const newPct = Math.round((seenNew.size / total) * 100);
+      const learningPct = Math.round((seenLearn.size / total) * 100);
+      const unknownTotalPct = Math.round(((seenNew.size + seenLearn.size) / total) * 100);
+      map[lesson.id] = {
+        newCount: seenNew.size,
+        learningCount: seenLearn.size,
+        knownCount: seenKnown.size,
+        newPct,
+        learningPct,
+        unknownTotalPct,
+      };
+    }
+    return map;
+  }, [lessons, vocabMap, activeLang.bcp47]);
+
+  const filteredLessons = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return lessons.filter((l) => {
+      if (q && !l.title.toLowerCase().includes(q) && !l.content.toLowerCase().includes(q)) {
+        return false;
+      }
+      const meta = resolveLessonMeta(l);
+      const m = lessonMetrics[l.id];
+      const levelStr = meta.shortLevel || (m ? estimateLevel(m.unknownTotalPct) : "Beg 1");
+      return isWithinLevelRange(levelStr, levelRange);
+    });
+  }, [lessons, searchQuery, lessonMetrics, levelRange]);
+
+  async function handleSelectOrAddTargetLang(nextLang: string) {
+    const nextTargets = profile.target_languages.includes(nextLang)
+      ? profile.target_languages
+      : [...profile.target_languages, nextLang];
+    const updated: UserProfile = {
+      ...profile,
+      active_target_lang: nextLang,
+      target_languages: nextTargets,
+    };
+    onProfileChange(updated);
+    await updateUserPreferences(profile.id, {
+      active_target_lang: nextLang,
+      target_languages: nextTargets,
+    });
+  }
+
+  async function handleRemoveTargetLang(code: string) {
+    const remaining = profile.target_languages.filter((c) => c !== code);
+    if (remaining.length === 0) return;
+    const nextActive =
+      profile.active_target_lang === code ? remaining[0] : profile.active_target_lang;
+    onProfileChange({
+      ...profile,
+      active_target_lang: nextActive,
+      target_languages: remaining,
+    });
+    await updateUserPreferences(profile.id, {
+      active_target_lang: nextActive,
+      target_languages: remaining,
+    });
+  }
+
+  async function handlePatchProfile(
+    patch: Partial<
+      Pick<
+        UserProfile,
+        | "ui_locale"
+        | "active_target_lang"
+        | "target_languages"
+        | "translation_locales"
+        | "auto_immerse_ui"
+        | "auto_immerse_threshold"
+        | "immerse_opted_out_langs"
+        | "preferred_topics"
+      >
+    >
+  ) {
+    onProfileChange({ ...profile, ...patch });
+    await updateUserPreferences(profile.id, patch);
+  }
+
+  async function handleUILocaleChange(nextLocale: UILocale) {
+    const patch: Partial<UserProfile> = { ui_locale: nextLocale };
+    if (isAutoImmersed && nextLocale !== effectiveUiLocale) {
+      const nextOptOut = Array.from(
+        new Set([...(profile.immerse_opted_out_langs || []), profile.active_target_lang])
+      );
+      patch.immerse_opted_out_langs = nextOptOut;
+    }
+    await handlePatchProfile(patch);
+  }
+
+  async function handleOptOutImmersion() {
+    const nextOptOut = Array.from(
+      new Set([...(profile.immerse_opted_out_langs || []), profile.active_target_lang])
+    );
+    await handlePatchProfile({ immerse_opted_out_langs: nextOptOut });
+  }
+
+  async function handleCreateLesson(title: string, content: string, sourceUrl?: string) {
+    const lesson = await createLesson({
+      userId: profile.id,
+      languageCode: profile.active_target_lang,
+      title,
+      content,
+      sourceUrl,
+    });
+    setLessons((prev) => [lesson, ...prev]);
+    router.push(`/lessons/${lesson.id}`);
+  }
+
+  async function handleEpubCourseSubmit(course: CourseRecord) {
+    const saved = saveUserCourse(profile.id, course);
+    setSavedCourses((prev) => [saved, ...prev.filter((c) => c.slug !== saved.slug)]);
+    const ch1 = await openOrCreateCourseChapter({
+      userId: profile.id,
+      course: saved,
+      chapterNum: saved.chapters[0]?.num || "01",
+    });
+    setLessons((prev) => [ch1, ...prev.filter((l) => l.id !== ch1.id)]);
+    router.push(`/lessons/${ch1.id}`);
+  }
+
+  async function handleBulkCreateLessons(items: { title: string; content: string }[]) {
+    const created: Lesson[] = [];
+    for (const item of items) {
+      const l = await createLesson({
+        userId: profile.id,
+        languageCode: profile.active_target_lang,
+        title: item.title,
+        content: item.content,
+      });
+      created.push(l);
+    }
+    setLessons((prev) => [...created.reverse(), ...prev]);
+  }
+
+  async function handleAddStarterStory(title: string, content: string, sourceUrl?: string) {
+    const existing = lessons.find((l) =>
+      sourceUrl ? l.source_url === sourceUrl : l.title === title
+    );
+    if (existing) {
+      router.push(`/lessons/${existing.id}`);
+      return;
+    }
+    const lesson = await createLesson({
+      userId: profile.id,
+      languageCode: profile.active_target_lang,
+      title,
+      content,
+      sourceUrl,
+    });
+    setLessons((prev) => [lesson, ...prev]);
+    router.push(`/lessons/${lesson.id}`);
+  }
+
+  async function handleStartCourse(course: CourseRecord) {
+    const firstLesson = await openOrCreateCourseChapter({
+      userId: profile.id,
+      course,
+      chapterNum: course.chapters[0]?.num || "01",
+    });
+    router.push(`/lessons/${firstLesson.id}`);
+  }
+
+  const allCourses = useMemo(() => {
+    const builtIn = getBuiltInCoursesForLang(activeLang.code);
+    const builtInSlugs = new Set(builtIn.map((c) => c.slug));
+    const extraSaved = savedCourses.filter((c) => !builtInSlugs.has(c.slug));
+    return [...extraSaved, ...builtIn].filter((c) =>
+      isWithinLevelRange(c.level || c.shortLevel, levelRange)
+    );
+  }, [savedCourses, activeLang.code, levelRange]);
+
+  async function handleLoadSample() {
+    const lesson = await createSampleLesson(profile.id, profile.active_target_lang);
+    setLessons((prev) => [lesson, ...prev]);
+  }
+
+  async function handleDelete(e: React.MouseEvent, id: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    await deleteLesson(id);
+    setLessons((prev) => prev.filter((l) => l.id !== id));
+  }
+
+  async function handleVocabStatusChange(item: VocabItem, nextStatus: VocabStatus) {
+    const saved = await upsertVocabItem(profile.id, {
+      language_code: profile.active_target_lang,
+      term: item.term,
+      normalized_term: item.normalized_term,
+      is_phrase: item.is_phrase,
+      status: nextStatus,
+      meaning: item.meaning,
+      phonetic: item.phonetic,
+      context_sentence: item.context_sentence,
+    });
+    setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+    const coins = computeTransitionCoins(item.status, nextStatus);
+    if (coins > 0) {
+      setActivity(awardCoins(profile.id, profile.active_target_lang, coins));
+    }
+  }
+
+  async function handleBulkVocabUpdate(
+    items: VocabItem[],
+    mode: "plus" | "minus" | "known"
+  ) {
+    for (const item of items) {
+      let next: VocabStatus = item.status;
+      if (mode === "known") next = 5;
+      else if (mode === "plus") next = item.status >= 4 ? 5 : ((Math.max(1, item.status) + 1) as VocabStatus);
+      else if (mode === "minus") next = item.status <= 1 ? 1 : ((item.status - 1) as VocabStatus);
+      await handleVocabStatusChange(item, next);
+    }
+  }
+
+  async function handleSignOut() {
+    await signOutUser();
+    onSignedOut();
+  }
+
+  const isZh = effectiveUiLocale.startsWith("zh");
+  const sourceChips = [
+    { id: "all", label: t.chipAll },
+    { id: "foryou", label: t.forYou },
+    { id: "live", label: isZh ? "今日外刊" : "Live Press" },
+    { id: "youtube", label: isZh ? "YouTube 频道" : "YouTube" },
+    { id: "courses", label: t.chipCourses },
+    { id: "books", label: t.chipBooks },
+    { id: "news", label: t.chipNews },
+    { id: "food", label: t.chipFood },
+    { id: "culture", label: t.chipCulture },
+    { id: "blogs", label: t.chipBlogs },
+    { id: "wikipedia", label: t.chipWikipedia },
+    { id: "imported", label: t.chipImported },
+  ] as const;
+
+  const featuredLesson = filteredLessons[0];
+  const secondaryAll = filteredLessons.slice(1);
+  const secondarySlice = secondaryAll.slice(continuePage * 4, continuePage * 4 + 4);
+  const maxContinuePage = Math.max(0, Math.ceil(secondaryAll.length / 4) - 1);
+
+  return (
+    <div dir={isRtlUI ? "rtl" : "ltr"} className="min-h-screen flex bg-white text-stone-950">
+      <SidebarRail
+        profile={profile}
+        t={t}
+        activeNav={activeNav}
+        recentLessons={lessons}
+        onSelectNav={(nav) => {
+          setActiveNav(nav);
+          if (nav === "library") {
+            setSourceChip("all");
+          }
+          if (typeof window !== "undefined") {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        }}
+        onOpenImport={(mode) => setImportModal({ open: true, mode })}
+        onChangeUILocale={handleUILocaleChange}
+        onSignOut={handleSignOut}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        <TopHeaderBar
+          profile={profile}
+          activeLang={activeLang}
+          t={t}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          activity={activity}
+          knownCount={knownCount}
+          onChangeDailyGoal={(coins) =>
+            setActivity(setDailyGoal(profile.id, profile.active_target_lang, coins))
+          }
+          onOpenStats={() => setActiveNav("stats")}
+          onSelectOrAddLang={handleSelectOrAddTargetLang}
+        />
+
+        <main className="flex-1 px-6 lg:px-10 pb-16 pt-5 w-full max-w-[1440px] mx-auto">
+          {isAutoImmersed && (
+            <div className="mb-5 px-4 py-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="text-emerald-950 font-medium">
+                {profile.ui_locale.startsWith("zh")
+                  ? `已检测到你的 ${activeLang.nativeName} 已知词达到 ${immerseThreshold.toLocaleString()}+，已自动开启 ${activeLang.nativeName} 沉浸式界面。`
+                  : `Auto-immersion active: ${knownCount.toLocaleString()} known words in ${activeLang.nativeName} (threshold ${immerseThreshold.toLocaleString()}).`}
+              </span>
+              <button
+                type="button"
+                onClick={handleOptOutImmersion}
+                className="px-3 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-semibold transition cursor-pointer shrink-0"
+              >
+                {profile.ui_locale.startsWith("zh")
+                  ? `切回 ${baseLocaleLabel}`
+                  : `Switch back to ${baseLocaleLabel}`}
+              </button>
+            </div>
+          )}
+
+          {activeNav === "library" && (
+            <div className="space-y-7">
+              {sourceChip !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setSourceChip("all")}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  {t.backToLibrary}
+                </button>
+              )}
+
+              {/* Top Dual-Handle Level Range Slider (Beginner 1 -> Advanced 2) */}
+              <LevelRangeSlider
+                value={levelRange}
+                onChange={(next) => persistFilters({ levelRange: next })}
+                t={t}
+                isZh={effectiveUiLocale.startsWith("zh")}
+              />
+
+              {/* Category Strip (placed cleanly below Level Range Slider) */}
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 ling-scroll">
+                  {sourceChips.map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setSourceChip(chip.id)}
+                      className={`h-9 px-3.5 rounded-xl text-xs font-semibold transition shrink-0 cursor-pointer ${
+                        sourceChip === chip.id
+                          ? "bg-stone-950 text-white shadow-xs"
+                          : "bg-stone-100/80 text-stone-600 hover:bg-stone-200/70 hover:text-stone-950"
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="hidden sm:flex items-center gap-2 shrink-0">
+                  <Link
+                    href={`/courses/guided?lang=${activeLang.code}`}
+                    className="h-9 px-3.5 rounded-xl text-xs font-semibold border border-stone-200/90 bg-white hover:bg-stone-50 text-stone-700 inline-flex items-center gap-1.5 transition"
+                  >
+                    {t.allGradedLessons}
+                    <ArrowRight className="w-3.5 h-3.5 text-stone-400" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setImportModal({ open: true, mode: "wizard" })}
+                    className="h-9 px-3.5 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {t.importLesson}
+                  </button>
+                </div>
+              </div>
+
+              {/* Dedicated Smart Recommend / For You Tab */}
+              {sourceChip === "foryou" && (
+                <SmartRecommendView
+                  userId={profile.id}
+                  activeLang={activeLang}
+                  lessons={filteredLessons}
+                  vocabMap={vocabMap}
+                  t={t}
+                  isZh={effectiveUiLocale.startsWith("zh")}
+                  levelRange={levelRange}
+                  difficultyZone={difficultyZone}
+                  customRange={customRange}
+                  onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
+                  onChangeCustomRange={(range) => persistFilters({ customRange: range })}
+                />
+              )}
+
+              {/* Continue Studying / Courses / Imported Focal Band */}
+              {!["foryou", "live", "youtube", "books", "wikipedia", "news", "food", "culture", "blogs"].includes(sourceChip) && (
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between gap-4">
+                    <h1 className="font-serif text-[26px] font-semibold text-stone-950 tracking-tight">
+                      {sourceChip === "courses"
+                        ? t.allCoursesTitle
+                        : sourceChip === "imported"
+                          ? t.importedLessonsTitle
+                          : t.continueStudying}
+                    </h1>
+
+                    {sourceChip !== "courses" && maxContinuePage > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={continuePage <= 0}
+                          onClick={() => setContinuePage((p) => Math.max(0, p - 1))}
+                          className="w-8 h-8 rounded-full border border-stone-200/90 bg-white hover:bg-stone-50 disabled:opacity-35 flex items-center justify-center cursor-pointer transition"
+                        >
+                          <ChevronLeft className="w-4 h-4 text-stone-700" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={continuePage >= maxContinuePage}
+                          onClick={() => setContinuePage((p) => Math.min(maxContinuePage, p + 1))}
+                          className="w-8 h-8 rounded-full border border-stone-200/90 bg-white hover:bg-stone-50 disabled:opacity-35 flex items-center justify-center cursor-pointer transition"
+                        >
+                          <ChevronRight className="w-4 h-4 text-stone-700" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {sourceChip === "courses" ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                      {allCourses.map((course) => {
+                        const cover = getEditorialCover(`course-card-${course.slug}`);
+                        return (
+                          <div
+                            key={course.slug}
+                            className="group bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col"
+                          >
+                            <Link
+                              href={`/courses/${course.slug}?lang=${activeLang.code}`}
+                              className={`relative h-32 p-3 flex items-start justify-between ${cover.bg} overflow-hidden`}
+                            >
+                              {course.coverImageUrl && (
+                                <img
+                                  src={course.coverImageUrl}
+                                  alt={course.title}
+                                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                                />
+                              )}
+                              <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
+                                {course.level}
+                              </span>
+                              <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/90 text-stone-900 text-[10px] font-semibold tabular-nums">
+                                {course.chapters.length} {t.chaptersUnit}
+                              </span>
+                            </Link>
+                            <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                              <div>
+                                <Link
+                                  href={`/courses/${course.slug}?lang=${activeLang.code}`}
+                                  className="font-serif text-[17px] font-semibold text-stone-950 group-hover:text-emerald-800 transition line-clamp-1"
+                                >
+                                  {course.title}
+                                </Link>
+                                <p className="text-xs text-stone-500 line-clamp-2 leading-relaxed mt-1">
+                                  {course.description}
+                                </p>
+                              </div>
+                              <div className="flex items-center justify-between pt-2.5 border-t border-stone-100">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartCourse(course)}
+                                  className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer transition"
+                                >
+                                  {t.readCh1} →
+                                </button>
+                                <Link
+                                  href={`/courses/${course.slug}?lang=${activeLang.code}`}
+                                  className="text-xs font-medium text-stone-500 hover:text-stone-950 transition"
+                                >
+                                  {t.viewChapters}
+                                </Link>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : loading ? (
+                    <div className="py-12 text-center text-sm text-stone-400">{t.loadingLabel}</div>
+                  ) : !featuredLesson ? (
+                    <div className="border border-dashed border-stone-300/80 bg-stone-50/50 rounded-2xl p-10 text-center space-y-3">
+                      <p className="text-sm text-stone-600">{t.noLessonsYet}</p>
+                      <div className="flex items-center justify-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={handleLoadSample}
+                          className="px-4 py-2 rounded-xl bg-stone-950 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          {t.loadSample}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImportModal({ open: true, mode: "wizard" })}
+                          className="px-4 py-2 rounded-xl border border-stone-200 bg-white text-stone-700 text-xs font-semibold cursor-pointer"
+                        >
+                          + {t.importLesson}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                      {/* Left: Editorial Featured Resume Card */}
+                      {(() => {
+                        const m = lessonMetrics[featuredLesson.id];
+                        const cover = getEditorialCover(featuredLesson.id + featuredLesson.title);
+                        const meta = resolveLessonMeta(featuredLesson);
+                        const totalVocab = m ? Math.max(1, m.newCount + m.learningCount + m.knownCount) : 1;
+                        return (
+                          <Link
+                            href={`/lessons/${featuredLesson.id}`}
+                            className="lg:col-span-5 group flex flex-col bg-[#fafaf9] border border-stone-200/90 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition"
+                          >
+                            <div
+                              className={`relative aspect-[16/9] w-full ${cover.bg} overflow-hidden flex flex-col justify-between`}
+                            >
+                              <img
+                                src={meta.coverImage}
+                                alt={featuredLesson.title}
+                                className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = "none";
+                                }}
+                              />
+                              <div className="relative z-10 p-3 flex items-center justify-between">
+                                <span className="px-2.5 py-1 rounded-lg bg-stone-950/75 backdrop-blur-xs text-[11px] font-semibold tracking-wide text-white">
+                                  {meta.shortLevel || cover.tag} · {activeLang.code.toUpperCase()}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleDelete(e, featuredLesson.id)}
+                                  title={t.delete}
+                                  className="p-1.5 rounded-lg bg-stone-950/50 hover:bg-red-600 text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              {m && (
+                                <div className="relative z-10 h-1 w-full flex bg-black/25">
+                                  <div
+                                    className="bg-stone-100"
+                                    style={{ width: `${(m.knownCount / totalVocab) * 100}%` }}
+                                  />
+                                  <div
+                                    className="bg-emerald-400"
+                                    style={{ width: `${(m.learningCount / totalVocab) * 100}%` }}
+                                  />
+                                  <div
+                                    className="bg-sky-400"
+                                    style={{ width: `${(m.newCount / totalVocab) * 100}%` }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="p-4 flex flex-col gap-3">
+                              <div>
+                                <h2 className="font-serif text-[20px] font-semibold text-stone-950 group-hover:text-emerald-800 transition leading-snug line-clamp-2">
+                                  {featuredLesson.title}
+                                </h2>
+                                <p className="text-xs text-stone-500 mt-1 line-clamp-1">
+                                  {activeLang.nativeName} · {featuredLesson.word_count} {t.wordsUnit}
+                                </p>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-200/70">
+                                {m ? (
+                                  <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium text-stone-600 tabular-nums">
+                                    <span className="inline-flex items-center gap-1 font-semibold text-stone-900">
+                                      <span className="w-2 h-2 rounded-full bg-sky-500" />
+                                      {m.newPct}% ({m.newCount})
+                                    </span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                      {m.learningPct}% ({m.learningCount})
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-md bg-stone-200/80 text-stone-900 text-[11px] font-semibold">
+                                      {effectiveUiLocale.startsWith("zh")
+                                        ? `合计 ${m.unknownTotalPct}%`
+                                        : `Total ${m.unknownTotalPct}%`}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 text-stone-500">
+                                      <Headphones className="w-3.5 h-3.5 text-stone-400" />
+                                      {estimateDuration(featuredLesson.word_count)}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span />
+                                )}
+
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 group-hover:translate-x-0.5 transition shrink-0">
+                                  {t.resumeReading}
+                                  <ArrowRight className="w-3.5 h-3.5" />
+                                </span>
+                              </div>
+                            </div>
+                          </Link>
+                        );
+                      })()}
+
+                      {/* Right: Clean Recent Lessons List */}
+                      <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {secondarySlice.length === 0 ? (
+                          <div className="sm:col-span-2 rounded-2xl border border-stone-200/80 bg-[#fafaf9] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="space-y-1">
+                              <p className="text-sm font-semibold text-stone-900">
+                                {t.emptyNextTitle}
+                              </p>
+                              <p className="text-xs text-stone-500 leading-relaxed">
+                                {t.emptyNextDesc}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setImportModal({ open: true, mode: "wizard" })}
+                              className="px-4 py-2.5 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-semibold shrink-0 cursor-pointer transition"
+                            >
+                              + {t.importLesson}
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            {secondarySlice.map((lesson) => (
+                              <CompactLessonRow
+                                key={lesson.id}
+                                lesson={lesson}
+                                metric={lessonMetrics[lesson.id]}
+                                t={t}
+                                onDelete={handleDelete}
+                              />
+                            ))}
+                            {secondarySlice.length === 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setImportModal({ open: true, mode: "wizard" })}
+                                className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-dashed border-stone-300/90 bg-stone-50/50 hover:bg-stone-100/70 hover:border-stone-400 text-left transition cursor-pointer"
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-stone-800">
+                                    + {t.importLesson}
+                                  </div>
+                                  <p className="text-[11px] text-stone-500 line-clamp-1 mt-0.5">
+                                    {t.emptyNextDesc}
+                                  </p>
+                                </div>
+                                <Plus className="w-4 h-4 text-stone-400 shrink-0" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {sourceChip === "all" && (
+                <>
+                  <ForYouShelf
+                    lessons={filteredLessons}
+                    metrics={lessonMetrics}
+                    activeLang={activeLang}
+                    t={t}
+                    isZh={effectiveUiLocale.startsWith("zh")}
+                    difficultyZone={difficultyZone}
+                    customRange={customRange}
+                    onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
+                    onChangeCustomRange={(range) => persistFilters({ customRange: range })}
+                    onSeeAll={() => setSourceChip("foryou")}
+                  />
+
+                  <MiniStoriesShelf
+                    activeLang={activeLang}
+                    selectedAccent={selectedAccent}
+                    t={t}
+                    levelRange={levelRange}
+                    onSelectAccent={setSelectedAccent}
+                    onAddStarterStory={handleAddStarterStory}
+                  />
+                </>
+              )}
+
+              {(sourceChip === "all" || sourceChip === "live") && (
+                <LiveFeedsShelf
+                  userId={profile.id}
+                  activeLang={activeLang}
+                  t={t}
+                  isZh={isZh}
+                  levelRange={levelRange}
+                  expanded={sourceChip === "live"}
+                  onSeeAll={() => setSourceChip("live")}
+                />
+              )}
+
+              {(sourceChip === "all" || sourceChip === "youtube") && (
+                <YouTubeShelf
+                  userId={profile.id}
+                  activeLang={activeLang}
+                  t={t}
+                  isZh={isZh}
+                  levelRange={levelRange}
+                  expanded={sourceChip === "youtube"}
+                  onSeeAll={() => setSourceChip("youtube")}
+                />
+              )}
+
+              {(sourceChip === "all" || sourceChip === "courses") && (
+                <GuidedCoursesShelf
+                  activeLang={activeLang}
+                  t={t}
+                  levelRange={levelRange}
+                  onAddStarterStory={handleAddStarterStory}
+                />
+              )}
+
+              {((sourceChip === "all" && preferredTopics.has("books")) || sourceChip === "books") && (
+                <BooksCatalogShelf
+                  userId={profile.id}
+                  activeLang={activeLang}
+                  t={t}
+                  levelRange={levelRange}
+                  expanded={sourceChip === "books"}
+                  onCourseImported={(course) =>
+                    setSavedCourses((prev) => [
+                      course,
+                      ...prev.filter((c) => c.slug !== course.slug),
+                    ])
+                  }
+                />
+              )}
+
+              {sourceChip === "all" ? (
+                <>
+                  {preferredTopics.has("news") && (
+                    <TopicsFeedShelf
+                      userId={profile.id}
+                      activeLang={activeLang}
+                      t={t}
+                      levelRange={levelRange}
+                      initialCategory="news"
+                      title={t.newsTitle}
+                      onSeeAll={() => setSourceChip("news")}
+                    />
+                  )}
+                  {preferredTopics.has("food") && (
+                    <TopicsFeedShelf
+                      userId={profile.id}
+                      activeLang={activeLang}
+                      t={t}
+                      levelRange={levelRange}
+                      initialCategory="food"
+                      title={t.foodTitle}
+                      onSeeAll={() => setSourceChip("food")}
+                    />
+                  )}
+                  {preferredTopics.has("culture") && (
+                    <TopicsFeedShelf
+                      userId={profile.id}
+                      activeLang={activeLang}
+                      t={t}
+                      levelRange={levelRange}
+                      initialCategory="culture"
+                      title={t.cultureTitle}
+                      onSeeAll={() => setSourceChip("culture")}
+                    />
+                  )}
+                  {preferredTopics.has("travel") && (
+                    <TopicsFeedShelf
+                      userId={profile.id}
+                      activeLang={activeLang}
+                      t={t}
+                      levelRange={levelRange}
+                      initialCategory="blogs"
+                      title={t.blogsTitle}
+                      onSeeAll={() => setSourceChip("blogs")}
+                    />
+                  )}
+                </>
+              ) : sourceChip === "news" ||
+                sourceChip === "food" ||
+                sourceChip === "culture" ||
+                sourceChip === "blogs" ? (
+                <TopicsFeedShelf
+                  userId={profile.id}
+                  activeLang={activeLang}
+                  t={t}
+                  levelRange={levelRange}
+                  initialCategory={sourceChip}
+                  expanded
+                />
+              ) : null}
+
+              {(sourceChip === "all" || sourceChip === "wikipedia") && (
+                <WikiArticlesShelf
+                  userId={profile.id}
+                  activeLang={activeLang}
+                  t={t}
+                  levelRange={levelRange}
+                  expanded={sourceChip === "wikipedia"}
+                />
+              )}
+            </div>
+          )}
+
+          {activeNav === "vocab" && (
+            <div className="space-y-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveNav("library");
+                  setSourceChip("all");
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                {t.backToLibrary}
+              </button>
+              <VocabListView
+                activeLang={activeLang}
+                vocabList={vocabList}
+                t={t}
+                uiLocale={profile.ui_locale}
+                onUpdateStatus={handleVocabStatusChange}
+                onBulkUpdateStatus={handleBulkVocabUpdate}
+              />
+            </div>
+          )}
+
+          {activeNav === "stats" && (
+            <div className="space-y-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveNav("library");
+                  setSourceChip("all");
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                {t.backToLibrary}
+              </button>
+              <StatsView
+                activeLang={activeLang}
+                activity={activity}
+                knownCount={knownCount}
+                weightScore={weightScore}
+                t={t}
+                uiLocale={profile.ui_locale}
+              />
+            </div>
+          )}
+
+          {activeNav === "settings" && (
+            <SettingsView
+              profile={profile}
+              activity={activity}
+              knownCount={knownCount}
+              learningCount={learningCount}
+              lessonsCount={lessons.length}
+              t={t}
+              onBack={() => setActiveNav("library")}
+              onChangeUILocale={handleUILocaleChange}
+              onPatchProfile={handlePatchProfile}
+              onChangeDailyGoal={(coins) =>
+                setActivity(setDailyGoal(profile.id, profile.active_target_lang, coins))
+              }
+              onRemoveLanguage={handleRemoveTargetLang}
+              onAddLanguage={handleSelectOrAddTargetLang}
+            />
+          )}
+        </main>
+      </div>
+
+      <ImportLessonModal
+        open={importModal.open}
+        initialMode={importModal.mode}
+        activeLang={activeLang}
+        t={t}
+        onClose={() => setImportModal((s) => ({ ...s, open: false }))}
+        onSubmit={handleCreateLesson}
+        onBulkSubmit={handleBulkCreateLessons}
+        onEpubCourseSubmit={handleEpubCourseSubmit}
+      />
+    </div>
+  );
+}

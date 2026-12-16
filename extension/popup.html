@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>LingFlow Importer</title>
+    <style>
+      body {
+        width: 310px;
+        margin: 0;
+        padding: 16px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: #faf8f0;
+        color: #0f172a;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .logo {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        background: #0f172a;
+        color: #fff;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0;
+      }
+      .sub {
+        font-size: 11px;
+        color: #64748b;
+      }
+      label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        color: #475569;
+        margin: 10px 0 4px;
+      }
+      select,
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        height: 34px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0 10px;
+        font-size: 12px;
+        background: #fff;
+      }
+      button {
+        width: 100%;
+        margin-top: 14px;
+        height: 38px;
+        border: none;
+        border-radius: 10px;
+        background: #38a169;
+        color: #fff;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #2f855a;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      #status {
+        margin-top: 10px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #334155;
+        min-height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <div class="logo">L</div>
+      <div>
+        <h1>LingFlow Importer</h1>
+        <div class="sub">YouTube Subtitles &amp; Any Web Article</div>
+      </div>
+    </div>
+
+    <label for="lang">Target Language</label>
+    <select id="lang">
+      <option value="en">English (en)</option>
+      <option value="es">Spanish (es)</option>
+      <option value="ja">Japanese (ja)</option>
+      <option value="fr">French (fr)</option>
+      <option value="de">German (de)</option>
+      <option value="it">Italian (it)</option>
+      <option value="ar">Arabic (ar)</option>
+      <option value="ko">Korean (ko)</option>
+    </select>
+
+    <label for="serverUrl">LingFlow Server URL</label>
+    <input id="serverUrl" type="url" value="http://localhost:3000" />
+
+    <button id="importBtn" type="button">Import Current Page / Video</button>
+    <div id="status"></div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

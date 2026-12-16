@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "LingFlow Importer — YouTube & Web to Reader",
+  "version": "1.0.0",
+  "description": "One-click import YouTube subtitles and any web article straight into LingFlow Reader.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "http://localhost:3000/*",
+    "https://*/*",
+    "http://*/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Import to LingFlow"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["youtube-button.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

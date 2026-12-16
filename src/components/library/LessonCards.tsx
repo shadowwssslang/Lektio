@@ -1,0 +1,572 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { ArrowRight, Headphones, Trash2 } from "lucide-react";
+import { getEditorialCover } from "@/components/CountryFlag";
+import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
+import { getDistinctCoverImage, resolveLessonMeta } from "@/lib/coverHelper";
+import { getAllOriginalChaptersForLang, getBuiltInCoursesForLang } from "@/lib/gradedCourses";
+import { localizeLevel, UIStrings } from "@/lib/i18n";
+import { LanguageConfig } from "@/lib/languages";
+import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
+import { buildCourseSourceUrl } from "@/lib/storage";
+import { Lesson } from "@/lib/types";
+
+export interface LessonMetric {
+  newCount: number;
+  learningCount: number;
+  knownCount: number;
+  newPct: number;
+  learningPct: number;
+  unknownTotalPct: number;
+}
+
+export function estimateDuration(wordCount: number): string {
+  const totalSec = Math.max(15, Math.round((wordCount / 135) * 60));
+  const m = String(Math.floor(totalSec / 60)).padStart(2, "0");
+  const s = String(totalSec % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+export function estimateLevel(newPct: number): string {
+  if (newPct >= 35) return "Adv 1";
+  if (newPct >= 18) return "Int 2";
+  if (newPct >= 8) return "Int 1";
+  return "Beg 1";
+}
+
+function VocabProgressBar({ metric }: { metric: LessonMetric }) {
+  const total = Math.max(1, metric.newCount + metric.learningCount + metric.knownCount);
+  const newW = (metric.newCount / total) * 100;
+  const learnW = (metric.learningCount / total) * 100;
+  const knownW = (metric.knownCount / total) * 100;
+  return (
+    <div className="h-[3px] w-full flex bg-stone-200/80 overflow-hidden">
+      {knownW > 0 && <div className="bg-stone-700" style={{ width: `${knownW}%` }} />}
+      {learnW > 0 && <div className="bg-emerald-500" style={{ width: `${learnW}%` }} />}
+      {newW > 0 && <div className="bg-sky-400" style={{ width: `${newW}%` }} />}
+    </div>
+  );
+}
+
+export function ForYouShelf({
+  lessons,
+  metrics,
+  activeLang,
+  t,
+  isZh,
+  difficultyZone,
+  customRange,
+  onChangeDifficultyZone,
+  onChangeCustomRange,
+  onSeeAll,
+}: {
+  lessons: Lesson[];
+  metrics: Record<string, LessonMetric>;
+  activeLang: LanguageConfig;
+  t: UIStrings;
+  isZh: boolean;
+  difficultyZone: DifficultyZoneId;
+  customRange: { min: number; max: number };
+  onChangeDifficultyZone: (zone: DifficultyZoneId) => void;
+  onChangeCustomRange: (range: { min: number; max: number }) => void;
+  onSeeAll: () => void;
+}) {
+  if (lessons.length === 0) return null;
+
+  const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
+  const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
+  const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
+  const midPct = (minPct + maxPct) / 2;
+
+  const rankedLessons = [...lessons].sort((a, b) => {
+    const ma = metrics[a.id];
+    const mb = metrics[b.id];
+    if (!ma || !mb) return 0;
+    const aIn = ma.unknownTotalPct >= minPct && ma.unknownTotalPct <= maxPct;
+    const bIn = mb.unknownTotalPct >= minPct && mb.unknownTotalPct <= maxPct;
+    if (aIn && !bIn) return -1;
+    if (!aIn && bIn) return 1;
+    return Math.abs(ma.unknownTotalPct - midPct) - Math.abs(mb.unknownTotalPct - midPct);
+  });
+
+  return (
+    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+            {t.forYou}
+          </h2>
+          <span className="text-xs text-stone-500">
+            {isZh
+              ? `按「蓝词 + 学习中」合计生词率智能匹配（当前目标 ${minPct}%–${maxPct}%）`
+              : `Ranked by total unknown rate (Blue + Learning, target ${minPct}%–${maxPct}%)`}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onSeeAll}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer shrink-0"
+        >
+          {t.seeAll}
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Adjustable Difficulty Sweet-Spot Selector */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {DIFFICULTY_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            onClick={() => onChangeDifficultyZone(preset.id)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+              difficultyZone === preset.id
+                ? "bg-stone-900 text-white"
+                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+            }`}
+          >
+            {isZh ? preset.labelZh : preset.label}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onClick={() => onChangeDifficultyZone("custom")}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            difficultyZone === "custom"
+              ? "bg-stone-900 text-white"
+              : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+          }`}
+        >
+          {isZh ? "自定义区间" : "Custom"}
+        </button>
+
+        {difficultyZone === "custom" && (
+          <div className="inline-flex items-center gap-1.5 ml-1 text-xs text-stone-600">
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={customRange.min}
+              onChange={(e) =>
+                onChangeCustomRange({
+                  min: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                  max: customRange.max,
+                })
+              }
+              className="w-14 h-7 px-2 rounded-lg border border-stone-200 bg-white text-center font-mono text-xs"
+            />
+            <span>% –</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={customRange.max}
+              onChange={(e) =>
+                onChangeCustomRange({
+                  min: customRange.min,
+                  max: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                })
+              }
+              className="w-14 h-7 px-2 rounded-lg border border-stone-200 bg-white text-center font-mono text-xs"
+            />
+            <span>%</span>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        {rankedLessons.slice(0, 4).map((lesson) => {
+          const m = metrics[lesson.id];
+          const cover = getEditorialCover(lesson.title + lesson.language_code);
+          const meta = resolveLessonMeta(lesson);
+          const isBestMatch = Boolean(m && m.unknownTotalPct >= minPct && m.unknownTotalPct <= maxPct);
+          return (
+            <Link
+              key={`foryou-${lesson.id}`}
+              href={`/lessons/${lesson.id}`}
+              className={`group flex items-stretch bg-white border rounded-2xl overflow-hidden hover:shadow-sm transition min-h-[112px] ${
+                isBestMatch
+                  ? "border-emerald-300/90 hover:border-emerald-400"
+                  : "border-stone-200/80 hover:border-stone-300"
+              }`}
+            >
+              <div
+                className={`relative w-[104px] shrink-0 ${cover.bg} flex flex-col justify-between overflow-hidden`}
+              >
+                <img
+                  src={meta.coverImage}
+                  alt={lesson.title}
+                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+                <span className="relative z-10 self-start m-2 px-1.5 py-0.5 rounded bg-stone-950/70 backdrop-blur-xs text-[10px] font-semibold tracking-wide text-white">
+                  {meta.shortLevel || cover.tag}
+                </span>
+                {m && (
+                  <div className="relative z-10 w-full">
+                    <VocabProgressBar metric={m} />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 p-3 flex flex-col justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-start justify-between gap-1.5">
+                    <h3 className="font-semibold text-[13.5px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                      {lesson.title}
+                    </h3>
+                    {isBestMatch && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold shrink-0">
+                        {isZh ? "最佳匹配" : "Match"}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-stone-500 mt-1 line-clamp-1">
+                    {activeLang.nativeName} · {lesson.word_count} {t.wordsUnit}
+                  </p>
+                </div>
+
+                {m && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-stone-500 tabular-nums">
+                    <span className="inline-flex items-center gap-1" title={isZh ? "蓝词（新词）" : "New (Blue)"}>
+                      <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                      {m.newPct}%
+                    </span>
+                    <span className="inline-flex items-center gap-1" title={isZh ? "学习中（黄/绿词）" : "Learning"}>
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      {m.learningPct}%
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        isBestMatch
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-stone-100 text-stone-700"
+                      }`}
+                    >
+                      {isZh ? `合计 ${m.unknownTotalPct}%` : `Total ${m.unknownTotalPct}%`}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function MiniStoriesShelf({
+  activeLang,
+  selectedAccent,
+  t,
+  levelRange = [0, 5],
+  onSelectAccent,
+  onAddStarterStory,
+}: {
+  activeLang: LanguageConfig;
+  selectedAccent: string;
+  t: UIStrings;
+  levelRange?: LevelRange;
+  onSelectAccent: (label: string) => void;
+  onAddStarterStory: (title: string, content: string, sourceUrl?: string) => void;
+}) {
+  const allChapters = getAllOriginalChaptersForLang(activeLang.code).filter((ch) =>
+    isWithinLevelRange(ch.level || ch.shortLevel, levelRange)
+  );
+  const stories = allChapters.slice(0, 6);
+  if (stories.length === 0) return null;
+
+  return (
+    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+          {t.miniStories}
+        </h2>
+        <Link
+          href={`/courses/mini-stories?lang=${activeLang.code}`}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition"
+        >
+          {t.seeAll}
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {activeLang.voices.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            onClick={() => onSelectAccent(v.label)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+              selectedAccent === v.label
+                ? "bg-stone-900 text-white"
+                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+            }`}
+          >
+            {v.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+        {stories.map((story, idx) => {
+          const cover = getEditorialCover(`${activeLang.code}-story-${idx}-${story.title}`);
+          const photoUrl = getDistinctCoverImage(`mini-story-${activeLang.code}-${idx}-${story.title}`);
+          const displayNum = String(idx + 1).padStart(2, "0");
+          return (
+            <button
+              key={`${story.courseSlug}-${story.num}`}
+              type="button"
+              onClick={() =>
+                onAddStarterStory(
+                  story.title,
+                  story.content,
+                  buildCourseSourceUrl(story.courseSlug, story.num)
+                )
+              }
+              className="group text-left flex flex-col cursor-pointer"
+            >
+              <div
+                className={`relative aspect-[16/10] w-full rounded-xl ${cover.bg} border border-stone-200/70 overflow-hidden`}
+              >
+                <img
+                  src={photoUrl}
+                  alt={story.title}
+                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+                <span className="absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white font-mono text-[11px] font-semibold">
+                  {displayNum}
+                </span>
+              </div>
+
+              <div className="mt-2.5 space-y-1">
+                <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                  {story.title}
+                </h3>
+                <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
+                  <span>{story.shortLevel || "Beg 1"}</span>
+                  <span className="text-stone-300">·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Headphones className="w-3 h-3 text-stone-400" />
+                    {estimateDuration(story.content.split(/\s+/).length)}
+                  </span>
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+const GUIDED_LEVELS_EN = [
+  "Beginner 1",
+  "Beginner 2",
+  "Intermediate 1",
+  "Intermediate 2",
+  "Advanced 1",
+] as const;
+
+const GUIDED_LEVELS_ES = ["Beginner 1", "Beginner 2", "Intermediate 1"] as const;
+
+export function GuidedCoursesShelf({
+  activeLang,
+  t,
+  levelRange = [0, 5],
+  onAddStarterStory,
+}: {
+  activeLang: LanguageConfig;
+  t: UIStrings;
+  levelRange?: LevelRange;
+  onAddStarterStory: (title: string, content: string, sourceUrl?: string) => void;
+}) {
+  const levels = (activeLang.code === "es" ? GUIDED_LEVELS_ES : GUIDED_LEVELS_EN).filter((lvl) =>
+    isWithinLevelRange(lvl, levelRange)
+  );
+  const [selectedLevel, setSelectedLevel] = useState<string>("Beginner 1");
+  if (levels.length === 0) return null;
+  const effectiveLevel = (levels as readonly string[]).includes(selectedLevel)
+    ? selectedLevel
+    : levels[0];
+
+  const builtInCourses = getBuiltInCoursesForLang(activeLang.code);
+  const matchingCourse = builtInCourses.find((c) => c.level === effectiveLevel);
+  const allChapters = getAllOriginalChaptersForLang(activeLang.code);
+  const matchingChapters = allChapters.filter((ch) => ch.level === effectiveLevel);
+  const shown = (matchingChapters.length > 0 ? matchingChapters : allChapters).slice(0, 6);
+
+  return (
+    <section className="space-y-4 pt-6 border-t border-stone-200/70">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+          {t.guidedCourses}
+        </h2>
+        {matchingCourse && (
+          <Link
+            href={`/courses/${matchingCourse.slug}?lang=${activeLang.code}`}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition"
+          >
+            {t.seeAll} ({matchingCourse.chapters.length} {t.chaptersUnit})
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {levels.map((lvl) => (
+          <button
+            key={lvl}
+            type="button"
+            onClick={() => setSelectedLevel(lvl)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+              effectiveLevel === lvl
+                ? "bg-stone-900 text-white"
+                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+            }`}
+          >
+            {localizeLevel(lvl, t)}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+        {shown.map((story, idx) => {
+          const cover = getEditorialCover(`guided-${effectiveLevel}-${idx}-${story.title}`);
+          const distinctPhoto = getDistinctCoverImage(
+            `guided-photo-${story.courseSlug}-${story.num}-${story.title}`
+          );
+          return (
+            <button
+              key={`${story.courseSlug}-${story.num}`}
+              type="button"
+              onClick={() =>
+                onAddStarterStory(
+                  story.title,
+                  story.content,
+                  buildCourseSourceUrl(story.courseSlug, story.num)
+                )
+              }
+              className="group text-left flex flex-col cursor-pointer"
+            >
+              <div
+                className={`relative aspect-[16/10] w-full rounded-xl ${cover.bg} border border-stone-200/70 overflow-hidden`}
+              >
+                <img
+                  src={distinctPhoto}
+                  alt={story.title}
+                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+                <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-[10px] font-semibold text-white">
+                  {story.shortLevel || "Beg 1"}
+                </span>
+              </div>
+
+              <div className="mt-2.5 space-y-0.5">
+                <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                  {story.title}
+                </h3>
+                <p className="text-[11px] text-stone-500 line-clamp-1">
+                  {story.courseTitle}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function CompactLessonRow({
+  lesson,
+  metric,
+  t,
+  onDelete,
+}: {
+  lesson: Lesson;
+  metric?: LessonMetric;
+  t: UIStrings;
+  onDelete: (e: React.MouseEvent, id: string) => void;
+}) {
+  const cover = getEditorialCover(lesson.id + lesson.title);
+  const meta = resolveLessonMeta(lesson);
+  return (
+    <Link
+      href={`/lessons/${lesson.id}`}
+      className="group flex items-center gap-3.5 p-2.5 rounded-2xl border border-stone-200/70 bg-white hover:border-stone-300 hover:bg-stone-50/60 transition"
+    >
+      <div
+        className={`relative w-[96px] h-[64px] shrink-0 rounded-xl ${cover.bg} overflow-hidden flex flex-col justify-end`}
+      >
+        <img
+          src={meta.coverImage}
+          alt={lesson.title}
+          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+          loading="lazy"
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
+        />
+        {metric && (
+          <div className="relative z-10 w-full">
+            <VocabProgressBar metric={metric} />
+          </div>
+        )}
+      </div>
+
+      <div className="flex-1 min-w-0 space-y-1">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-semibold text-[13.5px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-1">
+            {lesson.title}
+          </h3>
+          <button
+            type="button"
+            onClick={(e) => onDelete(e, lesson.id)}
+            title={t.delete}
+            className="p-1 rounded-md text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer shrink-0"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <p className="text-xs text-stone-500 line-clamp-1">{lesson.content}</p>
+        {metric && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-stone-500 tabular-nums">
+            <span>{meta.shortLevel || estimateLevel(metric.unknownTotalPct)}</span>
+            <span className="text-stone-300">·</span>
+            <span className="inline-flex items-center gap-1 text-stone-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+              {metric.newPct}%
+            </span>
+            <span className="inline-flex items-center gap-1 text-stone-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              {metric.learningPct}%
+            </span>
+            <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-800 font-semibold text-[10px]">
+              Σ {metric.unknownTotalPct}%
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Headphones className="w-3 h-3 text-stone-400" />
+              {estimateDuration(lesson.word_count)}
+            </span>
+          </div>
+        )}
+      </div>
+    </Link>
+  );
+}

@@ -1,0 +1,491 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  AlignLeft,
+  BookOpen,
+  CheckCircle2,
+  ChevronsUpDown,
+  Languages,
+  Loader2,
+  MoreVertical,
+  PanelRight,
+  Play,
+  Repeat,
+  RotateCcw,
+  RotateCw,
+  Settings,
+  Square,
+  Subtitles,
+  Timer,
+  X,
+} from "lucide-react";
+import { getEditorialCover } from "@/components/CountryFlag";
+import { UIStrings } from "@/lib/i18n";
+import { LanguageConfig } from "@/lib/languages";
+
+export type ReaderMode = "scroll" | "page" | "sentence";
+
+function fmtSec(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+interface BottomAudioBarProps {
+  lessonTitle: string;
+  langConfig: LanguageConfig;
+  voiceId: string;
+  playbackRate: number;
+  mode: ReaderMode;
+  loopSentence: boolean;
+  autoAdvance: boolean;
+  showTranslation: boolean;
+  activeSentenceIdx: number;
+  totalSentences: number;
+  audioCurrentTime: number;
+  audioDuration: number;
+  isPlaying: boolean;
+  isLoading: boolean;
+  newWordsCount: number;
+  panelOpen: boolean;
+  t: UIStrings;
+  onVoiceChange: (voice: string) => void;
+  onRateChange: (rate: number) => void;
+  onModeChange: (mode: ReaderMode) => void;
+  onToggleLoop: () => void;
+  onToggleAutoAdvance: () => void;
+  onToggleTranslation: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onTogglePlay: () => void;
+  onMarkAllKnown: () => void;
+  onTogglePanel: () => void;
+  onOpenSettings: () => void;
+}
+
+export function BottomAudioBar({
+  lessonTitle,
+  langConfig,
+  voiceId,
+  playbackRate,
+  mode,
+  loopSentence,
+  autoAdvance,
+  showTranslation,
+  activeSentenceIdx,
+  totalSentences,
+  audioCurrentTime,
+  audioDuration,
+  isPlaying,
+  isLoading,
+  newWordsCount,
+  panelOpen,
+  t,
+  onVoiceChange,
+  onRateChange,
+  onModeChange,
+  onToggleLoop,
+  onToggleAutoAdvance,
+  onToggleTranslation,
+  onPrev,
+  onNext,
+  onTogglePlay,
+  onMarkAllKnown,
+  onTogglePanel,
+  onOpenSettings,
+}: BottomAudioBarProps) {
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [audioMenuOpen, setAudioMenuOpen] = useState(false);
+  const [playerExpanded, setPlayerExpanded] = useState(false);
+  const modeRef = useRef<HTMLDivElement | null>(null);
+  const audioMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isPlaying) setPlayerExpanded(true);
+  }, [isPlaying]);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (modeRef.current && !modeRef.current.contains(e.target as Node)) {
+        setModeMenuOpen(false);
+      }
+      if (audioMenuRef.current && !audioMenuRef.current.contains(e.target as Node)) {
+        setAudioMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  const miniCover = getEditorialCover(lessonTitle + langConfig.code);
+
+  const modeMeta: Record<ReaderMode, { label: string; icon: React.ReactNode }> = {
+    page: { label: t.pageMode, icon: <BookOpen className="w-4 h-4" /> },
+    sentence: { label: t.sentenceMode, icon: <Subtitles className="w-4 h-4" /> },
+    scroll: { label: t.chipAll === "全部" ? "滚动精读" : "Scroll Mode", icon: <AlignLeft className="w-4 h-4" /> },
+  };
+
+  const sentenceProgressPct = Math.round(
+    ((activeSentenceIdx + (audioDuration > 0 ? audioCurrentTime / audioDuration : 0)) /
+      Math.max(1, totalSentences)) *
+      100
+  );
+
+  // EXPANDED DOCKED AUDIO BAR (Exact LingQ Screenshot 2)
+  if (playerExpanded) {
+    return (
+      <footer className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200/80 text-stone-900">
+        <div className="h-[3px] w-full bg-black/[0.07]">
+          <div
+            className="h-full bg-[#38a169] transition-all duration-200"
+            style={{ width: `${Math.min(100, Math.max(2, sentenceProgressPct))}%` }}
+          />
+        </div>
+
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          {/* Left: Play Circle + Prev/Next + Real Timer Pill */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={onTogglePlay}
+              title={`${t.playSentence} (Space)`}
+              className="w-10 h-10 rounded-full border border-black/15 bg-white hover:bg-slate-50 flex items-center justify-center shadow-2xs transition cursor-pointer"
+            >
+              {isLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : isPlaying ? (
+                <Square className="w-3.5 h-3.5 fill-current" />
+              ) : (
+                <Play className="w-4 h-4 ml-0.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={activeSentenceIdx <= 0}
+              onClick={onPrev}
+              title={`${t.previousSentence} (←)`}
+              className="p-2 rounded-full text-slate-700 hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              disabled={activeSentenceIdx >= totalSentences - 1}
+              onClick={onNext}
+              title={`${t.nextSentence} (→)`}
+              className="p-2 rounded-full text-slate-700 hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+            >
+              <RotateCw className="w-4 h-4" />
+            </button>
+
+            <span className="px-3 py-1 rounded-full bg-black/[0.06] text-xs font-bold text-slate-700 font-mono">
+              {audioDuration > 0
+                ? `${fmtSec(audioCurrentTime)} / ${fmtSec(audioDuration)}`
+                : `${activeSentenceIdx + 1} / ${totalSentences}`}
+            </span>
+          </div>
+
+          {/* Right: Loop + Auto-Next + Speed + Accent + Translate + Mode + Close */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1 bg-black/[0.05] rounded-full px-2 py-1">
+              <button
+                type="button"
+                onClick={onToggleLoop}
+                title={t.loopSentence}
+                className={`p-1.5 rounded-full transition cursor-pointer ${
+                  loopSentence ? "bg-[#38a169] text-white" : "text-slate-600 hover:bg-black/5"
+                }`}
+              >
+                <Repeat className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleAutoAdvance}
+                title="Auto-play next sentence"
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                  autoAdvance && !loopSentence
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-black/5"
+                }`}
+              >
+                Auto
+              </button>
+
+              <select
+                aria-label={t.speed}
+                value={playbackRate}
+                onChange={(e) => onRateChange(Number(e.target.value))}
+                className="text-xs font-bold text-slate-800 bg-transparent px-1.5 py-0.5 focus:outline-none cursor-pointer"
+              >
+                <option value={0.7}>0.7x</option>
+                <option value={0.85}>0.85x</option>
+                <option value={1.0}>1x</option>
+                <option value={1.15}>1.15x</option>
+                <option value={1.3}>1.3x</option>
+              </select>
+
+              <select
+                aria-label={t.voiceAccent}
+                value={voiceId}
+                onChange={(e) => onVoiceChange(e.target.value)}
+                className="hidden md:block text-xs font-semibold text-slate-700 bg-transparent px-2 py-0.5 focus:outline-none cursor-pointer max-w-[150px] truncate"
+              >
+                {langConfig.voices.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Audio Player ⋮ Options Menu (Exact match to video 00:52) */}
+            <div className="relative" ref={audioMenuRef}>
+              <button
+                type="button"
+                onClick={() => setAudioMenuOpen((v) => !v)}
+                title="Audio Player Settings"
+                className={`p-2 rounded-lg transition cursor-pointer ${
+                  audioMenuOpen ? "bg-black/10 text-slate-900" : "hover:bg-black/5 text-slate-700"
+                }`}
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+
+              {audioMenuOpen && (
+                <div className="absolute bottom-12 right-0 w-64 bg-[#faf8f0] text-slate-800 rounded-2xl shadow-[0_14px_45px_rgba(0,0,0,0.18)] border border-black/10 p-2 z-50 text-xs space-y-1">
+                  <div className="flex items-center gap-2.5 p-2 rounded-xl bg-black/[0.05] mb-1">
+                    <div
+                      className={`w-8 h-8 rounded-md ${miniCover.bg} shrink-0 flex items-center justify-center text-[9px] font-bold ${miniCover.text}`}
+                    >
+                      {langConfig.code.toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 truncate">{lessonTitle}</div>
+                      <div className="text-[10px] text-slate-500 truncate">{langConfig.nativeName}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between px-2.5 py-2 rounded-lg">
+                    <span className="font-semibold">Playback Speed</span>
+                    <span className="font-bold text-slate-900">{playbackRate}x</span>
+                  </div>
+
+                  <div className="flex items-center justify-between px-2.5 py-2 rounded-lg text-slate-500">
+                    <span className="inline-flex items-center gap-2 font-semibold">
+                      <Timer className="w-3.5 h-3.5" /> Timer
+                    </span>
+                    <span className="text-[11px]">Off</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onToggleLoop}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-black/[0.04] cursor-pointer"
+                  >
+                    <span className="font-semibold">Loop Audio</span>
+                    <span
+                      className={`w-8 h-4.5 rounded-full p-0.5 flex items-center transition-colors ${
+                        loopSentence ? "bg-[#38a169] justify-end" : "bg-slate-300 justify-start"
+                      }`}
+                    >
+                      <span className="w-3.5 h-3.5 rounded-full bg-white shadow-2xs" />
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleAutoAdvance}
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-black/[0.04] cursor-pointer"
+                  >
+                    <span className="font-semibold">Sync Text with Audio</span>
+                    <span
+                      className={`w-8 h-4.5 rounded-full p-0.5 flex items-center transition-colors ${
+                        autoAdvance ? "bg-[#38a169] justify-end" : "bg-slate-300 justify-start"
+                      }`}
+                    >
+                      <span className="w-3.5 h-3.5 rounded-full bg-white shadow-2xs" />
+                    </span>
+                  </button>
+
+                  <div className="h-px bg-black/[0.08] my-1" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAudioMenuOpen(false);
+                      onOpenSettings();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-black/[0.04] font-semibold cursor-pointer"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-slate-500" />
+                    Settings
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onToggleTranslation}
+              title="Toggle Sentence Translation"
+              className={`p-2 rounded-lg transition cursor-pointer ${
+                showTranslation ? "bg-blue-100 text-blue-700" : "hover:bg-black/5 text-slate-700"
+              }`}
+            >
+              <Languages className="w-4 h-4" />
+            </button>
+
+            <div className="relative" ref={modeRef}>
+              {modeMenuOpen && (
+                <div className="absolute bottom-12 right-0 w-44 bg-white rounded-2xl shadow-xl border border-black/10 p-1.5 space-y-0.5">
+                  {(["page", "sentence", "scroll"] as ReaderMode[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        onModeChange(m);
+                        setModeMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+                        mode === m ? "bg-[#e5e4df] text-slate-900" : "text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {modeMeta[m].icon}
+                      <span>{modeMeta[m].label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setModeMenuOpen((v) => !v)}
+                title={modeMeta[mode].label}
+                className="p-2 rounded-lg hover:bg-black/5 text-slate-700 cursor-pointer"
+              >
+                {modeMeta[mode].icon}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onMarkAllKnown}
+              title={`${t.markPageKnown} (${newWordsCount})`}
+              className="p-2 rounded-lg hover:bg-emerald-100/70 text-slate-700 hover:text-emerald-800 cursor-pointer"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onTogglePanel}
+              title="Toggle Vocabulary Panel"
+              className={`p-2 rounded-lg transition cursor-pointer ${
+                panelOpen ? "bg-slate-900 text-white" : "hover:bg-black/5 text-slate-700"
+              }`}
+            >
+              <PanelRight className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPlayerExpanded(false)}
+              title="Minimize Player"
+              className="p-2 rounded-lg hover:bg-black/5 text-slate-500 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </footer>
+    );
+  }
+
+  // COLLAPSED MINIMAL FLOATING 3-POINT BAR (Exact LingQ frame_01 match)
+  return (
+    <div className="fixed bottom-4 inset-x-0 z-30 pointer-events-none px-5 sm:px-7">
+      <div className="max-w-[1440px] mx-auto flex items-end justify-between gap-3">
+        {/* Bottom-Left: Minimal White Circle Play Button */}
+        <button
+          type="button"
+          onClick={() => {
+            setPlayerExpanded(true);
+            onTogglePlay();
+          }}
+          title={`${t.playSentence} (Space)`}
+          className="pointer-events-auto w-11 h-11 rounded-full bg-white hover:bg-slate-50 text-slate-800 shadow-[0_2px_14px_rgba(0,0,0,0.08)] border border-black/[0.06] flex items-center justify-center transition cursor-pointer"
+        >
+          <Play className="w-4 h-4 ml-0.5" />
+        </button>
+
+        {/* Bottom-Center: Exact LingQ 2-Cell Floating Pill (Mode Switcher + Translate Toggle) */}
+        <div className="pointer-events-auto relative" ref={modeRef}>
+          {modeMenuOpen && (
+            <div className="absolute bottom-13 left-0 w-48 bg-white rounded-2xl shadow-[0_10px_35px_rgba(0,0,0,0.12)] border border-black/[0.07] p-1.5 space-y-0.5">
+              {(["page", "sentence", "scroll"] as ReaderMode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    onModeChange(m);
+                    setModeMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                    mode === m
+                      ? "bg-[#ecebe6] text-slate-900"
+                      : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  {modeMeta[m].icon}
+                  <span>{modeMeta[m].label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="bg-white rounded-2xl shadow-[0_2px_14px_rgba(0,0,0,0.08)] border border-black/[0.06] flex items-center divide-x divide-black/[0.07] overflow-hidden text-slate-900">
+            <button
+              type="button"
+              onClick={() => setModeMenuOpen((v) => !v)}
+              className="h-11 px-4 flex items-center gap-2 text-xs font-semibold text-slate-800 hover:bg-black/[0.03] transition cursor-pointer"
+            >
+              {modeMeta[mode].icon}
+              <span>{modeMeta[mode].label}</span>
+              <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleTranslation}
+              title={t.chipAll === "全部" ? "显示/隐藏句意翻译" : "Toggle Sentence Translation"}
+              className={`h-11 w-11 flex items-center justify-center transition cursor-pointer ${
+                showTranslation
+                  ? "bg-blue-50 text-blue-700"
+                  : "text-slate-700 hover:bg-black/[0.03]"
+              }`}
+            >
+              <Languages className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom-Right: Minimal Circle Panel Toggle */}
+        <button
+          type="button"
+          onClick={onTogglePanel}
+          title={t.chipAll === "全部" ? "展开/收起右侧词卡" : "Toggle Vocabulary Panel"}
+          className={`pointer-events-auto w-11 h-11 rounded-full shadow-[0_2px_14px_rgba(0,0,0,0.08)] border flex items-center justify-center transition cursor-pointer ${
+            panelOpen
+              ? "bg-white text-slate-900 border-black/[0.12] hover:bg-slate-50"
+              : "bg-white text-slate-600 border-black/[0.06] hover:bg-slate-50"
+          }`}
+        >
+          <PanelRight className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+}

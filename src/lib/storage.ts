@@ -1,0 +1,725 @@
+import { getGradedCoursesForLang } from "./gradedCourses";
+import { getLanguageConfig } from "./languages";
+import { getPreloadedArticlesForLang, getPreloadedBooksForLang } from "./preloadedCatalog";
+import { countWords, normalizeTerm } from "./tokenizer";
+import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
+import { CourseRecord, Lesson, UILocale, UserProfile, VocabItem, VocabStatus } from "./types";
+
+const DEMO_USERS_KEY = "lingflow_demo_users_v1";
+const DEMO_CURRENT_USER_KEY = "lingflow_demo_current_user_v1";
+const DEMO_LESSONS_KEY = "lingflow_demo_lessons_v1";
+const DEMO_VOCAB_KEY = "lingflow_demo_vocab_v1";
+const DEMO_COURSES_KEY = "lingflow_demo_courses_v1";
+
+export function buildCourseSourceUrl(courseSlug: string, chapterNum: string): string {
+  return `lingflow://course/${encodeURIComponent(courseSlug)}/${encodeURIComponent(chapterNum)}`;
+}
+
+export function parseCourseSourceUrl(
+  sourceUrl?: string | null
+): { courseSlug: string; chapterNum: string } | null {
+  if (!sourceUrl || !sourceUrl.startsWith("lingflow://course/")) return null;
+  const rest = sourceUrl.slice("lingflow://course/".length);
+  const parts = rest.split("/");
+  if (parts.length < 2) return null;
+  try {
+    return {
+      courseSlug: decodeURIComponent(parts[0]),
+      chapterNum: decodeURIComponent(parts[1]),
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface DemoAccount extends UserProfile {
+  password: string;
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson<T>(key: string, value: T) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(key, JSON.stringify(value));
+}
+
+export async function getCurrentProfile(): Promise<UserProfile | null> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single();
+
+    const extPrefs =
+      typeof window !== "undefined"
+        ? readJson<Partial<UserProfile>>(`lingflow_ext_prefs_${user.id}`, {})
+        : {};
+
+    if (profile) {
+      return {
+        ...extPrefs,
+        id: user.id,
+        email: user.email ?? "",
+        display_name: profile.display_name || user.email?.split("@")[0] || "Learner",
+        ui_locale: (profile.ui_locale as UILocale) || "zh-CN",
+        active_target_lang: profile.active_target_lang || "en",
+        target_languages: profile.target_languages?.length ? profile.target_languages : ["en"],
+      };
+    }
+
+    return {
+      ...extPrefs,
+      id: user.id,
+      email: user.email ?? "",
+      display_name: user.email?.split("@")[0] || "Learner",
+      ui_locale: "zh-CN",
+      active_target_lang: "en",
+      target_languages: ["en"],
+    };
+  }
+
+  // Local Demo Multi-Account fallback
+  const currentId = readJson<string | null>(DEMO_CURRENT_USER_KEY, null);
+  if (!currentId) return null;
+  const accounts = readJson<DemoAccount[]>(DEMO_USERS_KEY, []);
+  const found = accounts.find((a) => a.id === currentId);
+  if (!found) return null;
+  const { password: _, ...profile } = found;
+  return profile;
+}
+
+export async function signUpUser(params: {
+  email: string;
+  password: string;
+  displayName: string;
+  uiLocale: UILocale;
+  firstTargetLang: string;
+}): Promise<{ profile?: UserProfile; error?: string }> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { data, error } = await supabase.auth.signUp({
+      email: params.email,
+      password: params.password,
+      options: {
+        data: {
+          display_name: params.displayName,
+          ui_locale: params.uiLocale,
+          active_target_lang: params.firstTargetLang,
+        },
+      },
+    });
+    if (error) return { error: error.message };
+    if (!data.user) return { error: "Sign up succeeded — please check your email to confirm." };
+
+    const profile: UserProfile = {
+      id: data.user.id,
+      email: params.email,
+      display_name: params.displayName,
+      ui_locale: params.uiLocale,
+      active_target_lang: params.firstTargetLang,
+      target_languages: [params.firstTargetLang],
+    };
+    return { profile };
+  }
+
+  const accounts = readJson<DemoAccount[]>(DEMO_USERS_KEY, []);
+  if (accounts.some((a) => a.email.toLowerCase() === params.email.toLowerCase())) {
+    return { error: "Account already exists. Please sign in." };
+  }
+
+  const newAccount: DemoAccount = {
+    id: crypto.randomUUID(),
+    email: params.email,
+    password: params.password,
+    display_name: params.displayName || params.email.split("@")[0],
+    ui_locale: params.uiLocale,
+    active_target_lang: params.firstTargetLang,
+    target_languages: [params.firstTargetLang],
+  };
+
+  accounts.push(newAccount);
+  writeJson(DEMO_USERS_KEY, accounts);
+  writeJson(DEMO_CURRENT_USER_KEY, newAccount.id);
+
+  // Seed one sample lesson in the chosen target language
+  await createSampleLesson(newAccount.id, params.firstTargetLang);
+
+  const { password: _, ...profile } = newAccount;
+  return { profile };
+}
+
+export async function signInUser(params: {
+  email: string;
+  password: string;
+}): Promise<{ profile?: UserProfile; error?: string }> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { error } = await supabase.auth.signInWithPassword({
+      email: params.email,
+      password: params.password,
+    });
+    if (error) return { error: error.message };
+    const profile = await getCurrentProfile();
+    return { profile: profile ?? undefined };
+  }
+
+  const accounts = readJson<DemoAccount[]>(DEMO_USERS_KEY, []);
+  const found = accounts.find(
+    (a) => a.email.toLowerCase() === params.email.toLowerCase() && a.password === params.password
+  );
+  if (!found) {
+    return { error: "Invalid email or password." };
+  }
+  writeJson(DEMO_CURRENT_USER_KEY, found.id);
+  const { password: _, ...profile } = found;
+  return { profile };
+}
+
+export async function signOutUser(): Promise<void> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    await supabase.auth.signOut();
+    return;
+  }
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(DEMO_CURRENT_USER_KEY);
+  }
+}
+
+export async function updateUserPreferences(
+  userId: string,
+  patch: Partial<
+    Pick<
+      UserProfile,
+      | "ui_locale"
+      | "active_target_lang"
+      | "target_languages"
+      | "translation_locales"
+      | "auto_immerse_ui"
+      | "auto_immerse_threshold"
+      | "immerse_opted_out_langs"
+      | "preferred_topics"
+    >
+  >
+): Promise<void> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const dbPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (patch.ui_locale !== undefined) dbPatch.ui_locale = patch.ui_locale;
+    if (patch.active_target_lang !== undefined) dbPatch.active_target_lang = patch.active_target_lang;
+    if (patch.target_languages !== undefined) dbPatch.target_languages = patch.target_languages;
+    await supabase.from("profiles").update(dbPatch).eq("id", userId);
+    // Also persist extended client preferences locally so they work even before schema migration
+    if (typeof window !== "undefined") {
+      const extKey = `lingflow_ext_prefs_${userId}`;
+      const existing = readJson<Record<string, unknown>>(extKey, {});
+      writeJson(extKey, { ...existing, ...patch });
+    }
+    return;
+  }
+
+  const accounts = readJson<DemoAccount[]>(DEMO_USERS_KEY, []);
+  const idx = accounts.findIndex((a) => a.id === userId);
+  if (idx >= 0) {
+    accounts[idx] = { ...accounts[idx], ...patch };
+    writeJson(DEMO_USERS_KEY, accounts);
+  }
+}
+
+export async function listLessons(userId: string, languageCode: string): Promise<Lesson[]> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { data } = await supabase
+      .from("lessons")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("language_code", languageCode)
+      .order("created_at", { ascending: false });
+    return (data as Lesson[]) ?? [];
+  }
+
+  const all = readJson<Lesson[]>(DEMO_LESSONS_KEY, []);
+  return all
+    .filter((l) => l.user_id === userId && l.language_code === languageCode)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export async function getLessonById(lessonId: string): Promise<Lesson | null> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { data } = await supabase.from("lessons").select("*").eq("id", lessonId).single();
+    return (data as Lesson) ?? null;
+  }
+
+  const all = readJson<Lesson[]>(DEMO_LESSONS_KEY, []);
+  return all.find((l) => l.id === lessonId) ?? null;
+}
+
+export async function createLesson(params: {
+  userId: string;
+  languageCode: string;
+  title: string;
+  content: string;
+  sourceUrl?: string | null;
+  audioUrl?: string | null;
+  voiceId?: string | null;
+}): Promise<Lesson> {
+  const lang = getLanguageConfig(params.languageCode);
+  const wordCount = countWords(params.content, lang.bcp47);
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { data, error } = await supabase
+      .from("lessons")
+      .insert({
+        user_id: params.userId,
+        language_code: params.languageCode,
+        title: params.title.trim(),
+        content: params.content.trim(),
+        source_url: params.sourceUrl ?? null,
+        audio_url: params.audioUrl ?? null,
+        word_count: wordCount,
+        voice_id: params.voiceId || lang.voices[0]?.id || null,
+      })
+      .select("*")
+      .single();
+    if (error || !data) throw new Error(error?.message || "Failed to create lesson");
+    return data as Lesson;
+  }
+
+  const lesson: Lesson = {
+    id: crypto.randomUUID(),
+    user_id: params.userId,
+    language_code: params.languageCode,
+    title: params.title.trim(),
+    content: params.content.trim(),
+    source_url: params.sourceUrl ?? null,
+    audio_url: params.audioUrl ?? null,
+    word_count: wordCount,
+    voice_id: params.voiceId || lang.voices[0]?.id || null,
+    created_at: new Date().toISOString(),
+  };
+
+  const all = readJson<Lesson[]>(DEMO_LESSONS_KEY, []);
+  all.unshift(lesson);
+  try {
+    writeJson(DEMO_LESSONS_KEY, all);
+  } catch {
+    // Trim oldest lessons if localStorage quota is exceeded so the newly opened lesson always saves
+    const trimmed = all.slice(0, Math.max(1, Math.min(all.length - 1, 30)));
+    try {
+      writeJson(DEMO_LESSONS_KEY, trimmed);
+    } catch {
+      writeJson(DEMO_LESSONS_KEY, [lesson]);
+    }
+  }
+  return lesson;
+}
+
+interface StoredUserCourse extends CourseRecord {
+  user_id: string;
+}
+
+export function listSavedCourses(userId: string, languageCode: string): CourseRecord[] {
+  const all = readJson<StoredUserCourse[]>(DEMO_COURSES_KEY, []);
+  return all
+    .filter((c) => c.user_id === userId && c.language_code === languageCode)
+    .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+}
+
+export function getSavedCourse(
+  userId: string,
+  languageCode: string,
+  slug: string
+): CourseRecord | null {
+  const all = readJson<StoredUserCourse[]>(DEMO_COURSES_KEY, []);
+  return (
+    all.find(
+      (c) => c.user_id === userId && c.language_code === languageCode && c.slug === slug
+    ) ?? null
+  );
+}
+
+export function saveUserCourse(userId: string, course: CourseRecord): CourseRecord {
+  const all = readJson<StoredUserCourse[]>(DEMO_COURSES_KEY, []);
+  const record: StoredUserCourse = {
+    ...course,
+    user_id: userId,
+    created_at: course.created_at || new Date().toISOString(),
+  };
+  const idx = all.findIndex(
+    (c) =>
+      c.user_id === userId &&
+      c.language_code === course.language_code &&
+      c.slug === course.slug
+  );
+  if (idx >= 0) {
+    all[idx] = record;
+  } else {
+    all.unshift(record);
+  }
+  try {
+    writeJson(DEMO_COURSES_KEY, all);
+  } catch {
+    // If localStorage quota is exceeded by large books, keep the most recent saved courses
+    const trimmed = all.slice(0, Math.max(1, Math.min(all.length - 1, 6)));
+    try {
+      writeJson(DEMO_COURSES_KEY, trimmed);
+    } catch {
+      writeJson(DEMO_COURSES_KEY, [record]);
+    }
+  }
+  return record;
+}
+
+export function deleteUserCourse(userId: string, languageCode: string, slug: string): void {
+  const all = readJson<StoredUserCourse[]>(DEMO_COURSES_KEY, []);
+  writeJson(
+    DEMO_COURSES_KEY,
+    all.filter(
+      (c) => !(c.user_id === userId && c.language_code === languageCode && c.slug === slug)
+    )
+  );
+}
+
+export async function openOrCreateCourseChapter(params: {
+  userId: string;
+  course: CourseRecord;
+  chapterNum: string;
+  voiceId?: string | null;
+}): Promise<Lesson> {
+  const chapter =
+    params.course.chapters.find((ch) => ch.num === params.chapterNum) ||
+    params.course.chapters[0];
+  if (!chapter) {
+    throw new Error("Course has no chapters");
+  }
+
+  const sourceUrl = buildCourseSourceUrl(params.course.slug, chapter.num);
+  const existingLessons = await listLessons(params.userId, params.course.language_code);
+  const found = existingLessons.find((l) => l.source_url === sourceUrl);
+  if (found) return found;
+
+  const displayTitle =
+    params.course.sourceType === "gutenberg"
+      ? `${params.course.title} — ${chapter.title}`
+      : chapter.title;
+
+  return createLesson({
+    userId: params.userId,
+    languageCode: params.course.language_code,
+    title: displayTitle,
+    content: chapter.content,
+    sourceUrl,
+    audioUrl: chapter.audioUrl ?? null,
+    voiceId: params.voiceId,
+  });
+}
+
+const seedingLocks = new Set<string>();
+
+/**
+ * Removes any duplicate lessons (same source_url or identical title in same language)
+ * that may have been created by React StrictMode double-effect invocation.
+ */
+export async function deduplicateUserLessons(
+  userId: string,
+  languageCode: string
+): Promise<Lesson[]> {
+  const rows = await listLessons(userId, languageCode);
+  const seenKeys = new Set<string>();
+  const kept: Lesson[] = [];
+  const toDelete: string[] = [];
+
+  for (const l of rows) {
+    const key = l.source_url ? `url:${l.source_url}` : `title:${l.title.trim().toLowerCase()}`;
+    if (seenKeys.has(key)) {
+      toDelete.push(l.id);
+    } else {
+      seenKeys.add(key);
+      kept.push(l);
+    }
+  }
+
+  if (toDelete.length > 0) {
+    for (const id of toDelete) {
+      await deleteLesson(id);
+    }
+  }
+  return kept;
+}
+
+/**
+ * Automatically pre-imports a rich starter shelf (Graded Series Ch.1 across levels,
+ * Classic Book Ch.1, and Wikipedia articles) the first time a user opens EN or ES,
+ * so the Library is immediately ready to click and study with zero manual importing.
+ */
+export async function ensureStarterLibrarySeeded(
+  userId: string,
+  languageCode: string
+): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  const shortLang = languageCode.split("-")[0].toLowerCase();
+  if (shortLang !== "en" && shortLang !== "es") return false;
+
+  const seedFlagKey = `lingflow_seeded_v2_${userId}_${shortLang}`;
+  if (window.localStorage.getItem(seedFlagKey) === "1" || seedingLocks.has(seedFlagKey)) {
+    return false;
+  }
+  // Lock synchronously BEFORE any await to prevent React 19 StrictMode double-seeding
+  seedingLocks.add(seedFlagKey);
+  window.localStorage.setItem(seedFlagKey, "1");
+
+  const existing = await listLessons(userId, languageCode);
+  const existingUrls = new Set(existing.map((l) => l.source_url).filter(Boolean));
+  const existingTitles = new Set(existing.map((l) => l.title));
+
+  const toCreate: { title: string; content: string; sourceUrl: string; audioUrl?: string | null }[] = [];
+
+  // 1. Seed Chapter 1 of every Graded Series course (EN: Beg1..Adv1; ES: Beg1..Int1)
+  const graded = getGradedCoursesForLang(shortLang);
+  for (const course of graded) {
+    const ch1 = course.chapters[0];
+    if (!ch1) continue;
+    const sourceUrl = buildCourseSourceUrl(course.slug, ch1.num);
+    if (!existingUrls.has(sourceUrl) && !existingTitles.has(ch1.title)) {
+      toCreate.push({ title: ch1.title, content: ch1.content, sourceUrl, audioUrl: ch1.audioUrl ?? null });
+    }
+  }
+
+  // 2. Seed Chapter 1 of 2 flagship preloaded classic books (with LibriVox human MP3!)
+  const preloadedBooks = getPreloadedBooksForLang(shortLang).slice(0, 2);
+  for (const book of preloadedBooks) {
+    const ch1 = book.chapters[0];
+    if (!ch1) continue;
+    const sourceUrl = buildCourseSourceUrl(book.slug, ch1.num);
+    const title = `${book.title} — ${ch1.title}`;
+    if (!existingUrls.has(sourceUrl) && !existingTitles.has(title)) {
+      toCreate.push({ title, content: ch1.content, sourceUrl, audioUrl: ch1.audioUrl ?? null });
+    }
+  }
+
+  // 3. Seed 2 preloaded Wikipedia articles
+  const preloadedArticles = getPreloadedArticlesForLang(shortLang).slice(0, 2);
+  for (const art of preloadedArticles) {
+    const sourceUrl = `lingflow://wiki/${art.source}/${encodeURIComponent(art.title)}`;
+    const title = `${art.title} (${art.sourceLabel})`;
+    if (!existingUrls.has(sourceUrl) && !existingTitles.has(title)) {
+      toCreate.push({ title, content: art.content, sourceUrl });
+    }
+  }
+
+  // Create in reverse order so Beg 1 appears right at the top of Continue Studying
+  for (const item of [...toCreate].reverse()) {
+    await createLesson({
+      userId,
+      languageCode,
+      title: item.title,
+      content: item.content,
+      sourceUrl: item.sourceUrl,
+      audioUrl: item.audioUrl ?? null,
+    });
+  }
+
+  window.localStorage.setItem(seedFlagKey, "1");
+  return toCreate.length > 0;
+}
+
+export async function createSampleLesson(userId: string, languageCode: string): Promise<Lesson> {
+  const lang = getLanguageConfig(languageCode);
+  return createLesson({
+    userId,
+    languageCode,
+    title: lang.sampleTitle,
+    content: lang.sampleContent,
+  });
+}
+
+export async function deleteLesson(lessonId: string): Promise<void> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    await supabase.from("lessons").delete().eq("id", lessonId);
+    return;
+  }
+  const all = readJson<Lesson[]>(DEMO_LESSONS_KEY, []);
+  writeJson(
+    DEMO_LESSONS_KEY,
+    all.filter((l) => l.id !== lessonId)
+  );
+}
+
+export async function getVocabMap(
+  userId: string,
+  languageCode: string
+): Promise<Record<string, VocabItem>> {
+  const map: Record<string, VocabItem> = {};
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { data } = await supabase
+      .from("user_vocab")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("language_code", languageCode);
+    for (const row of (data as VocabItem[]) ?? []) {
+      map[row.normalized_term] = row;
+    }
+    return map;
+  }
+
+  const all = readJson<VocabItem[]>(DEMO_VOCAB_KEY, []);
+  for (const row of all) {
+    if (row.user_id === userId && row.language_code === languageCode) {
+      map[row.normalized_term] = row;
+    }
+  }
+  return map;
+}
+
+function computeNextReviewAt(status: VocabStatus): string | null {
+  const now = Date.now();
+  const hoursByStatus: Record<number, number> = {
+    1: 4,      // 4 hours
+    2: 24,     // 1 day
+    3: 72,     // 3 days
+    4: 168,    // 7 days
+  };
+  const h = hoursByStatus[status];
+  if (!h) return null;
+  return new Date(now + h * 3600 * 1000).toISOString();
+}
+
+export async function upsertVocabItem(
+  userId: string,
+  item: Omit<VocabItem, "user_id" | "normalized_term"> & { normalized_term?: string }
+): Promise<VocabItem> {
+  const normalized = item.normalized_term || normalizeTerm(item.term);
+  const fullItem: VocabItem = {
+    ...item,
+    user_id: userId,
+    normalized_term: normalized,
+    next_review_at: item.next_review_at ?? computeNextReviewAt(item.status),
+    updated_at: new Date().toISOString(),
+  };
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { data, error } = await supabase
+      .from("user_vocab")
+      .upsert(
+        {
+          user_id: userId,
+          language_code: fullItem.language_code,
+          term: fullItem.term,
+          normalized_term: normalized,
+          is_phrase: Boolean(fullItem.is_phrase),
+          status: fullItem.status,
+          meaning: fullItem.meaning,
+          phonetic: fullItem.phonetic,
+          context_sentence: fullItem.context_sentence,
+          next_review_at: fullItem.next_review_at,
+          updated_at: fullItem.updated_at,
+        },
+        { onConflict: "user_id,language_code,normalized_term" }
+      )
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return data as VocabItem;
+  }
+
+  const all = readJson<VocabItem[]>(DEMO_VOCAB_KEY, []);
+  const idx = all.findIndex(
+    (v) =>
+      v.user_id === userId &&
+      v.language_code === fullItem.language_code &&
+      v.normalized_term === normalized
+  );
+  if (idx >= 0) {
+    all[idx] = { ...all[idx], ...fullItem };
+  } else {
+    all.push({ ...fullItem, id: crypto.randomUUID() });
+  }
+  writeJson(DEMO_VOCAB_KEY, all);
+  return fullItem;
+}
+
+export async function bulkMarkWordsKnown(
+  userId: string,
+  languageCode: string,
+  words: { term: string; normalized: string; contextSentence: string }[]
+): Promise<VocabItem[]> {
+  if (words.length === 0) return [];
+  const uniqueMap = new Map<string, { term: string; normalized: string; contextSentence: string }>();
+  for (const w of words) {
+    if (w.normalized && !uniqueMap.has(w.normalized)) {
+      uniqueMap.set(w.normalized, w);
+    }
+  }
+  const unique = Array.from(uniqueMap.values());
+  const now = new Date().toISOString();
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const rows = unique.map((w) => ({
+      user_id: userId,
+      language_code: languageCode,
+      term: w.term,
+      normalized_term: w.normalized,
+      is_phrase: false,
+      status: 5 as VocabStatus,
+      meaning: "",
+      phonetic: "",
+      context_sentence: w.contextSentence,
+      updated_at: now,
+    }));
+    const { data } = await supabase
+      .from("user_vocab")
+      .upsert(rows, { onConflict: "user_id,language_code,normalized_term" })
+      .select("*");
+    return (data as VocabItem[]) ?? [];
+  }
+
+  const all = readJson<VocabItem[]>(DEMO_VOCAB_KEY, []);
+  const saved: VocabItem[] = [];
+  for (const w of unique) {
+    const idx = all.findIndex(
+      (v) =>
+        v.user_id === userId &&
+        v.language_code === languageCode &&
+        v.normalized_term === w.normalized
+    );
+    const item: VocabItem = {
+      id: idx >= 0 ? all[idx].id : crypto.randomUUID(),
+      user_id: userId,
+      language_code: languageCode,
+      term: w.term,
+      normalized_term: w.normalized,
+      status: 5,
+      meaning: idx >= 0 ? all[idx].meaning : "",
+      phonetic: idx >= 0 ? all[idx].phonetic : "",
+      context_sentence: w.contextSentence,
+      updated_at: now,
+    };
+    if (idx >= 0) all[idx] = item;
+    else all.push(item);
+    saved.push(item);
+  }
+  writeJson(DEMO_VOCAB_KEY, all);
+  return saved;
+}
