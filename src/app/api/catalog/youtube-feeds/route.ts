@@ -127,7 +127,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ items: cached.items, cached: true });
   }
 
-  const channels = CHANNELS_BY_LANG[shortLang] || CHANNELS_BY_LANG.en;
+  const channels = CHANNELS_BY_LANG[shortLang];
+  if (!channels || channels.length === 0) {
+    return NextResponse.json({ items: [], lang: shortLang });
+  }
   const batches = await Promise.all(channels.map(fetchChannelFeed));
   const merged: YouTubeFeedItem[] = [];
   const maxLen = Math.max(0, ...batches.map((b) => b.length));

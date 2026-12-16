@@ -53,10 +53,7 @@ export function WikiArticlesShelf({
   }, [shortLang]);
 
   const preloaded = useMemo(
-    () =>
-      shortLang === "en" || shortLang === "es"
-        ? getPreloadedArticlesForLang(shortLang, source as "simple-en" | "en-wiki" | "es-wiki")
-        : [],
+    () => getPreloadedArticlesForLang(shortLang, source),
     [shortLang, source]
   );
 
@@ -161,7 +158,9 @@ export function WikiArticlesShelf({
           <p className="text-xs text-stone-500 mt-1">
             {shortLang === "en"
               ? t.wikiDescEn
-              : "Artículos preimportados de Wikipedia en Español listos para leer al instante."}
+              : isZh
+                ? `已预载 ${activeLang.nativeName} 维基百科精选深度长文，点击即读，也可在线搜索任意词条。`
+                : `Pre-imported ${activeLang.nativeName} Wikipedia articles ready to read instantly, or search any topic live.`}
           </p>
         </div>
 

@@ -384,7 +384,7 @@ export function BooksCatalogShelf({
                   </button>
                   {isReady ? (
                     <Link
-                      href={`/courses/gutenberg-${book.id}?lang=${activeLang.code}`}
+                      href={`/courses/${preloaded ? preloaded.slug : `gutenberg-${book.id}`}?lang=${activeLang.code}`}
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 hover:text-stone-900 transition"
                     >
                       <Layers className="w-3 h-3" />

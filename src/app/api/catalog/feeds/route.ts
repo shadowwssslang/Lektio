@@ -174,7 +174,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ items: cached.items, cached: true });
   }
 
-  const allDefs = FEEDS_BY_LANG[shortLang] || FEEDS_BY_LANG.en;
+  const allDefs = FEEDS_BY_LANG[shortLang];
+  if (!allDefs || allDefs.length === 0) {
+    return NextResponse.json({ items: [], lang: shortLang });
+  }
   const targetDefs =
     category === "all" ? allDefs : allDefs.filter((d) => d.category === category);
   const defsToFetch = targetDefs.length > 0 ? targetDefs : allDefs;

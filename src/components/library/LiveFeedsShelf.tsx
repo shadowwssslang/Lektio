@@ -48,13 +48,20 @@ export function LiveFeedsShelf({
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
+    setCategory("all");
+    setItems([]);
+  }, [shortLang]);
+
+  useEffect(() => {
     let active = true;
+    setItems([]);
     async function load() {
       setLoading(true);
       setErrorMsg("");
       try {
         const res = await fetch(
-          `/api/catalog/feeds?lang=${encodeURIComponent(shortLang)}&category=${encodeURIComponent(category)}`
+          `/api/catalog/feeds?lang=${encodeURIComponent(shortLang)}&category=${encodeURIComponent(category)}`,
+          { cache: "no-store" }
         );
         if (!res.ok) throw new Error("Failed");
         const data = await res.json();
@@ -132,7 +139,9 @@ export function LiveFeedsShelf({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
-              {isZh ? "今日全球外刊实时流" : "Live Global Press & Feeds"}
+              {isZh
+                ? `${activeLang.nativeName} · 今日外刊实时流`
+                : `${activeLang.nativeName} · Live Press & Feeds`}
             </h2>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />

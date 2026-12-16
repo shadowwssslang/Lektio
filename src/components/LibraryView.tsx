@@ -896,6 +896,7 @@ export default function LibraryView({
                   />
 
                   <MiniStoriesShelf
+                    key={`mini-${activeLang.code}`}
                     activeLang={activeLang}
                     selectedAccent={selectedAccent}
                     t={t}
@@ -908,6 +909,7 @@ export default function LibraryView({
 
               {(sourceChip === "all" || sourceChip === "live") && (
                 <LiveFeedsShelf
+                  key={`live-${activeLang.code}`}
                   userId={profile.id}
                   activeLang={activeLang}
                   t={t}
@@ -920,6 +922,7 @@ export default function LibraryView({
 
               {(sourceChip === "all" || sourceChip === "youtube") && (
                 <YouTubeShelf
+                  key={`yt-${activeLang.code}`}
                   userId={profile.id}
                   activeLang={activeLang}
                   t={t}
@@ -932,6 +935,7 @@ export default function LibraryView({
 
               {(sourceChip === "all" || sourceChip === "courses") && (
                 <GuidedCoursesShelf
+                  key={`guided-${activeLang.code}`}
                   activeLang={activeLang}
                   t={t}
                   levelRange={levelRange}
@@ -941,6 +945,7 @@ export default function LibraryView({
 
               {((sourceChip === "all" && preferredTopics.has("books")) || sourceChip === "books") && (
                 <BooksCatalogShelf
+                  key={`books-${activeLang.code}`}
                   userId={profile.id}
                   activeLang={activeLang}
                   t={t}
@@ -959,6 +964,7 @@ export default function LibraryView({
                 <>
                   {preferredTopics.has("news") && (
                     <TopicsFeedShelf
+                      key={`topic-news-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
                       t={t}
@@ -970,6 +976,7 @@ export default function LibraryView({
                   )}
                   {preferredTopics.has("food") && (
                     <TopicsFeedShelf
+                      key={`topic-food-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
                       t={t}
@@ -981,6 +988,7 @@ export default function LibraryView({
                   )}
                   {preferredTopics.has("culture") && (
                     <TopicsFeedShelf
+                      key={`topic-culture-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
                       t={t}
@@ -992,6 +1000,7 @@ export default function LibraryView({
                   )}
                   {preferredTopics.has("travel") && (
                     <TopicsFeedShelf
+                      key={`topic-blogs-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
                       t={t}
@@ -1007,6 +1016,7 @@ export default function LibraryView({
                 sourceChip === "culture" ||
                 sourceChip === "blogs" ? (
                 <TopicsFeedShelf
+                  key={`topic-${sourceChip}-${activeLang.code}`}
                   userId={profile.id}
                   activeLang={activeLang}
                   t={t}
@@ -1018,6 +1028,7 @@ export default function LibraryView({
 
               {(sourceChip === "all" || sourceChip === "wikipedia") && (
                 <WikiArticlesShelf
+                  key={`wiki-${activeLang.code}`}
                   userId={profile.id}
                   activeLang={activeLang}
                   t={t}

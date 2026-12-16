@@ -40,12 +40,15 @@ export function YouTubeShelf({
   useEffect(() => {
     let active = true;
     setSelectedChannel("all");
+    setItems([]);
+    setBlockedVideo(null);
     async function load() {
       setLoading(true);
       setErrorMsg("");
       try {
         const res = await fetch(
-          `/api/catalog/youtube-feeds?lang=${encodeURIComponent(shortLang)}`
+          `/api/catalog/youtube-feeds?lang=${encodeURIComponent(shortLang)}`,
+          { cache: "no-store" }
         );
         if (!res.ok) throw new Error("Failed");
         const data = await res.json();
@@ -134,12 +137,14 @@ export function YouTubeShelf({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
           <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
-            {isZh ? "精选外语 YouTube 频道墙" : "Curated YouTube Channels"}
+            {isZh
+              ? `${activeLang.nativeName} · YouTube 频道精选`
+              : `${activeLang.nativeName} · Curated YouTube Channels`}
           </h2>
           <p className="text-xs text-stone-500 mt-1">
             {isZh
-              ? "直连 TED-Ed、Kurzgesagt、BBC Learning English、Dreaming Spanish、Easy French/German/Italian 等优质频道最新视频，点击一键提取字幕进精读器。"
-              : "Latest videos from top native & learner channels — click any video to import its transcript straight into Reader."}
+              ? `实时同步 ${activeLang.nativeName} 优质母语与学习频道最新视频，点击一键提取字幕进精读器。`
+              : `Latest videos from top ${activeLang.nativeName} native & learner channels — click any video to import its transcript straight into Reader.`}
           </p>
         </div>
 
