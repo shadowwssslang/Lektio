@@ -177,18 +177,31 @@ export const TARGET_LANGUAGES: LanguageConfig[] = [
   },
   {
     code: "zh",
-    name: "Chinese (Mandarin)",
-    nativeName: "中文（普通话）",
+    name: "Chinese (Simplified)",
+    nativeName: "中文（简体）",
     flag: "🇨🇳",
     bcp47: "zh-CN",
     voices: [
-      { id: "zh-CN-XiaoxiaoNeural", label: "Xiaoxiao (Mainland)", accent: "CN", gender: "Female" },
-      { id: "zh-CN-YunxiNeural", label: "Yunxi (Mainland)", accent: "CN", gender: "Male" },
-      { id: "zh-TW-HsiaoChenNeural", label: "HsiaoChen (Taiwan)", accent: "TW", gender: "Female" },
+      { id: "zh-CN-XiaoxiaoNeural", label: "晓晓 (普通话)", accent: "CN", gender: "Female" },
+      { id: "zh-CN-YunxiNeural", label: "云希 (普通话)", accent: "CN", gender: "Male" },
     ],
     sampleTitle: "每天十分钟跟读",
     sampleContent:
       "每天花十分钟精读一篇短文，并跟着标准母语发音一句一句地朗读，是提升语感最直接的方法。遇到生词时结合上下文理解，很快就能真正记住。",
+  },
+  {
+    code: "zh-TW",
+    name: "Chinese (Traditional)",
+    nativeName: "中文（繁體）",
+    flag: "🇹🇼",
+    bcp47: "zh-TW",
+    voices: [
+      { id: "zh-TW-HsiaoChenNeural", label: "曉臻 (台灣)", accent: "TW", gender: "Female" },
+      { id: "zh-TW-YunJheNeural", label: "雲哲 (台灣)", accent: "TW", gender: "Male" },
+    ],
+    sampleTitle: "每天十分鐘跟讀",
+    sampleContent:
+      "每天花十分鐘精讀一篇短文，並跟著標準母語發音一句一句地朗讀，是提升語感最直接的方法。遇到生詞時結合上下文理解，很快就能真正記住。",
   },
   {
     code: "zh-HK",

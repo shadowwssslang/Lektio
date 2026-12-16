@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2, RefreshCw } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
+import { getDistinctCoverImage } from "@/lib/coverHelper";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import type { LiveFeedItem } from "@/app/api/catalog/feeds/route";
 import { UIStrings } from "@/lib/i18n";
@@ -40,7 +41,8 @@ export function LiveFeedsShelf({
   onSeeAll,
 }: LiveFeedsShelfProps) {
   const router = useRouter();
-  const shortLang = activeLang.code.split("-")[0];
+  const shortLang =
+    activeLang.code.toLowerCase() === "zh-tw" ? "zh-tw" : activeLang.code.split("-")[0];
   const [category, setCategory] = useState<string>("all");
   const [items, setItems] = useState<LiveFeedItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -213,17 +215,20 @@ export function LiveFeedsShelf({
                 className="group text-left bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col cursor-pointer disabled:opacity-60"
               >
                 <div className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}>
-                  {item.coverUrl && (
-                    <img
-                      src={item.coverUrl}
-                      alt={item.title}
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                      loading="lazy"
-                      onError={(e) => {
+                  <img
+                    src={item.coverUrl || getDistinctCoverImage(`live-${item.id}-${item.title}`)}
+                    alt={item.title}
+                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    loading="lazy"
+                    onError={(e) => {
+                      const fallback = getDistinctCoverImage(`live-fb-${item.id}`);
+                      if (e.currentTarget.src.endsWith(fallback)) {
                         e.currentTarget.style.display = "none";
-                      }}
-                    />
-                  )}
+                      } else {
+                        e.currentTarget.src = fallback;
+                      }
+                    }}
+                  />
                   <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
                     {item.shortLevel}
                   </span>

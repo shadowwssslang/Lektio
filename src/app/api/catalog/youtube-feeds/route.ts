@@ -40,7 +40,14 @@ const CHANNELS_BY_LANG: Record<string, ChannelDef[]> = {
   ],
   zh: [
     { channelId: "UC2fAiRQHRQT9aj9P_ijYeow", name: "Mandarin Corner", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
+    { channelId: "UC5p8WSPGtnSWpeQzXv9F7XQ", name: "Chinese Zero to Hero", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
+    { channelId: "UCAYkj2Fz9EvAe2fGJEGMXnQ", name: "CCTV纪录", level: "Intermediate 2", shortLevel: "Int 2", topic: "Documentary" },
+    { channelId: "UCUGJ-yKqQHl4FSZwUmGpiUg", name: "回形针 PaperClip", level: "Intermediate 2", shortLevel: "Int 2", topic: "Science" },
+  ],
+  "zh-tw": [
     { channelId: "UCMUnInmOkrWN4gof9KlhNmQ", name: "老高與小茉", level: "Intermediate 1", shortLevel: "Int 1", topic: "Culture" },
+    { channelId: "UCuHHKbwC0TWjeqxbqdO-N_g", name: "PanSci 泛科學", level: "Intermediate 2", shortLevel: "Int 2", topic: "Science" },
+    { channelId: "UCiWXd0nmBjlKROwzMyPV-Nw", name: "志祺七七", level: "Intermediate 2", shortLevel: "Int 2", topic: "Culture" },
     { channelId: "UCb3TZ4SD_Ys3j4z0-8o6auA", name: "BBC News 中文", level: "Intermediate 2", shortLevel: "Int 2", topic: "News" },
   ],
   fr: [
@@ -121,7 +128,8 @@ async function fetchChannelFeed(ch: ChannelDef): Promise<YouTubeFeedItem[]> {
 }
 
 export async function GET(req: NextRequest) {
-  const shortLang = (req.nextUrl.searchParams.get("lang") || "en").split("-")[0].toLowerCase();
+  const rawLang = (req.nextUrl.searchParams.get("lang") || "en").toLowerCase();
+  const shortLang = rawLang === "zh-tw" || rawLang === "zh-hant" ? "zh-tw" : rawLang.split("-")[0];
   const cached = CACHE.get(shortLang);
   if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
     return NextResponse.json({ items: cached.items, cached: true });

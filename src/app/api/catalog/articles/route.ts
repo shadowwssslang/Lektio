@@ -14,11 +14,13 @@ const WIKI_HOSTS: Record<string, { host: string; label: string; defaultLevel: Le
   "ru-wiki": { host: "ru.wikipedia.org", label: "Википедия Русский", defaultLevel: "Intermediate 2", shortLevel: "Int 2" },
   "ar-wiki": { host: "ar.wikipedia.org", label: "ويكيبيديا العربية", defaultLevel: "Intermediate 2", shortLevel: "Int 2" },
   "zh-wiki": { host: "zh.wikipedia.org", label: "维基百科", defaultLevel: "Intermediate 2", shortLevel: "Int 2" },
+  "zh-tw-wiki": { host: "zh.wikipedia.org", label: "維基百科（繁體）", defaultLevel: "Intermediate 2", shortLevel: "Int 2" },
 };
 
 function resolveWikiSource(lang: string, requestedSource: string | null): string {
   if (requestedSource && WIKI_HOSTS[requestedSource]) return requestedSource;
   if (lang === "en") return "simple-en";
+  if (lang === "zh-tw") return "zh-tw-wiki";
   const candidate = `${lang}-wiki`;
   if (WIKI_HOSTS[candidate]) return candidate;
   return "simple-en";
@@ -130,7 +132,8 @@ function cleanWikipediaExtract(raw: string, maxWords = 1600): string {
 export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   try {
-    const lang = (searchParams.get("lang") || "en").split("-")[0].toLowerCase();
+    const rawLang = (searchParams.get("lang") || "en").toLowerCase();
+    const lang = rawLang === "zh-tw" || rawLang === "zh-hant" ? "zh-tw" : rawLang.split("-")[0];
     const requestedSource = searchParams.get("source");
     const source = resolveWikiSource(lang, requestedSource);
     const meta = WIKI_HOSTS[source];

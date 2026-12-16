@@ -29,7 +29,8 @@ export function YouTubeShelf({
   onSeeAll,
 }: YouTubeShelfProps) {
   const router = useRouter();
-  const shortLang = activeLang.code.split("-")[0];
+  const shortLang =
+    activeLang.code.toLowerCase() === "zh-tw" ? "zh-tw" : activeLang.code.split("-")[0];
   const [items, setItems] = useState<YouTubeFeedItem[]>([]);
   const [selectedChannel, setSelectedChannel] = useState<string>("all");
   const [loading, setLoading] = useState(true);

@@ -21,9 +21,16 @@ const PRELOADED_BOOKS = preloadedBooksRaw as PreloadedBookCourse[];
 const PRELOADED_ARTICLES = preloadedArticlesRaw as PreloadedArticle[];
 const PRELOADED_TOPICS = preloadedTopicsRaw as TopicArticleItem[];
 
+function normalizeCatalogLang(langCode: string): string {
+  const lower = langCode.toLowerCase();
+  if (lower === "zh-tw" || lower === "zh-hant") return "zh-TW";
+  if (lower === "zh-hk") return "zh-HK";
+  return lower.split("-")[0];
+}
+
 export function getPreloadedBooksForLang(langCode: string): PreloadedBookCourse[] {
-  const shortLang = langCode.split("-")[0].toLowerCase();
-  return PRELOADED_BOOKS.filter((b) => b.language_code === shortLang);
+  const norm = normalizeCatalogLang(langCode);
+  return PRELOADED_BOOKS.filter((b) => b.language_code === norm);
 }
 
 export function getPreloadedBookBySlug(slug: string): PreloadedBookCourse | null {
@@ -53,9 +60,9 @@ export function getPreloadedArticlesForLang(
   langCode: string,
   source?: string
 ): PreloadedArticle[] {
-  const shortLang = langCode.split("-")[0].toLowerCase();
+  const norm = normalizeCatalogLang(langCode);
   return PRELOADED_ARTICLES.filter(
-    (a) => a.language === shortLang && (!source || a.source === source)
+    (a) => a.language === norm && (!source || a.source === source)
   );
 }
 
@@ -67,8 +74,8 @@ export function getPreloadedTopicsForLang(
   langCode: string,
   category?: TopicCategory | "all"
 ): TopicArticleItem[] {
-  const shortLang = langCode.split("-")[0].toLowerCase();
+  const norm = normalizeCatalogLang(langCode);
   return PRELOADED_TOPICS.filter(
-    (t) => t.language === shortLang && (!category || category === "all" || t.category === category)
+    (t) => t.language === norm && (!category || category === "all" || t.category === category)
   );
 }

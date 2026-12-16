@@ -50,6 +50,14 @@ const FEEDS_BY_LANG: Record<string, FeedSourceDef[]> = {
     { url: "https://www.ithome.com/rss/", source: "IT之家", category: "tech", level: "Intermediate 1", shortLevel: "Int 1" },
     { url: "https://www.gcores.com/rss", source: "机核网", category: "culture", level: "Intermediate 1", shortLevel: "Int 1" },
   ],
+  "zh-tw": [
+    { url: "https://feeds.bbci.co.uk/zhongwen/trad/rss.xml", source: "BBC 中文繁體", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://feeds.feedburner.com/TheNewsLens", source: "關鍵評論網", category: "culture", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://feeds.feedburner.com/rsscna/intworld", source: "中央社國際", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://feeds.feedburner.com/rsscna/technology", source: "中央社科技", category: "tech", level: "Intermediate 2", shortLevel: "Int 2" },
+    { url: "https://feeds.feedburner.com/rsscna/culture", source: "中央社文化", category: "culture", level: "Intermediate 1", shortLevel: "Int 1" },
+    { url: "https://pansci.asia/feed", source: "PanSci 泛科學", category: "science", level: "Intermediate 2", shortLevel: "Int 2" },
+  ],
   fr: [
     { url: "https://www.france24.com/fr/rss", source: "France 24", category: "news", level: "Intermediate 2", shortLevel: "Int 2" },
     { url: "https://www.france24.com/fr/culture/rss", source: "France 24 Culture", category: "culture", level: "Intermediate 2", shortLevel: "Int 2" },
@@ -94,15 +102,22 @@ const FEEDS_BY_LANG: Record<string, FeedSourceDef[]> = {
 const CACHE = new Map<string, { ts: number; items: LiveFeedItem[] }>();
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
-function decodeXmlEntities(str: string): string {
+function decodeHtmlEntities(str: string): string {
   return str
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/<[^>]+>/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ");
+}
+
+function decodeXmlEntities(str: string): string {
+  // Decode entities first (including double-escaped HTML like &lt;p&gt;), then strip all HTML tags cleanly
+  const unescaped = decodeHtmlEntities(decodeHtmlEntities(str));
+  return unescaped
+    .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -114,11 +129,12 @@ function extractTag(block: string, tag: string): string {
 }
 
 function extractCover(block: string): string | null {
+  const decoded = decodeHtmlEntities(block);
   const mediaMatch =
-    /<media:thumbnail[^>]+url=["']([^"']+)["']/i.exec(block) ||
-    /<media:content[^>]+url=["']([^"']+)["']/i.exec(block) ||
-    /<enclosure[^>]+url=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i.exec(block) ||
-    /<img[^>]+src=["']([^"']+)["']/i.exec(block);
+    /<media:thumbnail[^>]+url=["']([^"']+)["']/i.exec(decoded) ||
+    /<media:content[^>]+url=["']([^"']+)["']/i.exec(decoded) ||
+    /<enclosure[^>]+url=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i.exec(decoded) ||
+    /<img[^>]+src=["'](https?:\/\/[^"']+)["']/i.exec(decoded);
   return mediaMatch ? mediaMatch[1].replace(/&amp;/g, "&") : null;
 }
 
@@ -165,7 +181,8 @@ async function fetchOneRss(def: FeedSourceDef): Promise<LiveFeedItem[]> {
 }
 
 export async function GET(req: NextRequest) {
-  const shortLang = (req.nextUrl.searchParams.get("lang") || "en").split("-")[0].toLowerCase();
+  const rawLang = (req.nextUrl.searchParams.get("lang") || "en").toLowerCase();
+  const shortLang = rawLang === "zh-tw" || rawLang === "zh-hant" ? "zh-tw" : rawLang.split("-")[0];
   const category = (req.nextUrl.searchParams.get("category") || "all").toLowerCase();
   const cacheKey = `${shortLang}:${category}`;
 

@@ -1,6 +1,7 @@
 import { ENGLISH_GRADED_COURSES } from "./gradedCoursesEn";
 import { SPANISH_GRADED_COURSES } from "./gradedCoursesEs";
 import { CHINESE_GRADED_COURSES } from "./gradedCoursesZh";
+import { TRADITIONAL_CHINESE_GRADED_COURSES } from "./gradedCoursesZhTw";
 import { JAPANESE_GRADED_COURSES } from "./gradedCoursesJa";
 import { getLanguageConfig } from "./languages";
 import { getPreloadedBookBySlug, getPreloadedBooksForLang } from "./preloadedCatalog";
@@ -20,6 +21,7 @@ export function getGradedCoursesForLang(langCode: string): CourseRecord[] {
   if (langCode === "en") return ENGLISH_GRADED_COURSES;
   if (langCode === "es") return SPANISH_GRADED_COURSES;
   if (langCode === "zh") return CHINESE_GRADED_COURSES;
+  if (langCode === "zh-TW") return TRADITIONAL_CHINESE_GRADED_COURSES;
   if (langCode === "ja") return JAPANESE_GRADED_COURSES;
   return [];
 }

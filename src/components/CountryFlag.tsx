@@ -11,6 +11,7 @@ const LANG_TO_COUNTRY: Record<string, string> = {
   de: "de",
   ko: "kr",
   zh: "cn",
+  "zh-TW": "tw",
   "zh-HK": "hk",
   it: "it",
   pt: "br",

@@ -30,11 +30,16 @@ export function WikiArticlesShelf({
   expanded = false,
 }: WikiArticlesShelfProps) {
   const router = useRouter();
-  const shortLang = activeLang.code.split("-")[0];
+  const shortLang =
+    activeLang.code.toLowerCase() === "zh-tw" ? "zh-TW" : activeLang.code.split("-")[0];
   const isZh = t.chipAll === "全部";
 
   const defaultSourceForLang =
-    shortLang === "en" ? "simple-en" : `${shortLang}-wiki`;
+    shortLang === "en"
+      ? "simple-en"
+      : shortLang === "zh-TW"
+        ? "zh-tw-wiki"
+        : `${shortLang}-wiki`;
   const [source, setSource] = useState<string>(defaultSourceForLang);
   const [remoteArticles, setRemoteArticles] = useState<CatalogArticleItem[]>([]);
   const [shuffleSeed, setShuffleSeed] = useState<number>(0);
@@ -45,7 +50,13 @@ export function WikiArticlesShelf({
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    setSource(shortLang === "en" ? "simple-en" : `${shortLang}-wiki`);
+    setSource(
+      shortLang === "en"
+        ? "simple-en"
+        : shortLang === "zh-TW"
+          ? "zh-tw-wiki"
+          : `${shortLang}-wiki`
+    );
     setQuery("");
     setSubmittedQuery("");
     setShuffleSeed(0);
