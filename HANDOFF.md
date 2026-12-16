@@ -1,19 +1,27 @@
 # Lektio — Project Handoff
 
-- **Updated**: 2026-12-16 17:45
-- **Live URL**: `https://lektio-7218.netlify.app`
+- **Updated**: 2026-12-16 20:32
+- **Live URL**: `https://lektio-7218.netlify.app` (Netlify free credits paused; ready to deploy to VPS via Docker + Caddy)
 - **Repo**: `https://github.com/shadowwssslang/Lektio.git`
 - **Backend**: Supabase (`https://dmgfgabeofileegxahip.supabase.co`)
 
-## Latest Milestone: 4-Language Content Catalog Expansion (ZH / EN / ES / JA)
-- **Graded Original Courses**: Added 3 Chinese series (`src/lib/gradedCoursesZh.ts`, 15 chapters) & 3 Japanese series (`src/lib/gradedCoursesJa.ts`, 15 chapters), wired into `src/lib/gradedCourses.ts`.
-- **Public-Domain Classics (`src/data/preloadedBooks.json`, 58 books total, 5.55 MB)**:
-  - `en`: 27 books (fixed *Little Women* to 12 ch + added *Jane Eyre*, *Wuthering Heights*, *20,000 Leagues under the Sea*, *Huckleberry Finn*, *The Jungle Book*, *White Fang*)
-  - `es`: 12 books (+8 classics: *Niebla*, *Leyendas*, *Doña Perfecta*, *El sombrero de tres picos*, *Trafalgar*, *Pepita Jiménez*, *La Regenta*, *Fábulas en verso*)
-  - `zh`: 10 books (Simplified Chinese converted: 《呐喊》《朝花夕拾》、四大名著精选、《儒林外史》《老残游记》《论语》《道德经》)
-  - `ja`: 9 books (Aozora Bunko modern orthography: 《走れメロス》《ごん狐》《蜘蛛の糸》《羅生門》《鼻》《注文の多い料理店》《銀河鉄道の夜》《坊っちゃん》《こころ》)
-- **Wikipedia Deep Articles (`src/data/preloadedArticles.json`, 120 articles)**: `en` 49 (fixed 28 missing `language` fields), `es` 24, `ja` 24, `zh` 23.
-- **Curated Topics (`src/data/preloadedTopics.json`, 44 articles)**: `en` 16, `es` 12, `zh` 8, `ja` 8.
-- **Live Feeds & YouTube (`feeds/route.ts`, `youtube-feeds/route.ts`, `articles/route.ts`, `books/route.ts`)**: All verified HTTP 200 across ZH/JA/ES/EN; replaced dead JA YouTube channel ID; fixed language-switch shelf reset & ZH/JA preloaded wiki unlock.
-- **Chinese Pinyin & Japanese Furigana Ruby Toggles**: Added `pinyin-pro` (client-side Mandarin Pinyin) + `/api/furigana` (`kuromoji` morphological analyzer + okurigana splitting + `localStorage` caching), with quick toggle button (`拼` / `仮名`) next to `Aa` and synced in `ReaderSettingsPopover`.
-- **Build**: `npm.cmd run build` passed with 0 errors.
+## Latest Completed Milestones
+0. **VPS Production Deployment Kit (Docker + Caddy + One-Click Script)**:
+   - Enabled conditional `output: "standalone"` in `next.config.ts` (`DOCKER_BUILD=1`), verified 0-error local standalone build.
+   - Added `Dockerfile` (Node 20 Alpine multi-stage, injects `NEXT_PUBLIC_SUPABASE_*` build args, bundles `kuromoji/dict`), `.dockerignore`, `docker-compose.yml`, `deploy/Caddyfile` (works with bare IP `:80` or auto-HTTPS domain), `deploy/vps-deploy.sh` (auto 2GB Swap + `.env.production` check + `git pull` + `docker compose up -d --build`), `deploy/VPS_DEPLOY.md`, and `.gitattributes` (`*.sh` LF).
+1. **Full Audit & P0–P3 Hardening (`9c7bc49`)**:
+   - Unified **Blue + Yellow + Total unknown rate badge** (`VocabRateBadge.tsx`) across every library shelf (Imported Courses, Guided Courses, Mini Stories, Books, Wiki, Topics, Podcasts, Live Press, YouTube), fixed `My Imported Courses` showing `0 lessons`, fixed `vocabMap` missing in expanded tabs, fixed Pin shelf alignment & double borders.
+   - Data safety: added `updateVocabStatusOnly` so SWR snapshots never wipe cloud meanings; fixed `bulkMarkWordsKnown` preserving meanings + batching + error checks; added `deleteLesson` confirmation + snapshot sync; added `deleteVocabItem` & JSON vocab backup export.
+   - Reader & SRS: fixed lookup race condition, phrase selection click conflict & `is_phrase` preservation, SRS immutable session snapshot + `cardsPerSession` + completion screen + CJK cloze + Ignored (`-1`) filter restore, mobile `<640px` Page Mode controls, live playbackRate sync + `speechSynthesis.cancel()`, `audioGenerator.ts` `AbortController` + 24-entry LRU IndexedDB cache + ObjectURL cleanup, reading position & vocab Notes persistence, and Reader header/popover `z-index` stacking fix (`319f681`).
+   - Multi-lang & API security: fixed non-EN/ES random Wiki 404, CJK EPUB/Gutenberg chapter word-count filter, `zh-TW` truncation bugs, Cantonese Pinyin guard; added SSRF & 4MB guard in `/api/import/url`, timeouts in `/api/tts` & `/api/ai/lesson`, cleaned `extension/README.md` & rebuilt `Lektio-Importer-v1.2.0.zip`.
+2. **Invite-Only Private Reading Circles & Modernized Homepage (`49f596d`, `a66d58f`, `a510f4c`, `17f48cb`)**:
+   - Added `supabase/circles.sql` (strict RLS: `circles`, `circle_members`, `circle_courses`, `is_circle_member`, `join_circle_by_code`), `src/lib/circles.ts`, `PrivateCircleShelf.tsx`, one-click & bulk share from `ImportedShelf.tsx`, automatic category shelves (Fantasy/Sci-Fi, Mystery, Graded Readers, Podcasts, Biography, Modern Fiction), and Circle-exclusive items in `SmartRecommendView.tsx`.
+   - De-antiqued homepage: moved Classic Books & Wiki to bottom; removed vintage book/wiki covers from `coverHelper.ts`; added 4 modern graded English series (*Flat 4B*, *Midnight Ramen & Rain*, *The Girl on the 8:15 Train*, *Startup Nights in San Francisco*); added *Speak English With Vanessa* & *English with Lucy* to YouTube feeds.
+3. **420px Word Card, Free Multi-Dictionary Aggregation & BYOK V2.0 Auto-Preprocessing (`76822ba`)**:
+   - Added `src/lib/aiLookupConfig.ts` (BYOK Gemini/DeepSeek/OpenAI local config + built-in V2.0 Dual-Track Spec prompt + V2.0 upgraded tracker).
+   - Upgraded `/api/lookup` to aggregate free dictionaries in parallel (Youdao, Google `dt=bd`, Free Dictionary EN-EN, Wiktionary, Jisho) + custom BYOK AI API proxy with proper-noun `skip` detection.
+   - Upgraded `WordInspectorPanel.tsx` (`420px` width, language switcher inside Meanings expanded view, clickable multi-dictionary entries, `✨ AI` button, V2.0 lesson preprocessing bar), `ReaderView.tsx` (auto-run / one-click V2.0 lesson preprocessing creating Status 1 cards + Notes), `VocabAndStats.tsx` (V2.0 batch upgrade), and `SettingsView.tsx` (`✨ Custom AI & Prompt` tab).
+
+## Next Optional Steps
+1. Run `supabase/circles.sql` once in Supabase SQL Editor to activate cloud Private Circles.
+2. Optional: bind custom domain to Netlify for direct mainland China access & split 9.1MB static JSONs into `public/data/` for faster mobile first load.

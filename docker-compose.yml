@@ -1,0 +1,40 @@
+services:
+  lektio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+    container_name: lektio-app
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: lektio-caddy
+    restart: unless-stopped
+    depends_on:
+      - lektio
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # 无域名时默认 ":80" 直接用 http://你的VPS_IP 访问；
+      # 绑域名时在 .env.production 设置 SITE_ADDRESS=lektio.yourdomain.com 即可自动签发免费 HTTPS
+      - SITE_ADDRESS=${SITE_ADDRESS:-:80}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,12 @@
+{$SITE_ADDRESS::80} {
+	encode gzip zstd
+
+	# Allow large EPUB / course uploads
+	request_body {
+		max_size 50MB
+	}
+
+	reverse_proxy lektio:3000 {
+		flush_interval -1
+	}
+}
