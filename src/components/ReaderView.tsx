@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { CountryFlag, getEditorialCover } from "@/components/CountryFlag";
 import { BrandLogo } from "@/components/BrandLogo";
+import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
 import { BottomAudioBar, ReaderMode } from "@/components/reader/BottomAudioBar";
 import { InlineWordPopup } from "@/components/reader/InlineWordPopup";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
@@ -1492,6 +1493,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       onClick={() => setInlineAnchor(null)}
       className={`h-screen overflow-hidden flex flex-col ${theme.bg} ${theme.text} transition-colors`}
     >
+      <ZhTwAutoConvert active={profile.ui_locale === "zh-TW"} />
       {/* Exact LingQ Top Bar: Logo + Mini Cover + Title/Source | Streak+Coins + Flag+Known */}
       <header className="shrink-0 z-40 relative px-4 sm:px-5 h-13 flex items-center justify-between gap-3 bg-inherit">
         <div className="flex items-center gap-3 min-w-0">
@@ -2076,7 +2078,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               </button>
             </div>
           ) : (
-            <article className={`w-full py-2 ${pageWidthClass}`}>
+            <article data-no-zhtw="true" className={`w-full py-2 ${pageWidthClass}`}>
               {/* Exact LingQ Page Mode Top Thin Progress Bar */}
               {mode === "page" && (
                 <div className="w-full h-[2.5px] rounded-full bg-black/[0.12] overflow-hidden mb-6">
@@ -2505,6 +2507,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 }}
                 onChangeUILocale={async (locale) => {
                   await updateUserPreferences(profile.id, { ui_locale: locale });
+                  if (typeof window !== "undefined") window.location.reload();
                 }}
                 onChangeDailyGoal={(coins) => {
                   setActivity(setDailyGoal(profile.id, lesson.language_code, coins));

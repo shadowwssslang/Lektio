@@ -42,6 +42,7 @@ import { PrivateCircleShelf } from "@/components/library/PrivateCircleShelf";
 import { NavTab, SidebarRail } from "@/components/library/SidebarRail";
 import { SmartRecommendView } from "@/components/library/SmartRecommendView";
 import { TopHeaderBar } from "@/components/library/TopHeaderBar";
+import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
 import { TopicsFeedShelf } from "@/components/library/TopicsFeedShelf";
 import { VocabListView, StatsView } from "@/components/library/VocabAndStats";
 import { WikiArticlesShelf } from "@/components/library/WikiArticlesShelf";
@@ -759,6 +760,7 @@ export default function LibraryView({
 
   return (
     <div dir={isRtlUI ? "rtl" : "ltr"} className="min-h-screen flex bg-white text-stone-950">
+      <ZhTwAutoConvert active={effectiveUiLocale === "zh-TW" || profile.ui_locale === "zh-TW"} />
       <SidebarRail
         profile={profile}
         t={t}
