@@ -11,6 +11,7 @@ import {
   Spectral,
 } from "next/font/google";
 import "./globals.css";
+import { DomTranslateGuard } from "@/components/DomTranslateGuard";
 
 const lora = Lora({ subsets: ["latin"], variable: "--font-lora", display: "swap" });
 const rubik = Rubik({ subsets: ["latin"], variable: "--font-rubik", display: "swap" });
@@ -63,6 +64,9 @@ export const metadata: Metadata = {
   title: "Lektio — Immersive Reading & Native Shadowing",
   description:
     "Multi-user, multi-language immersive reading, 5-level vocabulary tracking, and standard native-accent sentence shadowing.",
+  other: {
+    google: "notranslate",
+  },
 };
 
 export default function RootLayout({
@@ -71,8 +75,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={fontVars}>
-      <body className="min-h-screen bg-white text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-950">
+    <html lang="zh-CN" translate="no" className={`notranslate ${fontVars}`}>
+      <body className="min-h-screen bg-white text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-950 notranslate">
+        <DomTranslateGuard />
         {children}
       </body>
     </html>
