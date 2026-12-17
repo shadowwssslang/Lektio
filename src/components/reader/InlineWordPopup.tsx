@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { parseFrameworkNote } from "@/lib/aiLookupConfig";
 import { UIStrings } from "@/lib/i18n";
-import { UILocale, VocabStatus } from "@/lib/types";
+import { DictionaryCandidate, UILocale, VocabStatus } from "@/lib/types";
 
 interface InlineWordPopupProps {
   anchor: { x: number; y: number };
@@ -23,6 +23,7 @@ interface InlineWordPopupProps {
   phonetic: string;
   meaning: string;
   grammarNote: string;
+  dictionaries?: DictionaryCandidate[];
   status: VocabStatus;
   uiLocale: UILocale;
   lookupLoading: boolean;
@@ -48,6 +49,7 @@ export function InlineWordPopup({
   phonetic,
   meaning,
   grammarNote,
+  dictionaries = [],
   status,
   uiLocale,
   lookupLoading,
@@ -283,111 +285,167 @@ export function InlineWordPopup({
           </div>
         )}
 
-        {parsed.coreFramework ? (
-          <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3.5 py-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700/90 dark:text-amber-400 mb-1">
-              {isZh ? "大框架 · Core Concept" : "Core Concept"}
-            </div>
-            <p className="text-[13px] leading-relaxed font-medium text-[#222222] dark:text-[#EAEAEA]">
-              {parsed.coreFramework}
-            </p>
+        {lookupMode === "dictionary" ? (
+          <div className="space-y-2.5">
+            {lookupLoading ? (
+              <div className="flex items-center gap-2 py-4 justify-center text-xs text-stone-400">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>{isZh ? "正在查询多本权威词典…" : "Searching dictionaries…"}</span>
+              </div>
+            ) : dictionaries.length > 0 ? (
+              dictionaries.map((dict) => (
+                <div
+                  key={dict.source}
+                  className="rounded-xl bg-white/80 dark:bg-stone-800/70 border border-stone-200/80 dark:border-stone-700 p-2.5 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                      {dict.label}
+                    </span>
+                    {dict.phonetic && (
+                      <span className="text-[10px] font-mono text-stone-400">{dict.phonetic}</span>
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    {dict.entries.slice(0, 4).map((entry, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => onMeaningChange(entry)}
+                        title={isZh ? "点击选用此词典释义" : "Click to use this meaning"}
+                        className="w-full text-left rounded-lg px-2 py-1 text-[12px] leading-snug text-stone-700 dark:text-stone-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:text-emerald-900 dark:hover:text-emerald-200 transition cursor-pointer"
+                      >
+                        {entry}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-stone-100/70 dark:bg-stone-800/50 px-3 py-2.5">
+                <span className="text-[12px] text-stone-500 dark:text-stone-400">
+                  {isZh ? "暂未查到该词的词典释义，可点击右侧重试。" : "No dictionary entries found."}
+                </span>
+                <button
+                  type="button"
+                  onClick={onRunLookup}
+                  disabled={lookupLoading}
+                  className="px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-semibold cursor-pointer shrink-0 transition"
+                >
+                  {isZh ? "重查词典" : "Retry"}
+                </button>
+              </div>
+            )}
           </div>
-        ) : null}
+        ) : (
+          <>
+            {parsed.coreFramework ? (
+              <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3.5 py-2.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700/90 dark:text-amber-400 mb-1">
+                  {isZh ? "大框架 · Core Concept" : "Core Concept"}
+                </div>
+                <p className="text-[13px] leading-relaxed font-medium text-[#222222] dark:text-[#EAEAEA]">
+                  {parsed.coreFramework}
+                </p>
+              </div>
+            ) : null}
 
-        {parsed.branches.length > 0 ? (
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {isZh ? "自然分支" : "Natural Branches"}
-            </div>
-            <ul className="space-y-1">
-              {parsed.branches.map((br, idx) => {
-                const active = isCurrentContextBranch(br);
-                return (
-                  <li
-                    key={idx}
-                    className={`rounded-lg px-2.5 py-1.5 text-[12.5px] leading-snug flex items-start gap-2 ${
-                      active
-                        ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-semibold border border-emerald-200/80 dark:border-emerald-800/50"
-                        : "text-stone-700 dark:text-stone-300"
-                    }`}
-                  >
-                    <span
-                      className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
-                        active ? "bg-emerald-600 dark:bg-emerald-400" : "bg-stone-300 dark:bg-stone-600"
-                      }`}
-                    />
-                    <span>{br}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : null}
+            {parsed.branches.length > 0 ? (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                  {isZh ? "自然分支" : "Natural Branches"}
+                </div>
+                <ul className="space-y-1">
+                  {parsed.branches.map((br, idx) => {
+                    const active = isCurrentContextBranch(br);
+                    return (
+                      <li
+                        key={idx}
+                        className={`rounded-lg px-2.5 py-1.5 text-[12.5px] leading-snug flex items-start gap-2 ${
+                          active
+                            ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-semibold border border-emerald-200/80 dark:border-emerald-800/50"
+                            : "text-stone-700 dark:text-stone-300"
+                        }`}
+                      >
+                        <span
+                          className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                            active ? "bg-emerald-600 dark:bg-emerald-400" : "bg-stone-300 dark:bg-stone-600"
+                          }`}
+                        />
+                        <span>{br}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
 
-        {parsed.extraNote ? (
-          <div className="rounded-lg bg-stone-100/80 dark:bg-stone-800/60 px-3 py-2 text-[12px] text-stone-600 dark:text-stone-300 leading-relaxed">
-            {parsed.extraNote}
-          </div>
-        ) : null}
+            {parsed.extraNote ? (
+              <div className="rounded-lg bg-stone-100/80 dark:bg-stone-800/60 px-3 py-2 text-[12px] text-stone-600 dark:text-stone-300 leading-relaxed">
+                {parsed.extraNote}
+              </div>
+            ) : null}
 
-        {parsed.rawFallback ? (
-          <div className="rounded-xl bg-stone-100/80 dark:bg-stone-800/60 px-3 py-2 text-[12px] text-stone-700 dark:text-stone-300 whitespace-pre-wrap leading-relaxed">
-            {parsed.rawFallback}
-          </div>
-        ) : null}
+            {parsed.rawFallback ? (
+              <div className="rounded-xl bg-stone-100/80 dark:bg-stone-800/60 px-3 py-2 text-[12px] text-stone-700 dark:text-stone-300 whitespace-pre-wrap leading-relaxed">
+                {parsed.rawFallback}
+              </div>
+            ) : null}
 
-        {!hasFramework && (
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-stone-100/70 dark:bg-stone-800/50 px-3 py-2.5">
-            <span className="text-[12px] text-stone-500 dark:text-stone-400">
-              {isZh
-                ? "简单词无需复杂展开；如为多义词可点右侧生成大框架。"
-                : "Simple word — no extra breakdown needed. Generate framework if polysemous."}
-            </span>
-            <button
-              type="button"
-              onClick={onRunLookup}
-              disabled={lookupLoading}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold cursor-pointer shrink-0 transition"
-            >
-              {lookupLoading ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <Sparkles className="w-3 h-3" />
-              )}
-              {isZh ? "生成大框架" : "Framework"}
-            </button>
-          </div>
-        )}
+            {!hasFramework && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-stone-100/70 dark:bg-stone-800/50 px-3 py-2.5">
+                <span className="text-[12px] text-stone-500 dark:text-stone-400">
+                  {isZh
+                    ? "简单词无需复杂展开；如为多义词可点右侧生成大框架。"
+                    : "Simple word — no extra breakdown needed. Generate framework if polysemous."}
+                </span>
+                <button
+                  type="button"
+                  onClick={onRunLookup}
+                  disabled={lookupLoading}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold cursor-pointer shrink-0 transition"
+                >
+                  {lookupLoading ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                  {isZh ? "生成大框架" : "Framework"}
+                </button>
+              </div>
+            )}
 
-        {hasFramework && (
-          <div className="flex items-center justify-between pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                const next = window.prompt(
-                  isZh ? "编辑笔记 / 大框架内容：" : "Edit framework note:",
-                  grammarNote
-                );
-                if (next !== null) onNoteChange(next);
-              }}
-              className="text-[11px] text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
-            >
-              {isZh ? "微调笔记" : "Edit note"}
-            </button>
-            <button
-              type="button"
-              onClick={onRunLookup}
-              disabled={lookupLoading}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-            >
-              {lookupLoading ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <Sparkles className="w-3 h-3" />
-              )}
-              {isZh ? "重新生成大框架" : "Refresh"}
-            </button>
-          </div>
+            {hasFramework && (
+              <div className="flex items-center justify-between pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = window.prompt(
+                      isZh ? "编辑笔记 / 大框架内容：" : "Edit framework note:",
+                      grammarNote
+                    );
+                    if (next !== null) onNoteChange(next);
+                  }}
+                  className="text-[11px] text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
+                >
+                  {isZh ? "微调笔记" : "Edit note"}
+                </button>
+                <button
+                  type="button"
+                  onClick={onRunLookup}
+                  disabled={lookupLoading}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  {lookupLoading ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                  {isZh ? "重新生成大框架" : "Refresh"}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 

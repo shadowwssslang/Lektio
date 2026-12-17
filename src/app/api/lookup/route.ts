@@ -249,6 +249,8 @@ export async function POST(req: NextRequest) {
     const targetLang = String(body.targetLang || "en");
     const uiLocale = String(body.uiLocale || "zh-CN");
     const useAi = body.useAi !== false;
+    const bodyPromptTemplate =
+      typeof body.promptTemplate === "string" ? body.promptTemplate.trim() : "";
     const customAi = body.customAi as
       | { baseUrl?: string; apiKey?: string; model?: string; promptTemplate?: string }
       | undefined;
@@ -301,15 +303,21 @@ export async function POST(req: NextRequest) {
     const aiPromise =
       useAi && effectiveApiKey
         ? (async (): Promise<Partial<LookupResult> | null> => {
-            const prompt = renderCustomPrompt(
-              customAi?.promptTemplate?.trim() || CORE_FRAMEWORK_PROMPT_TEMPLATE,
-              {
-                word: term,
-                sentence,
-                targetLang: `${langConfig.name} (${targetLang})`,
-                meaningLang: `${uiLangName} (${uiLocale})`,
-              }
-            );
+            const activeTemplate =
+              customAi?.promptTemplate?.trim() ||
+              bodyPromptTemplate ||
+              CORE_FRAMEWORK_PROMPT_TEMPLATE;
+            const prompt = renderCustomPrompt(activeTemplate, {
+              word: term,
+              sentence,
+              targetLang: `${langConfig.name} (${targetLang})`,
+              meaningLang: `${uiLangName} (${uiLocale})`,
+            });
+            const isExplicitEnEn =
+              /english-to-english|everyday english/i.test(activeTemplate);
+            const systemRule = isExplicitEnEn
+              ? "You are a precise learner's dictionary. Always return strictly valid JSON matching the requested schema."
+              : `You are a precise language learning dictionary. CRITICAL RULE: Unless the user template explicitly asks for another language, ALL output text (context_meaning, meaning, core_framework, branches, extra_note, grammarNote) MUST be written strictly in ${uiLangName} (${uiLocale}). Never reply in English when the explanation language is ${uiLangName}. Always return strictly valid JSON.`;
 
             try {
               const aiRes = await fetch(`${effectiveBaseUrl}/chat/completions`, {
@@ -322,7 +330,10 @@ export async function POST(req: NextRequest) {
                 body: JSON.stringify({
                   model: effectiveModel,
                   temperature: 0.2,
-                  messages: [{ role: "user", content: prompt }],
+                  messages: [
+                    { role: "system", content: systemRule },
+                    { role: "user", content: prompt },
+                  ],
                   response_format: { type: "json_object" },
                 }),
               });

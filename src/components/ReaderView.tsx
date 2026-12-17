@@ -875,7 +875,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       body: JSON.stringify({
         sentence: s.text,
         targetLang: lesson.language_code,
-        uiLocale: getEffectiveTranslationLocale(profile, lesson.language_code),
+        uiLocale: lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code),
       }),
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -890,7 +890,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     return () => {
       active = false;
     };
-  }, [showTranslation, activeSentenceIdx, sentences, translations, lesson.language_code, profile]);
+  }, [showTranslation, activeSentenceIdx, sentences, translations, lesson.language_code, profile, lookupLocaleOverride]);
 
   async function handleAiLessonTransform(modeType: "simplify" | "regenerate") {
     showToast(modeType === "simplify" ? "AI simplifying lesson..." : "AI generating variation...");
@@ -1160,6 +1160,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           targetLang: lesson.language_code,
           uiLocale: targetLookupLocale,
           useAi: shouldUseAi,
+          promptTemplate: shouldUseAi ? resolveActivePromptTemplate(customAiCfg) : undefined,
           customAi:
             shouldUseAi && aiReady
               ? {
@@ -1250,9 +1251,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     setMeaningInput(existing?.meaning || "");
     setPhoneticInput(existing?.phonetic || "");
     setGrammarNote(readSavedVocabNote(token.normalized));
+    setLookupDictionaries([]);
 
     playNativeTTS(token.text, `word-${token.normalized}`);
-    if (!existing?.meaning) {
+    if (!existing?.meaning || lookupMode === "dictionary") {
       await runContextualLookup(token.text, sentenceText);
     }
   }
@@ -1262,6 +1264,26 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (!selectedToken) return;
       const { token, sentenceText, isPhrase } = selectedToken;
       const prevStatus: VocabStatus = vocabMap[token.normalized]?.status ?? 0;
+      const isZh = profile.ui_locale.startsWith("zh");
+
+      if (status === -1) {
+        const saved = await upsertVocabItem(profile.id, {
+          language_code: lesson.language_code,
+          term: token.text,
+          normalized_term: token.normalized,
+          is_phrase: Boolean(isPhrase),
+          status: -1,
+          meaning: "",
+          phonetic: "",
+          context_sentence: sentenceText,
+        });
+        setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+        setInlineAnchor(null);
+        setSelectedToken(null);
+        showToast(isZh ? "已忽略该词 ✓" : "Ignored ✓");
+        return;
+      }
+
       writeSavedVocabNote(token.normalized, grammarNote);
       const saved = await upsertVocabItem(profile.id, {
         language_code: lesson.language_code,
@@ -1275,15 +1297,21 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       });
       setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
 
+      if (status === 5) {
+        setInlineAnchor(null);
+      }
+
       const coinsEarned = computeTransitionCoins(prevStatus, status);
       if (coinsEarned > 0) {
         setActivity(awardCoins(profile.id, lesson.language_code, coinsEarned));
         showToast(`+${coinsEarned} 🪙`);
+      } else if (status === 5) {
+        showToast(isZh ? "已标为已知 ✓" : "Marked Known ✓");
       } else {
         showToast(`${t.saveWord} ✓`);
       }
     },
-    [lesson.language_code, meaningInput, phoneticInput, profile.id, selectedToken, t.saveWord, vocabMap]
+    [grammarNote, lesson.language_code, meaningInput, phoneticInput, profile.id, profile.ui_locale, selectedToken, showToast, t.saveWord, vocabMap]
   );
 
   const togglePrimaryAudio = useCallback(() => {
@@ -2498,6 +2526,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             phonetic={phoneticInput}
             meaning={meaningInput}
             grammarNote={grammarNote}
+            dictionaries={lookupDictionaries}
             status={selectedStatus}
             uiLocale={effectiveTranslationLocale}
             lookupLoading={lookupLoading}

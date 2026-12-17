@@ -303,17 +303,19 @@ export function loadCustomAiConfig(): CustomAiLookupConfig {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_CUSTOM_AI_CONFIG;
     const parsed = JSON.parse(raw) as Partial<CustomAiLookupConfig>;
-    // Smoothly migrate legacy v2_spec/concise/en_en preset defaults to the latest core_framework spec
-    const migratedPreset: PromptPresetId =
-      parsed.presetId === "custom" ? "custom" : "core_framework";
+    const validPresets: PromptPresetId[] = ["core_framework", "v2_spec", "concise", "en_en", "custom"];
+    const restoredPreset: PromptPresetId =
+      parsed.presetId && validPresets.includes(parsed.presetId)
+        ? parsed.presetId
+        : "core_framework";
     return {
       ...DEFAULT_CUSTOM_AI_CONFIG,
       ...parsed,
-      presetId: migratedPreset,
+      presetId: restoredPreset,
       customPrompt:
-        migratedPreset === "custom" && parsed.customPrompt
+        restoredPreset === "custom" && parsed.customPrompt
           ? parsed.customPrompt
-          : CORE_FRAMEWORK_PROMPT_TEMPLATE,
+          : parsed.customPrompt || CORE_FRAMEWORK_PROMPT_TEMPLATE,
     };
   } catch {
     return DEFAULT_CUSTOM_AI_CONFIG;
