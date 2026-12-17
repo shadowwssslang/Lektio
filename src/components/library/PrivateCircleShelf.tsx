@@ -165,15 +165,31 @@ export function PrivateCircleShelf({
       return;
     }
     let active = true;
-    listCircleCourses(activeCircle.id, activeLang.code).then((rows) => {
-      if (active) {
-        setCourses(rows);
-        onCircleStateChange?.({
-          activeCircle,
-          sharedTitles: new Set(rows.map((r) => r.title.trim().toLowerCase())),
-          courses: rows,
-        });
-      }
+    Promise.all([
+      listCircleCourses(activeCircle.id, activeLang.code),
+      fetch(`/api/catalog/curated-packs?lang=${encodeURIComponent(activeLang.code)}&summary=1`)
+        .then((r) => (r.ok ? r.json() : { courses: [] }))
+        .catch(() => ({ courses: [] })),
+    ]).then(([cloudRows, packRes]) => {
+      if (!active) return;
+      const seenTitles = new Set(cloudRows.map((r) => r.title.trim().toLowerCase()));
+      const packCourses: CircleCourseRecord[] = ((packRes?.courses || []) as CourseRecord[])
+        .filter((pc) => !seenTitles.has(pc.title.trim().toLowerCase()))
+        .map((pc) => ({
+          ...pc,
+          id: pc.slug,
+          circle_id: activeCircle.id,
+          uploader_id: "club-curated",
+          uploader_name: pc.author || "Lektio Club",
+          created_at: new Date().toISOString(),
+        }));
+      const mergedRows = [...cloudRows, ...packCourses];
+      setCourses(mergedRows);
+      onCircleStateChange?.({
+        activeCircle,
+        sharedTitles: new Set(mergedRows.map((r) => r.title.trim().toLowerCase())),
+        courses: mergedRows,
+      });
     });
     return () => {
       active = false;

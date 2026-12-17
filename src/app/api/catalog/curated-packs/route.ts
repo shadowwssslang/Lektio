@@ -1,0 +1,193 @@
+import { NextRequest, NextResponse } from "next/server";
+import fs from "fs";
+import path from "path";
+import { inferCircleBookCategory } from "@/lib/circles";
+import { CourseChapter, CourseRecord, LevelName } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+interface RawChapter {
+  num?: string | number;
+  title?: string;
+  content?: string;
+  level?: string;
+  shortLevel?: string;
+  audioUrl?: string | null;
+  audio_url?: string | null;
+  likes?: number;
+}
+
+interface RawCourse {
+  slug?: string;
+  language_code?: string;
+  title?: string;
+  author?: string;
+  description?: string;
+  level?: string;
+  shortLevel?: string;
+  short_level?: string;
+  coverImageUrl?: string | null;
+  cover_image_url?: string | null;
+  tags?: string[];
+  chapters?: RawChapter[];
+}
+
+function makePackSlug(rawSlug: string | undefined, title: string, lang: string): string {
+  const base = (rawSlug || title)
+    .toLowerCase()
+    .replace(/^pack-/, "")
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 56);
+  return `pack-${lang}-${base || "course"}`;
+}
+
+function normalizeLevel(lvl?: string): { level: LevelName; shortLevel: string } {
+  const s = (lvl || "").toLowerCase();
+  if (s.includes("beg") && s.includes("1")) return { level: "Beginner 1", shortLevel: "Beg 1" };
+  if (s.includes("beg") && s.includes("2")) return { level: "Beginner 2", shortLevel: "Beg 2" };
+  if (s.includes("int") && s.includes("2")) return { level: "Intermediate 2", shortLevel: "Int 2" };
+  if (s.includes("adv") && s.includes("2")) return { level: "Advanced 2", shortLevel: "Adv 2" };
+  if (s.includes("adv")) return { level: "Advanced 1", shortLevel: "Adv 1" };
+  if (s.includes("a1")) return { level: "Beginner 1", shortLevel: "Beg 1" };
+  if (s.includes("a2")) return { level: "Beginner 2", shortLevel: "Beg 2" };
+  if (s.includes("b2")) return { level: "Intermediate 2", shortLevel: "Int 2" };
+  if (s.includes("c1")) return { level: "Advanced 1", shortLevel: "Adv 1" };
+  return { level: "Intermediate 1", shortLevel: "Int 1" };
+}
+
+function getPacksDir(): string {
+  return process.env.LEKTIO_PACKS_DIR || path.join(process.cwd(), "data", "curated-courses");
+}
+
+let cachedAt = 0;
+let cachedCourses: CourseRecord[] = [];
+
+function loadAllCuratedPacks(forceRefresh = false): CourseRecord[] {
+  const now = Date.now();
+  if (!forceRefresh && cachedCourses.length > 0 && now - cachedAt < 5000) {
+    return cachedCourses;
+  }
+
+  const dir = getPacksDir();
+  if (!fs.existsSync(dir)) {
+    cachedCourses = [];
+    cachedAt = now;
+    return [];
+  }
+
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith(".json"))
+    .sort();
+
+  const seenByLangTitle = new Map<string, CourseRecord>();
+
+  for (const file of files) {
+    const fullPath = path.join(dir, file);
+    try {
+      const raw = JSON.parse(fs.readFileSync(fullPath, "utf-8"));
+      const list: RawCourse[] = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.courses)
+          ? raw.courses
+          : [];
+
+      for (const item of list) {
+        if (!item?.title || !Array.isArray(item.chapters) || item.chapters.length === 0) continue;
+        const lang = (item.language_code || "en").trim();
+        const { level, shortLevel } = normalizeLevel(item.level || item.shortLevel || item.short_level);
+
+        const chapters: CourseChapter[] = [];
+        for (let i = 0; i < item.chapters.length; i++) {
+          const ch = item.chapters[i];
+          const text = (ch?.content || "").trim();
+          if (!text) continue;
+          const chLvl = ch.level || ch.shortLevel ? normalizeLevel(ch.level || ch.shortLevel) : { level, shortLevel };
+          chapters.push({
+            num: String(ch.num ?? i + 1).padStart(2, "0"),
+            title: (ch.title || `Chapter ${i + 1}`).trim(),
+            content: text,
+            level: chLvl.level,
+            shortLevel: chLvl.shortLevel,
+            audioUrl: ch.audioUrl || ch.audio_url || undefined,
+            likes: typeof ch.likes === "number" ? ch.likes : undefined,
+          });
+        }
+        if (chapters.length === 0) continue;
+
+        const slug = makePackSlug(item.slug, item.title, lang);
+        const cat = inferCircleBookCategory({
+          title: item.title,
+          author: item.author || "",
+          description: item.description || "",
+          tags: item.tags || [],
+        });
+
+        const record: CourseRecord = {
+          slug,
+          language_code: lang,
+          title: item.title.trim(),
+          author: (item.author || "Lektio Club").trim(),
+          description: (item.description || `${chapters.length} chapters`).trim(),
+          level,
+          shortLevel,
+          sourceType: "original",
+          coverImageUrl: item.coverImageUrl || item.cover_image_url || undefined,
+          tags: Array.from(new Set([...(item.tags || []), `cat:${cat}`, "club-pack"])),
+          chapters,
+        };
+
+        // Deduplicate by (lang, normalized title), preferring the version with MORE chapters
+        const dedupKey = `${lang}::${record.title.toLowerCase()}`;
+        const prev = seenByLangTitle.get(dedupKey);
+        if (!prev || record.chapters.length > prev.chapters.length) {
+          seenByLangTitle.set(dedupKey, record);
+        }
+      }
+    } catch {
+      // skip malformed pack
+    }
+  }
+
+  cachedCourses = Array.from(seenByLangTitle.values());
+  cachedAt = now;
+  return cachedCourses;
+}
+
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url);
+  const lang = searchParams.get("lang") || "";
+  const slug = searchParams.get("slug") || "";
+  const summaryOnly = searchParams.get("summary") === "1";
+  const refresh = searchParams.get("refresh") === "1";
+
+  const all = loadAllCuratedPacks(refresh);
+
+  if (slug) {
+    const found = all.find((c) => c.slug === slug);
+    if (!found) {
+      return NextResponse.json({ error: "Pack course not found" }, { status: 404 });
+    }
+    return NextResponse.json({ course: found });
+  }
+
+  const filtered = lang ? all.filter((c) => c.language_code === lang) : all;
+
+  // In summary mode (for fast library shelves), include first chapter sample (<= 2000 chars) + chapter count metadata
+  const payload = summaryOnly
+    ? filtered.map((c) => ({
+        ...c,
+        chapters: c.chapters.map((ch, idx) =>
+          idx === 0
+            ? { ...ch, content: ch.content.slice(0, 2200) }
+            : { num: ch.num, title: ch.title, content: "", level: ch.level, shortLevel: ch.shortLevel, audioUrl: ch.audioUrl }
+        ),
+      }))
+    : filtered;
+
+  return NextResponse.json({
+    total: payload.length,
+    courses: payload,
+  });
+}

@@ -81,10 +81,19 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
         const savedList = listSavedCourses(profile.id, langCode).map((c) => ({ ...c, isCircle: false }));
         let circleList: (CourseRecord & { isCircle?: boolean })[] = [];
         try {
-          const { circles } = await listMyCircles(profile.id);
+          const [{ circles }, packRes] = await Promise.all([
+            listMyCircles(profile.id),
+            fetch(`/api/catalog/curated-packs?lang=${encodeURIComponent(langCode)}&summary=1`)
+              .then((r) => (r.ok ? r.json() : { courses: [] }))
+              .catch(() => ({ courses: [] })),
+          ]);
           if (circles[0]) {
             const rows = await listCircleCourses(circles[0].id, langCode);
-            circleList = rows.map((c) => ({ ...c, isCircle: true }));
+            const packItems = ((packRes?.courses || []) as CourseRecord[]).map((c) => ({
+              ...c,
+              isCircle: true,
+            }));
+            circleList = [...rows.map((c) => ({ ...c, isCircle: true })), ...packItems];
           }
         } catch {
           // ignore
@@ -125,6 +134,25 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
         setCourse(null);
         setLoadingCourse(false);
         return;
+      }
+
+      // 0a. Check Server-Side Curated Club Packs (`pack-*`)
+      if (courseKey.startsWith("pack-")) {
+        try {
+          const res = await fetch(
+            `/api/catalog/curated-packs?slug=${encodeURIComponent(courseKey)}&lang=${encodeURIComponent(langCode)}`
+          );
+          if (res.ok) {
+            const data = await res.json();
+            if (active && data?.course) {
+              setCourse(data.course as CourseRecord);
+              setLoadingCourse(false);
+              return;
+            }
+          }
+        } catch {
+          // fall through
+        }
       }
 
       // 0. Check Private Circle shared cloud courses (strict RLS: only circle members see it)
