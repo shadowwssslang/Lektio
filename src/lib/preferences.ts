@@ -34,10 +34,10 @@ export const PREFERRED_TOPICS: PreferredTopicOption[] = [
 export const DEFAULT_PREFERRED_TOPICS = PREFERRED_TOPICS.map((t) => t.id);
 
 export const AUTO_IMMERSE_THRESHOLDS = [
-  { words: 1000, label: "1,000 Known Words (Beginner 2)", labelZh: "1,000 已知词（初级 2）" },
-  { words: 3000, label: "3,000 Known Words (Intermediate 1)", labelZh: "3,000 已知词（中级 1）" },
-  { words: 5000, label: "5,000 Known Words (Intermediate 2)", labelZh: "5,000 已知词（中级 2）" },
-  { words: 10000, label: "10,000 Known Words (Advanced 1)", labelZh: "10,000 已知词（高级 1）" },
+  { words: 1500, label: "1,500 Known Words (Beginner 2)", labelZh: "1,500 已知词（Beginner 2 · 初级 2）" },
+  { words: 6000, label: "6,000 Known Words (Intermediate 1)", labelZh: "6,000 已知词（Intermediate 1 · 中级 1）" },
+  { words: 12000, label: "12,000 Known Words (Intermediate 2)", labelZh: "12,000 已知词（Intermediate 2 · 中级 2）" },
+  { words: 20750, label: "20,750 Known Words (Advanced 1)", labelZh: "20,750 已知词（Advanced 1 · 高级 1）" },
 ] as const;
 
 export type DifficultyZoneId = "relaxed" | "sweet" | "challenge" | "intensive" | "custom";
@@ -100,8 +100,8 @@ export function getEffectiveUILocale(
   isAutoImmersed: boolean;
   threshold: number;
 } {
-  const enabled = profile.auto_immerse_ui ?? true;
-  const threshold = profile.auto_immerse_threshold ?? 3000;
+  const enabled = profile.auto_immerse_ui ?? false;
+  const threshold = profile.auto_immerse_threshold ?? 6000;
   const optedOut = profile.immerse_opted_out_langs?.includes(targetLang) ?? false;
 
   if (enabled && !optedOut && knownWordsCount >= threshold) {

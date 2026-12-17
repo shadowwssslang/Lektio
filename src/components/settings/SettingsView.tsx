@@ -244,7 +244,6 @@ export function SettingsView({
                 { id: "languages", label: isZh ? "语言与翻译映射" : "Languages & Translation" },
                 { id: "ai", label: isZh ? "✨ AI 翻译 API 与模板" : "✨ Custom AI & Prompt" },
                 { id: "reader", label: isZh ? "阅读器外观" : "Reader" },
-                { id: "review", label: isZh ? "SRS 复习" : "Review" },
               ] as const
             ).map((item) => (
               <button
@@ -266,12 +265,11 @@ export function SettingsView({
 
           <div className="space-y-1">
             <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {isZh ? "账号与积分" : "User settings"}
+              {isZh ? "账号" : "Account"}
             </div>
             {(
               [
                 { id: "account", label: isZh ? "账号信息" : "Account" },
-                { id: "points", label: isZh ? "金币与词重规则" : "Points & Weights" },
               ] as const
             ).map((item) => (
               <button
@@ -300,40 +298,21 @@ export function SettingsView({
                   {isZh ? "常规设置" : "General"}
                 </h2>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-stone-600 mb-1.5">
-                      {isZh ? "基础界面语言" : "Base Interface Language"}
-                    </label>
-                    <select
-                      value={profile.ui_locale}
-                      onChange={(e) => onChangeUILocale(e.target.value as UILocale)}
-                      className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-white text-sm font-medium text-stone-900 focus:outline-none focus:border-stone-400"
-                    >
-                      {UI_LOCALES.map((loc) => (
-                        <option key={loc.code} value={loc.code}>
-                          {loc.nativeLabel} ({loc.label})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-stone-600 mb-1.5">
-                      {isZh ? "每日连胜目标" : "Daily Streak Target"}
-                    </label>
-                    <select
-                      value={activity.dailyGoal}
-                      onChange={(e) => onChangeDailyGoal(Number(e.target.value))}
-                      className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-white text-sm font-medium text-stone-900 focus:outline-none focus:border-stone-400"
-                    >
-                      {DAILY_GOAL_PRESETS.map((p) => (
-                        <option key={p.id} value={p.coins}>
-                          {p.label} — {p.coins} {isZh ? "金币 / 天" : "Coins / day"}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div className="max-w-md">
+                  <label className="block text-xs font-semibold text-stone-600 mb-1.5">
+                    {isZh ? "基础界面语言（母语）" : "Base Interface Language"}
+                  </label>
+                  <select
+                    value={profile.ui_locale}
+                    onChange={(e) => onChangeUILocale(e.target.value as UILocale)}
+                    className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-white text-sm font-medium text-stone-900 focus:outline-none focus:border-stone-400"
+                  >
+                    {UI_LOCALES.map((loc) => (
+                      <option key={loc.code} value={loc.code}>
+                        {loc.nativeLabel} ({loc.label})
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 {/* Smart Auto-Immersion UI Toggle */}
