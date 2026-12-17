@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
+import { parseFrameworkNote } from "@/lib/aiLookupConfig";
 import { UIStrings } from "@/lib/i18n";
 import { UI_LOCALES } from "@/lib/languages";
 import { WordToken } from "@/lib/tokenizer";
@@ -667,9 +668,7 @@ export function WordInspectorPanel({
                   </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      hasCustomAi ? onRunLookup(uiLocale, true) : onOpenAiSettings?.()
-                    }
+                    onClick={() => onRunLookup(uiLocale, true)}
                     disabled={lookupLoading}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-xs font-semibold transition cursor-pointer"
                   >
@@ -678,17 +677,67 @@ export function WordInspectorPanel({
                     ) : (
                       <Sparkles className="w-3 h-3" />
                     )}
-                    {isZh ? "AI 生成" : "Generate"}
+                    {isZh ? "AI 大框架" : "AI Core"}
                   </button>
                 </div>
 
+                {(() => {
+                  const parsed = parseFrameworkNote(grammarNote);
+                  if (parsed.coreFramework || parsed.branches.length > 0) {
+                    return (
+                      <div className="space-y-2.5">
+                        {parsed.coreFramework && (
+                          <div className="rounded-xl bg-amber-50/85 border border-amber-200/70 px-3.5 py-2.5">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 mb-1">
+                              {isZh ? "大框架 · Core Concept" : "Core Concept"}
+                            </div>
+                            <p className="text-[13px] leading-relaxed font-medium text-slate-900">
+                              {parsed.coreFramework}
+                            </p>
+                          </div>
+                        )}
+                        {parsed.branches.length > 0 && (
+                          <ul className="space-y-1">
+                            {parsed.branches.map((br, idx) => {
+                              const active = /当前语境|current\s*context|this\s*context|本句/i.test(br);
+                              return (
+                                <li
+                                  key={idx}
+                                  className={`rounded-lg px-2.5 py-1.5 text-[12.5px] leading-snug flex items-start gap-2 ${
+                                    active
+                                      ? "bg-emerald-50 text-emerald-900 font-semibold border border-emerald-200/80"
+                                      : "text-slate-700"
+                                  }`}
+                                >
+                                  <span
+                                    className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      active ? "bg-emerald-600" : "bg-slate-300"
+                                    }`}
+                                  />
+                                  <span>{br}</span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                        {parsed.extraNote && (
+                          <div className="rounded-lg bg-[#f5f5f3] px-3 py-2 text-[12px] text-slate-600 leading-relaxed">
+                            {parsed.extraNote}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+
                 <textarea
                   ref={noteTextareaRef}
-                  rows={3}
+                  rows={2}
                   value={grammarNote}
                   onChange={(e) => onNoteChange(e.target.value)}
-                  placeholder={isZh ? "添加你的笔记..." : "Add your note here ..."}
-                  className="w-full rounded-xl bg-[#f5f5f3] px-3.5 py-3 text-[13px] text-slate-800 placeholder:text-slate-400 leading-relaxed resize-none overflow-hidden focus:outline-none focus:ring-1 focus:ring-black/15"
+                  placeholder={isZh ? "添加或微调你的笔记..." : "Add your note here ..."}
+                  className="w-full rounded-xl bg-[#f5f5f3] px-3.5 py-2.5 text-[12.5px] text-slate-700 placeholder:text-slate-400 leading-relaxed resize-none overflow-hidden focus:outline-none focus:ring-1 focus:ring-black/15"
                 />
               </div>
             </div>

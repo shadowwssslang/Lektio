@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  AI_MODEL_OPTIONS,
   AI_PROVIDER_PRESETS,
   CustomAiLookupConfig,
   CustomAiProvider,
@@ -990,15 +991,59 @@ export function SettingsView({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    Model
+                    {isZh ? "模型选择（带推荐星级）" : "Model (Recommended ★)"}
                   </label>
-                  <input
-                    type="text"
-                    value={aiCfg.model}
-                    onChange={(e) => patchAiCfg({ model: e.target.value })}
-                    placeholder="gemini-2.5-flash"
-                    className="w-full h-10 px-3 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                  />
+                  {AI_MODEL_OPTIONS[aiCfg.provider].length > 0 ? (
+                    <div className="space-y-1.5">
+                      <select
+                        value={
+                          AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model)
+                            ? aiCfg.model
+                            : "__custom__"
+                        }
+                        onChange={(e) => {
+                          if (e.target.value !== "__custom__") {
+                            patchAiCfg({ model: e.target.value });
+                          }
+                        }}
+                        className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-emerald-600 cursor-pointer"
+                      >
+                        {AI_MODEL_OPTIONS[aiCfg.provider].map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {`${m.label}  ${m.stars}${m.recommended ? (isZh ? " 推荐" : " Recommended") : ""}`}
+                          </option>
+                        ))}
+                        <option value="__custom__">
+                          {isZh ? "自定义模型名..." : "Custom model ID..."}
+                        </option>
+                      </select>
+                      {!AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model) && (
+                        <input
+                          type="text"
+                          value={aiCfg.model}
+                          onChange={(e) => patchAiCfg({ model: e.target.value })}
+                          placeholder="model-id"
+                          className="w-full h-9 px-3 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                        />
+                      )}
+                      {(() => {
+                        const sel = AI_MODEL_OPTIONS[aiCfg.provider].find((m) => m.id === aiCfg.model);
+                        return sel ? (
+                          <p className="text-[11px] text-emerald-700/90">
+                            {sel.stars} {isZh ? sel.noteZh : sel.noteEn}
+                          </p>
+                        ) : null;
+                      })()}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={aiCfg.model}
+                      onChange={(e) => patchAiCfg({ model: e.target.value })}
+                      placeholder="deepseek-chat / gemini-2.5-flash"
+                      className="w-full h-10 px-3 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
+                    />
+                  )}
                 </div>
               </div>
 
@@ -1066,7 +1111,7 @@ export function SettingsView({
                   {isZh ? "翻译规范模板（Prompt）" : "Translation Prompt Template"}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(["v2_spec", "concise", "en_en", "custom"] as PromptPresetId[]).map((pid) => {
+                  {(["core_framework", "custom"] as PromptPresetId[]).map((pid) => {
                     const meta = pid === "custom" ? null : PROMPT_PRESETS[pid];
                     return (
                       <button

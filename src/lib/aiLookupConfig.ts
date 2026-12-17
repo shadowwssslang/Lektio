@@ -17,6 +17,77 @@ export interface CustomAiLookupConfig {
   autoPreprocessLimit: number;
 }
 
+export interface AiModelOption {
+  id: string;
+  label: string;
+  stars: string;
+  recommended?: boolean;
+  noteZh: string;
+  noteEn: string;
+}
+
+export const AI_MODEL_OPTIONS: Record<CustomAiProvider, AiModelOption[]> = {
+  deepseek: [
+    {
+      id: "deepseek-chat",
+      label: "deepseek-chat (DeepSeek-V3)",
+      stars: "★★★★★",
+      recommended: true,
+      noteZh: "中文大框架最强、响应快、¥10 查几万词",
+      noteEn: "Best Chinese Core Framework, fast & ultra-cheap",
+    },
+    {
+      id: "deepseek-reasoner",
+      label: "deepseek-reasoner (DeepSeek-R1)",
+      stars: "★★★★☆",
+      noteZh: "深度推理版，释义更细但稍慢",
+      noteEn: "Deep reasoning, slower per lookup",
+    },
+  ],
+  gemini: [
+    {
+      id: "gemini-2.5-flash",
+      label: "gemini-2.5-flash",
+      stars: "★★★★★",
+      recommended: true,
+      noteZh: "免费额度大、英西日多语种均衡且快",
+      noteEn: "Generous free tier, fast & balanced across languages",
+    },
+    {
+      id: "gemini-2.5-pro",
+      label: "gemini-2.5-pro",
+      stars: "★★★★☆",
+      noteZh: "旗舰深度精读，细微语感最强",
+      noteEn: "Flagship nuance & depth",
+    },
+    {
+      id: "gemini-2.0-flash",
+      label: "gemini-2.0-flash",
+      stars: "★★★★",
+      noteZh: "轻量极速版",
+      noteEn: "Lightweight & fast",
+    },
+  ],
+  openai: [
+    {
+      id: "gpt-4o-mini",
+      label: "gpt-4o-mini",
+      stars: "★★★★★",
+      recommended: true,
+      noteZh: "速度快、性价比高",
+      noteEn: "Fast & cost-effective",
+    },
+    {
+      id: "gpt-4o",
+      label: "gpt-4o",
+      stars: "★★★★☆",
+      noteZh: "旗舰精度，单价略高",
+      noteEn: "Flagship accuracy",
+    },
+  ],
+  custom: [],
+};
+
 export const AI_PROVIDER_PRESETS: Record<
   CustomAiProvider,
   { label: string; baseUrl: string; defaultModel: string; hintZh: string; hintEn: string }
@@ -234,7 +305,19 @@ export function loadCustomAiConfig(): CustomAiLookupConfig {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_CUSTOM_AI_CONFIG;
-    return { ...DEFAULT_CUSTOM_AI_CONFIG, ...(JSON.parse(raw) as Partial<CustomAiLookupConfig>) };
+    const parsed = JSON.parse(raw) as Partial<CustomAiLookupConfig>;
+    // Smoothly migrate legacy v2_spec/concise/en_en preset defaults to the latest core_framework spec
+    const migratedPreset: PromptPresetId =
+      parsed.presetId === "custom" ? "custom" : "core_framework";
+    return {
+      ...DEFAULT_CUSTOM_AI_CONFIG,
+      ...parsed,
+      presetId: migratedPreset,
+      customPrompt:
+        migratedPreset === "custom" && parsed.customPrompt
+          ? parsed.customPrompt
+          : CORE_FRAMEWORK_PROMPT_TEMPLATE,
+    };
   } catch {
     return DEFAULT_CUSTOM_AI_CONFIG;
   }
