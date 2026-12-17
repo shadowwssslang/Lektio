@@ -1323,7 +1323,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     setLookupDictionaries([]);
 
     playNativeTTS(token.text, `word-${token.normalized}`);
-    if (!existing?.meaning || lookupMode === "dictionary") {
+    // If word already has a saved meaning, show it instantly without re-fetching!
+    if (!existing?.meaning) {
       await runContextualLookup(token.text, sentenceText);
     }
   }
@@ -1695,10 +1696,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   const pageWidthClass =
     appearance.pageWidth === "standard"
-      ? "max-w-[700px]"
+      ? "max-w-[980px]"
       : appearance.pageWidth === "two-columns"
-      ? "max-w-[1160px] md:columns-2 md:gap-12"
-      : "max-w-[920px]";
+      ? "max-w-[1320px] md:columns-2 md:gap-12"
+      : "max-w-[1160px]";
 
   const typographyStyle: React.CSSProperties = {
     fontSize: appearance.fontSize,

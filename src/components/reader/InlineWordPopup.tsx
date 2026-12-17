@@ -72,34 +72,39 @@ export function InlineWordPopup({
     parsed.coreFramework || parsed.branches.length > 0 || parsed.extraNote || parsed.rawFallback
   );
 
-  // Clean single-line Layer-1 display (0.5s glance, zero clutter)
-  const cleanMeaning = (meaning || "").split(/\r?\n/)[0].trim();
+  // Full Layer-1 display (never truncates saved meanings)
+  const cleanMeaning = (meaning || "").trim();
 
-  // Keep popup safely inside viewport horizontally & vertically
-  const popupWidth = expanded ? 372 : 320;
+  // Dynamically size popup width to fit longer meanings cleanly while staying inside viewport
+  const estimatedWidth = expanded
+    ? Math.min(480, typeof window !== "undefined" ? window.innerWidth - 32 : 480)
+    : Math.min(
+        Math.max(300, cleanMeaning.length * 14 + 130),
+        typeof window !== "undefined" ? Math.min(540, window.innerWidth - 32) : 500
+      );
   const leftPos =
     typeof window !== "undefined"
-      ? Math.min(Math.max(16, anchor.x - popupWidth / 2), window.innerWidth - popupWidth - 16)
+      ? Math.min(Math.max(16, anchor.x - estimatedWidth / 2), window.innerWidth - estimatedWidth - 16)
       : anchor.x;
   const topPos =
     typeof window !== "undefined"
       ? expanded
-        ? Math.min(Math.max(72, anchor.y + 14), window.innerHeight - 410)
-        : Math.max(72, anchor.y - 58)
+        ? Math.min(Math.max(72, anchor.y + 14), window.innerHeight - 460)
+        : Math.min(Math.max(72, anchor.y + 12), window.innerHeight - 160)
       : anchor.y;
 
-  // LAYER 1: Default compact inline pill (0.5s instant contextual meaning + audio)
+  // LAYER 1: Auto-expanding inline card (shows complete meaning without ellipsis truncation)
   if (!expanded) {
     return (
       <div
-        style={{ left: leftPos, top: topPos }}
+        style={{ left: leftPos, top: topPos, maxWidth: estimatedWidth }}
         onClick={(e) => e.stopPropagation()}
-        className="fixed z-50 bg-[#FAF8F5] dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_8px_28px_rgba(0,0,0,0.14)] border border-stone-200/90 dark:border-stone-700 px-3 py-2 flex items-center gap-2.5 max-w-[360px]"
+        className="fixed z-50 min-w-[260px] bg-[#FAF8F5] dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_10px_32px_rgba(0,0,0,0.16)] border border-stone-200/90 dark:border-stone-700 px-3.5 py-2.5 flex items-start gap-2.5"
       >
         <button
           type="button"
           onClick={() => onPlayWord(false)}
-          className="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
+          className="mt-0.5 w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
           title={t.wordPronounce}
         >
           <Volume2 className="w-3.5 h-3.5" />
@@ -109,10 +114,10 @@ export function InlineWordPopup({
           type="button"
           onClick={() => setExpanded(true)}
           className="min-w-0 flex-1 text-left cursor-pointer group"
-          title={isZh ? "点击展开大框架或微调" : "Click to expand core framework"}
+          title={isZh ? "点击展开大框架、词典或微调" : "Click to expand core framework or dictionary"}
         >
-          <div className="text-[13px] font-semibold leading-snug text-[#222222] dark:text-[#EAEAEA] truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
-            {lookupLoading ? (
+          <div className="text-[13.5px] font-semibold leading-relaxed text-[#222222] dark:text-[#EAEAEA] whitespace-pre-wrap break-words group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
+            {lookupLoading && !cleanMeaning ? (
               <span className="inline-flex items-center gap-1.5 text-stone-400">
                 <Loader2 className="w-3 h-3 animate-spin" />
                 {isZh ? "查词中…" : "Looking up…"}
@@ -121,8 +126,8 @@ export function InlineWordPopup({
               cleanMeaning || term
             )}
           </div>
-          {phonetic && !lookupLoading && (
-            <div className="text-[10px] font-mono text-stone-400 truncate leading-tight">
+          {phonetic && (
+            <div className="text-[11px] font-mono text-stone-400 mt-0.5 leading-tight">
               {phonetic}
             </div>
           )}
@@ -171,12 +176,12 @@ export function InlineWordPopup({
     );
   }
 
-  // LAYER 2: On-demand Core Concept Framework + Natural Branches
+  // LAYER 2: Auto-sized Core Concept Framework + Natural Branches / Dictionaries
   return (
     <div
-      style={{ left: leftPos, top: topPos, width: popupWidth }}
+      style={{ left: leftPos, top: topPos, width: estimatedWidth }}
       onClick={(e) => e.stopPropagation()}
-      className="fixed z-50 max-h-[430px] bg-[#FAF8F5] dark:bg-[#242424] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)] border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden"
+      className="fixed z-50 max-h-[70vh] bg-[#FAF8F5] dark:bg-[#242424] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)] border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden"
     >
       {/* Header: Term + Layer 1 meaning + Pronunciation */}
       <div className="px-4 py-3 border-b border-stone-200/70 dark:border-stone-700/70 flex items-start justify-between gap-2">
