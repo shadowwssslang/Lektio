@@ -239,6 +239,9 @@ export function VocabListView({
     });
   }, [learningList]);
 
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 80;
+
   const filtered = useMemo(() => {
     const base =
       subTab === "phrases" ? phrasesList : subTab === "srs" ? srsDueList : vocabList;
@@ -257,14 +260,25 @@ export function VocabListView({
     return out;
   }, [subTab, phrasesList, srsDueList, vocabList, statusFilter, query, sortBy]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [subTab, query, statusFilter, sortBy, activeLang.code]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedItems = useMemo(
+    () => filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filtered, safePage]
+  );
+
   const allChecked =
-    filtered.length > 0 && filtered.every((v) => selectedTerms.has(v.normalized_term));
+    pagedItems.length > 0 && pagedItems.every((v) => selectedTerms.has(v.normalized_term));
 
   function toggleAll() {
     if (allChecked) {
       setSelectedTerms(new Set());
     } else {
-      setSelectedTerms(new Set(filtered.map((v) => v.normalized_term)));
+      setSelectedTerms(new Set(pagedItems.map((v) => v.normalized_term)));
     }
   }
 
@@ -879,7 +893,7 @@ export function VocabListView({
             <div className="col-span-3 text-right">{isZh ? "熟悉度" : "STATUS"}</div>
           </div>
 
-          {filtered.map((item) => {
+          {pagedItems.map((item) => {
             const checked = selectedTerms.has(item.normalized_term);
             return (
               <div
@@ -984,6 +998,43 @@ export function VocabListView({
               </div>
             );
           })}
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-3 px-1 text-xs text-stone-600">
+              <span>
+                {isZh
+                  ? `第 ${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(
+                      safePage * PAGE_SIZE,
+                      filtered.length
+                    )} 条，共 ${filtered.length.toLocaleString()} 条（每页 ${PAGE_SIZE} 条）`
+                  : `Showing ${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(
+                      safePage * PAGE_SIZE,
+                      filtered.length
+                    )} of ${filtered.length.toLocaleString()}`}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 disabled:opacity-40 font-semibold cursor-pointer"
+                >
+                  {isZh ? "上一页" : "Prev"}
+                </button>
+                <span className="font-semibold tabular-nums">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 disabled:opacity-40 font-semibold cursor-pointer"
+                >
+                  {isZh ? "下一页" : "Next"}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1027,7 +1078,7 @@ export function StatsView({
   );
   const [chartType, setChartType] = useState<"line" | "bar">("line");
   const [chartMetric, setChartMetric] = useState<"reading" | "listening" | "known" | "coins">("reading");
-  const [chartRange, setChartRange] = useState<"6m" | "12m" | "all">("12m");
+  const [chartRange, setChartRange] = useState<"6m" | "12m" | "all">("all");
   const [hoveredPeriod, setHoveredPeriod] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<{ msg?: string; err?: string }>({});
   const historyInputRef = useRef<HTMLInputElement | null>(null);

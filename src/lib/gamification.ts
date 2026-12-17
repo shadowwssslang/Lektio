@@ -278,7 +278,10 @@ export function importLingqHistoryRawJson(
         listeningHours: Number((r.listening_val || 0).toFixed(1)),
         knownAdded: Math.round(r.knownWords_val || 0),
         coinsEarned: Math.round(r.coins_val || 0),
-      }));
+      }))
+      .sort((a, b) =>
+        a.period.replace(/\//g, "-").localeCompare(b.period.replace(/\//g, "-"))
+      );
 
     const archive: LingqLangHistoryArchive = {
       langCode: code,
