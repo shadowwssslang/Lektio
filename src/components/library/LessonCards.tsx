@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Headphones, Trash2 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
-import { getDistinctCoverImage, resolveLessonMeta } from "@/lib/coverHelper";
+import { CircleCourseRecord } from "@/lib/circles";
+import { getDistinctCoverImage, handleCoverImageError, resolveLessonMeta } from "@/lib/coverHelper";
 import { getPreloadedArticlesForLang } from "@/lib/preloadedCatalog";
 import {
   getBuiltInCoursesForLang,
@@ -17,6 +18,7 @@ import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
 import { buildCourseSourceUrl } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { computeForYouScore, computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { Lesson, VocabItem } from "@/lib/types";
 
@@ -57,12 +59,33 @@ function VocabProgressBar({ metric }: { metric: LessonMetric }) {
   );
 }
 
+interface ForYouCardItem {
+  id: string;
+  href: string;
+  title: string;
+  subtitle: string;
+  coverImage: string;
+  shortLevel: string;
+  seriesKey: string;
+  isCircle: boolean;
+  metric: LessonMetric;
+  score: number;
+}
+
+function deriveSeriesKey(title: string): string {
+  const sep = title.split(/\s*[—–\-:|]\s*/)[0]?.trim().toLowerCase();
+  return sep && sep.length >= 4 ? sep : title.trim().toLowerCase().slice(0, 24);
+}
+
 export function ForYouShelf({
   lessons,
+  circleCourses = [],
   metrics,
+  vocabMap = {},
   activeLang,
   t,
   isZh,
+  levelRange = [0, 5],
   difficultyZone,
   customRange,
   onChangeDifficultyZone,
@@ -70,45 +93,191 @@ export function ForYouShelf({
   onSeeAll,
 }: {
   lessons: Lesson[];
+  circleCourses?: CircleCourseRecord[];
   metrics: Record<string, LessonMetric>;
+  vocabMap?: Record<string, VocabItem>;
   activeLang: LanguageConfig;
   t: UIStrings;
   isZh: boolean;
+  levelRange?: LevelRange;
   difficultyZone: DifficultyZoneId;
   customRange: { min: number; max: number };
   onChangeDifficultyZone: (zone: DifficultyZoneId) => void;
   onChangeCustomRange: (range: { min: number; max: number }) => void;
   onSeeAll: () => void;
 }) {
-  if (lessons.length === 0) return null;
-
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
-  const midPct = (minPct + maxPct) / 2;
 
-  const rankedLessons = [...lessons].sort((a, b) => {
-    const ma = metrics[a.id];
-    const mb = metrics[b.id];
-    if (!ma || !mb) return 0;
-    const aIn = ma.unknownTotalPct >= minPct && ma.unknownTotalPct <= maxPct;
-    const bIn = mb.unknownTotalPct >= minPct && mb.unknownTotalPct <= maxPct;
-    if (aIn && !bIn) return -1;
-    if (!aIn && bIn) return 1;
-    return Math.abs(ma.unknownTotalPct - midPct) - Math.abs(mb.unknownTotalPct - midPct);
-  });
+  const rankedCards = useMemo(() => {
+    const pool: ForYouCardItem[] = [];
+
+    // 1. Circle-imported modern graded readers (highest priority when joined a club!)
+    for (const cc of circleCourses) {
+      if (!isWithinLevelRange(cc.level || cc.shortLevel, levelRange)) continue;
+      const sampleCh = cc.chapters[0];
+      if (!sampleCh?.content) continue;
+      const st = computeQuickUnknownStats(sampleCh.content, vocabMap, activeLang.bcp47);
+      const metric: LessonMetric = st
+        ? {
+            newCount: st.newCount,
+            learningCount: st.learningCount,
+            knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
+            newPct: st.newPct,
+            learningPct: st.learningPct,
+            unknownTotalPct: st.unknownTotalPct,
+          }
+        : {
+            newCount: 0,
+            learningCount: 0,
+            knownCount: 0,
+            newPct: 4,
+            learningPct: 2,
+            unknownTotalPct: 6,
+          };
+      const score = computeForYouScore(
+        {
+          title: cc.title,
+          subtitle: cc.description || cc.author,
+          tags: cc.tags,
+          unknownTotalPct: metric.unknownTotalPct,
+          isCircle: true,
+          isModernGraded: true,
+        },
+        minPct,
+        maxPct
+      );
+      pool.push({
+        id: `circle-${cc.id}`,
+        href: `/courses/${cc.slug}?lang=${activeLang.code}`,
+        title: cc.title,
+        subtitle: `${cc.chapters.length} ${t.chaptersUnit} · ${cc.shortLevel || "Int 1"}`,
+        coverImage:
+          cc.coverImageUrl || getDistinctCoverImage(`foryou-circle-${cc.slug}-${cc.title}`),
+        shortLevel: cc.shortLevel || "Int 1",
+        seriesKey: `circle:${cc.slug}`,
+        isCircle: true,
+        metric,
+        score,
+      });
+    }
+
+    // 2. User's lessons (de-duplicated per series so one podcast doesn't take all 4 slots)
+    for (const lesson of lessons) {
+      const m = metrics[lesson.id];
+      if (!m) continue;
+      const meta = resolveLessonMeta(lesson);
+      const isWiki = Boolean(lesson.source_url?.startsWith("lingflow://wiki/"));
+      const score = computeForYouScore(
+        {
+          title: lesson.title,
+          subtitle: activeLang.nativeName,
+          unknownTotalPct: m.unknownTotalPct,
+          isCircle: false,
+          isModernGraded: !isWiki,
+          isWiki,
+        },
+        minPct,
+        maxPct
+      );
+      pool.push({
+        id: `lesson-${lesson.id}`,
+        href: `/lessons/${lesson.id}`,
+        title: lesson.title,
+        subtitle: `${activeLang.nativeName} · ${lesson.word_count} ${t.wordsUnit}`,
+        coverImage: meta.coverImage,
+        shortLevel: meta.shortLevel || estimateLevel(m.unknownTotalPct),
+        seriesKey: deriveSeriesKey(lesson.title),
+        isCircle: false,
+        metric: m,
+        score,
+      });
+    }
+
+    // 3. Built-in modern graded courses fallback if pool is small
+    if (pool.length < 6) {
+      const builtIn = getModernGradedChaptersForLang(activeLang.code).filter((ch) =>
+        isWithinLevelRange(ch.level || ch.shortLevel, levelRange)
+      );
+      const seenCourse = new Set<string>();
+      for (const ch of builtIn) {
+        if (seenCourse.has(ch.courseSlug)) continue;
+        seenCourse.add(ch.courseSlug);
+        const st = computeQuickUnknownStats(ch.content, vocabMap, activeLang.bcp47);
+        if (!st) continue;
+        const metric: LessonMetric = {
+          newCount: st.newCount,
+          learningCount: st.learningCount,
+          knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
+          newPct: st.newPct,
+          learningPct: st.learningPct,
+          unknownTotalPct: st.unknownTotalPct,
+        };
+        const score = computeForYouScore(
+          {
+            title: ch.title,
+            subtitle: ch.courseTitle,
+            unknownTotalPct: metric.unknownTotalPct,
+            isModernGraded: true,
+          },
+          minPct,
+          maxPct
+        );
+        pool.push({
+          id: `graded-${ch.courseSlug}-${ch.num}`,
+          href: `/courses/${ch.courseSlug}?lang=${activeLang.code}`,
+          title: ch.courseTitle,
+          subtitle: ch.title,
+          coverImage:
+            ch.coverImageUrl || getDistinctCoverImage(`foryou-graded-${ch.courseSlug}-${ch.title}`),
+          shortLevel: ch.shortLevel || "Beg 1",
+          seriesKey: `graded:${ch.courseSlug}`,
+          isCircle: false,
+          metric,
+          score,
+        });
+      }
+    }
+
+    pool.sort((a, b) => b.score - a.score);
+
+    // Pick diverse top 4 (at most 1 card per seriesKey so variety stays fresh)
+    const picked: ForYouCardItem[] = [];
+    const usedSeries = new Set<string>();
+    for (const item of pool) {
+      if (picked.length >= 4) break;
+      if (usedSeries.has(item.seriesKey)) continue;
+      usedSeries.add(item.seriesKey);
+      picked.push(item);
+    }
+    if (picked.length < 4) {
+      for (const item of pool) {
+        if (picked.length >= 4) break;
+        if (picked.some((p) => p.id === item.id)) continue;
+        picked.push(item);
+      }
+    }
+    return picked;
+  }, [circleCourses, lessons, metrics, vocabMap, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, t.chaptersUnit, t.wordsUnit]);
+
+  if (rankedCards.length === 0) return null;
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-3.5">
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2.5">
-          <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+          <h2 className="font-serif text-[24px] font-semibold tracking-tight text-stone-950">
             {t.forYou}
           </h2>
           <span className="text-xs text-stone-500">
-            {isZh
-              ? `按「蓝词 + 学习中」合计生词率智能匹配（当前目标 ${minPct}%–${maxPct}%）`
-              : `Ranked by total unknown rate (Blue + Learning, target ${minPct}%–${maxPct}%)`}
+            {circleCourses.length > 0
+              ? isZh
+                ? `优先推荐书社现代分级读物与简单有趣内容（目标生词率 ${minPct}%–${maxPct}%）`
+                : `Prioritizing fun & easy graded reads from your club (target ${minPct}%–${maxPct}%)`
+              : isZh
+                ? `优先推荐简单有趣的精读内容（目标生词率 ${minPct}%–${maxPct}%）`
+                : `Fun & approachable picks ranked by your unknown rate (target ${minPct}%–${maxPct}%)`}
           </span>
         </div>
         <button
@@ -185,17 +354,16 @@ export function ForYouShelf({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {rankedLessons.slice(0, 4).map((lesson) => {
-          const m = metrics[lesson.id];
-          const cover = getEditorialCover(lesson.title + lesson.language_code);
-          const meta = resolveLessonMeta(lesson);
-          const isBestMatch = Boolean(m && m.unknownTotalPct >= minPct && m.unknownTotalPct <= maxPct);
+        {rankedCards.map((card) => {
+          const m = card.metric;
+          const cover = getEditorialCover(card.title + activeLang.code);
+          const isBestMatch = m.unknownTotalPct >= minPct && m.unknownTotalPct <= maxPct;
           return (
             <Link
-              key={`foryou-${lesson.id}`}
-              href={`/lessons/${lesson.id}`}
+              key={`foryou-${card.id}`}
+              href={card.href}
               className={`group flex items-stretch bg-white border rounded-2xl overflow-hidden hover:shadow-sm transition min-h-[112px] ${
-                isBestMatch
+                isBestMatch || card.isCircle
                   ? "border-emerald-300/90 hover:border-emerald-400"
                   : "border-stone-200/80 hover:border-stone-300"
               }`}
@@ -204,62 +372,56 @@ export function ForYouShelf({
                 className={`relative w-[104px] shrink-0 ${cover.bg} flex flex-col justify-between overflow-hidden`}
               >
                 <img
-                  src={meta.coverImage}
-                  alt={lesson.title}
+                  src={card.coverImage}
+                  alt={card.title}
                   className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
                   loading="lazy"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
+                  onError={(e) => handleCoverImageError(e, `foryou-fb-${card.id}-${card.title}`)}
                 />
-                <span className="relative z-10 self-start m-2 px-1.5 py-0.5 rounded bg-stone-950/70 backdrop-blur-xs text-[10px] font-semibold tracking-wide text-white">
-                  {meta.shortLevel || cover.tag}
+                <span className="relative z-10 self-start m-2 px-1.5 py-0.5 rounded bg-stone-950/75 backdrop-blur-xs text-[10px] font-semibold tracking-wide text-white">
+                  {card.isCircle ? (isZh ? "书社" : "Club") : card.shortLevel}
                 </span>
-                {m && (
-                  <div className="relative z-10 w-full">
-                    <VocabProgressBar metric={m} />
-                  </div>
-                )}
+                <div className="relative z-10 w-full">
+                  <VocabProgressBar metric={m} />
+                </div>
               </div>
 
               <div className="flex-1 min-w-0 p-3 flex flex-col justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-start justify-between gap-1.5">
                     <h3 className="font-semibold text-[13.5px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
-                      {lesson.title}
+                      {card.title}
                     </h3>
                     {isBestMatch && (
                       <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold shrink-0">
-                        {isZh ? "最佳匹配" : "Match"}
+                        {isZh ? "最佳" : "Match"}
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] text-stone-500 mt-1 line-clamp-1">
-                    {activeLang.nativeName} · {lesson.word_count} {t.wordsUnit}
+                    {card.subtitle}
                   </p>
                 </div>
 
-                {m && (
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-stone-500 tabular-nums">
-                    <span className="inline-flex items-center gap-1" title={isZh ? "蓝词（新词）" : "New (Blue)"}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                      {m.newPct}%
-                    </span>
-                    <span className="inline-flex items-center gap-1" title={isZh ? "学习中（黄/绿词）" : "Learning"}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      {m.learningPct}%
-                    </span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                        isBestMatch
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-stone-100 text-stone-700"
-                      }`}
-                    >
-                      {isZh ? `合计 ${m.unknownTotalPct}%` : `Total ${m.unknownTotalPct}%`}
-                    </span>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-stone-500 tabular-nums">
+                  <span className="inline-flex items-center gap-1" title={isZh ? "蓝词（新词）" : "New (Blue)"}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                    {m.newPct}%
+                  </span>
+                  <span className="inline-flex items-center gap-1" title={isZh ? "学习中（黄/绿词）" : "Learning"}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    {m.learningPct}%
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                      isBestMatch
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-stone-100 text-stone-700"
+                    }`}
+                  >
+                    {isZh ? `合计 ${m.unknownTotalPct}%` : `Total ${m.unknownTotalPct}%`}
+                  </span>
+                </div>
               </div>
             </Link>
           );
@@ -286,9 +448,30 @@ export function MiniStoriesShelf({
   onSelectAccent: (label: string) => void;
   onAddStarterStory: (title: string, content: string, sourceUrl?: string) => void;
 }) {
-  const allChapters = getModernGradedChaptersForLang(activeLang.code).filter((ch) =>
-    isWithinLevelRange(ch.level || ch.shortLevel, levelRange)
-  );
+  const allChapters = useMemo(() => {
+    const base = getModernGradedChaptersForLang(activeLang.code).filter((ch) =>
+      isWithinLevelRange(ch.level || ch.shortLevel, levelRange)
+    );
+    return [...base].sort((a, b) => {
+      const sa = computeShelfEaseAndFunScore({
+        title: a.title,
+        summary: a.courseTitle,
+        contentSample: a.content,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+        shortLevel: a.shortLevel,
+      });
+      const sb = computeShelfEaseAndFunScore({
+        title: b.title,
+        summary: b.courseTitle,
+        contentSample: b.content,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+        shortLevel: b.shortLevel,
+      });
+      return sb - sa;
+    });
+  }, [activeLang.code, activeLang.bcp47, levelRange, vocabMap]);
   const stories = allChapters.slice(0, 6);
   if (stories.length === 0) return null;
 
@@ -352,9 +535,9 @@ export function MiniStoriesShelf({
                   alt={story.title}
                   className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
                   loading="lazy"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
+                  onError={(e) =>
+                    handleCoverImageError(e, `mini-story-fb-${activeLang.code}-${idx}-${story.title}`)
+                  }
                 />
                 <span className="absolute bottom-2 left-2 z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white font-mono text-[11px] font-semibold">
                   {displayNum}
@@ -398,12 +581,14 @@ const ALL_SIX_LEVELS = [
 
 export function GuidedCoursesShelf({
   activeLang,
+  circleCourses = [],
   vocabMap = {},
   t,
   levelRange = [0, 5],
   onAddStarterStory,
 }: {
   activeLang: LanguageConfig;
+  circleCourses?: CircleCourseRecord[];
   vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   levelRange?: LevelRange;
@@ -423,9 +608,25 @@ export function GuidedCoursesShelf({
   const allChapters = getModernGradedChaptersForLang(activeLang.code);
   const matchingChapters = allChapters.filter((ch) => ch.level === effectiveLevel);
 
+  // Merge circle-imported modern graded books matching this level first!
+  const matchingCircle = circleCourses
+    .filter((cc) => cc.level === effectiveLevel && cc.chapters[0]?.content)
+    .map((cc) => ({
+      num: cc.chapters[0].num || "01",
+      title: cc.title,
+      content: cc.chapters[0].content,
+      level: cc.level,
+      shortLevel: cc.shortLevel || "Int 1",
+      courseSlug: cc.slug,
+      courseTitle: cc.uploader_name ? `Club · ${cc.uploader_name}` : "Club",
+      coverUrl: cc.coverImageUrl || null,
+      sourceUrl: buildCourseSourceUrl(cc.slug, cc.chapters[0].num || "01"),
+      isCircle: true,
+    }));
+
   // Only fall back to preloaded wiki articles when a level tab has fewer than 4 modern chapters
   const matchingWiki =
-    matchingChapters.length >= 4
+    matchingCircle.length + matchingChapters.length >= 4
       ? []
       : getPreloadedArticlesForLang(activeLang.code)
           .filter((a) => a.level === effectiveLevel)
@@ -439,16 +640,39 @@ export function GuidedCoursesShelf({
             courseTitle: a.sourceLabel,
             coverUrl: a.thumbnail || null,
             sourceUrl: `lingflow://wiki/${a.source}/${encodeURIComponent(a.title)}`,
+            isCircle: false,
           }));
 
   const combined = [
+    ...matchingCircle,
     ...matchingChapters.map((ch) => ({
       ...ch,
-      coverUrl: null as string | null,
+      coverUrl: ch.coverImageUrl || null,
       sourceUrl: buildCourseSourceUrl(ch.courseSlug, ch.num),
+      isCircle: false,
     })),
     ...matchingWiki,
-  ];
+  ].sort((a, b) => {
+    const sa = computeShelfEaseAndFunScore({
+      title: a.title,
+      summary: a.courseTitle,
+      contentSample: a.content,
+      vocabMap,
+      bcp47: activeLang.bcp47,
+      isCircle: a.isCircle,
+      shortLevel: a.shortLevel,
+    });
+    const sb = computeShelfEaseAndFunScore({
+      title: b.title,
+      summary: b.courseTitle,
+      contentSample: b.content,
+      vocabMap,
+      bcp47: activeLang.bcp47,
+      isCircle: b.isCircle,
+      shortLevel: b.shortLevel,
+    });
+    return sb - sa;
+  });
   const shown = combined.slice(0, 6);
 
   return (
@@ -517,9 +741,9 @@ export function GuidedCoursesShelf({
                     alt={story.title}
                     className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
                     loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
+                    onError={(e) =>
+                      handleCoverImageError(e, `guided-fb-${story.courseSlug}-${story.num}-${story.title}`)
+                    }
                   />
                   <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-[10px] font-semibold text-white">
                     {story.shortLevel || "Beg 1"}
@@ -574,9 +798,7 @@ export function CompactLessonRow({
           alt={lesson.title}
           className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
           loading="lazy"
-          onError={(e) => {
-            e.currentTarget.style.display = "none";
-          }}
+          onError={(e) => handleCoverImageError(e, `compact-fb-${lesson.id}-${lesson.title}`)}
         />
         {metric && (
           <div className="relative z-10 w-full">

@@ -7,11 +7,12 @@ import { getEditorialCover } from "@/components/CountryFlag";
 import { estimateDuration } from "@/components/library/LessonCards";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { CircleCourseRecord } from "@/lib/circles";
-import { getDistinctCoverImage } from "@/lib/coverHelper";
+import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { getAllOriginalChaptersForLang } from "@/lib/gradedCourses";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
+import { computeForYouScore } from "@/lib/recommendRanker";
 import {
   getPreloadedArticlesForLang,
   getPreloadedTopicsForLang,
@@ -34,6 +35,8 @@ interface CandidateItem {
   sourceUrl: string;
   audioUrl?: string | null;
   existingLessonId?: string;
+  isCircle?: boolean;
+  tags?: string[];
   newCount: number;
   learningCount: number;
   knownCount: number;
@@ -185,6 +188,8 @@ export function SmartRecommendView({
           subtitle: cc.uploader_name || cc.author,
           kind: "stories",
           kindLabel: isZh ? "私密书社专属" : "Circle Exclusive",
+          isCircle: true,
+          tags: cc.tags,
           content: ch.content,
           coverUrl: cc.coverImageUrl || getDistinctCoverImage(`rec-circle-${cc.slug}-${ch.num}`),
           shortLevel: ch.shortLevel || cc.shortLevel || "Int 1",
@@ -222,13 +227,35 @@ export function SmartRecommendView({
     const list =
       kindFilter === "all" ? byRange : byRange.filter((c) => c.kind === kindFilter);
     return [...list].sort((a, b) => {
-      const aIn = a.unknownTotalPct >= minPct && a.unknownTotalPct <= maxPct;
-      const bIn = b.unknownTotalPct >= minPct && b.unknownTotalPct <= maxPct;
-      if (aIn && !bIn) return -1;
-      if (!aIn && bIn) return 1;
-      return Math.abs(a.unknownTotalPct - midPct) - Math.abs(b.unknownTotalPct - midPct);
+      const sa = computeForYouScore(
+        {
+          title: a.title,
+          subtitle: a.subtitle,
+          tags: a.tags,
+          unknownTotalPct: a.unknownTotalPct,
+          isCircle: a.isCircle,
+          isModernGraded: a.kind === "stories" || a.kind === "culture_food",
+          isWiki: a.kind === "wiki",
+        },
+        minPct,
+        maxPct
+      );
+      const sb = computeForYouScore(
+        {
+          title: b.title,
+          subtitle: b.subtitle,
+          tags: b.tags,
+          unknownTotalPct: b.unknownTotalPct,
+          isCircle: b.isCircle,
+          isModernGraded: b.kind === "stories" || b.kind === "culture_food",
+          isWiki: b.kind === "wiki",
+        },
+        minPct,
+        maxPct
+      );
+      return sb - sa;
     });
-  }, [candidates, kindFilter, levelRange, minPct, maxPct, midPct]);
+  }, [candidates, kindFilter, levelRange, minPct, maxPct]);
 
   async function handleOpenCandidate(item: CandidateItem) {
     if (item.existingLessonId) {
@@ -390,9 +417,7 @@ export function SmartRecommendView({
                   alt={item.title}
                   className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
                   loading="lazy"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
+                  onError={(e) => handleCoverImageError(e, `smart-rec-${item.id}-${item.title}`)}
                 />
                 <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
                   {item.kindLabel}

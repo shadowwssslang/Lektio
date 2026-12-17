@@ -1,0 +1,164 @@
+import { CircleCourseRecord } from "./circles";
+import { computeQuickUnknownStats } from "./quickMetrics";
+import { VocabItem } from "./types";
+
+/**
+ * Unified "Fun, Modern & Easy-to-Read" ranking helper used across
+ * For You, SmartRecommendView, GuidedCourses, Topics, Books, and Wikipedia shelves.
+ *
+ * Priorities:
+ * 1. Circle-imported modern graded readers / fun stories get a strong boost.
+ * 2. Content in the user's comfortable/target unknown-word range (easy & engaging) ranks first.
+ * 3. Fun, modern, narrative topics (stories, mystery, fantasy, podcasts, travel, food, culture,
+ *    daily life) get boosted; dense/obscure/academic/high-unknown-rate (>16%) items are pushed down.
+ */
+
+const FUN_POSITIVE_PATTERN =
+  /harry potter|hogwarts|sherlock|holmes|agatha|christie|murder|mystery|detective|adventure|magic|wizard|alice|oz|story|stories|dialogue|conversation|podcast|english we speak|6 minute|luke|travel|coffee|food|ramen|taco|tapas|street|city|kyoto|lisbon|barcelona|tokyo|beginner|graded|bookworm|penguin|everyday|life|love|friend|family|movie|film|music|cat|dog|funny|laugh|humor|short story|diary|letter|secret|island|treasure|space|robot|future|fantasy|thriller|romance/i;
+
+const DRY_OR_OBSCURE_PATTERN =
+  /philosophy|metaphysics|treatise|constitution|jurisprudence|parliament|amendment|taxation|macroeconomics|thermodynamics|quantum|electromagnetism|taxonomy|phylogeny|historiography|epistemology|ontology|treaty of|statute|theorem|calculus|algebra|biochemistry|pathology|epidemiology|bureaucracy|legislation|prolegomena|critique of pure/i;
+
+export function computeInterestScore(text: string): number {
+  let score = 0;
+  if (FUN_POSITIVE_PATTERN.test(text)) score += 18;
+  if (DRY_OR_OBSCURE_PATTERN.test(text)) score -= 24;
+  return score;
+}
+
+export interface RankableCandidate {
+  title: string;
+  subtitle?: string;
+  tags?: string[];
+  unknownTotalPct: number;
+  isCircle?: boolean;
+  isModernGraded?: boolean;
+  isWiki?: boolean;
+  isClassicBook?: boolean;
+}
+
+/**
+ * Higher score = shown earlier.
+ * Used when a user has a target difficulty zone (e.g. For You / SmartRecommendView).
+ */
+export function computeForYouScore(
+  item: RankableCandidate,
+  minPct: number,
+  maxPct: number
+): number {
+  const midPct = (minPct + maxPct) / 2;
+  const pct = item.unknownTotalPct;
+  const hay = `${item.title} ${item.subtitle || ""} ${(item.tags || []).join(" ")}`;
+
+  let score = 100;
+
+  // 1. Target zone match & gentle ease preference
+  const inZone = pct >= minPct && pct <= maxPct;
+  if (inZone) {
+    score += 45 - Math.abs(pct - midPct) * 2;
+  } else if (pct < minPct) {
+    // Slightly easier than target is still pleasant to read
+    score += 22 - (minPct - pct) * 2.5;
+  } else {
+    // Harder than target: penalize steeply as difficulty rises
+    const over = pct - maxPct;
+    score -= over * 4.5;
+    if (pct >= 15) score -= 25;
+    if (pct >= 22) score -= 35;
+  }
+
+  // 2. Strong priority for Circle-imported graded readers & modern stories
+  if (item.isCircle) {
+    score += 36;
+  } else if (item.isModernGraded) {
+    score += 18;
+  }
+
+  // 3. Push dry Wikipedia / heavy classics down unless super easy & fun
+  if (item.isWiki) score -= 22;
+  if (item.isClassicBook) score -= 12;
+
+  // 4. Fun vs. obscure/dry topic adjustment
+  score += computeInterestScore(hay);
+
+  return score;
+}
+
+/**
+ * Higher score = shown earlier.
+ * Used in general shelves (Topics, Books, Wikipedia, Imported, Guided) so that
+ * simpler, fun, approachable items ALWAYS float to the top and hard/obscure ones sink.
+ */
+export function computeShelfEaseAndFunScore(params: {
+  title: string;
+  summary?: string;
+  tags?: string[];
+  contentSample?: string;
+  vocabMap?: Record<string, VocabItem>;
+  bcp47?: string;
+  isCircle?: boolean;
+  shortLevel?: string;
+}): number {
+  let score = 100;
+  const hay = `${params.title} ${params.summary || ""} ${(params.tags || []).join(" ")}`;
+
+  if (params.isCircle) score += 32;
+  score += computeInterestScore(hay);
+
+  // Level preference: Beg 1 / Beg 2 / Int 1 preferred over Adv 1 / Adv 2
+  const lvl = (params.shortLevel || "").toLowerCase();
+  if (lvl.includes("beg")) score += 14;
+  else if (lvl.includes("int 1")) score += 10;
+  else if (lvl.includes("int 2")) score += 2;
+  else if (lvl.includes("adv")) score -= 16;
+
+  // Live unknown-word rate from user's vocabulary
+  if (params.contentSample && params.vocabMap && params.bcp47) {
+    const st = computeQuickUnknownStats(params.contentSample, params.vocabMap, params.bcp47);
+    if (st) {
+      const pct = st.unknownTotalPct;
+      if (pct <= 8) {
+        score += 24 - Math.abs(pct - 4.5) * 1.5;
+      } else if (pct <= 14) {
+        score += 10 - (pct - 8) * 2;
+      } else {
+        score -= (pct - 12) * 3.2;
+      }
+    }
+  }
+
+  return score;
+}
+
+/**
+ * Sort circle courses so the easiest & most fun modern graded readers come first.
+ */
+export function sortCircleCoursesFunFirst(
+  courses: CircleCourseRecord[],
+  vocabMap: Record<string, VocabItem>,
+  bcp47: string
+): CircleCourseRecord[] {
+  return [...courses].sort((a, b) => {
+    const sa = computeShelfEaseAndFunScore({
+      title: a.title,
+      summary: a.description,
+      tags: a.tags,
+      contentSample: a.chapters[0]?.content,
+      vocabMap,
+      bcp47,
+      isCircle: true,
+      shortLevel: a.shortLevel,
+    });
+    const sb = computeShelfEaseAndFunScore({
+      title: b.title,
+      summary: b.description,
+      tags: b.tags,
+      contentSample: b.chapters[0]?.content,
+      vocabMap,
+      bcp47,
+      isCircle: true,
+      shortLevel: b.shortLevel,
+    });
+    return sb - sa;
+  });
+}

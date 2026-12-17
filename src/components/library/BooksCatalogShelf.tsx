@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Check, Layers, Loader2, Search } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
+import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import {
@@ -19,6 +20,7 @@ import {
   saveUserCourse,
 } from "@/lib/storage";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
+import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { CatalogBookItem, CourseRecord, VocabItem } from "@/lib/types";
 
@@ -141,9 +143,29 @@ export function BooksCatalogShelf({
     const useRemote = Boolean(submittedQuery) || genre !== "curated" || preloadedItems.length === 0;
     const base = useRemote ? remoteBooks : preloadedItems;
     const byRange = base.filter((b) => isWithinLevelRange(b.level || b.shortLevel, levelRange));
-    if (levelFilter === "all") return byRange;
-    return byRange.filter((b) => b.level === levelFilter);
-  }, [submittedQuery, genre, remoteBooks, preloadedItems, levelFilter, levelRange]);
+    const filtered = levelFilter === "all" ? byRange : byRange.filter((b) => b.level === levelFilter);
+    return [...filtered].sort((a, b) => {
+      const preA = getPreloadedBookById(a.id);
+      const preB = getPreloadedBookById(b.id);
+      const sa = computeShelfEaseAndFunScore({
+        title: a.title,
+        summary: a.author,
+        contentSample: preA?.chapters[0]?.content,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+        shortLevel: a.shortLevel,
+      });
+      const sb = computeShelfEaseAndFunScore({
+        title: b.title,
+        summary: b.author,
+        contentSample: preB?.chapters[0]?.content,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+        shortLevel: b.shortLevel,
+      });
+      return sb - sa;
+    });
+  }, [submittedQuery, genre, remoteBooks, preloadedItems, levelFilter, levelRange, vocabMap, activeLang.bcp47]);
 
   async function handleOpenBook(book: CatalogBookItem, openCoursePage = false) {
     setImportError("");
@@ -337,14 +359,15 @@ export function BooksCatalogShelf({
                   <div
                     className={`relative aspect-[16/10] w-full ${cover.bg} overflow-hidden p-2.5 flex items-start justify-between`}
                   >
-                    {book.coverUrl && (
-                      <img
-                        src={book.coverUrl}
-                        alt={book.title}
-                        className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                        loading="lazy"
-                      />
-                    )}
+                    <img
+                      src={book.coverUrl || getDistinctCoverImage(`book-card-${book.id}-${book.title}`)}
+                      alt={book.title}
+                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                      loading="lazy"
+                      onError={(e) =>
+                        handleCoverImageError(e, `book-fb-${book.id}-${book.title}`)
+                      }
+                    />
                     <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
                       {book.shortLevel}
                     </span>

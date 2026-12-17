@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Headphones } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
+import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import { getPreloadedTopicsForLang } from "@/lib/preloadedCatalog";
 import { createLesson, listLessons } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { TopicArticleItem, TopicCategory, VocabItem } from "@/lib/types";
 
@@ -40,13 +42,30 @@ export function TopicsFeedShelf({
   const [category, setCategory] = useState<TopicCategory | "all">(initialCategory);
   const effectiveCategory = initialCategory !== "all" ? initialCategory : category;
 
-  const filtered = useMemo(
-    () =>
-      getPreloadedTopicsForLang(activeLang.code, effectiveCategory).filter((item) =>
-        isWithinLevelRange(item.level || item.shortLevel, levelRange)
-      ),
-    [activeLang.code, effectiveCategory, levelRange]
-  );
+  const filtered = useMemo(() => {
+    const base = getPreloadedTopicsForLang(activeLang.code, effectiveCategory).filter((item) =>
+      isWithinLevelRange(item.level || item.shortLevel, levelRange)
+    );
+    return [...base].sort((a, b) => {
+      const sa = computeShelfEaseAndFunScore({
+        title: a.title,
+        summary: a.summary,
+        contentSample: a.content,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+        shortLevel: a.shortLevel,
+      });
+      const sb = computeShelfEaseAndFunScore({
+        title: b.title,
+        summary: b.summary,
+        contentSample: b.content,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+        shortLevel: b.shortLevel,
+      });
+      return sb - sa;
+    });
+  }, [activeLang.code, activeLang.bcp47, effectiveCategory, levelRange, vocabMap]);
 
   if (filtered.length === 0) return null;
 
@@ -142,17 +161,15 @@ export function TopicsFeedShelf({
               <div
                 className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}
               >
-                {item.coverUrl && (
-                  <img
-                    src={item.coverUrl}
-                    alt={item.title}
-                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                    loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
-                  />
-                )}
+                <img
+                  src={item.coverUrl || getDistinctCoverImage(`topic-card-${item.id}-${item.title}`)}
+                  alt={item.title}
+                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                  loading="lazy"
+                  onError={(e) =>
+                    handleCoverImageError(e, `topic-fb-${item.id}-${item.title}`)
+                  }
+                />
                 <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
                   {item.shortLevel}
                 </span>

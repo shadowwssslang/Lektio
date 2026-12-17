@@ -1,3 +1,4 @@
+import type { SyntheticEvent } from "react";
 import { getBuiltInCourseBySlug } from "./gradedCourses";
 import { getPreloadedArticlesForLang, getPreloadedTopicsForLang } from "./preloadedCatalog";
 import { parseCourseSourceUrl } from "./storage";
@@ -35,6 +36,23 @@ function hashIndex(seed: string, max: number): number {
 /** Pick a deterministic, distinct local cover image for any chapter/story seed */
 export function getDistinctCoverImage(seed: string): string {
   return LOCAL_PHOTO_COVERS[hashIndex(seed, LOCAL_PHOTO_COVERS.length)];
+}
+
+/**
+ * Safe image onError fallback: replaces broken remote/empty cover URLs with a verified
+ * local photo cover instead of hiding the image into a blank solid color block.
+ */
+export function handleCoverImageError(
+  e: SyntheticEvent<HTMLImageElement>,
+  seed: string
+): void {
+  const img = e.currentTarget;
+  if (img.dataset.fallbackApplied === "1") {
+    img.style.display = "none";
+    return;
+  }
+  img.dataset.fallbackApplied = "1";
+  img.src = getDistinctCoverImage(seed);
 }
 
 /** Resolve exact cover image & true short level for a Lesson */

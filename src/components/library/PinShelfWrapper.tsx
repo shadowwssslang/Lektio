@@ -3,34 +3,30 @@
 import { ArrowDown, ArrowUp, Pin } from "lucide-react";
 
 export type ShelfId =
-  | "circle"
-  | "foryou"
   | "imported"
   | "guided"
-  | "youtube"
-  | "podcasts"
   | "ministories"
-  | "live"
-  | "news"
+  | "podcasts"
+  | "youtube"
+  | "blogs"
   | "food"
   | "culture"
-  | "blogs"
+  | "live"
+  | "news"
   | "books"
   | "wikipedia";
 
 export const DEFAULT_SHELF_ORDER: ShelfId[] = [
-  "circle",
   "imported",
   "guided",
-  "youtube",
-  "podcasts",
-  "foryou",
   "ministories",
-  "live",
-  "news",
+  "podcasts",
+  "youtube",
+  "blogs",
   "food",
   "culture",
-  "blogs",
+  "live",
+  "news",
   "books",
   "wikipedia",
 ];

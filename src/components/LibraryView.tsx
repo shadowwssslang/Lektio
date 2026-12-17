@@ -13,7 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
-import { resolveLessonMeta } from "@/lib/coverHelper";
+import { getDistinctCoverImage, handleCoverImageError, resolveLessonMeta } from "@/lib/coverHelper";
 import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
 import { ImportLessonModal } from "@/components/library/ImportLessonModal";
 import { ImportedShelf } from "@/components/library/ImportedShelf";
@@ -233,6 +233,7 @@ export default function LibraryView({
   const [activeCircle, setActiveCircle] = useState<PrivateCircle | null>(null);
   const [sharedCircleTitles, setSharedCircleTitles] = useState<Set<string>>(new Set());
   const [circleCourses, setCircleCourses] = useState<CircleCourseRecord[]>([]);
+  const [circleModalOpen, setCircleModalOpen] = useState(false);
   const [circleRefreshTick, setCircleRefreshTick] = useState(0);
   const [sharingCourseSlug, setSharingCourseSlug] = useState<string | null>(null);
   const [bulkSharingCircle, setBulkSharingCircle] = useState(false);
@@ -794,6 +795,9 @@ export default function LibraryView({
           }
           onOpenStats={() => setActiveNav("stats")}
           onSelectOrAddLang={handleSelectOrAddTargetLang}
+          circleLabel={activeCircle?.name ?? null}
+          circleBookCount={circleCourses.length}
+          onOpenCircle={() => setCircleModalOpen(true)}
         />
 
         <main className="flex-1 px-6 lg:px-10 pb-16 pt-5 w-full max-w-[1440px] mx-auto">
@@ -893,6 +897,25 @@ export default function LibraryView({
                 />
               )}
 
+              {/* Pinned Permanently at Top: For You (Prioritizing Circle Graded Reads & Fun Easy Content) */}
+              {sourceChip === "all" && (
+                <ForYouShelf
+                  lessons={filteredLessons}
+                  circleCourses={circleCourses}
+                  metrics={lessonMetrics}
+                  vocabMap={vocabMap}
+                  activeLang={activeLang}
+                  t={t}
+                  isZh={effectiveUiLocale.startsWith("zh")}
+                  levelRange={levelRange}
+                  difficultyZone={difficultyZone}
+                  customRange={customRange}
+                  onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
+                  onChangeCustomRange={(range) => persistFilters({ customRange: range })}
+                  onSeeAll={() => setSourceChip("foryou")}
+                />
+              )}
+
               {/* Continue Studying / Courses Focal Band */}
               {!["foryou", "imported", "podcasts", "live", "youtube", "books", "wikipedia", "news", "food", "culture", "blogs"].includes(sourceChip) && (
                 <section className="space-y-4">
@@ -940,13 +963,17 @@ export default function LibraryView({
                               href={`/courses/${course.slug}?lang=${activeLang.code}`}
                               className={`relative h-32 p-3 flex items-start justify-between ${cover.bg} overflow-hidden`}
                             >
-                              {course.coverImageUrl && (
-                                <img
-                                  src={course.coverImageUrl}
-                                  alt={course.title}
-                                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                                />
-                              )}
+                              <img
+                                src={
+                                  course.coverImageUrl ||
+                                  getDistinctCoverImage(`course-card-${course.slug}-${course.title}`)
+                                }
+                                alt={course.title}
+                                className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                                onError={(e) =>
+                                  handleCoverImageError(e, `course-card-fb-${course.slug}-${course.title}`)
+                                }
+                              />
                               <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
                                 {course.level}
                               </span>
@@ -1028,9 +1055,9 @@ export default function LibraryView({
                                 src={meta.coverImage}
                                 alt={featuredLesson.title}
                                 className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = "none";
-                                }}
+                                onError={(e) =>
+                                  handleCoverImageError(e, `featured-fb-${featuredLesson.id}-${featuredLesson.title}`)
+                                }
                               />
                               <div className="relative z-10 p-3 flex items-center justify-between">
                                 <span className="px-2.5 py-1 rounded-lg bg-stone-950/75 backdrop-blur-xs text-[11px] font-semibold tracking-wide text-white">
@@ -1169,37 +1196,7 @@ export default function LibraryView({
                 <div className="space-y-8">
                   {orderedShelfIds.map((shelfId) => {
                     let node: React.ReactNode = null;
-                    if (shelfId === "circle") {
-                      node = (
-                        <PrivateCircleShelf
-                          key={`circle-${activeLang.code}`}
-                          profile={profile}
-                          activeLang={activeLang}
-                          vocabMap={vocabMap}
-                          savedCourses={savedCourses}
-                          t={t}
-                          isZh={isZh}
-                          levelRange={levelRange}
-                          refreshTick={circleRefreshTick}
-                          onCircleStateChange={handleCircleStateChange}
-                        />
-                      );
-                    } else if (shelfId === "foryou") {
-                      node = (
-                        <ForYouShelf
-                          lessons={filteredLessons}
-                          metrics={lessonMetrics}
-                          activeLang={activeLang}
-                          t={t}
-                          isZh={effectiveUiLocale.startsWith("zh")}
-                          difficultyZone={difficultyZone}
-                          customRange={customRange}
-                          onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
-                          onChangeCustomRange={(range) => persistFilters({ customRange: range })}
-                          onSeeAll={() => setSourceChip("foryou")}
-                        />
-                      );
-                    } else if (shelfId === "imported") {
+                    if (shelfId === "imported") {
                       node = (
                         <ImportedShelf
                           key={`imported-${activeLang.code}`}
@@ -1226,6 +1223,7 @@ export default function LibraryView({
                         <GuidedCoursesShelf
                           key={`guided-${activeLang.code}`}
                           activeLang={activeLang}
+                          circleCourses={circleCourses}
                           vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
@@ -1449,6 +1447,7 @@ export default function LibraryView({
                     <GuidedCoursesShelf
                       key={`guided-exp-${activeLang.code}`}
                       activeLang={activeLang}
+                      circleCourses={circleCourses}
                       vocabMap={vocabMap}
                       t={t}
                       levelRange={levelRange}
@@ -1580,6 +1579,23 @@ export default function LibraryView({
           )}
         </main>
       </div>
+
+      {/* Background-synced Private Book Club Modal (triggered from compact TopHeaderBar pill) */}
+      <PrivateCircleShelf
+        key={`circle-modal-${activeLang.code}`}
+        profile={profile}
+        activeLang={activeLang}
+        vocabMap={vocabMap}
+        savedCourses={savedCourses}
+        t={t}
+        isZh={isZh}
+        levelRange={levelRange}
+        refreshTick={circleRefreshTick}
+        modalOnly
+        open={circleModalOpen}
+        onClose={() => setCircleModalOpen(false)}
+        onCircleStateChange={handleCircleStateChange}
+      />
 
       <ImportLessonModal
         key={`import-modal-${importModal.open}-${importModal.mode}`}

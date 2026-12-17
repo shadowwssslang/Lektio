@@ -6,10 +6,11 @@ import { ArrowRight, Check, FolderLock, Headphones, Loader2, Plus, Share2, Trash
 import { getEditorialCover } from "@/components/CountryFlag";
 import { estimateDuration, LessonMetric } from "@/components/library/LessonCards";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
-import { resolveLessonMeta } from "@/lib/coverHelper";
+import { getDistinctCoverImage, handleCoverImageError, resolveLessonMeta } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
+import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { CourseRecord, Lesson, VocabItem } from "@/lib/types";
 
 interface ImportedShelfProps {
@@ -65,9 +66,49 @@ export function ImportedShelf({
   bulkSharing = false,
   sharedCourseTitles,
 }: ImportedShelfProps) {
-  const userLessons = useMemo(() => lessons.filter(isUserImportedLesson), [lessons]);
+  const userLessons = useMemo(() => {
+    const base = lessons.filter(isUserImportedLesson);
+    return [...base].sort((a, b) => {
+      const sa = computeShelfEaseAndFunScore({
+        title: a.title,
+        contentSample: a.content,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+      });
+      const sb = computeShelfEaseAndFunScore({
+        title: b.title,
+        contentSample: b.content,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+      });
+      return sb - sa;
+    });
+  }, [lessons, vocabMap, activeLang.bcp47]);
+  const sortedCourses = useMemo(() => {
+    return [...savedCourses].sort((a, b) => {
+      const sa = computeShelfEaseAndFunScore({
+        title: a.title,
+        summary: a.description,
+        tags: a.tags,
+        contentSample: a.chapters[0]?.content,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+        shortLevel: a.shortLevel,
+      });
+      const sb = computeShelfEaseAndFunScore({
+        title: b.title,
+        summary: b.description,
+        tags: b.tags,
+        contentSample: b.chapters[0]?.content,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+        shortLevel: b.shortLevel,
+      });
+      return sb - sa;
+    });
+  }, [savedCourses, vocabMap, activeLang.bcp47]);
   const shownLessons = expanded ? userLessons : userLessons.slice(0, 6);
-  const shownCourses = expanded ? savedCourses : savedCourses.slice(0, 6);
+  const shownCourses = expanded ? sortedCourses : sortedCourses.slice(0, 6);
   const totalChapters = useMemo(
     () => savedCourses.reduce((acc, c) => acc + c.chapters.length, 0),
     [savedCourses]
@@ -146,13 +187,18 @@ export function ImportedShelf({
                 <div
                   className={`relative w-16 h-16 rounded-xl ${cover.bg} overflow-hidden shrink-0 flex items-center justify-center`}
                 >
-                  {course.coverImageUrl && (
-                    <img
-                      src={course.coverImageUrl}
-                      alt={course.title}
-                      className="w-full h-full object-cover"
-                    />
-                  )}
+                  <img
+                    src={
+                      course.coverImageUrl ||
+                      getDistinctCoverImage(`my-course-${course.slug}-${course.title}`)
+                    }
+                    alt={course.title}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                    onError={(e) =>
+                      handleCoverImageError(e, `my-course-fb-${course.slug}-${course.title}`)
+                    }
+                  />
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
                   <h3 className="font-semibold text-sm text-stone-950 group-hover:text-emerald-800 transition line-clamp-1">
@@ -258,9 +304,9 @@ export function ImportedShelf({
                     alt={lesson.title}
                     className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
                     loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
+                    onError={(e) =>
+                      handleCoverImageError(e, `imp-lesson-fb-${lesson.id}-${lesson.title}`)
+                    }
                   />
                   <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/75 text-white text-[10px] font-semibold">
                     {lesson.audio_url ? "MP3" : `${lesson.word_count}w`}

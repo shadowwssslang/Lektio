@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, Search } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
+import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/lib/preloadedCatalog";
 import { createLesson, listLessons } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { CatalogArticleItem, VocabItem } from "@/lib/types";
 
@@ -103,9 +105,32 @@ export function WikiArticlesShelf({
   }, [shortLang, source, submittedQuery, shuffleSeed, preloaded.length]);
 
   const usingRemote = Boolean(submittedQuery) || shuffleSeed > 0 || preloaded.length === 0;
-  const articles = (usingRemote ? remoteArticles : preloaded).filter((a) =>
-    isWithinLevelRange(a.level || a.shortLevel, levelRange)
-  );
+  const articles = useMemo(() => {
+    const base = (usingRemote ? remoteArticles : preloaded).filter((a) =>
+      isWithinLevelRange(a.level || a.shortLevel, levelRange)
+    );
+    return [...base].sort((a, b) => {
+      const localA = getPreloadedArticleById(a.id);
+      const localB = getPreloadedArticleById(b.id);
+      const sa = computeShelfEaseAndFunScore({
+        title: a.title,
+        summary: a.summary,
+        contentSample: localA?.content || a.summary,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+        shortLevel: a.shortLevel,
+      });
+      const sb = computeShelfEaseAndFunScore({
+        title: b.title,
+        summary: b.summary,
+        contentSample: localB?.content || b.summary,
+        vocabMap,
+        bcp47: activeLang.bcp47,
+        shortLevel: b.shortLevel,
+      });
+      return sb - sa;
+    });
+  }, [usingRemote, remoteArticles, preloaded, levelRange, vocabMap, activeLang.bcp47]);
 
   async function handleOpenArticle(article: CatalogArticleItem) {
     setErrorMsg("");
@@ -275,14 +300,15 @@ export function WikiArticlesShelf({
                 className="group text-left bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col cursor-pointer disabled:opacity-60"
               >
                 <div className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}>
-                  {art.thumbnail && (
-                    <img
-                      src={art.thumbnail}
-                      alt={art.title}
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                      loading="lazy"
-                    />
-                  )}
+                  <img
+                    src={art.thumbnail || getDistinctCoverImage(`wiki-card-${art.id}-${art.title}`)}
+                    alt={art.title}
+                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    loading="lazy"
+                    onError={(e) =>
+                      handleCoverImageError(e, `wiki-fb-${art.id}-${art.title}`)
+                    }
+                  />
                   <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
                     {art.shortLevel}
                   </span>

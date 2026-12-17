@@ -35,10 +35,12 @@ import {
   publishCourseToCircle,
   updateCircleCourseCover,
 } from "@/lib/circles";
+import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { parseEpubToCourse } from "@/lib/epubParser";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
+import { sortCircleCoursesFunFirst } from "@/lib/recommendRanker";
 import { CourseRecord, LevelName, UserProfile, VocabItem } from "@/lib/types";
 
 interface PrivateCircleShelfProps {
@@ -50,6 +52,10 @@ interface PrivateCircleShelfProps {
   isZh: boolean;
   levelRange?: LevelRange;
   refreshTick?: number;
+  /** When true, renders NO inline banner on the main page; opens as a clean modal when `open` is true. */
+  modalOnly?: boolean;
+  open?: boolean;
+  onClose?: () => void;
   onCircleStateChange?: (info: {
     activeCircle: PrivateCircle | null;
     sharedTitles: Set<string>;
@@ -102,6 +108,9 @@ export function PrivateCircleShelf({
   isZh,
   levelRange = [0, 5],
   refreshTick = 0,
+  modalOnly = false,
+  open = false,
+  onClose,
   onCircleStateChange,
 }: PrivateCircleShelfProps) {
   const [circles, setCircles] = useState<PrivateCircle[]>([]);
@@ -172,8 +181,13 @@ export function PrivateCircleShelf({
   }, [activeCircle, activeLang.code, refreshTick, onCircleStateChange]);
 
   const levelFilteredCourses = useMemo(
-    () => courses.filter((c) => isWithinLevelRange(c.level || c.shortLevel, levelRange)),
-    [courses, levelRange]
+    () =>
+      sortCircleCoursesFunFirst(
+        courses.filter((c) => isWithinLevelRange(c.level || c.shortLevel, levelRange)),
+        vocabMap,
+        activeLang.bcp47
+      ),
+    [courses, levelRange, vocabMap, activeLang.bcp47]
   );
 
   const groupedByCategory = useMemo(() => {
@@ -347,8 +361,11 @@ export function PrivateCircleShelf({
   }
 
   if (loading) return null;
+  if (modalOnly && !open) return null;
 
-  return (
+  const isExpandedContent = modalOnly ? true : shelfExpanded;
+
+  const mainContent = (
     <section className="space-y-4">
       <input
         ref={epubInputRef}
@@ -401,24 +418,26 @@ export function PrivateCircleShelf({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {activeCircle && (
             <>
-              <button
-                type="button"
-                onClick={() => setShelfExpanded((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-                  shelfExpanded
-                    ? "border-stone-900 bg-stone-900 text-white"
-                    : "border-stone-200 bg-white hover:bg-stone-50 text-stone-800"
-                }`}
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                {shelfExpanded
-                  ? isZh
-                    ? "收起书社"
-                    : "Hide Circle"
-                  : isZh
-                    ? `查看书社 (${courses.length})`
-                    : `Open Circle (${courses.length})`}
-              </button>
+              {!modalOnly && (
+                <button
+                  type="button"
+                  onClick={() => setShelfExpanded((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+                    shelfExpanded
+                      ? "border-stone-900 bg-stone-900 text-white"
+                      : "border-stone-200 bg-white hover:bg-stone-50 text-stone-800"
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  {shelfExpanded
+                    ? isZh
+                      ? "收起书社"
+                      : "Hide Circle"
+                    : isZh
+                      ? `查看书社 (${courses.length})`
+                      : `Open Circle (${courses.length})`}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -551,7 +570,7 @@ export function PrivateCircleShelf({
             </button>
           </div>
         </div>
-      ) : !shelfExpanded ? null : courses.length === 0 ? (
+      ) : !isExpandedContent ? null : courses.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-stone-300/80 bg-stone-50/60 p-7 text-center space-y-3">
           <p className="text-xs text-stone-600">
             {isZh
@@ -644,23 +663,18 @@ export function PrivateCircleShelf({
                           <div
                             className={`relative aspect-[3/4] w-full ${cover.bg} overflow-hidden p-2.5 flex flex-col justify-between`}
                           >
-                            {course.coverImageUrl ? (
-                              <img
-                                src={course.coverImageUrl}
-                                alt={course.title}
-                                className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-stone-900 via-emerald-950 to-stone-900">
-                                <span className="font-serif text-base font-bold text-white/95 line-clamp-3 leading-snug">
-                                  {course.title}
-                                </span>
-                                <span className="text-[10px] text-emerald-300/90 mt-2 uppercase tracking-wider">
-                                  {course.shortLevel}
-                                </span>
-                              </div>
-                            )}
+                            <img
+                              src={
+                                course.coverImageUrl ||
+                                getDistinctCoverImage(`circle-book-${course.slug}-${course.title}`)
+                              }
+                              alt={course.title}
+                              className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                              loading="lazy"
+                              onError={(e) =>
+                                handleCoverImageError(e, `circle-book-${course.slug}-${course.title}`)
+                              }
+                            />
 
                             <div className="relative z-10 flex items-start justify-between gap-1">
                               <span className="px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
@@ -875,4 +889,30 @@ export function PrivateCircleShelf({
       )}
     </section>
   );
+
+  if (modalOnly) {
+    return (
+      <div
+        onClick={onClose}
+        className="fixed inset-0 z-40 bg-stone-950/50 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="relative w-full max-w-5xl max-h-[86vh] overflow-y-auto bg-white rounded-3xl border border-stone-200/90 shadow-2xl p-6 sm:p-7 ling-scroll"
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute top-4 right-4 p-2 rounded-xl text-stone-400 hover:text-stone-900 hover:bg-stone-100 transition cursor-pointer z-20"
+          >
+            <X className="w-4 h-4" />
+          </button>
+          {mainContent}
+        </div>
+      </div>
+    );
+  }
+
+  return mainContent;
 }

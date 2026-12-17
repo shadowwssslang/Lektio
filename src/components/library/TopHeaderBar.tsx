@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Flame, Plus, Search } from "lucide-react";
+import { Check, ChevronDown, Flame, Plus, Search, Users } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
 import { UserActivityStats } from "@/lib/gamification";
@@ -21,6 +21,9 @@ interface TopHeaderBarProps {
   onChangeDailyGoal: (coins: number) => void;
   onOpenStats: () => void;
   onSelectOrAddLang: (code: string) => void;
+  circleLabel?: string | null;
+  circleBookCount?: number;
+  onOpenCircle?: () => void;
 }
 
 export function TopHeaderBar({
@@ -34,6 +37,9 @@ export function TopHeaderBar({
   onChangeDailyGoal,
   onOpenStats,
   onSelectOrAddLang,
+  circleLabel,
+  circleBookCount = 0,
+  onOpenCircle,
 }: TopHeaderBarProps) {
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [addingLang, setAddingLang] = useState(false);
@@ -105,7 +111,31 @@ export function TopHeaderBar({
         />
       </div>
 
-      <div className="flex items-center gap-2.5 shrink-0">
+      <div className="flex items-center gap-2 shrink-0">
+        {/* Compact Private Book Club Trigger */}
+        {onOpenCircle && (
+          <button
+            type="button"
+            onClick={onOpenCircle}
+            className="h-10 px-3 rounded-xl bg-emerald-50/90 hover:bg-emerald-100/90 border border-emerald-200/80 flex items-center gap-1.5 text-xs font-semibold text-emerald-900 transition cursor-pointer shrink-0"
+            title={
+              profile.ui_locale.startsWith("zh")
+                ? "打开私密好友书社（管理书单、邀请码、上传 EPUB）"
+                : "Open Private Reading Circle (books, invite code, upload EPUB)"
+            }
+          >
+            <Users className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+            <span className="max-w-[92px] truncate">
+              {circleLabel || (profile.ui_locale.startsWith("zh") ? "私密书社" : "Book Club")}
+            </span>
+            {circleBookCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-emerald-700 text-white text-[10px] font-bold tabular-nums leading-tight">
+                {circleBookCount}
+              </span>
+            )}
+          </button>
+        )}
+
         {/* Capsule 1: Anti-Anxiety Elastic Momentum + Real Today Known Asset */}
         <div className="relative" ref={goalMenuRef}>
           <button
