@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
+import { getRequestUserId, rateLimit } from "@/lib/supabase/server";
 
 function getLocaleName(code: string): string {
   return UI_LOCALES.find((l) => l.code === code)?.label ?? "Simplified Chinese";
@@ -30,8 +31,10 @@ export async function POST(req: NextRequest) {
     ).replace(/\/+$/, "");
     const model = process.env.AI_MODEL || "gemini-2.5-flash";
 
-    // 1. Primary when AI_API_KEY is configured
-    if (apiKey && !apiKey.includes("your-ai-api-key")) {
+    // 1. Server AI only for signed-in users (anonymous traffic uses free Google Translate below)
+    const userId = await getRequestUserId(req);
+    const aiAllowed = Boolean(userId) && rateLimit(`translate-ai:${userId}`, 120, 10 * 60_000);
+    if (aiAllowed && apiKey && !apiKey.includes("your-ai-api-key")) {
       try {
         const aiRes = await fetch(`${baseUrl}/chat/completions`, {
           method: "POST",

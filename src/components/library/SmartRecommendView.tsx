@@ -16,6 +16,7 @@ import { computeForYouScore } from "@/lib/recommendRanker";
 import {
   getPreloadedArticlesForLang,
   getPreloadedTopicsForLang,
+  usePreloadedCatalogVersion,
 } from "@/lib/preloadedCatalog";
 import { buildCourseSourceUrl, createLesson, listLessons } from "@/lib/storage";
 import { tokenizeText } from "@/lib/tokenizer";
@@ -111,6 +112,7 @@ export function SmartRecommendView({
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
   const midPct = (minPct + maxPct) / 2;
 
+  const catalogVersion = usePreloadedCatalogVersion();
   const candidates = useMemo(() => {
     const items: CandidateItem[] = [];
     const seenTitles = new Set<string>();
@@ -220,7 +222,8 @@ export function SmartRecommendView({
     }
 
     return items;
-  }, [activeLang.code, activeLang.bcp47, activeLang.nativeName, lessons, circleCourses, isZh, vocabMap, t]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLang.code, activeLang.bcp47, activeLang.nativeName, lessons, circleCourses, isZh, vocabMap, t, catalogVersion]);
 
   const filteredAndRanked = useMemo(() => {
     const byRange = candidates.filter((c) => isWithinLevelRange(c.shortLevel, levelRange));

@@ -22,6 +22,7 @@ import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { getCircleCourseBySlug, listCircleCourses, listMyCircles } from "@/lib/circles";
 import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { getBuiltInCourseBySlug, getGradedCoursesForLang } from "@/lib/gradedCourses";
+import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
 import { getLanguageConfig } from "@/lib/languages";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
@@ -174,6 +175,8 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
       }
 
       // 2. Check built-in graded series / mini-stories
+      await ensurePreloadedCatalog(langCode);
+      if (!active) return;
       const builtIn = getBuiltInCourseBySlug(langCode, courseKey);
       if (builtIn) {
         setCourse(builtIn);

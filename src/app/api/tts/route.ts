@@ -1,10 +1,67 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { getLanguageConfig } from "@/lib/languages";
+import { rateLimit } from "@/lib/supabase/server";
+
+/** Multilingual voices are occasionally cut off by the Edge endpoint for certain texts; classic voices are stable. */
+const STATIC_FALLBACKS: Record<string, string[]> = {
+  "en-US-AndrewMultilingualNeural": ["en-US-GuyNeural", "en-US-AriaNeural"],
+  "en-US-AvaMultilingualNeural": ["en-US-AriaNeural", "en-US-JennyNeural"],
+};
+
+async function synthesize(voiceId: string, text: string, rate: string): Promise<Buffer> {
+  const tts = new MsEdgeTTS();
+  await Promise.race([
+    tts.setMetadata(voiceId, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("TTS metadata timeout")), 6000)
+    ),
+  ]);
+
+  const { audioStream } = tts.toStream(text, { rate });
+  const chunks: Buffer[] = [];
+
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      try {
+        audioStream.destroy();
+      } catch {
+        // ignore
+      }
+      reject(new Error("TTS stream timeout"));
+    }, 10000);
+    audioStream.on("data", (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+    audioStream.on("end", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    audioStream.on("error", (err: Error) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+
+  const audio = Buffer.concat(chunks);
+  if (audio.length === 0) throw new Error("Empty audio");
+  return audio;
+}
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const ip =
+      req.headers.get("x-real-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "unknown";
+    if (!rateLimit(`tts-ip:${ip}`, 240, 60_000)) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
     const text = String(body.text || "").trim();
     const langCode = String(body.lang || "en");
     const requestedVoice = body.voice ? String(body.voice) : "";
@@ -20,46 +77,33 @@ export async function POST(req: NextRequest) {
     const langConfig = getLanguageConfig(langCode);
     const voiceId = requestedVoice || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural";
 
-    const tts = new MsEdgeTTS();
-    await Promise.race([
-      tts.setMetadata(voiceId, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("TTS metadata timeout")), 8000)
-      ),
-    ]);
+    // Fallback chain: requested voice -> known stable alternatives -> other configured voices of the language.
+    const candidates: string[] = [voiceId, ...(STATIC_FALLBACKS[voiceId] || [])];
+    const sameLocale = langConfig.voices
+      .map((v) => v.id)
+      .filter((id) => id.split("-").slice(0, 2).join("-") === voiceId.split("-").slice(0, 2).join("-"));
+    for (const id of [...sameLocale, ...langConfig.voices.map((v) => v.id)]) {
+      if (!candidates.includes(id)) candidates.push(id);
+    }
 
-    const { audioStream } = tts.toStream(text, { rate });
-    const chunks: Buffer[] = [];
-
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        try {
-          audioStream.destroy();
-        } catch {
-          // ignore
-        }
-        reject(new Error("TTS stream timeout"));
-      }, 14000);
-      audioStream.on("data", (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
-      audioStream.on("end", () => {
-        clearTimeout(timer);
-        resolve();
-      });
-      audioStream.on("error", (err: Error) => {
-        clearTimeout(timer);
-        reject(err);
-      });
-    });
-
-    const audioBuffer = Buffer.concat(chunks);
-
-    return new NextResponse(audioBuffer, {
-      status: 200,
-      headers: {
-        "Content-Type": "audio/mpeg",
-        "Cache-Control": "public, max-age=86400",
-      },
-    });
+    let lastErr: unknown = null;
+    for (const v of candidates.slice(0, 3)) {
+      try {
+        const audioBuffer = await synthesize(v, text, rate);
+        return new NextResponse(new Uint8Array(audioBuffer), {
+          status: 200,
+          headers: {
+            "Content-Type": "audio/mpeg",
+            "Cache-Control": "public, max-age=86400",
+            "X-TTS-Voice": v,
+          },
+        });
+      } catch (err) {
+        lastErr = err;
+        console.error(`TTS voice ${v} failed:`, err instanceof Error ? err.message : err);
+      }
+    }
+    throw lastErr ?? new Error("TTS failed");
   } catch (err) {
     console.error("TTS error:", err);
     return NextResponse.json(

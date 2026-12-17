@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLanguageConfig } from "@/lib/languages";
+import { getRequestUserId, rateLimit } from "@/lib/supabase/server";
 
 function fallbackSimplify(content: string): string {
   // Clean extractive simplification when AI_API_KEY is not configured:
@@ -36,7 +37,9 @@ export async function POST(req: NextRequest) {
     ).replace(/\/+$/, "");
     const model = process.env.AI_MODEL || "gemini-2.5-flash";
 
-    if (apiKey && !apiKey.includes("your-ai-api-key")) {
+    const userId = await getRequestUserId(req);
+    const aiAllowed = Boolean(userId) && rateLimit(`lesson-ai:${userId}`, 20, 10 * 60_000);
+    if (aiAllowed && apiKey && !apiKey.includes("your-ai-api-key")) {
       const instruction =
         mode === "simplify"
           ? `Rewrite the following ${langConfig.name} text at a simpler, clearer level (A2/B1) using shorter sentences and everyday vocabulary while preserving the full story and meaning. Keep clean paragraph breaks. Output ONLY the rewritten ${langConfig.name} text.`

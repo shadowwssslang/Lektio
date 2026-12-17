@@ -132,6 +132,9 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio 两�
 1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（名词、动词、虚拟式、分词、从句等）。
 2. 严禁使用 "/" 或 "｜" 堆砌同义词，严禁 "he or she" 或 "(from ...)" 括号补丁。
 3. 纯人名/地名/他语碎片（在目标语里无普通实义）返回 "skip": true，其余字段留空；若本身有常见普通实义则 skip: false，只写普通实义。
+4. 全部字段（含 extra_note）严禁出现语法术语，如：冠词、人称变位、时态名称、虚拟式、分词、不定式、阴阳性、词性。
+5. 若目标语言为西班牙语(es)或意大利语(it)（入门轨）：context_meaning 一律写成秒懂的极简英文（≤150 英文字符），动词变位必须带上英文主语与自然时态（如 hablan → "they speak"），一对多词加 2 词场景括号，假朋友末尾加 "[≠ 易混英文]"；不得使用中文；core_framework/branches/extra_note 全部留空。
+6. 自洽铁律：branches 中标“（当前语境）”的那一条，意思必须与 context_meaning 完全一致；若无法保证一致，宁可把 core_framework 与 branches 留空。
 
 【第一层：context_meaning（0.5 秒极简秒扫，必填）】
 - 严格使用用户当前选择的释义语言 {{meaningLang}}，只给当前句子里最精准直白的 1 个意思（不解释、不堆同义词、不打断阅读心流）。

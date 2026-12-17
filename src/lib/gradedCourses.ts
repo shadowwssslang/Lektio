@@ -115,7 +115,7 @@ export function getBuiltInCourseBySlug(
   langCode: string,
   slug: string
 ): CourseRecord | null {
-  const preloadedBook = getPreloadedBookBySlug(slug);
+  const preloadedBook = getPreloadedBookBySlug(slug, langCode);
   if (preloadedBook) return preloadedBook;
 
   const courses = getBuiltInCoursesForLang(langCode);

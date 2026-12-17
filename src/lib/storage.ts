@@ -1,6 +1,10 @@
 import { getGradedCoursesForLang } from "./gradedCourses";
 import { getLanguageConfig } from "./languages";
-import { getPreloadedArticlesForLang, getPreloadedBooksForLang } from "./preloadedCatalog";
+import {
+  ensurePreloadedCatalog,
+  getPreloadedArticlesForLang,
+  getPreloadedBooksForLang,
+} from "./preloadedCatalog";
 import { countWords, normalizeTerm } from "./tokenizer";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
 import { CourseRecord, Lesson, UILocale, UserProfile, VocabItem, VocabStatus } from "./types";
@@ -596,6 +600,9 @@ export async function ensureStarterLibrarySeeded(
   const existing = await listLessons(userId, languageCode);
   const existingUrls = new Set(existing.map((l) => l.source_url).filter(Boolean));
   const existingTitles = new Set(existing.map((l) => l.title));
+
+  // Built-in corpus is fetched on demand (kept out of the JS bundle)
+  await ensurePreloadedCatalog(shortLang);
 
   const toCreate: { title: string; content: string; sourceUrl: string; audioUrl?: string | null }[] = [];
 

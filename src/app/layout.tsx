@@ -67,6 +67,15 @@ export const metadata: Metadata = {
   other: {
     google: "notranslate",
   },
+  manifest: "/manifest.webmanifest",
+  icons: {
+    apple: "/icons/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Lektio",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export default function RootLayout({

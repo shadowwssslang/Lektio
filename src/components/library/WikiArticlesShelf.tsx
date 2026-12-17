@@ -11,6 +11,7 @@ import { LanguageConfig } from "@/lib/languages";
 import {
   getPreloadedArticleById,
   getPreloadedArticlesForLang,
+  usePreloadedCatalogVersion,
 } from "@/lib/preloadedCatalog";
 import { createLesson, listLessons } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
@@ -69,9 +70,11 @@ export function WikiArticlesShelf({
     setRemoteArticles([]);
   }, [shortLang]);
 
+  const catalogVersion = usePreloadedCatalogVersion();
   const preloaded = useMemo(
     () => getPreloadedArticlesForLang(shortLang, source),
-    [shortLang, source]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shortLang, source, catalogVersion]
   );
 
   useEffect(() => {

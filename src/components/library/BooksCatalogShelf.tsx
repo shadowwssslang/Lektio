@@ -13,6 +13,7 @@ import {
   getPreloadedBookById,
   getPreloadedBooksForLang,
   toCatalogBookItem,
+  usePreloadedCatalogVersion,
 } from "@/lib/preloadedCatalog";
 import {
   listSavedCourses,
@@ -61,9 +62,11 @@ export function BooksCatalogShelf({
     activeLang.code.toLowerCase() === "zh-tw" ? "zh-TW" : activeLang.code.split("-")[0];
   const levelOptions = shortLang === "es" ? ES_LEVELS : EN_LEVELS;
 
+  const catalogVersion = usePreloadedCatalogVersion();
   const preloadedCourses = useMemo(
     () => getPreloadedBooksForLang(activeLang.code),
-    [activeLang.code]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeLang.code, catalogVersion]
   );
   const preloadedItems = useMemo(
     () => preloadedCourses.map(toCatalogBookItem),

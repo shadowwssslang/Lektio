@@ -68,6 +68,7 @@ import {
   UserActivityStats,
 } from "@/lib/gamification";
 import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
+import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
 import { getLanguageConfig, TARGET_LANGUAGES } from "@/lib/languages";
 import { getEffectiveTranslationLocale } from "@/lib/preferences";
@@ -115,10 +116,19 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       setCourseContext(null);
       return;
     }
-    const found =
-      getSavedCourse(profile.id, lesson.language_code, courseRef.courseSlug) ||
-      getBuiltInCourseBySlug(lesson.language_code, courseRef.courseSlug);
-    setCourseContext(found);
+    let cancelled = false;
+    const saved = getSavedCourse(profile.id, lesson.language_code, courseRef.courseSlug);
+    if (saved) {
+      setCourseContext(saved);
+      return;
+    }
+    void ensurePreloadedCatalog(lesson.language_code).then(() => {
+      if (cancelled) return;
+      setCourseContext(getBuiltInCourseBySlug(lesson.language_code, courseRef.courseSlug));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [courseRef, profile.id, lesson.language_code]);
 
   const currentChapterIdx = useMemo(() => {

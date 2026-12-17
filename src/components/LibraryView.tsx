@@ -58,6 +58,7 @@ import {
 } from "@/lib/gamification";
 import { CircleCourseRecord, PrivateCircle, publishCourseToCircle } from "@/lib/circles";
 import { getBuiltInCoursesForLang } from "@/lib/gradedCourses";
+import { usePreloadedCatalogVersion } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import {
@@ -505,6 +506,7 @@ export default function LibraryView({
     router.push(`/lessons/${firstLesson.id}`);
   }
 
+  const catalogVersion = usePreloadedCatalogVersion();
   const allCourses = useMemo(() => {
     const builtIn = getBuiltInCoursesForLang(activeLang.code);
     const builtInSlugs = new Set(builtIn.map((c) => c.slug));
@@ -533,7 +535,8 @@ export default function LibraryView({
     return [...mergedFromCircle, ...extraSaved, ...builtIn].filter((c) =>
       isWithinLevelRange(c.level || c.shortLevel, levelRange)
     );
-  }, [savedCourses, circleCourses, activeLang.code, levelRange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedCourses, circleCourses, activeLang.code, levelRange, catalogVersion]);
 
   const handleCircleStateChange = useCallback(
     (info: {

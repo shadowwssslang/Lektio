@@ -8,7 +8,7 @@ import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeS
 import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
-import { getPreloadedTopicsForLang } from "@/lib/preloadedCatalog";
+import { getPreloadedTopicsForLang, usePreloadedCatalogVersion } from "@/lib/preloadedCatalog";
 import { createLesson, listLessons } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
@@ -42,6 +42,7 @@ export function TopicsFeedShelf({
   const [category, setCategory] = useState<TopicCategory | "all">(initialCategory);
   const effectiveCategory = initialCategory !== "all" ? initialCategory : category;
 
+  const catalogVersion = usePreloadedCatalogVersion();
   const filtered = useMemo(() => {
     const base = getPreloadedTopicsForLang(activeLang.code, effectiveCategory).filter((item) =>
       isWithinLevelRange(item.level || item.shortLevel, levelRange)
@@ -65,7 +66,8 @@ export function TopicsFeedShelf({
       });
       return sb - sa;
     });
-  }, [activeLang.code, activeLang.bcp47, effectiveCategory, levelRange, vocabMap]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLang.code, activeLang.bcp47, effectiveCategory, levelRange, vocabMap, catalogVersion]);
 
   if (filtered.length === 0) return null;
 

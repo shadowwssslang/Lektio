@@ -2,6 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { CORE_FRAMEWORK_PROMPT_TEMPLATE, formatFrameworkNote } from "@/lib/aiLookupConfig";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import { DictionaryCandidate, LookupResult } from "@/lib/types";
+import { getRequestUserId, rateLimit } from "@/lib/supabase/server";
+
+/** Cap how long any single free dictionary may delay the response (latency budget). */
+const DICT_BUDGET_MS = 2200;
+function withBudget<T>(p: Promise<T>, fallback: T, ms = DICT_BUDGET_MS): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
+function clientIp(req: NextRequest): string {
+  return (
+    req.headers.get("x-real-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown"
+  );
+}
 
 function getLocaleName(code: string): string {
   return UI_LOCALES.find((l) => l.code === code)?.label ?? "Simplified Chinese";
@@ -230,6 +248,9 @@ async function fetchJisho(term: string): Promise<{ phonetic: string; entries: st
   }
 }
 
+const GRAMMAR_JARGON =
+  /冠词|人称变位|变位|时态|虚拟式|虚拟语气|分词|不定式|阴性|阳性|词性|名词|动词|形容词|副词|及物|不及物|从句|\b(article|conjugat\w*|subjunctive|infinitive|participle|gerund|transitive)\b/i;
+
 function renderCustomPrompt(
   template: string,
   vars: { word: string; sentence: string; targetLang: string; meaningLang: string }
@@ -259,41 +280,52 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing term" }, { status: 400 });
     }
 
+    // Abuse guard: per-IP cap on the whole endpoint (free dictionaries are cheap but not free).
+    if (!rateLimit(`lookup-ip:${clientIp(req)}`, 120, 60_000)) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
+
     const langConfig = getLanguageConfig(targetLang);
     const uiLangName = getLocaleName(uiLocale);
     const shortLang = targetLang.split("-")[0].toLowerCase();
 
     // Always gather free multi-dictionary candidates in parallel (fast & 0 cost)
+    const emptyList: string[] = [];
+    const emptyPhon = { phonetic: "", entries: [] as string[] };
     const freeDictPromise = Promise.all([
-      fetchGoogleDictionary(term, targetLang, uiLocale),
+      withBudget(fetchGoogleDictionary(term, targetLang, uiLocale), { primary: "", entries: [] as string[] }),
       shortLang === "en" && uiLocale.startsWith("zh") && !term.includes(" ")
-        ? fetchYoudaoZh(term)
-        : Promise.resolve([] as string[]),
+        ? withBudget(fetchYoudaoZh(term), emptyList)
+        : Promise.resolve(emptyList),
       shortLang === "en" && !term.includes(" ")
-        ? fetchFreeEnglishDictionary(term)
-        : Promise.resolve({ phonetic: "", entries: [] as string[] }),
+        ? withBudget(fetchFreeEnglishDictionary(term), emptyPhon)
+        : Promise.resolve(emptyPhon),
       !term.includes(" ") && term.length <= 36
-        ? fetchWiktionary(term, targetLang)
-        : Promise.resolve([] as string[]),
-      shortLang === "ja"
-        ? fetchJisho(term)
-        : Promise.resolve({ phonetic: "", entries: [] as string[] }),
+        ? withBudget(fetchWiktionary(term, targetLang), emptyList)
+        : Promise.resolve(emptyList),
+      shortLang === "ja" ? withBudget(fetchJisho(term), emptyPhon) : Promise.resolve(emptyPhon),
       shortLang === "en" && term.length <= 30
-        ? fetchUrbanDictionary(term)
-        : Promise.resolve([] as string[]),
+        ? withBudget(fetchUrbanDictionary(term), emptyList)
+        : Promise.resolve(emptyList),
       term.length <= 40
-        ? fetchMyMemory(term, targetLang, uiLocale)
-        : Promise.resolve([] as string[]),
+        ? withBudget(fetchMyMemory(term, targetLang, uiLocale), emptyList)
+        : Promise.resolve(emptyList),
     ]);
 
+    // Server-side AI key is ONLY usable by signed-in users (prevents anonymous spend).
+    const byokKey = (customAi?.apiKey || "").trim();
+    const userIdPromise: Promise<string | null> =
+      useAi && !byokKey ? getRequestUserId(req) : Promise.resolve(null);
+
     // Determine AI credentials: User BYOK customAi takes top priority, then server env AI_API_KEY
-    const effectiveApiKey =
-      (customAi?.apiKey || "").trim() ||
-      (process.env.AI_API_KEY && !process.env.AI_API_KEY.includes("your-ai-api-key")
+    const serverKey =
+      process.env.AI_API_KEY && !process.env.AI_API_KEY.includes("your-ai-api-key")
         ? process.env.AI_API_KEY
-        : "");
+        : "";
+    // BYOK: only trust the user's own key/baseUrl; server key is gated below.
+    const effectiveApiKey = byokKey || serverKey;
     const effectiveBaseUrl = (
-      (customAi?.baseUrl || "").trim() ||
+      (byokKey ? (customAi?.baseUrl || "").trim() : "") ||
       process.env.AI_BASE_URL ||
       "https://generativelanguage.googleapis.com/v1beta/openai"
     ).replace(/\/+$/, "");
@@ -303,6 +335,11 @@ export async function POST(req: NextRequest) {
     const aiPromise =
       useAi && effectiveApiKey
         ? (async (): Promise<Partial<LookupResult> | null> => {
+            if (!byokKey) {
+              const uid = await userIdPromise;
+              if (!uid) return null; // anonymous: dictionaries only, no server AI spend
+              if (!rateLimit(`lookup-ai:${uid}`, 60, 10 * 60_000)) return null;
+            }
             const activeTemplate =
               customAi?.promptTemplate?.trim() ||
               bodyPromptTemplate ||
@@ -315,9 +352,21 @@ export async function POST(req: NextRequest) {
             });
             const isExplicitEnEn =
               /english-to-english|everyday english/i.test(activeTemplate);
-            const systemRule = isExplicitEnEn
-              ? "You are a precise learner's dictionary. Always return strictly valid JSON matching the requested schema."
-              : `You are a precise language learning dictionary. CRITICAL RULE: Unless the user template explicitly asks for another language, ALL output text (context_meaning, meaning, core_framework, branches, extra_note, grammarNote) MUST be written strictly in ${uiLangName} (${uiLocale}). Never reply in English when the explanation language is ${uiLangName}. Always return strictly valid JSON.`;
+            const isBeginnerTrack = shortLang === "es" || shortLang === "it";
+            const hardRules = isExplicitEnEn
+              ? ""
+              : ` HARD RULES (override the template if it conflicts): (1) Never use grammar jargon in any field (e.g. 冠词, 人称变位, 时态, 虚拟式, 分词, 词性, article, conjugation, subjunctive, part of speech). (2) If you output branches, the branch marked （当前语境） MUST mean exactly the same as context_meaning; if unsure, leave core_framework and branches empty.${
+                  isBeginnerTrack
+                    ? " (3) The target language is Spanish/Italian (beginner track): context_meaning MUST be ultra-simple English only (<=150 chars, no Chinese, no target-language examples). For conjugated verbs include the English subject and natural tense, e.g. hablan -> 'they speak'. Leave core_framework, branches and extra_note empty."
+                    : ""
+                }`;
+            const systemRule =
+              (isExplicitEnEn
+                ? "You are a precise learner's dictionary. Always return strictly valid JSON matching the requested schema."
+                : isBeginnerTrack
+                ? "You are a precise language learning dictionary for beginners. Always return strictly valid JSON."
+                : `You are a precise language learning dictionary. CRITICAL RULE: Unless the user template explicitly asks for another language, ALL output text (context_meaning, meaning, core_framework, branches, extra_note, grammarNote) MUST be written strictly in ${uiLangName} (${uiLocale}). Never reply in English when the explanation language is ${uiLangName}. Always return strictly valid JSON.`) +
+              hardRules;
 
             try {
               const aiRes = await fetch(`${effectiveBaseUrl}/chat/completions`, {
@@ -353,7 +402,22 @@ export async function POST(req: NextRequest) {
                     .filter(Boolean)
                     .slice(0, 5)
                 : [];
-              const extraNote = String(parsed.extra_note || "").trim();
+              const extraNoteRaw = String(parsed.extra_note || "").trim();
+              // Drop grammar-jargon notes (V3.0: zero grammar terms)
+              const extraNote = GRAMMAR_JARGON.test(extraNoteRaw) ? "" : extraNoteRaw;
+              if (isBeginnerTrack) {
+                return {
+                  skip: Boolean(parsed.skip),
+                  phonetic: String(parsed.phonetic || ""),
+                  meaning: contextMeaning,
+                  grammarNote: "",
+                  context_meaning: contextMeaning,
+                  core_framework: "",
+                  branches: [],
+                  extra_note: "",
+                  source: "ai",
+                };
+              }
               const structuredNote =
                 coreFramework || branches.length > 0
                   ? formatFrameworkNote(coreFramework, branches, extraNote)
