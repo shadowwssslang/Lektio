@@ -52,8 +52,8 @@ export interface DifficultyPreset {
 
 export const DIFFICULTY_PRESETS: DifficultyPreset[] = [
   { id: "relaxed", minPct: 0, maxPct: 2, label: "Fluency <2%", labelZh: "流利度轨 <2%" },
-  { id: "sweet", minPct: 4.5, maxPct: 5.5, label: "Core Growth 4.5–5.5%", labelZh: "主力扩词轨 4.5–5.5%" },
   { id: "challenge", minPct: 2, maxPct: 4.5, label: "Comfort 2–4.5%", labelZh: "舒适过渡 2–4.5%" },
+  { id: "sweet", minPct: 4.5, maxPct: 5.5, label: "Core Growth 4.5–5.5%", labelZh: "主力扩词轨 4.5–5.5%" },
   { id: "intensive", minPct: 5.5, maxPct: 100, label: "Intensive 5.5%+", labelZh: "进阶精读 5.5%+" },
 ];
 
