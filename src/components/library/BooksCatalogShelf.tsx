@@ -106,6 +106,8 @@ export function BooksCatalogShelf({
 
   useEffect(() => {
     if (!submittedQuery && genre === "curated" && preloadedItems.length > 0) {
+      setLoadingRemote(false);
+      setRemoteError("");
       setRemoteBooks([]);
       setHasNext(false);
       return;

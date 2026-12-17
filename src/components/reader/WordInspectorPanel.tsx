@@ -57,8 +57,10 @@ interface WordInspectorPanelProps {
   grammarNote: string;
   dictionaries?: DictionaryCandidate[];
   lookupLoading: boolean;
-  lookupMode?: "ai" | "dictionary";
-  onChangeLookupMode?: (mode: "ai" | "dictionary") => void;
+  /** "fast" = dictionary lookup in flight, "ai" = on-demand AI in flight, "idle" = none */
+  lookupPhase?: "idle" | "fast" | "ai";
+  /** True when the currently displayed explanation came from AI */
+  isAiResult?: boolean;
   hasCustomAi?: boolean;
   preprocessState?: AutoPreprocessProgress;
   onStartPreprocess?: () => void;
@@ -123,8 +125,8 @@ export function WordInspectorPanel({
   grammarNote,
   dictionaries = [],
   lookupLoading,
-  lookupMode = "ai",
-  onChangeLookupMode,
+  lookupPhase = "idle",
+  isAiResult = false,
   hasCustomAi = false,
   preprocessState,
   onStartPreprocess,
@@ -151,6 +153,8 @@ export function WordInspectorPanel({
   const meaningTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const expandedMeaningRef = useRef<HTMLTextAreaElement | null>(null);
   const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const aiLoading = lookupLoading && lookupPhase === "ai";
+  const fastLoading = lookupLoading && lookupPhase !== "ai";
 
   useEffect(() => {
     for (const ref of [meaningTextareaRef, expandedMeaningRef, noteTextareaRef]) {
@@ -385,7 +389,7 @@ export function WordInspectorPanel({
                       disabled={lookupLoading}
                       className="text-[11px] text-slate-500 hover:text-slate-900 cursor-pointer"
                     >
-                      {lookupLoading ? (isZh ? "查询中..." : "Loading...") : isZh ? "刷新词典" : "Refresh"}
+                      {fastLoading ? (isZh ? "查询中..." : "Loading...") : isZh ? "刷新词典" : "Refresh"}
                     </button>
                     <button
                       type="button"
@@ -395,11 +399,15 @@ export function WordInspectorPanel({
                       disabled={lookupLoading}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-[11px] font-semibold transition cursor-pointer"
                     >
-                      <Sparkles className="w-3 h-3" />
+                      {aiLoading ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3 h-3" />
+                      )}
                       {hasCustomAi
                         ? isZh
-                          ? "按模板 AI 查词"
-                          : "Custom AI"
+                          ? "AI 解释当前句"
+                          : "AI Explain"
                         : isZh
                           ? "配置 AI API"
                           : "Setup AI API"}
@@ -472,62 +480,27 @@ export function WordInspectorPanel({
                     {isZh ? "释义" : "Meanings"}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    {onChangeLookupMode ? (
-                      <div
-                        className="inline-flex items-center rounded-lg bg-stone-100 p-0.5 text-[11px] font-semibold"
-                        title={
-                          isZh
-                            ? "选择后全局默认记住，除非再次点击切换"
-                            : "Remembered globally until you switch"
-                        }
-                      >
-                        <button
-                          type="button"
-                          disabled={lookupLoading}
-                          onClick={() => onChangeLookupMode("ai")}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md transition cursor-pointer ${
-                            lookupMode === "ai"
-                              ? "bg-white text-emerald-800 shadow-2xs"
-                              : "text-slate-500 hover:text-slate-800"
-                          }`}
-                        >
-                          {lookupLoading && lookupMode === "ai" ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Sparkles className="w-3 h-3" />
-                          )}
-                          <span>{isZh ? "AI" : "AI"}</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={lookupLoading}
-                          onClick={() => onChangeLookupMode("dictionary")}
-                          className={`px-2 py-0.5 rounded-md transition cursor-pointer ${
-                            lookupMode === "dictionary"
-                              ? "bg-white text-slate-900 shadow-2xs"
-                              : "text-slate-500 hover:text-slate-800"
-                          }`}
-                        >
-                          {isZh ? "词典" : "Dict"}
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={lookupLoading}
-                        onClick={() =>
-                          hasCustomAi ? onRunLookup(uiLocale, true) : onOpenAiSettings?.()
-                        }
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
-                      >
-                        {lookupLoading ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <Sparkles className="w-3 h-3" />
-                        )}
-                        <span>{hasCustomAi ? "AI" : isZh ? "配 API" : "AI API"}</span>
-                      </button>
-                    )}
+                    {/* Default path is fast (dictionary/cache); AI explanation is one click + auto-saved */}
+                    <button
+                      type="button"
+                      disabled={lookupLoading}
+                      onClick={() =>
+                        hasCustomAi ? onRunLookup(uiLocale, true) : onOpenAiSettings?.()
+                      }
+                      title={
+                        isZh
+                          ? "AI 解释当前句 + 大框架（自动保存为黄词）"
+                          : "AI contextual explanation + framework (auto-saved)"
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                    >
+                      {aiLoading ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3 h-3" />
+                      )}
+                      <span>{hasCustomAi ? (isZh ? "AI 解释" : "AI") : isZh ? "配 API" : "AI API"}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setMeaningsExpanded(true)}
@@ -670,14 +643,19 @@ export function WordInspectorPanel({
                     type="button"
                     onClick={() => onRunLookup(uiLocale, true)}
                     disabled={lookupLoading}
+                    title={
+                      isZh
+                        ? "AI 生成当前句释义 + 大框架并自动保存"
+                        : "AI contextual meaning + framework (auto-saved)"
+                    }
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-xs font-semibold transition cursor-pointer"
                   >
-                    {lookupLoading ? (
+                    {aiLoading ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
                     ) : (
                       <Sparkles className="w-3 h-3" />
                     )}
-                    {isZh ? "AI 大框架" : "AI Core"}
+                    {isZh ? "✨ AI 解释" : "✨ AI Explain"}
                   </button>
                 </div>
 
@@ -730,6 +708,14 @@ export function WordInspectorPanel({
                   }
                   return null;
                 })()}
+
+                {isAiResult && !grammarNote.trim() && (
+                  <div className="text-[11px] text-slate-400 leading-relaxed">
+                    {isZh
+                      ? "AI 已解释并保存：当前句含义直接，无延伸分支。"
+                      : "AI explained & saved — no extra branches for this context."}
+                  </div>
+                )}
 
                 <textarea
                   ref={noteTextareaRef}

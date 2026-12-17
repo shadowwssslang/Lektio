@@ -170,5 +170,7 @@ export interface LookupResult {
   skip?: boolean;
   skipReason?: string;
   cached?: boolean;
+  /** Which lookup path produced this result (fast = free dictionary/cache, ai = contextual AI) */
+  mode?: "fast" | "ai";
   source: "ai" | "dictionary" | "fallback";
 }

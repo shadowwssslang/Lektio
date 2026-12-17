@@ -59,6 +59,7 @@ import {
   markV2UpgradedTerms,
   resolveActivePromptTemplate,
 } from "@/lib/aiLookupConfig";
+import { getCachedLookup, setCachedLookup } from "@/lib/lookupCache";
 import {
   awardCoins,
   computeTransitionCoins,
@@ -478,6 +479,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     }
     return hydrated;
   });
+  // Always-fresh vocab map for async lookup callbacks (avoids stale closures)
+  const vocabMapRef = useRef(vocabMap);
+  vocabMapRef.current = vocabMap;
   const [activity, setActivity] = useState<UserActivityStats>(() =>
     getActivityStats(profile.id, lesson.language_code)
   );
@@ -493,13 +497,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [grammarNote, setGrammarNote] = useState("");
   const [lookupDictionaries, setLookupDictionaries] = useState<DictionaryCandidate[]>([]);
   const [lookupLoading, setLookupLoading] = useState(false);
+  // "fast" (default) = free dictionary / cache, "ai" = on-demand V3.0 contextual AI
+  const [lookupPhase, setLookupPhase] = useState<"idle" | "fast" | "ai">("idle");
+  const [lookupSource, setLookupSource] = useState<LookupResult["source"] | null>(null);
   const [lookupLocaleOverride, setLookupLocaleOverride] = useState<UILocale | null>(null);
   const [customAiCfg, setCustomAiCfg] = useState(() => loadCustomAiConfig());
-  const [lookupMode, setLookupMode] = useState<"ai" | "dictionary">(() => {
-    if (typeof window === "undefined") return "ai";
-    const saved = window.localStorage.getItem("lektio_lookup_mode_v1");
-    return saved === "dictionary" ? "dictionary" : "ai";
-  });
   const [settingsInitialTab, setSettingsInitialTab] = useState<"general" | "ai">("general");
   const [preprocessRunState, setPreprocessRunState] = useState<{
     running: boolean;
@@ -828,7 +830,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               sentence: item.sentenceText,
               targetLang: lesson.language_code,
               uiLocale: targetLookupLocale,
-              useAi: true,
+              mode: "ai",
               promptTemplate,
               customAi: aiReady
                 ? {
@@ -868,6 +870,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 setMeaningInput(data.meaning.trim());
                 if (data.phonetic) setPhoneticInput(data.phonetic.trim());
                 if (data.grammarNote) setGrammarNote(data.grammarNote);
+                setLookupSource("ai");
               }
             }
           }
@@ -1203,69 +1206,95 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     [langConfig.bcp47, lesson.language_code, playbackRate, sentences, stopAudio, voiceId]
   );
 
+  type ContextLookupMode = "fast" | "ai";
+
+  function applyLookupResultToUi(data: LookupResult) {
+    setLookupDictionaries(data.dictionaries ?? []);
+    if (data.phonetic) setPhoneticInput(data.phonetic);
+    if (data.meaning) setMeaningInput(data.meaning);
+    if (typeof data.grammarNote === "string") {
+      setGrammarNote(data.grammarNote);
+    }
+    setLookupSource(data.source ?? null);
+  }
+
   async function runContextualLookup(
     term: string,
     sentenceText: string,
     overrideLocale?: UILocale,
-    forceAi = false,
-    overrideMode?: "ai" | "dictionary"
+    mode: ContextLookupMode = "fast",
+    options?: { forceRefresh?: boolean }
   ) {
+    const targetLookupLocale =
+      overrideLocale ||
+      lookupLocaleOverride ||
+      getEffectiveTranslationLocale(profile, lesson.language_code);
+    const norm = normalizeTerm(term);
+    const lang = lesson.language_code;
+    const forceRefresh = Boolean(options?.forceRefresh);
+
+    // 0ms path: client memory / sessionStorage cache hit → instant paint, zero network.
+    if (!forceRefresh && norm) {
+      const cached = getCachedLookup(lang, norm, sentenceText, targetLookupLocale);
+      if (cached && (mode === "fast" || cached.source === "ai")) {
+        lookupReqIdRef.current += 1; // cancel any older in-flight request
+        setLookupLoading(false);
+        setLookupPhase("idle");
+        applyLookupResultToUi(cached);
+        return;
+      }
+    }
+
     const reqId = ++lookupReqIdRef.current;
+    setLookupPhase(mode);
     setLookupLoading(true);
     try {
-      const targetLookupLocale =
-        overrideLocale ||
-        lookupLocaleOverride ||
-        getEffectiveTranslationLocale(profile, lesson.language_code);
-      const aiReady = isCustomAiReady(customAiCfg);
-      const effectiveMode = overrideMode || (forceAi ? "ai" : lookupMode);
-      const shouldUseAi = effectiveMode === "ai";
+      const sendAi = mode === "ai";
+      const aiReady = sendAi && isCustomAiReady(customAiCfg);
       const res = await fetch("/api/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           term,
           sentence: sentenceText,
-          targetLang: lesson.language_code,
+          targetLang: lang,
           uiLocale: targetLookupLocale,
-          useAi: shouldUseAi,
-          promptTemplate: shouldUseAi ? resolveActivePromptTemplate(customAiCfg) : undefined,
-          customAi:
-            shouldUseAi && aiReady
-              ? {
-                  baseUrl: customAiCfg.baseUrl,
-                  apiKey: customAiCfg.apiKey,
-                  model: customAiCfg.model,
-                  promptTemplate: resolveActivePromptTemplate(customAiCfg),
-                }
-              : undefined,
+          mode,
+          noCache: forceRefresh || undefined,
+          promptTemplate: sendAi ? resolveActivePromptTemplate(customAiCfg) : undefined,
+          customAi: aiReady
+            ? {
+                baseUrl: customAiCfg.baseUrl,
+                apiKey: customAiCfg.apiKey,
+                model: customAiCfg.model,
+                promptTemplate: resolveActivePromptTemplate(customAiCfg),
+              }
+            : undefined,
         }),
       });
       if (lookupReqIdRef.current !== reqId) return;
       if (res.ok) {
         const data: LookupResult = await res.json();
         if (lookupReqIdRef.current !== reqId) return;
-        if (data.dictionaries) setLookupDictionaries(data.dictionaries);
-        if (data.phonetic) setPhoneticInput(data.phonetic);
-        if (data.meaning) setMeaningInput(data.meaning);
-        if (typeof data.grammarNote === "string") {
-          setGrammarNote(data.grammarNote);
-        }
-        // Auto-persist single-word lookup meaning so user NEVER re-looks up the same word.
-        // For multi-word dragged phrases, let user decide whether to save (1-4) or ignore/dismiss!
-        const norm = normalizeTerm(term);
+        applyLookupResultToUi(data);
+        // Cache in memory + sessionStorage (AI entries are never downgraded by dict results)
+        if (norm) setCachedLookup(lang, norm, sentenceText, targetLookupLocale, data);
+
+        // Auto-save AI-backed explanations (fresh AI success, or an AI result served from
+        // lookup_cache / client cache) to user_vocab + notes, upgrading blue → yellow Status 1.
+        // Plain fast dictionary lookups stay lightweight and never touch user_vocab.
+        const aiBacked = data.source === "ai" && (sendAi || data.cached === true);
         const isMultiWordPhrase = term.trim().includes(" ");
-        if (!isMultiWordPhrase && !data.skip && data.meaning && data.meaning.trim()) {
-          const existingItem = vocabMap[norm];
+        if (aiBacked && !data.skip && !isMultiWordPhrase && data.meaning && data.meaning.trim()) {
+          const existingItem = vocabMapRef.current[norm];
           const nextStatus: VocabStatus =
             existingItem && existingItem.status >= 1 && existingItem.status <= 5
               ? existingItem.status
               : 1;
-          if (typeof data.grammarNote === "string" && data.grammarNote.trim()) {
-            writeSavedVocabNote(norm, data.grammarNote.trim());
-          }
+          const noteText = typeof data.grammarNote === "string" ? data.grammarNote.trim() : "";
+          if (noteText) writeSavedVocabNote(norm, noteText);
           upsertVocabItem(profile.id, {
-            language_code: lesson.language_code,
+            language_code: lang,
             term,
             normalized_term: norm,
             is_phrase: false,
@@ -1276,38 +1305,35 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           })
             .then((saved) => {
               setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
-              if (shouldUseAi) {
-                markV2UpgradedTerms(profile.id, lesson.language_code, [norm]);
-              }
+              markV2UpgradedTerms(profile.id, lang, [norm]);
             })
             .catch(() => {});
         }
       }
+    } catch {
+      // Network failure: keep whatever is currently on screen; spinner clears below.
     } finally {
       if (lookupReqIdRef.current === reqId) {
         setLookupLoading(false);
+        setLookupPhase("idle");
       }
     }
   }
 
-  function handleChangeLookupMode(nextMode: "ai" | "dictionary") {
-    setLookupMode(nextMode);
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem("lektio_lookup_mode_v1", nextMode);
-      } catch {
-        // ignore storage quota errors
-      }
-    }
-    if (selectedToken) {
-      runContextualLookup(
-        selectedToken.token.text,
-        selectedToken.sentenceText,
-        undefined,
-        nextMode === "ai",
-        nextMode
-      );
-    }
+  function handleRunAiLookup() {
+    if (!selectedToken) return;
+    void runContextualLookup(selectedToken.token.text, selectedToken.sentenceText, undefined, "ai");
+  }
+
+  function handleRefreshDictionary() {
+    if (!selectedToken) return;
+    void runContextualLookup(
+      selectedToken.token.text,
+      selectedToken.sentenceText,
+      undefined,
+      "fast",
+      { forceRefresh: true }
+    );
   }
 
   async function handleSelectWord(
@@ -1356,16 +1382,30 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           lesson.language_code === "en" &&
           !/[\u4e00-\u9fff]/.test(existing!.meaning)));
 
-    setMeaningInput(hasLegacyEnglishDict ? "" : existing?.meaning || "");
-    setPhoneticInput(existing?.phonetic || "");
-    setGrammarNote(readSavedVocabNote(token.normalized));
-    setLookupDictionaries([]);
+    const targetLocale =
+      lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
+    // 0ms priority #1: saved vocab word with a clean meaning (yellow word) → instant, no request.
+    const savedMeaning = existing?.meaning && !hasLegacyEnglishDict ? existing.meaning : "";
+    // 0ms priority #2: this session's memory / sessionStorage cache (lang + term + sentenceHash).
+    const cachedResult = savedMeaning
+      ? null
+      : getCachedLookup(lesson.language_code, token.normalized, sentenceText, targetLocale);
+
+    setMeaningInput(savedMeaning || cachedResult?.meaning || "");
+    setPhoneticInput(existing?.phonetic || cachedResult?.phonetic || "");
+    setGrammarNote(readSavedVocabNote(token.normalized) || cachedResult?.grammarNote || "");
+    setLookupDictionaries(cachedResult?.dictionaries ?? []);
+    setLookupSource(savedMeaning ? null : cachedResult?.source ?? null);
+    setLookupPhase("idle");
+    setLookupLoading(false);
 
     playNativeTTS(token.text, `word-${token.normalized}`);
-    // If word already has a clean saved meaning, show it instantly without re-fetching!
-    if (!existing?.meaning || hasLegacyEnglishDict) {
-      await runContextualLookup(token.text, sentenceText);
+    if (savedMeaning || cachedResult) {
+      // Instant paint already applied above — never re-spin or re-fetch this word.
+      return;
     }
+    // First click on a blue word → fast dictionary mode (ms-level), AI only on demand.
+    await runContextualLookup(token.text, sentenceText, undefined, "fast");
   }
 
   const handleSaveStatus = useCallback(
@@ -2728,14 +2768,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             status={selectedStatus}
             uiLocale={effectiveTranslationLocale}
             lookupLoading={lookupLoading}
-            lookupMode={lookupMode}
-            onChangeLookupMode={handleChangeLookupMode}
+            lookupPhase={lookupPhase}
+            isAiResult={lookupSource === "ai"}
             t={t}
             onMeaningChange={setMeaningInput}
             onNoteChange={setGrammarNote}
-            onRunLookup={() =>
-              runContextualLookup(selectedToken.token.text, selectedToken.sentenceText)
-            }
+            onRunAiLookup={handleRunAiLookup}
+            onRefreshDictionary={handleRefreshDictionary}
             onPlayWord={(slow) =>
               playNativeTTS(
                 selectedToken.token.text,
@@ -2774,8 +2813,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           grammarNote={grammarNote}
           dictionaries={lookupDictionaries}
           lookupLoading={lookupLoading}
-          lookupMode={lookupMode}
-          onChangeLookupMode={handleChangeLookupMode}
+          lookupPhase={lookupPhase}
+          isAiResult={lookupSource === "ai"}
           hasCustomAi={true}
           preprocessState={preprocessProgress}
           onStartPreprocess={startLessonV2Preprocess}
@@ -2794,7 +2833,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 selectedToken.token.text,
                 selectedToken.sentenceText,
                 overrideLocale,
-                forceAi
+                forceAi ? "ai" : "fast",
+                { forceRefresh: !forceAi }
               );
             }
           }}
@@ -2816,7 +2856,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             });
             setMeaningInput(item.meaning);
             setPhoneticInput(item.phonetic);
-            setGrammarNote("");
+            setGrammarNote(readSavedVocabNote(item.normalized_term));
+            setLookupDictionaries([]);
+            setLookupSource(null);
             setPanelTab("detail");
           }}
           onQuickStatusCycle={handleQuickStatusCycle}

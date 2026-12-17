@@ -20,6 +20,16 @@ export function normalizeTerm(raw: string): string {
 }
 
 /**
+ * Pure-number tokens (04, 2026, 1,000, 3.14, 2026-12-17 …) are never vocabulary:
+ * they must not be highlighted as blue words nor trigger lookups.
+ */
+export function isNumericOnlyTerm(normalized: string): boolean {
+  if (!normalized) return false;
+  const stripped = normalized.replace(/[\s,.\-_/:'"`]+/g, "");
+  return stripped.length > 0 && /^\d+$/.test(stripped);
+}
+
+/**
  * Splits any language text into sentences and word-like tokens using standard Intl.Segmenter.
  * Works for space-delimited (EN/FR/ES/DE/RU/AR) and non-space languages (JA/ZH/TH).
  */
@@ -64,7 +74,11 @@ export function tokenizeText(text: string, bcp47: string): SentenceBlock[] {
         tokens.push({
           text: seg.segment,
           normalized,
-          isWordLike: Boolean(seg.isWordLike && normalized.length > 0),
+          isWordLike: Boolean(
+            seg.isWordLike &&
+              normalized.length > 0 &&
+              !isNumericOnlyTerm(normalized)
+          ),
           sentenceIndex,
         });
       }
@@ -75,7 +89,7 @@ export function tokenizeText(text: string, bcp47: string): SentenceBlock[] {
         tokens.push({
           text: part,
           normalized,
-          isWordLike: normalized.length > 0,
+          isWordLike: normalized.length > 0 && !isNumericOnlyTerm(normalized),
           sentenceIndex,
         });
       }

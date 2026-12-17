@@ -468,7 +468,7 @@ export function VocabListView({
               sentence: item.context_sentence || item.term,
               targetLang: activeLang.code,
               uiLocale: uiLocale || "zh-CN",
-              useAi: true,
+              mode: "ai",
               customAi: {
                 baseUrl: cfg.baseUrl,
                 apiKey: cfg.apiKey,

@@ -1,12 +1,20 @@
 import { createServerClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { NextRequest } from "next/server";
 import { isSupabaseConfigured } from "./client";
 
+export interface RequestAuthContext {
+  supabase: SupabaseClient;
+  userId: string;
+}
+
 /**
- * Resolve the signed-in Supabase user id from request cookies (or a Bearer token).
- * Returns null for anonymous / invalid sessions. Never throws.
+ * Resolve the signed-in Supabase user + a cookie-bound server client.
+ * Returns null for anonymous / invalid sessions (never throws).
  */
-export async function getRequestUserId(req: NextRequest): Promise<string | null> {
+export async function getRequestAuthContext(
+  req: NextRequest
+): Promise<RequestAuthContext | null> {
   if (!isSupabaseConfigured()) return null;
   try {
     const supabase = createServerClient(
@@ -22,17 +30,28 @@ export async function getRequestUserId(req: NextRequest): Promise<string | null>
       }
     );
     const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-    const { data, error } = await Promise.race([
-      supabase.auth.getUser(bearer || undefined),
-      new Promise<{ data: { user: null }; error: Error }>((resolve) =>
-        setTimeout(() => resolve({ data: { user: null }, error: new Error("timeout") }), 4000)
-      ),
-    ]);
-    if (error || !data?.user) return null;
-    return data.user.id;
+    const authPromise = supabase.auth.getUser(bearer || undefined).then((res) => ({
+      user: res.data?.user ?? null,
+      error: res.error ?? null,
+    }));
+    const timeoutPromise = new Promise<{ user: null; error: Error }>((resolve) =>
+      setTimeout(() => resolve({ user: null, error: new Error("timeout") }), 4000)
+    );
+    const { user, error } = await Promise.race([authPromise, timeoutPromise]);
+    if (error || !user) return null;
+    return { supabase, userId: user.id };
   } catch {
     return null;
   }
+}
+
+/**
+ * Resolve the signed-in Supabase user id from request cookies (or a Bearer token).
+ * Returns null for anonymous / invalid sessions. Never throws.
+ */
+export async function getRequestUserId(req: NextRequest): Promise<string | null> {
+  const ctx = await getRequestAuthContext(req);
+  return ctx?.userId ?? null;
 }
 
 /** Tiny in-memory sliding-window rate limiter (per Node process). */

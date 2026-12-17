@@ -55,6 +55,7 @@ export function WikiArticlesShelf({
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     setSource(
@@ -80,32 +81,56 @@ export function WikiArticlesShelf({
   useEffect(() => {
     const needsRemote = Boolean(submittedQuery) || shuffleSeed > 0 || preloaded.length === 0;
     if (!needsRemote) {
+      // Preloaded corpus is ready: never leave the shelf stuck in Loading
+      // (a previous in-flight run was cancelled by this effect re-run).
+      setLoadingRemote(false);
       setRemoteArticles([]);
+      setErrorMsg("");
       return;
     }
     let active = true;
+    let controller: AbortController | null = null;
+    let timer: number | undefined;
     async function loadWiki() {
       setLoadingRemote(true);
       setErrorMsg("");
+      controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      timer = window.setTimeout(() => controller?.abort(), 12000);
       try {
         const params = new URLSearchParams({ lang: shortLang, source });
         if (submittedQuery) params.set("q", submittedQuery);
         else params.set("random", "1");
-        const res = await fetch(`/api/catalog/articles?${params.toString()}`);
+        const res = await fetch(`/api/catalog/articles?${params.toString()}`, {
+          signal: controller?.signal,
+        });
         if (!res.ok) throw new Error("Failed");
         const data = await res.json();
-        if (active) setRemoteArticles((data.articles || []) as CatalogArticleItem[]);
+        if (active) {
+          setRemoteArticles(
+            Array.isArray(data.articles) ? (data.articles as CatalogArticleItem[]) : []
+          );
+          if (!Array.isArray(data.articles)) throw new Error("Malformed response");
+        }
       } catch {
-        if (active) setErrorMsg("Live Wikipedia search unavailable; pre-imported articles are ready below.");
+        if (active) {
+          setErrorMsg(
+            isZh
+              ? "在线维基暂时不可用，可点击重试；已预载的文章仍可直接阅读。"
+              : "Live Wikipedia search unavailable. Tap retry; pre-imported articles are still ready."
+          );
+        }
       } finally {
+        if (timer !== undefined) window.clearTimeout(timer);
         if (active) setLoadingRemote(false);
       }
     }
     loadWiki();
     return () => {
       active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      controller?.abort();
     };
-  }, [shortLang, source, submittedQuery, shuffleSeed, preloaded.length]);
+  }, [shortLang, source, submittedQuery, shuffleSeed, preloaded.length, retryTick, isZh]);
 
   const usingRemote = Boolean(submittedQuery) || shuffleSeed > 0 || preloaded.length === 0;
   const articles = useMemo(() => {
@@ -279,8 +304,16 @@ export function WikiArticlesShelf({
       </div>
 
       {errorMsg && (
-        <div className="px-3.5 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
-          {errorMsg}
+        <div className="px-3.5 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700 flex items-center justify-between gap-2">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setRetryTick((n) => n + 1)}
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-red-200 text-red-700 hover:bg-red-100 cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3" />
+            {isZh ? "重试" : "Retry"}
+          </button>
         </div>
       )}
 
@@ -288,6 +321,28 @@ export function WikiArticlesShelf({
         <div className="py-8 flex items-center justify-center gap-2 text-xs text-stone-400">
           <Loader2 className="w-4 h-4 animate-spin" />
           {t.loadingLabel}
+        </div>
+      ) : shown.length === 0 ? (
+        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl space-y-2">
+          <p>
+            {usingRemote
+              ? isZh
+                ? "没有找到匹配的文章，可换个关键词或重试。"
+                : "No matching articles found. Try another keyword or retry."
+              : isZh
+                ? "当前筛选条件下暂无预载文章，请调整等级区间或在线搜索。"
+                : "No preloaded articles in this range. Adjust the level filter or search online."}
+          </p>
+          {usingRemote && (
+            <button
+              type="button"
+              onClick={() => setRetryTick((n) => n + 1)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              {isZh ? "重试" : "Retry"}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
