@@ -56,6 +56,8 @@ interface WordInspectorPanelProps {
   grammarNote: string;
   dictionaries?: DictionaryCandidate[];
   lookupLoading: boolean;
+  lookupMode?: "ai" | "dictionary";
+  onChangeLookupMode?: (mode: "ai" | "dictionary") => void;
   hasCustomAi?: boolean;
   preprocessState?: AutoPreprocessProgress;
   onStartPreprocess?: () => void;
@@ -120,6 +122,8 @@ export function WordInspectorPanel({
   grammarNote,
   dictionaries = [],
   lookupLoading,
+  lookupMode = "ai",
+  onChangeLookupMode,
   hasCustomAi = false,
   preprocessState,
   onStartPreprocess,
@@ -467,30 +471,62 @@ export function WordInspectorPanel({
                     {isZh ? "释义" : "Meanings"}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={lookupLoading}
-                      onClick={() =>
-                        hasCustomAi ? onRunLookup(uiLocale, true) : onOpenAiSettings?.()
-                      }
-                      title={
-                        hasCustomAi
-                          ? isZh
-                            ? "使用我的自定义 AI API + 模板生成释义与笔记"
-                            : "Translate with your Custom AI API & Prompt"
-                          : isZh
-                            ? "点击前往设置配置你的专属 AI 翻译 API"
-                            : "Configure your Custom AI Translation API in Settings"
-                      }
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
-                    >
-                      {lookupLoading ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                      ) : (
-                        <Sparkles className="w-3 h-3" />
-                      )}
-                      <span>{hasCustomAi ? "AI" : isZh ? "配 API" : "AI API"}</span>
-                    </button>
+                    {onChangeLookupMode ? (
+                      <div
+                        className="inline-flex items-center rounded-lg bg-stone-100 p-0.5 text-[11px] font-semibold"
+                        title={
+                          isZh
+                            ? "选择后全局默认记住，除非再次点击切换"
+                            : "Remembered globally until you switch"
+                        }
+                      >
+                        <button
+                          type="button"
+                          disabled={lookupLoading}
+                          onClick={() => onChangeLookupMode("ai")}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md transition cursor-pointer ${
+                            lookupMode === "ai"
+                              ? "bg-white text-emerald-800 shadow-2xs"
+                              : "text-slate-500 hover:text-slate-800"
+                          }`}
+                        >
+                          {lookupLoading && lookupMode === "ai" ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3 h-3" />
+                          )}
+                          <span>{isZh ? "AI" : "AI"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={lookupLoading}
+                          onClick={() => onChangeLookupMode("dictionary")}
+                          className={`px-2 py-0.5 rounded-md transition cursor-pointer ${
+                            lookupMode === "dictionary"
+                              ? "bg-white text-slate-900 shadow-2xs"
+                              : "text-slate-500 hover:text-slate-800"
+                          }`}
+                        >
+                          {isZh ? "词典" : "Dict"}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={lookupLoading}
+                        onClick={() =>
+                          hasCustomAi ? onRunLookup(uiLocale, true) : onOpenAiSettings?.()
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                      >
+                        {lookupLoading ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3 h-3" />
+                        )}
+                        <span>{hasCustomAi ? "AI" : isZh ? "配 API" : "AI API"}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setMeaningsExpanded(true)}

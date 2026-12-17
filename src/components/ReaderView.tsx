@@ -464,6 +464,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupLocaleOverride, setLookupLocaleOverride] = useState<UILocale | null>(null);
   const [customAiCfg, setCustomAiCfg] = useState(() => loadCustomAiConfig());
+  const [lookupMode, setLookupMode] = useState<"ai" | "dictionary">(() => {
+    if (typeof window === "undefined") return "ai";
+    const saved = window.localStorage.getItem("lektio_lookup_mode_v1");
+    return saved === "dictionary" ? "dictionary" : "ai";
+  });
   const [settingsInitialTab, setSettingsInitialTab] = useState<"general" | "ai">("general");
   const [preprocessRunState, setPreprocessRunState] = useState<{
     running: boolean;
@@ -1118,7 +1123,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     term: string,
     sentenceText: string,
     overrideLocale?: UILocale,
-    forceAi = false
+    forceAi = false,
+    overrideMode?: "ai" | "dictionary"
   ) {
     const reqId = ++lookupReqIdRef.current;
     setLookupLoading(true);
@@ -1128,7 +1134,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         lookupLocaleOverride ||
         getEffectiveTranslationLocale(profile, lesson.language_code);
       const aiReady = isCustomAiReady(customAiCfg);
-      const shouldUseAi = forceAi || (aiReady && customAiCfg.autoLookupNewWord);
+      const effectiveMode = overrideMode || (forceAi ? "ai" : lookupMode);
+      const shouldUseAi = effectiveMode === "ai";
       const res = await fetch("/api/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1156,7 +1163,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         if (data.dictionaries) setLookupDictionaries(data.dictionaries);
         if (data.phonetic) setPhoneticInput(data.phonetic);
         if (data.meaning) setMeaningInput(data.meaning);
-        if (typeof data.grammarNote === "string" && (data.grammarNote || data.source === "ai")) {
+        if (typeof data.grammarNote === "string") {
           setGrammarNote(data.grammarNote);
         }
       }
@@ -1164,6 +1171,26 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (lookupReqIdRef.current === reqId) {
         setLookupLoading(false);
       }
+    }
+  }
+
+  function handleChangeLookupMode(nextMode: "ai" | "dictionary") {
+    setLookupMode(nextMode);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("lektio_lookup_mode_v1", nextMode);
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+    if (selectedToken) {
+      runContextualLookup(
+        selectedToken.token.text,
+        selectedToken.sentenceText,
+        undefined,
+        nextMode === "ai",
+        nextMode
+      );
     }
   }
 
@@ -2358,6 +2385,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             status={selectedStatus}
             uiLocale={effectiveTranslationLocale}
             lookupLoading={lookupLoading}
+            lookupMode={lookupMode}
+            onChangeLookupMode={handleChangeLookupMode}
             t={t}
             onMeaningChange={setMeaningInput}
             onNoteChange={setGrammarNote}
@@ -2399,6 +2428,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           grammarNote={grammarNote}
           dictionaries={lookupDictionaries}
           lookupLoading={lookupLoading}
+          lookupMode={lookupMode}
+          onChangeLookupMode={handleChangeLookupMode}
           hasCustomAi={isCustomAiReady(customAiCfg)}
           preprocessState={preprocessProgress}
           onStartPreprocess={startLessonV2Preprocess}
