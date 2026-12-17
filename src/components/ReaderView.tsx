@@ -966,35 +966,69 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       const isShortWordTap =
         key.startsWith("word-") && !options?.slow && text.trim().length <= 36;
 
-      // Instant 0ms pronunciation for single-word taps when not yet cached (avoids 1-2s VPS roundtrip lag)
-      if (
-        isShortWordTap &&
-        !audioCacheRef.current.has(cacheKey) &&
-        typeof window !== "undefined" &&
-        "speechSynthesis" in window
-      ) {
-        try {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(text);
-          utter.lang = langConfig.bcp47;
-          const voices = window.speechSynthesis.getVoices();
-          const langPrefix = langConfig.bcp47.split("-")[0].toLowerCase();
-          const matchedVoice =
-            voices.find((v) => v.lang.toLowerCase() === langConfig.bcp47.toLowerCase()) ||
-            voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
-          if (matchedVoice) utter.voice = matchedVoice;
-          utter.rate = Math.min(1.15, Math.max(0.8, playbackRate));
-          setPlayingKey(key);
-          utter.onend = () => {
-            if (audioReqIdRef.current === myReqId) setPlayingKey(null);
-          };
-          utter.onerror = () => {
-            if (audioReqIdRef.current === myReqId) setPlayingKey(null);
-          };
-          window.speechSynthesis.speak(utter);
-          return;
-        } catch {
-          // Fall through to remote Edge Neural TTS
+      // Fast human dictionary audio for single English words (prevents mechanical TTS spelling out "LOL" as L-O-L)
+      if (isShortWordTap && !audioCacheRef.current.has(cacheKey)) {
+        const cleanWord = text.trim();
+        const isEnWord =
+          lesson.language_code.startsWith("en") &&
+          /^[A-Za-z][A-Za-z'-]{0,30}$/.test(cleanWord);
+        // Normalize ALL-CAPS non-initialism words like LOL/OMG/ASAP to lowercase when spoken as a word
+        const spokenWord =
+          /^[A-Z]{3,}$/.test(cleanWord) && !["USA", "FBI", "CIA", "CEO", "BBC", "NYC", "DIY", "FAQ"].includes(cleanWord)
+            ? cleanWord.toLowerCase()
+            : cleanWord;
+
+        if (isEnWord && typeof window !== "undefined") {
+          try {
+            const voiceType = voiceId.includes("en-GB") ? 1 : 2;
+            const dictAudioUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(spokenWord)}&type=${voiceType}`;
+            const audio = new Audio(dictAudioUrl);
+            audioRef.current = audio;
+            setPlayingKey(key);
+            audio.onended = () => {
+              if (audioRef.current === audio) setPlayingKey(null);
+            };
+            audio.onerror = () => {
+              if (audioRef.current !== audio) return;
+              setPlayingKey(null);
+              if ("speechSynthesis" in window) {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(spokenWord);
+                u.lang = langConfig.bcp47;
+                window.speechSynthesis.speak(u);
+              }
+            };
+            await audio.play();
+            return;
+          } catch {
+            // Fall through to local speechSynthesis
+          }
+        }
+
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+          try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(spokenWord);
+            utter.lang = langConfig.bcp47;
+            const voices = window.speechSynthesis.getVoices();
+            const langPrefix = langConfig.bcp47.split("-")[0].toLowerCase();
+            const matchedVoice =
+              voices.find((v) => v.lang.toLowerCase() === langConfig.bcp47.toLowerCase()) ||
+              voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
+            if (matchedVoice) utter.voice = matchedVoice;
+            utter.rate = Math.min(1.15, Math.max(0.8, playbackRate));
+            setPlayingKey(key);
+            utter.onend = () => {
+              if (audioReqIdRef.current === myReqId) setPlayingKey(null);
+            };
+            utter.onerror = () => {
+              if (audioReqIdRef.current === myReqId) setPlayingKey(null);
+            };
+            window.speechSynthesis.speak(utter);
+            return;
+          } catch {
+            // Fall through to remote Edge Neural TTS
+          }
         }
       }
 
@@ -1495,9 +1529,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 />
                 {activity.streakDays}
               </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="inline-block w-3 h-3 rounded-full bg-amber-400 border border-amber-500" />
-                {activity.todayCoins}/{activity.dailyGoal}
+              <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                +{Math.floor(activity.todayCoins / 5)}
+                <span className="text-[10px] opacity-70">{isZhUI ? "今日" : "Today"}</span>
               </span>
               <ChevronDown className="w-3.5 h-3.5 opacity-50" />
             </button>
@@ -2476,9 +2510,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                     <div className="text-2xl font-black text-slate-900">{totalKnownAll}</div>
                   </div>
                   <div className="p-4 rounded-xl bg-amber-50">
-                    <div className="text-xs text-amber-700 font-semibold">Today Coins</div>
-                    <div className="text-2xl font-black text-amber-900">
-                      {activity.todayCoins}/{activity.dailyGoal}
+                    <div className="text-xs text-emerald-700 font-semibold">
+                      {isZhUI ? "今日新增已知词" : "Today Known"}
+                    </div>
+                    <div className="text-2xl font-black text-emerald-900">
+                      +{Math.floor(activity.todayCoins / 5)}
                     </div>
                   </div>
                 </div>

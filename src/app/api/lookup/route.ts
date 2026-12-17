@@ -152,6 +152,61 @@ async function fetchWiktionary(term: string, targetLang: string): Promise<string
   }
 }
 
+/** Strip POS abbreviations and grammar prefixes from free dictionary fallbacks */
+function stripPosNoise(raw: string): string {
+  return (raw || "")
+    .replace(
+      /^(?:(?:abbr|n|v|vt|vi|adj|adv|pron|prep|conj|int|interj|art|num|aux|pl|noun|verb|adjective|adverb|contraction|preposition|conjunction|interjection|pronoun)\s*[:.]\s*)+/gi,
+      ""
+    )
+    .replace(/^(?:Contraction of\s+)/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Free Urban Dictionary API (great for modern slang like lolz, vibe, ghosting) */
+async function fetchUrbanDictionary(term: string): Promise<string[]> {
+  try {
+    const res = await fetch(
+      `https://api.urbandictionary.com/v0/define?term=${encodeURIComponent(term)}`,
+      { signal: AbortSignal.timeout(4000) }
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    const list: string[] = [];
+    for (const item of (data?.list || []).slice(0, 2)) {
+      const def = String(item?.definition || "")
+        .replace(/\[|\]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (def) list.push(def.slice(0, 140));
+    }
+    return list;
+  } catch {
+    return [];
+  }
+}
+
+/** Free MyMemory multi-language dictionary fallback (EN/ES/DE/FR/IT/JA) */
+async function fetchMyMemory(term: string, fromLang: string, toLang: string): Promise<string[]> {
+  try {
+    const sl = toGoogleLang(fromLang);
+    const tl = toGoogleLang(toLang);
+    if (sl === tl) return [];
+    const res = await fetch(
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(term)}&langpair=${encodeURIComponent(sl)}|${encodeURIComponent(tl)}`,
+      { signal: AbortSignal.timeout(4000) }
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    const t = String(data?.responseData?.translatedText || "").trim();
+    if (!t || t.toLowerCase() === term.toLowerCase()) return [];
+    return [t];
+  } catch {
+    return [];
+  }
+}
+
 /** Free Jisho.org API (Japanese readings + meanings) */
 async function fetchJisho(term: string): Promise<{ phonetic: string; entries: string[] }> {
   try {
@@ -221,6 +276,12 @@ export async function POST(req: NextRequest) {
       shortLang === "ja"
         ? fetchJisho(term)
         : Promise.resolve({ phonetic: "", entries: [] as string[] }),
+      shortLang === "en" && term.length <= 30
+        ? fetchUrbanDictionary(term)
+        : Promise.resolve([] as string[]),
+      term.length <= 40
+        ? fetchMyMemory(term, targetLang, uiLocale)
+        : Promise.resolve([] as string[]),
     ]);
 
     // Determine AI credentials: User BYOK customAi takes top priority, then server env AI_API_KEY
@@ -303,10 +364,8 @@ export async function POST(req: NextRequest) {
           })()
         : Promise.resolve(null);
 
-    const [[gtRes, ydEntries, freeEnRes, wiktEntries, jishoRes], aiRes] = await Promise.all([
-      freeDictPromise,
-      aiPromise,
-    ]);
+    const [[gtRes, ydEntries, freeEnRes, wiktEntries, jishoRes, urbanEntries, myMemEntries], aiRes] =
+      await Promise.all([freeDictPromise, aiPromise]);
 
     const dictionaries: DictionaryCandidate[] = [];
     if (ydEntries.length > 0) {
@@ -317,6 +376,20 @@ export async function POST(req: NextRequest) {
         source: "google",
         label: uiLocale.startsWith("zh") ? "Google 多义词典" : "Google Dictionary",
         entries: gtRes.entries,
+      });
+    }
+    if (myMemEntries.length > 0) {
+      dictionaries.push({
+        source: "mymemory",
+        label: "MyMemory 语境词典",
+        entries: myMemEntries,
+      });
+    }
+    if (urbanEntries.length > 0) {
+      dictionaries.push({
+        source: "urban",
+        label: "Urban Dictionary (口语/俚语)",
+        entries: urbanEntries,
       });
     }
     if (jishoRes.entries.length > 0) {
@@ -361,16 +434,22 @@ export async function POST(req: NextRequest) {
       } satisfies LookupResult);
     }
 
-    const primaryMeaning =
-      ydEntries[0] || gtRes.primary || jishoRes.entries[0] || freeEnRes.entries[0] || wiktEntries[0] || "";
+    // Prefer clean native-language contextual meaning (strip POS abbreviations like abbr./n./Contraction:)
+    const preferGoogleFirst = term.includes("'") || term.includes(" ");
+    const rawPrimary = preferGoogleFirst
+      ? gtRes.primary || myMemEntries[0] || ydEntries[0] || freeEnRes.entries[0] || wiktEntries[0] || ""
+      : ydEntries[0] || gtRes.primary || myMemEntries[0] || jishoRes.entries[0] || freeEnRes.entries[0] || wiktEntries[0] || urbanEntries[0] || "";
+    const primaryMeaning = stripPosNoise(rawPrimary) || rawPrimary;
 
     return NextResponse.json({
       term,
       phonetic: bestPhonetic,
       meaning: primaryMeaning,
       grammarNote:
-        gtRes.primary && ydEntries[0] && gtRes.primary !== ydEntries[0]
-          ? `Google 翻译：${gtRes.primary}`
+        urbanEntries[0] && primaryMeaning !== urbanEntries[0]
+          ? `【补充】口语/俚语：${urbanEntries[0]}`
+          : gtRes.primary && ydEntries[0] && stripPosNoise(gtRes.primary) !== primaryMeaning
+          ? `【补充】${stripPosNoise(gtRes.primary)}`
           : "",
       dictionaries,
       source: primaryMeaning ? "dictionary" : "fallback",
