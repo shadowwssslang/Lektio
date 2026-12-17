@@ -4,8 +4,6 @@ import path from "path";
 import { inferCircleBookCategory } from "@/lib/circles";
 import { CourseChapter, CourseRecord, LevelName } from "@/lib/types";
 
-export const dynamic = "force-dynamic";
-
 interface RawChapter {
   num?: string | number;
   title?: string;
@@ -70,23 +68,23 @@ function loadAllCuratedPacks(forceRefresh = false): CourseRecord[] {
   }
 
   const dir = getPacksDir();
-  if (!fs.existsSync(dir)) {
+  if (!fs.existsSync(/*turbopackIgnore: true*/ dir)) {
     cachedCourses = [];
     cachedAt = now;
     return [];
   }
 
   const files = fs
-    .readdirSync(dir)
+    .readdirSync(/*turbopackIgnore: true*/ dir)
     .filter((f) => f.endsWith(".json"))
     .sort();
 
   const seenByLangTitle = new Map<string, CourseRecord>();
 
   for (const file of files) {
-    const fullPath = path.join(dir, file);
+    const fullPath = path.join(/*turbopackIgnore: true*/ dir, file);
     try {
-      const raw = JSON.parse(fs.readFileSync(fullPath, "utf-8"));
+      const raw = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ fullPath, "utf-8"));
       const list: RawCourse[] = Array.isArray(raw)
         ? raw
         : Array.isArray(raw?.courses)
