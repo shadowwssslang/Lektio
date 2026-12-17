@@ -48,7 +48,13 @@ export function VocabRateBadge({
       </span>
       {!compact && (
         <span
-          className="px-1 py-0.5 rounded bg-stone-100 text-stone-700 text-[10px] font-semibold leading-none"
+          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none ${
+            stats.unknownTotalPct > 0 && stats.unknownTotalPct <= 2
+              ? "bg-sky-50 text-sky-700"
+              : stats.unknownTotalPct >= 4.5 && stats.unknownTotalPct <= 5.5
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-stone-100 text-stone-700"
+          }`}
           title={totalLabel}
         >
           {estimated ? "~" : ""}

@@ -309,7 +309,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   const [mode, setMode] = useState<ReaderMode>("scroll");
   const [textLayout, setTextLayout] = useState<TextLayoutMode>("paragraphs");
-  const [panelOpen, setPanelOpen] = useState(true);
+  // Default to inline two-tier word popup (zero eye-sweep); user can still toggle right sidebar on demand
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [pureReadingMode, setPureReadingMode] = useState(false);
   const [panelTab, setPanelTab] = useState<"list" | "detail">("list");
 
   // Auto-collapse right vocabulary panel on mobile/tablet so article text fills the screen cleanly
@@ -1209,6 +1211,17 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         return;
       }
 
+      if (e.key.toLowerCase() === "h" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setPureReadingMode((prev) => !prev);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        setInlineAnchor(null);
+        return;
+      }
+
       if (!selectedToken) return;
       if (["1", "2", "3", "4"].includes(e.key)) {
         handleSaveStatus(Number(e.key) as VocabStatus);
@@ -1378,6 +1391,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     <div
       data-highlight={appearance.highlightColor}
       data-dark-paper={theme.isDark ? "true" : "false"}
+      data-pure-reading={pureReadingMode ? "true" : "false"}
       data-show-blue={appearance.showBlueHighlight ? "true" : "false"}
       data-show-lingq={appearance.showLingqHighlight ? "true" : "false"}
       onClick={() => setInlineAnchor(null)}

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { CORE_FRAMEWORK_PROMPT_TEMPLATE, formatFrameworkNote } from "@/lib/aiLookupConfig";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import { DictionaryCandidate, LookupResult } from "@/lib/types";
 
@@ -239,24 +240,15 @@ export async function POST(req: NextRequest) {
     const aiPromise =
       useAi && effectiveApiKey
         ? (async (): Promise<Partial<LookupResult> | null> => {
-            const prompt = customAi?.promptTemplate?.trim()
-              ? renderCustomPrompt(customAi.promptTemplate, {
-                  word: term,
-                  sentence,
-                  targetLang: `${langConfig.name} (${targetLang})`,
-                  meaningLang: `${uiLangName} (${uiLocale})`,
-                })
-              : `You are a precise language tutor.
-Target language: ${langConfig.name} (${langConfig.bcp47})
-User's native explanation language: ${uiLangName} (${uiLocale})
-Word/Phrase: "${term}"
-Context sentence: "${sentence}"
-
-Return strictly valid JSON with these fields (no markdown fences):
-- "skip": boolean (true ONLY if pure proper noun/place name with no ordinary meaning)
-- "phonetic": Accurate pronunciation guide for "${term}" in ${langConfig.name}.
-- "meaning": Concise, natural meaning of "${term}" specifically in this sentence, written strictly in ${uiLangName}.
-- "grammarNote": Brief note on base form / nuance in this context, written strictly in ${uiLangName}.`;
+            const prompt = renderCustomPrompt(
+              customAi?.promptTemplate?.trim() || CORE_FRAMEWORK_PROMPT_TEMPLATE,
+              {
+                word: term,
+                sentence,
+                targetLang: `${langConfig.name} (${targetLang})`,
+                meaningLang: `${uiLangName} (${uiLocale})`,
+              }
+            );
 
             try {
               const aiRes = await fetch(`${effectiveBaseUrl}/chat/completions`, {
@@ -279,11 +271,30 @@ Return strictly valid JSON with these fields (no markdown fences):
                 .replace(/^```json\s*|\s*```$/g, "")
                 .trim();
               const parsed = JSON.parse(raw);
+              const contextMeaning = String(
+                parsed.context_meaning || parsed.meaning || ""
+              ).trim();
+              const coreFramework = String(parsed.core_framework || "").trim();
+              const branches = Array.isArray(parsed.branches)
+                ? (parsed.branches as unknown[])
+                    .map((b) => String(b || "").trim())
+                    .filter(Boolean)
+                    .slice(0, 5)
+                : [];
+              const extraNote = String(parsed.extra_note || "").trim();
+              const structuredNote =
+                coreFramework || branches.length > 0
+                  ? formatFrameworkNote(coreFramework, branches, extraNote)
+                  : String(parsed.grammarNote || extraNote || "").trim();
               return {
                 skip: Boolean(parsed.skip),
                 phonetic: String(parsed.phonetic || ""),
-                meaning: String(parsed.meaning || ""),
-                grammarNote: String(parsed.grammarNote || ""),
+                meaning: contextMeaning,
+                grammarNote: structuredNote,
+                context_meaning: contextMeaning,
+                core_framework: coreFramework,
+                branches,
+                extra_note: extraNote,
                 source: "ai",
               };
             } catch {
@@ -340,6 +351,10 @@ Return strictly valid JSON with these fields (no markdown fences):
         phonetic: bestPhonetic,
         meaning: aiRes.meaning || "",
         grammarNote: aiRes.grammarNote || "",
+        context_meaning: aiRes.context_meaning || aiRes.meaning || "",
+        core_framework: aiRes.core_framework || "",
+        branches: aiRes.branches || [],
+        extra_note: aiRes.extra_note || "",
         skip: Boolean(aiRes.skip),
         dictionaries,
         source: "ai",

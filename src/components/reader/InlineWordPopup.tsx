@@ -1,18 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
-  AlignLeft,
   Check,
-  ChevronRight,
+  ChevronDown,
+  ChevronUp,
   EyeOff,
-  FileText,
   Loader2,
   Sparkles,
   Volume2,
   X,
 } from "lucide-react";
-import { CountryFlag } from "@/components/CountryFlag";
+import { parseFrameworkNote } from "@/lib/aiLookupConfig";
 import { UIStrings } from "@/lib/i18n";
 import { UILocale, VocabStatus } from "@/lib/types";
 
@@ -37,11 +36,13 @@ interface InlineWordPopupProps {
   onClose: () => void;
 }
 
+function isCurrentContextBranch(branch: string): boolean {
+  return /当前语境|current\s*context|this\s*context|本句/i.test(branch);
+}
+
 export function InlineWordPopup({
   anchor,
   term,
-  sentenceText,
-  sentenceTranslation,
   phonetic,
   meaning,
   grammarNote,
@@ -53,38 +54,46 @@ export function InlineWordPopup({
   onNoteChange,
   onRunLookup,
   onPlayWord,
-  onPlaySentence,
   onSaveStatus,
   onClose,
 }: InlineWordPopupProps) {
   const [expanded, setExpanded] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const isZh = uiLocale.startsWith("zh");
 
-  const flagCode = uiLocale === "zh-CN" || uiLocale === "zh-TW" ? "zh" : uiLocale;
+  const parsed = useMemo(() => parseFrameworkNote(grammarNote), [grammarNote]);
+  const hasFramework = Boolean(
+    parsed.coreFramework || parsed.branches.length > 0 || parsed.extraNote || parsed.rawFallback
+  );
 
-  // Keep popup safely inside viewport horizontally
+  // Clean single-line Layer-1 display (0.5s glance, zero clutter)
+  const cleanMeaning = (meaning || "").split(/\r?\n/)[0].trim();
+
+  // Keep popup safely inside viewport horizontally & vertically
+  const popupWidth = expanded ? 372 : 320;
   const leftPos =
     typeof window !== "undefined"
-      ? Math.min(Math.max(16, anchor.x - (expanded ? 170 : 130)), window.innerWidth - (expanded ? 356 : 290))
+      ? Math.min(Math.max(16, anchor.x - popupWidth / 2), window.innerWidth - popupWidth - 16)
       : anchor.x;
   const topPos =
     typeof window !== "undefined"
       ? expanded
-        ? Math.min(Math.max(70, anchor.y + 16), window.innerHeight - 430)
-        : Math.max(70, anchor.y - 54)
+        ? Math.min(Math.max(72, anchor.y + 14), window.innerHeight - 410)
+        : Math.max(72, anchor.y - 58)
       : anchor.y;
 
-  // STAGE 1: Compact Micro Pop-up right above the clicked word (Video 00:39-00:41)
+  // LAYER 1: Default compact inline pill (0.5s instant contextual meaning + audio)
   if (!expanded) {
     return (
       <div
         style={{ left: leftPos, top: topPos }}
         onClick={(e) => e.stopPropagation()}
-        className="fixed z-50 bg-white text-slate-900 rounded-xl shadow-[0_8px_28px_rgba(0,0,0,0.14)] border border-black/10 px-2.5 py-1.5 flex items-center gap-2 max-w-[300px]"
+        className="fixed z-50 bg-[#FAF8F5] dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_8px_28px_rgba(0,0,0,0.14)] border border-stone-200/90 dark:border-stone-700 px-3 py-2 flex items-center gap-2.5 max-w-[360px]"
       >
         <button
           type="button"
           onClick={() => onPlayWord(false)}
-          className="p-1 rounded-full hover:bg-slate-100 text-slate-600 cursor-pointer shrink-0"
+          className="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
           title={t.wordPronounce}
         >
           <Volume2 className="w-3.5 h-3.5" />
@@ -93,141 +102,268 @@ export function InlineWordPopup({
         <button
           type="button"
           onClick={() => setExpanded(true)}
-          className="text-xs font-bold text-slate-800 truncate max-w-[140px] hover:text-blue-600 cursor-pointer text-left"
+          className="min-w-0 flex-1 text-left cursor-pointer group"
+          title={isZh ? "点击展开大框架或微调" : "Click to expand core framework"}
         >
-          {lookupLoading ? "..." : meaning || term}
+          <div className="text-[13px] font-semibold leading-snug text-[#222222] dark:text-[#EAEAEA] truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
+            {lookupLoading ? (
+              <span className="inline-flex items-center gap-1.5 text-stone-400">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                {isZh ? "查词中…" : "Looking up…"}
+              </span>
+            ) : (
+              cleanMeaning || term
+            )}
+          </div>
+          {phonetic && !lookupLoading && (
+            <div className="text-[10px] font-mono text-stone-400 truncate leading-tight">
+              {phonetic}
+            </div>
+          )}
         </button>
 
         <button
           type="button"
           onClick={() => onSaveStatus(status === 0 ? 1 : 5)}
-          title={status === 0 ? "Save LingQ (1)" : "Mark Known (✓)"}
-          className="w-6 h-6 rounded-full bg-[#eef9f1] hover:bg-[#c6ebd0] text-[#174627] flex items-center justify-center text-[11px] font-black cursor-pointer shrink-0"
+          title={
+            status === 0
+              ? isZh
+                ? "记为学习中 (1)"
+                : "Save learning (1)"
+              : isZh
+              ? "标为已知 (✓)"
+              : "Mark Known (✓)"
+          }
+          className="w-7 h-7 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center justify-center text-[11px] font-bold cursor-pointer shrink-0 transition"
         >
           {status === 0 ? "1" : <Check className="w-3.5 h-3.5" />}
         </button>
 
+        {/* Only emphasize expand cue when Core Framework exists, or provide subtle chevron */}
         <button
           type="button"
           onClick={() => setExpanded(true)}
-          title="Expand card"
-          className="p-1 rounded-full hover:bg-slate-100 text-slate-500 cursor-pointer shrink-0"
+          title={
+            hasFramework
+              ? isZh
+                ? "展开大框架"
+                : "Show Core Framework"
+              : isZh
+              ? "更多操作"
+              : "More options"
+          }
+          className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-0.5 cursor-pointer shrink-0 transition ${
+            hasFramework
+              ? "bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300"
+              : "text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
+          }`}
         >
-          <ChevronRight className="w-3.5 h-3.5" />
+          {hasFramework && <span>{isZh ? "框架" : "Core"}</span>}
+          <ChevronDown className="w-3.5 h-3.5" />
         </button>
       </div>
     );
   }
 
-  // STAGE 2: Expanded Floating Word Card anchored near the word (Video 00:41-00:43)
+  // LAYER 2: On-demand Core Concept Framework + Natural Branches
   return (
     <div
-      style={{ left: leftPos, top: topPos }}
+      style={{ left: leftPos, top: topPos, width: popupWidth }}
       onClick={(e) => e.stopPropagation()}
-      className="fixed z-50 w-[336px] max-h-[420px] bg-white text-slate-900 rounded-2xl shadow-[0_14px_45px_rgba(0,0,0,0.18)] border border-black/10 flex flex-col overflow-hidden"
+      className="fixed z-50 max-h-[430px] bg-[#FAF8F5] dark:bg-[#242424] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)] border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden"
     >
-      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+      {/* Header: Term + Layer 1 meaning + Pronunciation */}
+      <div className="px-4 py-3 border-b border-stone-200/70 dark:border-stone-700/70 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-extrabold text-sm text-slate-900 truncate">{term}</div>
-          {phonetic && <div className="text-[11px] font-mono text-emerald-700">{phonetic}</div>}
+          <div className="flex items-baseline gap-2">
+            <span className="font-bold text-[15px] text-[#222222] dark:text-[#F0F0F0] truncate">
+              {term}
+            </span>
+            {phonetic && (
+              <span className="text-[11px] font-mono text-stone-400 truncate">{phonetic}</span>
+            )}
+          </div>
+          {!editing ? (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="mt-0.5 text-left text-[13px] font-semibold text-emerald-800 dark:text-emerald-300 hover:underline cursor-pointer"
+              title={isZh ? "点击微调释义" : "Click to edit meaning"}
+            >
+              {cleanMeaning || (isZh ? "点击输入释义…" : "Click to add meaning…")}
+            </button>
+          ) : (
+            <input
+              type="text"
+              autoFocus
+              value={meaning}
+              onChange={(e) => onMeaningChange(e.target.value)}
+              onBlur={() => setEditing(false)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") setEditing(false);
+              }}
+              placeholder={t.meaningPlaceholder}
+              className="mt-1 w-full rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 px-2 py-1 text-xs font-semibold text-[#222222] dark:text-[#EAEAEA] focus:outline-none focus:border-emerald-500"
+            />
+          )}
         </div>
-        <div className="flex items-center gap-1.5 text-slate-500">
+
+        <div className="flex items-center gap-1 text-stone-500 shrink-0">
           <button
             type="button"
             onClick={() => onPlayWord(false)}
-            className="p-1 rounded-full hover:bg-slate-100 cursor-pointer"
+            className="p-1.5 rounded-full hover:bg-stone-200/70 dark:hover:bg-stone-700 cursor-pointer"
+            title={t.wordPronounce}
           >
             <Volume2 className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => onPlayWord(true)}
-            className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold cursor-pointer"
+            className="px-1.5 py-0.5 rounded-md bg-stone-200/70 dark:bg-stone-800 text-[10px] font-bold cursor-pointer"
+            title={isZh ? "0.7x 慢速发音" : "0.7x slow audio"}
           >
             0.7x
           </button>
           <button
             type="button"
+            onClick={() => setExpanded(false)}
+            className="p-1 rounded-full hover:bg-stone-200/70 dark:hover:bg-stone-700 cursor-pointer"
+            title={isZh ? "收起到第一层" : "Collapse"}
+          >
+            <ChevronUp className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-full hover:bg-slate-100 cursor-pointer"
+            className="p-1 rounded-full hover:bg-stone-200/70 dark:hover:bg-stone-700 cursor-pointer"
+            title={isZh ? "关闭" : "Close"}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto ling-scroll p-3.5 space-y-3.5">
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
-            <span className="inline-flex items-center gap-1">
-              <AlignLeft className="w-3 h-3" /> Meanings
+      {/* Body: Layer 2 Core Framework + Natural Branches (omitted cleanly for simple words) */}
+      <div className="flex-1 overflow-y-auto ling-scroll p-4 space-y-3">
+        {parsed.coreFramework ? (
+          <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3.5 py-2.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700/90 dark:text-amber-400 mb-1">
+              {isZh ? "大框架 · Core Concept" : "Core Concept"}
+            </div>
+            <p className="text-[13px] leading-relaxed font-medium text-[#222222] dark:text-[#EAEAEA]">
+              {parsed.coreFramework}
+            </p>
+          </div>
+        ) : null}
+
+        {parsed.branches.length > 0 ? (
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+              {isZh ? "自然分支" : "Natural Branches"}
+            </div>
+            <ul className="space-y-1">
+              {parsed.branches.map((br, idx) => {
+                const active = isCurrentContextBranch(br);
+                return (
+                  <li
+                    key={idx}
+                    className={`rounded-lg px-2.5 py-1.5 text-[12.5px] leading-snug flex items-start gap-2 ${
+                      active
+                        ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-semibold border border-emerald-200/80 dark:border-emerald-800/50"
+                        : "text-stone-700 dark:text-stone-300"
+                    }`}
+                  >
+                    <span
+                      className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                        active ? "bg-emerald-600 dark:bg-emerald-400" : "bg-stone-300 dark:bg-stone-600"
+                      }`}
+                    />
+                    <span>{br}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+
+        {parsed.extraNote ? (
+          <div className="rounded-lg bg-stone-100/80 dark:bg-stone-800/60 px-3 py-2 text-[12px] text-stone-600 dark:text-stone-300 leading-relaxed">
+            {parsed.extraNote}
+          </div>
+        ) : null}
+
+        {parsed.rawFallback ? (
+          <div className="rounded-xl bg-stone-100/80 dark:bg-stone-800/60 px-3 py-2 text-[12px] text-stone-700 dark:text-stone-300 whitespace-pre-wrap leading-relaxed">
+            {parsed.rawFallback}
+          </div>
+        ) : null}
+
+        {!hasFramework && (
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-stone-100/70 dark:bg-stone-800/50 px-3 py-2.5">
+            <span className="text-[12px] text-stone-500 dark:text-stone-400">
+              {isZh
+                ? "简单词无需复杂展开；如为多义词可点右侧生成大框架。"
+                : "Simple word — no extra breakdown needed. Generate framework if polysemous."}
             </span>
             <button
               type="button"
               onClick={onRunLookup}
-              className="text-blue-600 hover:underline cursor-pointer"
+              disabled={lookupLoading}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold cursor-pointer shrink-0 transition"
             >
-              {lookupLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : "AI Refresh"}
+              {lookupLoading ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Sparkles className="w-3 h-3" />
+              )}
+              {isZh ? "生成大框架" : "Framework"}
             </button>
           </div>
-          <div className="rounded-xl bg-[#f3f4f6] px-3 py-2 flex items-start gap-2">
-            <textarea
-              rows={2}
-              value={meaning}
-              onChange={(e) => onMeaningChange(e.target.value)}
-              placeholder={t.meaningPlaceholder}
-              className="flex-1 bg-transparent text-xs font-semibold text-slate-800 resize-none focus:outline-none"
-            />
-            <CountryFlag langCode={flagCode} size={15} className="mt-0.5" />
-          </div>
-        </div>
+        )}
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
-            <span className="inline-flex items-center gap-1">
-              <FileText className="w-3 h-3" /> Sentence
-            </span>
+        {hasFramework && (
+          <div className="flex items-center justify-between pt-1">
             <button
               type="button"
-              onClick={onPlaySentence}
-              className="p-0.5 rounded hover:bg-slate-100 text-slate-500 cursor-pointer"
+              onClick={() => {
+                const next = window.prompt(
+                  isZh ? "编辑笔记 / 大框架内容：" : "Edit framework note:",
+                  grammarNote
+                );
+                if (next !== null) onNoteChange(next);
+              }}
+              className="text-[11px] text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
             >
-              <Volume2 className="w-3.5 h-3.5" />
+              {isZh ? "微调笔记" : "Edit note"}
             </button>
-          </div>
-          <div className="rounded-xl bg-[#f3f4f6] p-2.5 text-[11px] text-slate-800 leading-relaxed space-y-1">
-            <p>{sentenceText}</p>
-            {sentenceTranslation && <p className="text-slate-500">{sentenceTranslation}</p>}
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500">Notes</span>
             <button
               type="button"
               onClick={onRunLookup}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#e8f0fe] text-[#1a56db] text-[10px] font-bold cursor-pointer"
+              disabled={lookupLoading}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
             >
-              <Sparkles className="w-3 h-3" /> Generate
+              {lookupLoading ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Sparkles className="w-3 h-3" />
+              )}
+              {isZh ? "重新生成大框架" : "Refresh"}
             </button>
           </div>
-          <textarea
-            rows={2}
-            value={grammarNote}
-            onChange={(e) => onNoteChange(e.target.value)}
-            placeholder="Add your note here..."
-            className="w-full rounded-xl bg-[#f3f4f6] px-3 py-2 text-[11px] text-slate-700 focus:outline-none"
-          />
-        </div>
+        )}
       </div>
 
-      <div className="px-3.5 py-2.5 border-t border-slate-100 flex items-center justify-between">
+      {/* Footer: Status selector (Ignore / 1-4 / Known) */}
+      <div className="px-4 py-2.5 border-t border-stone-200/70 dark:border-stone-700/70 flex items-center justify-between bg-stone-50/70 dark:bg-[#1E1E1E]">
         <button
           type="button"
           onClick={() => onSaveStatus(-1)}
-          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
-            status === -1 ? "bg-slate-800 text-white" : "text-slate-500 hover:bg-slate-100"
+          title={isZh ? "忽略此词 (X)" : "Ignore (X)"}
+          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${
+            status === -1
+              ? "bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900"
+              : "text-stone-400 hover:bg-stone-200/70 dark:hover:bg-stone-800"
           }`}
         >
           <EyeOff className="w-3.5 h-3.5" />
@@ -237,10 +373,10 @@ export function InlineWordPopup({
             key={lvl}
             type="button"
             onClick={() => onSaveStatus(lvl)}
-            className={`w-8 h-8 rounded-full text-xs font-extrabold cursor-pointer ${
+            className={`w-8 h-8 rounded-full text-xs font-bold cursor-pointer transition ${
               status === lvl
-                ? "border-2 border-[#68be84] bg-[#eef9f1] text-[#174627]"
-                : "text-slate-700 hover:bg-slate-100"
+                ? "border-2 border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                : "text-stone-600 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-stone-800"
             }`}
           >
             {lvl}
@@ -249,8 +385,11 @@ export function InlineWordPopup({
         <button
           type="button"
           onClick={() => onSaveStatus(5)}
-          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
-            status === 5 ? "bg-emerald-600 text-white" : "text-slate-700 hover:bg-emerald-50"
+          title={isZh ? "标为已知 (K)" : "Known (K)"}
+          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${
+            status === 5
+              ? "bg-emerald-600 text-white"
+              : "text-stone-600 dark:text-stone-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50"
           }`}
         >
           <Check className="w-4 h-4 stroke-[2.5]" />

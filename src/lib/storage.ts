@@ -404,6 +404,85 @@ export function deleteUserCourse(userId: string, languageCode: string, slug: str
   );
 }
 
+/**
+ * Reconstruct user-imported courses from cloud Supabase `lessons` rows when switching
+ * domains/devices (where localStorage DEMO_COURSES_KEY is empty).
+ */
+export function hydrateSavedCoursesFromLessons(
+  userId: string,
+  languageCode: string,
+  lessons: Lesson[]
+): CourseRecord[] {
+  const localCourses = listSavedCourses(userId, languageCode);
+  const builtInSlugs = new Set(getGradedCoursesForLang(languageCode).map((c) => c.slug));
+  const localBySlug = new Map<string, CourseRecord>();
+  for (const c of localCourses) {
+    localBySlug.set(c.slug, c);
+  }
+
+  const grouped = new Map<string, Array<{ num: string; lesson: Lesson }>>();
+  for (const lesson of lessons) {
+    if (lesson.language_code !== languageCode) continue;
+    const parsed = parseCourseSourceUrl(lesson.source_url);
+    if (!parsed) continue;
+    if (builtInSlugs.has(parsed.courseSlug)) continue;
+    if (localBySlug.has(parsed.courseSlug)) continue;
+    const arr = grouped.get(parsed.courseSlug) || [];
+    arr.push({ num: parsed.chapterNum, lesson });
+    grouped.set(parsed.courseSlug, arr);
+  }
+
+  if (grouped.size === 0) return localCourses;
+
+  const reconstructed: CourseRecord[] = [];
+  for (const [slug, items] of grouped.entries()) {
+    items.sort((a, b) =>
+      a.num.localeCompare(b.num, undefined, { numeric: true, sensitivity: "base" })
+    );
+    const firstTitle = items[0]?.lesson.title || slug;
+    const dashIdx = firstTitle.indexOf(" — ");
+    const courseTitle =
+      dashIdx > 0
+        ? firstTitle.slice(0, dashIdx).trim()
+        : slug
+            .replace(/^private-/, "")
+            .replace(/-[a-z0-9]{4,8}$/i, "")
+            .replace(/[-_]+/g, " ")
+            .trim() || firstTitle;
+
+    const chapters = items.map(({ num, lesson }) => {
+      const idx = lesson.title.indexOf(" — ");
+      const chTitle = idx > 0 ? lesson.title.slice(idx + 3).trim() : lesson.title;
+      return {
+        num,
+        title: chTitle,
+        content: lesson.content,
+        audioUrl: lesson.audio_url ?? null,
+        wordCount: lesson.word_count,
+      };
+    });
+
+    const course: CourseRecord = {
+      slug,
+      language_code: languageCode,
+      title: courseTitle,
+      author: "Imported Course",
+      description: `${chapters.length} chapters synced from cloud library`,
+      level: "Intermediate 1",
+      shortLevel: "Int 1",
+      sourceType: "original",
+      coverImageUrl: null,
+      tags: ["Imported"],
+      chapters,
+      created_at: items[0]?.lesson.created_at || new Date().toISOString(),
+    };
+    saveUserCourse(userId, course);
+    reconstructed.push(course);
+  }
+
+  return [...reconstructed, ...localCourses];
+}
+
 export async function openOrCreateCourseChapter(params: {
   userId: string;
   course: CourseRecord;

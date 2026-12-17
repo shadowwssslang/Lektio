@@ -106,28 +106,33 @@ export function TopHeaderBar({
       </div>
 
       <div className="flex items-center gap-2.5 shrink-0">
-        {/* Capsule 1: Streak + Daily Goal Coins Dropdown */}
+        {/* Capsule 1: Anti-Anxiety Elastic Momentum + Real Today Known Asset */}
         <div className="relative" ref={goalMenuRef}>
           <button
             type="button"
             onClick={() => setGoalMenuOpen((v) => !v)}
             className="h-10 px-3.5 rounded-xl bg-stone-100/80 hover:bg-stone-200/70 border border-stone-200/60 flex items-center gap-3 text-xs font-semibold text-stone-900 transition cursor-pointer tabular-nums"
+            title={
+              profile.ui_locale.startsWith("zh")
+                ? "弹性阅读动能（不断签归零；忙碌日 +5 已知词即可保底）"
+                : "Elastic reading momentum (never resets to 0; +5 Known busy-day floor)"
+            }
           >
             <span className="inline-flex items-center gap-1.5">
               <Flame
                 className={`w-4 h-4 ${
                   activity.streakDays > 0
-                    ? "text-orange-500 fill-orange-500"
-                    : "text-stone-400 fill-stone-300"
+                    ? "text-emerald-600 fill-emerald-500/20"
+                    : "text-stone-400"
                 }`}
               />
-              <span>{activity.streakDays}</span>
+              <span>{activity.streakDays}d</span>
             </span>
             <span className="w-px h-3.5 bg-stone-300/70" />
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block w-3.5 h-3.5 rounded-full bg-amber-400 border border-amber-500" />
-              <span>
-                {activity.todayCoins}/{activity.dailyGoal}
+            <span className="inline-flex items-center gap-1 text-emerald-800">
+              <span>+{Math.floor(activity.todayCoins / 5)}</span>
+              <span className="text-[10px] font-medium text-stone-500">
+                {profile.ui_locale.startsWith("zh") ? "今日已知" : "Today"}
               </span>
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-stone-500" />

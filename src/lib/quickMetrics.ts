@@ -37,6 +37,9 @@ export function computeQuickUnknownStats(
   const sample = safeSampleText(text.trim(), 1800);
   const blocks = tokenizeText(sample, bcp47);
 
+  let newTokens = 0;
+  let learningTokens = 0;
+  let knownTokens = 0;
   const seenNew = new Set<string>();
   const seenLearn = new Set<string>();
   const seenKnown = new Set<string>();
@@ -45,18 +48,27 @@ export function computeQuickUnknownStats(
     for (const tok of b.tokens) {
       if (!tok.isWordLike) continue;
       const st = vocabMap[tok.normalized]?.status ?? 0;
-      if (st === 0) seenNew.add(tok.normalized);
-      else if (st >= 1 && st <= 4) seenLearn.add(tok.normalized);
-      else if (st === 5) seenKnown.add(tok.normalized);
+      if (st === 0) {
+        newTokens++;
+        seenNew.add(tok.normalized);
+      } else if (st >= 1 && st <= 4) {
+        learningTokens++;
+        seenLearn.add(tok.normalized);
+      } else if (st === 5) {
+        knownTokens++;
+        seenKnown.add(tok.normalized);
+      }
     }
   }
 
-  const total = seenNew.size + seenLearn.size + seenKnown.size;
-  if (total === 0) return null;
+  // Real token-occurrence density (avoids inflated unique-word percentage)
+  const totalTokens = newTokens + learningTokens + knownTokens;
+  const totalUnique = seenNew.size + seenLearn.size + seenKnown.size;
+  if (totalTokens === 0) return null;
 
-  const newPct = Math.round((seenNew.size / total) * 100);
-  const learningPct = Math.round((seenLearn.size / total) * 100);
-  const unknownTotalPct = Math.round(((seenNew.size + seenLearn.size) / total) * 100);
+  const newPct = Math.round((newTokens / totalTokens) * 1000) / 10;
+  const learningPct = Math.round((learningTokens / totalTokens) * 1000) / 10;
+  const unknownTotalPct = Math.round(((newTokens + learningTokens) / totalTokens) * 1000) / 10;
 
   return {
     newPct,
@@ -64,7 +76,7 @@ export function computeQuickUnknownStats(
     unknownTotalPct,
     newCount: seenNew.size,
     learningCount: seenLearn.size,
-    totalUnique: total,
+    totalUnique,
   };
 }
 

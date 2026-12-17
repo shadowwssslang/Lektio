@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --paper-bg: #faf8f0;
+  --paper-bg: #faf8f5;
   --card-bg: #ffffff;
 }
 
@@ -11,89 +11,111 @@ body {
     "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans JP", "Noto Sans KR", sans-serif;
 }
 
-/* LingQ-style vocabulary highlight tokens (supports Green & Yellow themes) */
+/* Scaffolding that fades with familiarity: known words have zero decoration;
+   new/learning words use subtle fading underlines instead of heavy color blocks */
 .ling-word {
   cursor: pointer;
-  border-radius: 4px;
-  padding: 1px 3px;
-  transition: background-color 120ms ease, box-shadow 120ms ease;
+  border-radius: 3px;
+  padding: 0 1px;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 
-/* Status 0: New / Unknown (Soft Blue) */
+/* Status 0: New / Unknown (Soft calm blue underline) */
 .ling-status-0 {
-  background-color: #dceeff;
-  color: #163a5f;
+  background-color: rgba(59, 130, 246, 0.06);
+  border-bottom: 1.5px solid rgba(59, 130, 246, 0.55);
+  color: inherit;
 }
 .ling-status-0:hover {
-  background-color: #c5e2ff;
+  background-color: rgba(59, 130, 246, 0.14);
 }
 
-/* Default / Green Highlight Theme (Matches LingQ screenshot) */
+/* Default / Green Scaffolding Theme (Fading underline 1 -> 4) */
 [data-highlight="green"] .ling-status-1 {
-  background-color: #bce4c6;
-  color: #13361f;
+  background-color: rgba(16, 185, 129, 0.07);
+  border-bottom: 1.5px solid rgba(16, 185, 129, 0.65);
+  color: inherit;
 }
 [data-highlight="green"] .ling-status-2 {
-  background-color: #d3efda;
-  color: #163c23;
+  background-color: transparent;
+  border-bottom: 1.5px solid rgba(16, 185, 129, 0.42);
+  color: inherit;
 }
 [data-highlight="green"] .ling-status-3 {
-  background-color: #e6f6ea;
-  color: #1a4027;
+  background-color: transparent;
+  border-bottom: 1.5px dashed rgba(16, 185, 129, 0.34);
+  color: inherit;
 }
 [data-highlight="green"] .ling-status-4 {
   background-color: transparent;
   color: inherit;
-  border-bottom: 1.5px dotted #68be84;
+  border-bottom: 1px dotted rgba(16, 185, 129, 0.25);
 }
 
-/* Classic Yellow Highlight Theme */
+/* Warm Amber Scaffolding Theme (Fading underline 1 -> 4) */
 [data-highlight="yellow"] .ling-status-1 {
-  background-color: #fde68a;
-  color: #5c3a04;
+  background-color: rgba(217, 119, 6, 0.07);
+  border-bottom: 1.5px solid rgba(217, 119, 6, 0.6);
+  color: inherit;
 }
 [data-highlight="yellow"] .ling-status-2 {
-  background-color: #fef08a;
-  color: #634006;
+  background-color: transparent;
+  border-bottom: 1.5px solid rgba(217, 119, 6, 0.38);
+  color: inherit;
 }
 [data-highlight="yellow"] .ling-status-3 {
-  background-color: #fef9c3;
-  color: #6b4508;
+  background-color: transparent;
+  border-bottom: 1.5px dashed rgba(217, 119, 6, 0.3);
+  color: inherit;
 }
 [data-highlight="yellow"] .ling-status-4 {
   background-color: transparent;
   color: inherit;
-  border-bottom: 1.5px dotted #eab308;
+  border-bottom: 1px dotted rgba(217, 119, 6, 0.22);
 }
 
-/* Dark / Navy theme readability adjustments */
+/* Dark / Matte Charcoal paper readability adjustments */
 [data-dark-paper="true"] .ling-status-0 {
-  background-color: rgba(96, 165, 250, 0.28);
-  color: #e0f2fe;
+  background-color: rgba(96, 165, 250, 0.08);
+  border-bottom-color: rgba(96, 165, 250, 0.6);
+  color: inherit;
 }
 [data-dark-paper="true"][data-highlight="green"] .ling-status-1 {
-  background-color: rgba(110, 231, 183, 0.3);
-  color: #ecfdf5;
+  background-color: rgba(52, 211, 153, 0.09);
+  border-bottom-color: rgba(52, 211, 153, 0.65);
+  color: inherit;
 }
 [data-dark-paper="true"][data-highlight="green"] .ling-status-2 {
-  background-color: rgba(110, 231, 183, 0.2);
-  color: #ecfdf5;
+  background-color: transparent;
+  border-bottom-color: rgba(52, 211, 153, 0.42);
+  color: inherit;
 }
 [data-dark-paper="true"][data-highlight="green"] .ling-status-3 {
-  background-color: rgba(110, 231, 183, 0.12);
-  color: #ecfdf5;
+  background-color: transparent;
+  border-bottom-color: rgba(52, 211, 153, 0.3);
+  color: inherit;
 }
 [data-dark-paper="true"][data-highlight="yellow"] .ling-status-1 {
-  background-color: rgba(250, 204, 21, 0.34);
-  color: #fefce8;
+  background-color: rgba(251, 191, 36, 0.09);
+  border-bottom-color: rgba(251, 191, 36, 0.6);
+  color: inherit;
 }
 [data-dark-paper="true"][data-highlight="yellow"] .ling-status-2 {
-  background-color: rgba(250, 204, 21, 0.22);
-  color: #fefce8;
+  background-color: transparent;
+  border-bottom-color: rgba(251, 191, 36, 0.38);
+  color: inherit;
 }
 [data-dark-paper="true"][data-highlight="yellow"] .ling-status-3 {
-  background-color: rgba(250, 204, 21, 0.13);
-  color: #fefce8;
+  background-color: transparent;
+  border-bottom-color: rgba(251, 191, 36, 0.28);
+  color: inherit;
+}
+
+/* H-key Pure Reading Mode: strip all visual scaffolding instantly */
+[data-pure-reading="true"] .ling-word {
+  background-color: transparent !important;
+  border-bottom-color: transparent !important;
+  color: inherit !important;
 }
 
 .ling-status-5,

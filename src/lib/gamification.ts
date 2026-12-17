@@ -67,11 +67,22 @@ export function getActivityStats(userId: string, langCode: string): UserActivity
 
     // Reset todayCoins if it's a new day
     const todayCoins = parsed.lastActiveDate === today ? parsed.todayCoins : 0;
-    // Keep streak if goal met today or yesterday; otherwise reset to 0
-    const streakDays =
-      parsed.lastGoalMetDate === today || parsed.lastGoalMetDate === yesterday
-        ? parsed.streakDays
+    // Anti-anxiety elastic momentum: NEVER wipe streak to 0 overnight;
+    // gently decay by 1 per missed day after yesterday, keeping momentum humane.
+    let streakDays = parsed.streakDays || 0;
+    if (
+      parsed.lastGoalMetDate &&
+      parsed.lastGoalMetDate !== today &&
+      parsed.lastGoalMetDate !== yesterday &&
+      streakDays > 0
+    ) {
+      const lastTs = Date.parse(`${parsed.lastGoalMetDate}T00:00:00`);
+      const todayTs = Date.parse(`${today}T00:00:00`);
+      const missedDays = Number.isFinite(lastTs) && Number.isFinite(todayTs)
+        ? Math.max(0, Math.floor((todayTs - lastTs) / 86400000) - 1)
         : 0;
+      streakDays = Math.max(0, streakDays - missedDays);
+    }
 
     return {
       ...defaultStats(),
@@ -100,8 +111,10 @@ export function awardCoins(
   let nextStreak = current.streakDays;
   let nextLastGoalMetDate = current.lastGoalMetDate;
 
-  if (nextTodayCoins >= current.dailyGoal && current.lastGoalMetDate !== today) {
-    nextStreak = current.lastGoalMetDate === yesterday ? current.streakDays + 1 : 1;
+  // Busy-day floor (+5 Known / 25 activity points) keeps momentum alive without anxiety
+  const busyFloor = Math.min(current.dailyGoal, 25);
+  if (nextTodayCoins >= busyFloor && current.lastGoalMetDate !== today) {
+    nextStreak = Math.max(1, current.streakDays + 1);
     nextLastGoalMetDate = today;
   }
 

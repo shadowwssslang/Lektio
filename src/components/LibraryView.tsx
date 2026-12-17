@@ -73,6 +73,7 @@ import {
   deleteUserCourse,
   ensureStarterLibrarySeeded,
   getVocabMap,
+  hydrateSavedCoursesFromLessons,
   listLessons,
   listSavedCourses,
   openOrCreateCourseChapter,
@@ -280,7 +281,9 @@ export default function LibraryView({
       ]);
       if (!active) return;
       setLessons(lessonRows);
-      setSavedCourses(listSavedCourses(profile.id, profile.active_target_lang));
+      setSavedCourses(
+        hydrateSavedCoursesFromLessons(profile.id, profile.active_target_lang, lessonRows)
+      );
       setVocabMap(vMap);
       setActivity(getActivityStats(profile.id, profile.active_target_lang));
       setSelectedAccent(activeLang.voices[0]?.label || "");

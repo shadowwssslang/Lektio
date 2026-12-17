@@ -51,10 +51,10 @@ export interface DifficultyPreset {
 }
 
 export const DIFFICULTY_PRESETS: DifficultyPreset[] = [
-  { id: "relaxed", minPct: 0, maxPct: 5, label: "Relaxed 0–5%", labelZh: "轻松泛读 0–5%" },
-  { id: "sweet", minPct: 5, maxPct: 8, label: "Sweet Spot 5–8%", labelZh: "推荐微挑战 5–8%" },
-  { id: "challenge", minPct: 8, maxPct: 15, label: "Challenge 8–15%", labelZh: "进阶挑战 8–15%" },
-  { id: "intensive", minPct: 15, maxPct: 100, label: "Intensive 15%+", labelZh: "硬核精读 15%+" },
+  { id: "relaxed", minPct: 0, maxPct: 2, label: "Fluency <2%", labelZh: "流利度轨 <2%" },
+  { id: "sweet", minPct: 4.5, maxPct: 5.5, label: "Core Growth 4.5–5.5%", labelZh: "主力扩词轨 4.5–5.5%" },
+  { id: "challenge", minPct: 2, maxPct: 4.5, label: "Comfort 2–4.5%", labelZh: "舒适过渡 2–4.5%" },
+  { id: "intensive", minPct: 5.5, maxPct: 100, label: "Intensive 5.5%+", labelZh: "进阶精读 5.5%+" },
 ];
 
 const SUPPORTED_UI_LOCALE_CODES = new Set<string>(UI_LOCALES.map((l) => l.code));

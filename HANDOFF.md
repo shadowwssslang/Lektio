@@ -1,7 +1,8 @@
 # Lektio — Project Handoff
 
-- **Updated**: 2026-12-16 20:32
-- **Live URL**: `https://lektio-7218.netlify.app` (Netlify free credits paused; ready to deploy to VPS via Docker + Caddy)
+- **Updated**: 2026-12-17 11:16
+- **Live URL (HTTPS)**: `https://lektio.top` & `https://www.lektio.top` (VPS `156.67.101.91` Nginx isolated reverse proxy -> `127.0.0.1:3000`, Let's Encrypt auto-renew SSL, `lektio.service` systemd daemon; update via `/opt/lektio/update.sh`)
+- **Design Spec**: `THEORY_AND_SPEC.md` (Implemented: cloud course hydration, two-tier inline Core Concept popup, fading underline scaffolding, H-key pure reading mode, real token density tracks, elastic anti-anxiety momentum)
 - **Repo**: `https://github.com/shadowwssslang/Lektio.git`
 - **Backend**: Supabase (`https://dmgfgabeofileegxahip.supabase.co`)
 

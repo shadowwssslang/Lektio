@@ -1,5 +1,5 @@
 export type CustomAiProvider = "gemini" | "deepseek" | "openai" | "custom";
-export type PromptPresetId = "v2_spec" | "concise" | "en_en" | "custom";
+export type PromptPresetId = "core_framework" | "v2_spec" | "concise" | "en_en" | "custom";
 
 export interface CustomAiLookupConfig {
   enabled: boolean;
@@ -50,6 +50,32 @@ export const AI_PROVIDER_PRESETS: Record<
     hintEn: "Any OpenAI-compatible proxy (OpenRouter, SiliconFlow, OneAPI, etc.).",
   },
 };
+
+export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio 两层大框架查词规范】的外语习得教练。
+目标语言：{{targetLang}}
+用户母语/释义语言：{{meaningLang}}
+当前词/短语："{{word}}"
+所在原句："{{sentence}}"
+
+【绝对零噪点铁律】
+1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（名词、动词、虚拟式、分词、从句等）。
+2. 严禁使用 "/" 或 "｜" 堆砌同义词，严禁 "he or she" 或 "(from ...)" 括号补丁。
+3. 纯人名/地名/他语碎片（在目标语里无普通实义）返回 "skip": true，其余字段留空；若本身有常见普通实义则 skip: false，只写普通实义。
+
+【第一层：context_meaning（0.5 秒极简秒扫，必填）】
+- 只给当前句子里最精准直白的 1 个意思（不解释、不堆同义词、不打断阅读心流）。
+- 分语种直觉映射：
+  * 英语 / 日语 / 韩语 → 极简自然中文（通常 2–10 汉字）。
+  * 入门期西语 / 德语 / 法语 / 意大利语的轻量词 → 极简自然英文（借英语直觉零损耗过桥）；复杂实词用极简中文。
+  * 其他语种 → 严格用 {{meaningLang}} 极简表达。
+
+【第二层：core_framework + branches（仅多义词/核心抽象词/易混词填写；单义具体简单词一律留空 "" 和 []）】
+- core_framework：1 句话直接点破这个词最底层的核心动作或画面（例：charge = "往里面灌满能量，或往对方身上压上重量/负担"）。
+- branches：2–4 条顺着大框架自然长出的常见延伸义，格式为 "画面延伸 → 意思"，并在当前句子用到的那一条末尾加 "（当前语境）"（例："压罪名 → 指控（当前语境）"）。
+- extra_note：可选，仅在有高频固定搭配或极易踩坑假朋友时补 1 句，绝不硬凑，否则留空 ""。
+
+严格仅输出合法 JSON（不要 Markdown 代码块）：
+{"skip": false, "phonetic": "准确音标或读音", "context_meaning": "当前句1个直白意思", "core_framework": "1句话核心大框架或留空", "branches": ["延伸1", "延伸2（当前语境）"], "extra_note": "可选极简搭配/假朋友提醒或留空"}`;
 
 export const V2_SPEC_PROMPT_TEMPLATE = `你是一位严格遵守【V2.0 查词规范】的外语精读词卡专家。
 目标语言：{{targetLang}}
@@ -105,6 +131,13 @@ export const PROMPT_PRESETS: Record<
   Exclude<PromptPresetId, "custom">,
   { labelZh: string; labelEn: string; descZh: string; descEn: string; template: string }
 > = {
+  core_framework: {
+    labelZh: "两层大框架精读规范（最新推荐）",
+    labelEn: "Two-Tier Core Framework Spec (Recommended)",
+    descZh: "第一层 0.5 秒极简语境义（零词性/零同义词堆砌）；第二层仅多义词展开 1 句核心大框架 + 2–4 条自然分支高亮当前语境。",
+    descEn: "Layer 1 instant contextual meaning (zero POS/jargon); Layer 2 core mental framework + 2-4 natural sense branches.",
+    template: CORE_FRAMEWORK_PROMPT_TEMPLATE,
+  },
   v2_spec: {
     labelZh: "V2.0 精读双轨规范（推荐）",
     labelEn: "V2.0 Dual-Track Immersion Spec (Recommended)",
@@ -136,12 +169,65 @@ export const DEFAULT_CUSTOM_AI_CONFIG: CustomAiLookupConfig = {
   baseUrl: AI_PROVIDER_PRESETS.gemini.baseUrl,
   apiKey: "",
   model: AI_PROVIDER_PRESETS.gemini.defaultModel,
-  presetId: "v2_spec",
-  customPrompt: V2_SPEC_PROMPT_TEMPLATE,
+  presetId: "core_framework",
+  customPrompt: CORE_FRAMEWORK_PROMPT_TEMPLATE,
   autoLookupNewWord: false,
   autoPreprocessLesson: true,
   autoPreprocessLimit: 40,
 };
+
+export interface ParsedFrameworkNote {
+  coreFramework: string;
+  branches: string[];
+  extraNote: string;
+  rawFallback: string;
+}
+
+/** Serialize Layer-2 framework data into a clean human-readable note stored with the vocab item */
+export function formatFrameworkNote(
+  coreFramework?: string,
+  branches?: string[],
+  extraNote?: string
+): string {
+  const parts: string[] = [];
+  const cf = (coreFramework || "").trim();
+  const br = (branches || []).map((b) => b.trim()).filter(Boolean);
+  const ex = (extraNote || "").trim();
+  if (cf) parts.push(`【大框架】${cf}`);
+  if (br.length > 0) parts.push(br.map((b) => `• ${b}`).join("\n"));
+  if (ex) parts.push(`【补充】${ex}`);
+  return parts.join("\n");
+}
+
+/** Parse serialized framework note back into structured Layer-2 UI fields */
+export function parseFrameworkNote(raw?: string): ParsedFrameworkNote {
+  const text = (raw || "").trim();
+  if (!text) return { coreFramework: "", branches: [], extraNote: "", rawFallback: "" };
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  let coreFramework = "";
+  const branches: string[] = [];
+  const extras: string[] = [];
+  for (const line of lines) {
+    if (line.startsWith("【大框架】")) {
+      coreFramework = line.replace(/^【大框架】\s*/, "").trim();
+    } else if (line.startsWith("• ") || line.startsWith("- ")) {
+      branches.push(line.replace(/^[•-]\s*/, "").trim());
+    } else if (line.startsWith("【补充】")) {
+      extras.push(line.replace(/^【补充】\s*/, "").trim());
+    } else if (!coreFramework) {
+      extras.push(line);
+    } else {
+      extras.push(line);
+    }
+  }
+  const hasStructured = Boolean(coreFramework || branches.length > 0);
+  return {
+    coreFramework,
+    branches,
+    extraNote: hasStructured ? extras.join(" ") : "",
+    rawFallback: hasStructured ? "" : text,
+  };
+}
 
 export function loadCustomAiConfig(): CustomAiLookupConfig {
   if (typeof window === "undefined") return DEFAULT_CUSTOM_AI_CONFIG;

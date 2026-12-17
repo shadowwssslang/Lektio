@@ -158,6 +158,14 @@ export interface LookupResult {
   phonetic: string;
   meaning: string;
   grammarNote: string;
+  /** Layer 1: ultra-concise single contextual meaning (zero POS/jargon) */
+  context_meaning?: string;
+  /** Layer 2: 1-sentence core mental image / underlying action (omitted for simple words) */
+  core_framework?: string;
+  /** Layer 2: 2-4 natural sense branches radiating from core_framework */
+  branches?: string[];
+  /** Optional brief collocation or false-friend reminder */
+  extra_note?: string;
   dictionaries?: DictionaryCandidate[];
   skip?: boolean;
   skipReason?: string;
