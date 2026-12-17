@@ -978,11 +978,20 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         const isEnWord =
           lesson.language_code.startsWith("en") &&
           /^[A-Za-z][A-Za-z'-]{0,30}$/.test(cleanWord);
-        // Normalize ALL-CAPS non-initialism words like LOL/OMG/ASAP to lowercase when spoken as a word
+        // Spoken slang pronunciation mapping so casual words like LOL/lolz are spoken naturally instead of spelled letter-by-letter
+        const SPOKEN_SLANG_MAP: Record<string, string> = {
+          lol: "loll",
+          lolz: "lolls",
+          lols: "lolls",
+          rofl: "roffle",
+          asap: "a-sap",
+        };
+        const lowerClean = cleanWord.toLowerCase();
         const spokenWord =
-          /^[A-Z]{3,}$/.test(cleanWord) && !["USA", "FBI", "CIA", "CEO", "BBC", "NYC", "DIY", "FAQ"].includes(cleanWord)
-            ? cleanWord.toLowerCase()
-            : cleanWord;
+          SPOKEN_SLANG_MAP[lowerClean] ||
+          (/^[A-Z]{3,}$/.test(cleanWord) && !["USA", "FBI", "CIA", "CEO", "BBC", "NYC", "DIY", "FAQ"].includes(cleanWord)
+            ? lowerClean
+            : cleanWord);
 
         if (isEnWord && typeof window !== "undefined") {
           try {
