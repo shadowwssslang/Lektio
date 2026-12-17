@@ -855,21 +855,25 @@ export function WordInspectorPanel({
         </div>
 
         <div className="flex-1 flex flex-col min-h-0">
-          {/* V2.0 Auto/One-Click Lesson Vocab Preprocessing Bar */}
-          {preprocessState && (preprocessState.pendingBlue + preprocessState.pendingYellow > 0 || preprocessState.running) && (
+          {/* V2.0 Auto/One-Click Lesson Vocab Preprocessing Bar (Always visible when onStartPreprocess is provided) */}
+          {preprocessState && onStartPreprocess && (
             <div className="px-3.5 pt-3 pb-2.5 border-b border-black/[0.06] bg-gradient-to-r from-emerald-50/70 to-sky-50/50 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[11.5px] font-bold text-slate-800 flex items-center gap-1.5">
+                  <div className="text-[12px] font-bold text-slate-800 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     <span className="truncate">
                       {preprocessState.running
                         ? isZh
-                          ? `V2.0 预处理中 ${preprocessState.done}/${preprocessState.total}`
-                          : `V2.0 Filling ${preprocessState.done}/${preprocessState.total}`
-                        : isZh
-                          ? `本课待处理：${preprocessState.pendingBlue} 蓝词 · ${preprocessState.pendingYellow} 旧黄词`
-                          : `Pending: ${preprocessState.pendingBlue} blue · ${preprocessState.pendingYellow} yellow`}
+                          ? `AI 查词并保存中 ${preprocessState.done}/${preprocessState.total}`
+                          : `AI Filling ${preprocessState.done}/${preprocessState.total}`
+                        : preprocessState.pendingBlue + preprocessState.pendingYellow > 0
+                          ? isZh
+                            ? `待查：${preprocessState.pendingBlue} 蓝词 · ${preprocessState.pendingYellow} 黄词`
+                            : `Pending: ${preprocessState.pendingBlue} blue · ${preprocessState.pendingYellow} yellow`
+                          : isZh
+                            ? "本课生词已全部查完保存"
+                            : "All words filled & saved"}
                     </span>
                   </div>
                   {preprocessState.running && preprocessState.currentTerm && (
@@ -893,21 +897,19 @@ export function WordInspectorPanel({
                   >
                     {isZh ? "停止" : "Stop"}
                   </button>
-                ) : hasCustomAi ? (
-                  <button
-                    type="button"
-                    onClick={onStartPreprocess}
-                    className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
-                  >
-                    {isZh ? "一键 V2.0 填词" : "Auto-Fill V2.0"}
-                  </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={onOpenAiSettings}
-                    className="px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
+                    onClick={onStartPreprocess}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11.5px] font-semibold shrink-0 cursor-pointer transition"
                   >
-                    {isZh ? "配 AI API" : "Setup API"}
+                    {preprocessState.pendingBlue + preprocessState.pendingYellow > 0
+                      ? isZh
+                        ? "一键 AI 查词"
+                        : "Auto-Fill AI"
+                      : isZh
+                        ? "一键重查全部"
+                        : "Re-fill All"}
                   </button>
                 )}
               </div>

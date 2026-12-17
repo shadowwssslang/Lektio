@@ -184,25 +184,25 @@ export function BottomAudioBar({
           />
         </div>
 
-        <div className="w-full px-4 sm:px-5 h-14 flex items-center justify-between gap-3">
+        <div className="w-full px-5 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Left: Play Circle + -5s/+5s + Warm Cream Timer Pill */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={onTogglePlay}
               title={`${t.playSentence} (Space / P)`}
-              className={`w-9 h-9 rounded-full border flex items-center justify-center transition cursor-pointer shrink-0 ${
+              className={`w-11 h-11 rounded-full border flex items-center justify-center transition cursor-pointer shrink-0 ${
                 isDarkPaper
                   ? "border-white/20 bg-white/10 hover:bg-white/15 text-white"
                   : "border-stone-300/90 bg-white hover:bg-stone-50 text-stone-800 shadow-2xs"
               }`}
             >
               {isLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4.5 h-4.5 animate-spin" />
               ) : isPlaying ? (
-                <Pause className="w-3.5 h-3.5 fill-current" />
+                <Pause className="w-4 h-4 fill-current" />
               ) : (
-                <Play className="w-3.5 h-3.5 ml-0.5 fill-current" />
+                <Play className="w-4 h-4 ml-0.5 fill-current" />
               )}
             </button>
 
@@ -211,26 +211,26 @@ export function BottomAudioBar({
               disabled={!hasFullAudio && activeSentenceIdx <= 0}
               onClick={onPrev}
               title={hasFullAudio ? (t.chipAll === "全部" ? "快退 5 秒 (J / ←)" : "Rewind 5s (J / ←)") : `${t.previousSentence} (←)`}
-              className={`p-1.5 rounded-full disabled:opacity-30 cursor-pointer ${
+              className={`p-2 rounded-full disabled:opacity-30 cursor-pointer ${
                 isDarkPaper ? "text-stone-200 hover:bg-white/10" : "text-stone-700 hover:bg-black/[0.06]"
               }`}
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-5 h-5" />
             </button>
             <button
               type="button"
               disabled={!hasFullAudio && activeSentenceIdx >= totalSentences - 1}
               onClick={onNext}
               title={hasFullAudio ? (t.chipAll === "全部" ? "快进 5 秒 (L / →)" : "Forward 5s (L / →)") : `${t.nextSentence} (→)`}
-              className={`p-1.5 rounded-full disabled:opacity-30 cursor-pointer ${
+              className={`p-2 rounded-full disabled:opacity-30 cursor-pointer ${
                 isDarkPaper ? "text-stone-200 hover:bg-white/10" : "text-stone-700 hover:bg-black/[0.06]"
               }`}
             >
-              <RotateCw className="w-4 h-4" />
+              <RotateCw className="w-5 h-5" />
             </button>
 
             <span
-              className={`px-3 py-1 rounded-full text-[11.5px] font-semibold font-mono tabular-nums ${
+              className={`px-4 py-1.5 rounded-full text-[13px] font-semibold font-mono tabular-nums ${
                 isDarkPaper ? "bg-white/10 text-stone-200" : "bg-[#efede4] text-stone-700"
               }`}
             >
@@ -240,17 +240,17 @@ export function BottomAudioBar({
             </span>
 
             {hasFullAudio && (
-              <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600/10 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold">
-                <Volume2 className="w-3 h-3" />
-                {t.chipAll === "全部" ? "原版" : "Audio"}
+              <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/10 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold">
+                <Volume2 className="w-3.5 h-3.5" />
+                {t.chipAll === "全部" ? "原版音频" : "Audio"}
               </span>
             )}
           </div>
 
           {/* Right: Warm Cream Control Capsule + Clean Icon Group */}
-          <div className="flex items-center gap-1 sm:gap-1.5">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <div
-              className={`flex items-center gap-1 rounded-full px-2.5 py-1 ${
+              className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 ${
                 isDarkPaper ? "bg-white/10" : "bg-[#efede4]"
               }`}
             >

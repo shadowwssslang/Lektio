@@ -699,14 +699,22 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               existingStatus: 0,
             });
           }
-        } else if (existing.status >= 1 && existing.status <= 3 && !upgradedSet.has(tok.normalized)) {
-          queue.push({
-            term: existing.term || tok.text,
-            normalized: tok.normalized,
-            sentenceText: existing.context_sentence || s.text,
-            isBlue: false,
-            existingStatus: existing.status,
-          });
+        } else if (existing.status >= 1 && existing.status <= 4) {
+          const looksLegacyEnDict =
+            /^(?:noun|verb|adj|adv|proper noun|pron|prep)\s*:/i.test((existing.meaning || "").trim()) ||
+            (profile.ui_locale.startsWith("zh") &&
+              lesson.language_code === "en" &&
+              Boolean(existing.meaning) &&
+              !/[\u4e00-\u9fff]/.test(existing.meaning));
+          if (!upgradedSet.has(tok.normalized) || looksLegacyEnDict) {
+            queue.push({
+              term: existing.term || tok.text,
+              normalized: tok.normalized,
+              sentenceText: existing.context_sentence || s.text,
+              isBlue: false,
+              existingStatus: existing.status,
+            });
+          }
         }
       }
     }
@@ -722,17 +730,40 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const startLessonV2Preprocess = useCallback(async () => {
     const cfg = loadCustomAiConfig();
     setCustomAiCfg(cfg);
-    if (!isCustomAiReady(cfg)) {
-      setSettingsInitialTab("ai");
-      setOverlayModal("settings");
-      return;
-    }
     if (preprocessAbortRef.current) return;
 
-    const snapshot = [...pendingPreprocessQueue];
     const isZhToast = profile.ui_locale.startsWith("zh");
+    let snapshot = [...pendingPreprocessQueue];
+    // If queue is empty (all previously marked upgraded), allow manual re-fill of all blue + learning words in this lesson
     if (snapshot.length === 0) {
-      showToast(isZhToast ? "本课所有生词均已完成 V2.0 处理！" : "All words in this lesson are already V2.0 ready!");
+      const seen = new Set<string>();
+      for (const s of sentences) {
+        for (const tok of s.tokens) {
+          if (!tok.isWordLike || seen.has(tok.normalized)) continue;
+          seen.add(tok.normalized);
+          const existing = vocabMap[tok.normalized];
+          if (!existing || existing.status === 0) {
+            snapshot.push({
+              term: tok.text,
+              normalized: tok.normalized,
+              sentenceText: s.text,
+              isBlue: true,
+              existingStatus: 0,
+            });
+          } else if (existing.status >= 1 && existing.status <= 4) {
+            snapshot.push({
+              term: existing.term || tok.text,
+              normalized: tok.normalized,
+              sentenceText: existing.context_sentence || s.text,
+              isBlue: false,
+              existingStatus: existing.status,
+            });
+          }
+        }
+      }
+    }
+    if (snapshot.length === 0) {
+      showToast(isZhToast ? "本课没有需要查词的生词啦！" : "No new or learning words left in this lesson!");
       return;
     }
 
@@ -749,6 +780,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const targetLookupLocale =
       lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
     const promptTemplate = resolveActivePromptTemplate(cfg);
+    const aiReady = isCustomAiReady(cfg);
     let done = 0;
     let skipped = 0;
 
@@ -768,12 +800,15 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               targetLang: lesson.language_code,
               uiLocale: targetLookupLocale,
               useAi: true,
-              customAi: {
-                baseUrl: cfg.baseUrl,
-                apiKey: cfg.apiKey,
-                model: cfg.model,
-                promptTemplate,
-              },
+              promptTemplate,
+              customAi: aiReady
+                ? {
+                    baseUrl: cfg.baseUrl,
+                    apiKey: cfg.apiKey,
+                    model: cfg.model,
+                    promptTemplate,
+                  }
+                : undefined,
             }),
           });
 
@@ -800,6 +835,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               }
               markV2UpgradedTerms(profile.id, lesson.language_code, [item.normalized]);
               setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+              if (selectedToken?.token.normalized === item.normalized) {
+                setMeaningInput(data.meaning.trim());
+                if (data.phonetic) setPhoneticInput(data.phonetic.trim());
+                if (data.grammarNote) setGrammarNote(data.grammarNote);
+              }
             }
           }
         } catch (err) {
@@ -1181,6 +1221,35 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         if (data.meaning) setMeaningInput(data.meaning);
         if (typeof data.grammarNote === "string") {
           setGrammarNote(data.grammarNote);
+        }
+        // Auto-persist AI/dictionary lookup meaning so the user NEVER has to re-lookup the same word!
+        const norm = normalizeTerm(term);
+        if (!data.skip && data.meaning && data.meaning.trim()) {
+          const existingItem = vocabMap[norm];
+          const nextStatus: VocabStatus =
+            existingItem && existingItem.status >= 1 && existingItem.status <= 5
+              ? existingItem.status
+              : 1;
+          if (typeof data.grammarNote === "string" && data.grammarNote.trim()) {
+            writeSavedVocabNote(norm, data.grammarNote.trim());
+          }
+          upsertVocabItem(profile.id, {
+            language_code: lesson.language_code,
+            term,
+            normalized_term: norm,
+            is_phrase: term.includes(" "),
+            status: nextStatus,
+            meaning: data.meaning.trim(),
+            phonetic: (data.phonetic || existingItem?.phonetic || "").trim(),
+            context_sentence: sentenceText,
+          })
+            .then((saved) => {
+              setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+              if (shouldUseAi) {
+                markV2UpgradedTerms(profile.id, lesson.language_code, [norm]);
+              }
+            })
+            .catch(() => {});
         }
       }
     } finally {
@@ -1652,18 +1721,18 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     >
       <ZhTwAutoConvert active={profile.ui_locale === "zh-TW"} />
       {/* Exact LingQ Top Bar: Logo + Mini Cover + Title/Source + Word Dots | Warm Cream Capsules */}
-      <header className="shrink-0 z-40 relative px-3.5 sm:px-5 h-12 flex items-center justify-between gap-3 bg-inherit">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="shrink-0 z-40 relative px-4 sm:px-6 h-14 flex items-center justify-between gap-3 bg-inherit">
+        <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/"
             title={t.backToLibrary}
             className="shrink-0 hover:opacity-85 transition"
           >
-            <BrandLogo size={26} />
+            <BrandLogo size={30} />
           </Link>
 
           <div
-            className={`w-7 h-7 rounded-md ${cover.bg} ${cover.text} shrink-0 flex items-center justify-center shadow-2xs overflow-hidden`}
+            className={`w-9 h-9 rounded-lg ${cover.bg} ${cover.text} shrink-0 flex items-center justify-center shadow-2xs overflow-hidden`}
           >
             {courseContext?.coverImageUrl ? (
               <img
@@ -1672,14 +1741,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 className="w-full h-full object-cover"
               />
             ) : (
-              <CountryFlag langCode={lesson.language_code} size={18} />
+              <CountryFlag langCode={lesson.language_code} size={22} />
             )}
           </div>
 
           <div className="min-w-0">
-            <div className="text-[12.5px] font-bold leading-tight truncate">{lesson.title}</div>
-            <div className={`text-[11px] leading-tight flex items-center gap-2 ${theme.muted} mt-0.5`}>
-              <span className="truncate max-w-[260px]">
+            <div className="text-[14px] font-bold leading-tight truncate">{lesson.title}</div>
+            <div className={`text-[12px] leading-tight flex items-center gap-2.5 ${theme.muted} mt-0.5`}>
+              <span className="truncate max-w-[280px]">
                 {courseContext ? (
                   <Link
                     href={`/courses/${courseContext.slug}?lang=${lesson.language_code}`}
@@ -1691,13 +1760,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   langConfig.nativeName
                 )}
               </span>
-              <span className="hidden sm:inline-flex items-center gap-2 shrink-0 text-[10.5px] font-semibold tabular-nums">
+              <span className="hidden sm:inline-flex items-center gap-2.5 shrink-0 text-[11.5px] font-semibold tabular-nums">
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                  <span className="w-2 h-2 rounded-full bg-sky-500" />
                   {newWordsCount}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   {lessonVocabList.filter((v) => v.status >= 1 && v.status <= 4).length}
                 </span>
               </span>
@@ -1705,7 +1774,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <div className="relative" ref={progressRef}>
             <button
               type="button"
@@ -1715,7 +1784,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 setMoreMenuOpen(false);
                 setLangMenuOpen(false);
               }}
-              className={`hidden sm:flex h-8 px-2.5 rounded-lg items-center gap-2 text-xs font-semibold transition cursor-pointer tabular-nums ${
+              className={`hidden sm:flex h-9 px-3.5 rounded-xl items-center gap-2.5 text-[13px] font-semibold transition cursor-pointer tabular-nums ${
                 theme.isDark
                   ? "bg-white/10 hover:bg-white/15"
                   : "bg-[#efede4] hover:bg-[#e6e3d8]"
@@ -1762,7 +1831,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 setLangMenuOpen((v) => !v);
                 setAddingLang(false);
               }}
-              className={`h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer tabular-nums ${
+              className={`h-9 px-3.5 rounded-xl flex items-center gap-2 text-[13px] font-semibold transition cursor-pointer tabular-nums ${
                 theme.isDark
                   ? "bg-white/10 hover:bg-white/15"
                   : "bg-[#efede4] hover:bg-[#e6e3d8]"
@@ -1892,17 +1961,17 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         )}
       </header>
 
-      {/* Full-Width Split Workspace: Clean bottom margin (pb-[64px]) above docked BottomAudioBar */}
-      <div className="flex-1 min-h-0 w-full pb-[64px] flex flex-col lg:flex-row relative">
+      {/* Full-Width Split Workspace: Clean bottom margin (pb-[70px]) above docked BottomAudioBar */}
+      <div className="flex-1 min-h-0 w-full pb-[70px] flex flex-col lg:flex-row relative">
         <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
           {/* Exact LingQ Canvas Sub-Header: Left Exit Icon | Right Aa, ⋮, Panel Toggle */}
-          <div className="shrink-0 z-20 px-3.5 sm:px-5 pt-1.5 pb-1 flex items-center justify-between">
+          <div className="shrink-0 z-20 px-4 sm:px-6 pt-2 pb-1 flex items-center justify-between">
             <Link
               href="/"
               title={t.backToLibrary}
-              className="w-8 h-8 rounded-lg hover:bg-black/[0.06] flex items-center justify-center transition opacity-75 hover:opacity-100"
+              className="w-9 h-9 rounded-lg hover:bg-black/[0.06] flex items-center justify-center transition opacity-75 hover:opacity-100"
             >
-              <LogOut className="w-4 h-4 rotate-180" />
+              <LogOut className="w-[18px] h-[18px] rotate-180" />
             </Link>
 
             <div className="flex items-center gap-1 relative" ref={aaRef}>
@@ -1940,7 +2009,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   setProgressOpen(false);
                   setLangMenuOpen(false);
                 }}
-                className={`h-8 px-2.5 rounded-lg text-sm font-serif font-bold transition cursor-pointer ${
+                className={`h-9 px-3 rounded-lg text-[15px] font-serif font-bold transition cursor-pointer ${
                   aaOpen ? "bg-black/10" : "hover:bg-black/[0.06]"
                 }`}
                 title={isZhUI ? "阅读器外观 (Aa)" : "Reader Appearance (Aa)"}
@@ -2595,7 +2664,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           lookupLoading={lookupLoading}
           lookupMode={lookupMode}
           onChangeLookupMode={handleChangeLookupMode}
-          hasCustomAi={isCustomAiReady(customAiCfg)}
+          hasCustomAi={true}
           preprocessState={preprocessProgress}
           onStartPreprocess={startLessonV2Preprocess}
           onStopPreprocess={stopLessonV2Preprocess}
