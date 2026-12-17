@@ -24,6 +24,7 @@ import {
   LingqLangHistoryArchive,
   UserActivityStats,
 } from "@/lib/gamification";
+import { getLanguageLevelInfo, PROFICIENCY_PROFILES } from "@/lib/proficiency";
 import { UIStrings } from "@/lib/i18n";
 import {
   isCustomAiReady,
@@ -240,7 +241,12 @@ export function VocabListView({
   }, [learningList]);
 
   const [page, setPage] = useState(1);
+  const [showLevelTable, setShowLevelTable] = useState(false);
   const PAGE_SIZE = 80;
+  const levelInfo = useMemo(
+    () => getLanguageLevelInfo(activeLang.code, knownList.length),
+    [activeLang.code, knownList.length]
+  );
 
   const filtered = useMemo(() => {
     const base =
@@ -593,11 +599,11 @@ export function VocabListView({
                 : `Stop V2.0 (${v2BatchState.done}/${v2BatchState.total})`
               : isZh
                 ? selectedItems.length > 0
-                  ? `V2.0 升级选中 (${selectedItems.length})`
-                  : "V2.0 批量升级"
+                  ? `大框架升级选中 (${selectedItems.length})`
+                  : "大框架批量升级"
                 : selectedItems.length > 0
-                  ? `V2.0 Upgrade (${selectedItems.length})`
-                  : "V2.0 Batch Upgrade"}
+                  ? `Core Upgrade (${selectedItems.length})`
+                  : "Core Batch Upgrade"}
           </button>
           <button
             type="button"
@@ -616,6 +622,126 @@ export function VocabListView({
             {isZh ? "备份 JSON" : "Backup JSON"}
           </button>
         </div>
+      </div>
+
+      {/* Per-Language Proficiency Ladder & Expandable All-Language Reference Table */}
+      <div className="rounded-2xl border border-stone-200/85 bg-[#FAF8F5] px-4 py-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold">
+              {levelInfo.current.level}
+            </span>
+            <span className="font-semibold text-stone-800 tabular-nums">
+              {isZh
+                ? `当前已掌握 ${knownList.length.toLocaleString()} 词`
+                : `${knownList.length.toLocaleString()} known words`}
+            </span>
+            <span className="text-stone-500 tabular-nums">
+              {levelInfo.current.next !== null
+                ? isZh
+                  ? `· 距下一级（${levelInfo.current.next.toLocaleString()} 词）还差 ${levelInfo.remaining.toLocaleString()} 词`
+                  : `· ${levelInfo.remaining.toLocaleString()} words to next level (${levelInfo.current.next.toLocaleString()})`
+                : isZh
+                  ? "· 已达最高等级"
+                  : "· Top mastery tier"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowLevelTable((v) => !v)}
+            className="text-xs font-semibold text-emerald-800 hover:underline inline-flex items-center gap-1 cursor-pointer"
+          >
+            {showLevelTable
+              ? isZh
+                ? "收起各语种等级标准"
+                : "Hide Level Chart"
+              : isZh
+                ? "查看各语种词汇量等级标准"
+                : "View All-Language Level Chart"}
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform ${showLevelTable ? "rotate-180" : ""}`}
+            />
+          </button>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="h-2 w-full rounded-full bg-stone-200/80 overflow-hidden">
+            <div
+              className="h-full bg-emerald-600 rounded-full transition-all"
+              style={{ width: `${levelInfo.progressPct}%` }}
+            />
+          </div>
+          <div className="grid grid-cols-6 gap-1 text-[10px] text-stone-500 tabular-nums">
+            {levelInfo.tiers.map((tier) => {
+              const reached = knownList.length >= tier.min;
+              return (
+                <div
+                  key={tier.short}
+                  className={`${
+                    tier.level === levelInfo.current.level
+                      ? "font-bold text-emerald-800"
+                      : reached
+                        ? "text-stone-700"
+                        : "text-stone-400"
+                  }`}
+                >
+                  <div>{tier.short}</div>
+                  <div>{tier.min.toLocaleString()}+</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {showLevelTable && (
+          <div className="pt-2 border-t border-stone-200/80 space-y-2">
+            <p className="text-[11px] text-stone-500">
+              {isZh
+                ? "计数口径：按表层词形统计（与 LingQ 词库标准一致），不同语种因动词变位与词形膨胀差异采用独立门槛。"
+                : "Counting method: surface word forms (compatible with LingQ), calibrated per language family for inflection density."}
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[11px] border-collapse tabular-nums">
+                <thead>
+                  <tr className="border-b border-stone-200 text-stone-500">
+                    <th className="py-1.5 pe-3 font-semibold">{isZh ? "语种分组" : "Language Group"}</th>
+                    <th className="py-1.5 px-2 font-semibold text-right">Beg 1</th>
+                    <th className="py-1.5 px-2 font-semibold text-right">Beg 2</th>
+                    <th className="py-1.5 px-2 font-semibold text-right">Int 1</th>
+                    <th className="py-1.5 px-2 font-semibold text-right">Int 2</th>
+                    <th className="py-1.5 px-2 font-semibold text-right">Adv 1</th>
+                    <th className="py-1.5 ps-2 font-semibold text-right">Adv 2</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PROFICIENCY_PROFILES.map((prof) => {
+                    const isCurrent = prof.groupId === levelInfo.profile.groupId;
+                    return (
+                      <tr
+                        key={prof.groupId}
+                        className={`border-b border-stone-100 last:border-b-0 ${
+                          isCurrent ? "bg-emerald-50/70 font-semibold text-emerald-950" : "text-stone-700"
+                        }`}
+                      >
+                        <td className="py-1.5 pe-3">
+                          <div>{isZh ? prof.labelZh : prof.labelEn}</div>
+                          <div className="text-[10px] font-normal text-stone-400">
+                            {isZh ? prof.morphologyNoteZh : prof.morphologyNoteEn}
+                          </div>
+                        </td>
+                        {prof.thresholds.map((num, idx) => (
+                          <td key={idx} className="py-1.5 px-2 text-right">
+                            {num.toLocaleString()}+
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* LingQ Import Progress / Result Banner */}

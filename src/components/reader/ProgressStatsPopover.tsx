@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronDown, Flame, HelpCircle } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { DAILY_GOAL_PRESETS, UserActivityStats } from "@/lib/gamification";
+import { getLanguageLevelInfo } from "@/lib/proficiency";
 
 const TIME_RANGES = [
   "Current Lesson",
@@ -75,24 +76,10 @@ export function ProgressStatsPopover({
   const remH = Math.floor(remMinTotal / 60);
   const remM = remMinTotal % 60;
 
-  // Universal Known-Word Proficiency Ladder (aligned with Lektio Theory & Spec: real assets only)
-  const LEVEL_LADDER = [
-    { name: "Beginner 1", min: 0, next: 500 },
-    { name: "Beginner 2", min: 500, next: 1500 },
-    { name: "Intermediate 1", min: 1500, next: 3500 },
-    { name: "Intermediate 2", min: 3500, next: 7000 },
-    { name: "Advanced 1", min: 7000, next: 13000 },
-    { name: "Advanced 2", min: 13000, next: 25000 },
-  ];
-  const currentTier =
-    LEVEL_LADDER.find((lv) => knownCount < lv.next) || LEVEL_LADDER[LEVEL_LADDER.length - 1];
-  const tierProgressPct = Math.min(
-    100,
-    Math.max(
-      0,
-      Math.round(((knownCount - currentTier.min) / Math.max(1, currentTier.next - currentTier.min)) * 100)
-    )
-  );
+  // Per-language Known-Word Proficiency Ladder (single source of truth in src/lib/proficiency.ts)
+  const levelInfo = getLanguageLevelInfo(langCode, knownCount);
+  const currentTier = levelInfo.current;
+  const tierProgressPct = levelInfo.progressPct;
 
   return (
     <div className="absolute right-0 top-11 w-[360px] max-h-[82vh] overflow-y-auto ling-scroll bg-[#FAF8F5] text-[#222222] rounded-2xl shadow-[0_14px_45px_rgba(0,0,0,0.18)] border border-black/10 z-50 p-4 space-y-4">
@@ -104,7 +91,7 @@ export function ProgressStatsPopover({
             <span>{knownCount.toLocaleString()} Known Words</span>
           </div>
           <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
-            {currentTier.name}
+            {currentTier.level}
           </span>
         </div>
         <div className="space-y-1">
@@ -117,11 +104,11 @@ export function ProgressStatsPopover({
           <div className="flex items-center justify-between text-[10px] text-stone-500 tabular-nums">
             <span>{currentTier.min.toLocaleString()}</span>
             <span>
-              {knownCount < currentTier.next
-                ? `${(currentTier.next - knownCount).toLocaleString()} to next level`
+              {currentTier.next !== null
+                ? `${levelInfo.remaining.toLocaleString()} to next level`
                 : "Mastery tier"}
             </span>
-            <span>{currentTier.next.toLocaleString()}</span>
+            <span>{currentTier.next !== null ? currentTier.next.toLocaleString() : `${currentTier.min.toLocaleString()}+`}</span>
           </div>
         </div>
       </div>
