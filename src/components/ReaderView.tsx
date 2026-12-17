@@ -19,6 +19,7 @@ import {
   Plus,
   RotateCw,
   Volume2,
+  X,
 } from "lucide-react";
 import { CountryFlag, getEditorialCover } from "@/components/CountryFlag";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -491,6 +492,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [generatedAudioUrl, setGeneratedAudioUrl] = useState<string | null>(null);
   const [generatingAudio, setGeneratingAudio] = useState(false);
   const [generateProgress, setGenerateProgress] = useState("");
+  const [chapterPlaying, setChapterPlaying] = useState(false);
+  const [chapterCurrentTime, setChapterCurrentTime] = useState(0);
+  const [chapterDuration, setChapterDuration] = useState(0);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const effectiveAudioUrl = lesson.audio_url || generatedAudioUrl;
 
   // Auto-restore cached Neural Audiobook MP3 from IndexedDB (0ms on revisit!)
@@ -1281,8 +1286,59 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     [lesson.language_code, meaningInput, phoneticInput, profile.id, selectedToken, t.saveWord, vocabMap]
   );
 
-  // LingQ Signature Keyboard Shortcuts (1-4 status, K known, X ignore, Space play/pause, Arrows prev/next)
+  const togglePrimaryAudio = useCallback(() => {
+    // When lesson has full original / generated audio, Space & main Play button control it directly
+    if (effectiveAudioUrl && chapterAudioRef.current) {
+      const el = chapterAudioRef.current;
+      if (!el.paused) {
+        el.pause();
+      } else {
+        if (audioRef.current) {
+          audioRef.current.pause();
+          setPlayingKey(null);
+        }
+        el.playbackRate = playbackRate;
+        el.play().catch(() => {
+          showToast(
+            profile.ui_locale.startsWith("zh")
+              ? "原版音频加载受限，可按 A 键使用 AI 语音朗读当前句"
+              : "Original audio unavailable; press A to read sentence with AI TTS"
+          );
+        });
+      }
+      return;
+    }
+
+    const cur = sentences[activeSentenceIdx];
+    if (!cur) return;
+    const key = `sent-${cur.index}`;
+    if (playingKey === key) stopAudio();
+    else playNativeTTS(cur.text, key, { allowLoop: true, sentenceIndex: cur.index });
+  }, [activeSentenceIdx, effectiveAudioUrl, playbackRate, playNativeTTS, playingKey, profile.ui_locale, sentences, showToast, stopAudio]);
+
+  const seekPrimaryAudio = useCallback(
+    (deltaSec: number) => {
+      if (effectiveAudioUrl && chapterAudioRef.current) {
+        const el = chapterAudioRef.current;
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 99999;
+        const next = Math.min(dur, Math.max(0, el.currentTime + deltaSec));
+        el.currentTime = next;
+        setChapterCurrentTime(next);
+        return;
+      }
+      stopAudio();
+      if (deltaSec < 0) {
+        setActiveSentenceIdx((i) => Math.max(0, i - 1));
+      } else {
+        setActiveSentenceIdx((i) => Math.min(sentences.length - 1, i + 1));
+      }
+    },
+    [effectiveAudioUrl, sentences.length, stopAudio]
+  );
+
+  // LingQ Signature Keyboard Shortcuts (Space/P play, J/L/Arrows seek 5s or prev/next, [/] speed, A speak, 1-4/K/X vocab, T trans, R loop, H pure, S panel, ? help)
   useEffect(() => {
+    const RATES = [0.7, 0.85, 1.0, 1.15, 1.3];
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       if (
@@ -1295,51 +1351,115 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         return;
       }
 
-      if (e.code === "Space") {
-        e.preventDefault();
-        const cur = sentences[activeSentenceIdx];
-        if (!cur) return;
-        const key = `sent-${cur.index}`;
-        if (playingKey === key) stopAudio();
-        else playNativeTTS(cur.text, key, { allowLoop: true, sentenceIndex: cur.index });
-        return;
-      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-      if (e.key === "ArrowLeft" && activeSentenceIdx > 0) {
-        stopAudio();
-        setActiveSentenceIdx((i) => Math.max(0, i - 1));
-        return;
-      }
-      if (e.key === "ArrowRight" && activeSentenceIdx < sentences.length - 1) {
-        stopAudio();
-        setActiveSentenceIdx((i) => Math.min(sentences.length - 1, i + 1));
-        return;
-      }
+      const lower = e.key.toLowerCase();
 
-      if (e.key.toLowerCase() === "h" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === "?" || (e.shiftKey && e.key === "/")) {
         e.preventDefault();
-        setPureReadingMode((prev) => !prev);
+        setShortcutsOpen((v) => !v);
         return;
       }
 
       if (e.key === "Escape") {
         setInlineAnchor(null);
+        setShortcutsOpen(false);
+        return;
+      }
+
+      if (e.code === "Space" || lower === "p") {
+        e.preventDefault();
+        togglePrimaryAudio();
+        return;
+      }
+
+      if (lower === "j" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        seekPrimaryAudio(-5);
+        return;
+      }
+      if (lower === "l" || e.key === "ArrowRight") {
+        e.preventDefault();
+        seekPrimaryAudio(5);
+        return;
+      }
+
+      if (e.key === "[") {
+        e.preventDefault();
+        setPlaybackRate((cur) => {
+          const idx = RATES.findIndex((r) => r >= cur - 0.01);
+          const next = RATES[Math.max(0, (idx < 0 ? 2 : idx) - 1)];
+          showToast(`${next}x`);
+          return next;
+        });
+        return;
+      }
+      if (e.key === "]") {
+        e.preventDefault();
+        setPlaybackRate((cur) => {
+          const idx = RATES.findIndex((r) => r >= cur - 0.01);
+          const next = RATES[Math.min(RATES.length - 1, (idx < 0 ? 2 : idx) + 1)];
+          showToast(`${next}x`);
+          return next;
+        });
+        return;
+      }
+
+      if (lower === "a") {
+        e.preventDefault();
+        if (selectedToken) {
+          playNativeTTS(
+            selectedToken.token.text,
+            `word-${selectedToken.token.normalized}`
+          );
+        } else {
+          const cur = sentences[activeSentenceIdx];
+          if (cur) playNativeTTS(cur.text, `sent-${cur.index}`, { allowLoop: false, sentenceIndex: cur.index });
+        }
+        return;
+      }
+
+      if (lower === "t") {
+        e.preventDefault();
+        setShowTranslation((v) => !v);
+        return;
+      }
+
+      if (lower === "r") {
+        e.preventDefault();
+        setLoopSentence((v) => !v);
+        return;
+      }
+
+      if (lower === "s") {
+        e.preventDefault();
+        setInlineAnchor(null);
+        setPanelOpen((v) => !v);
+        return;
+      }
+
+      if (lower === "h") {
+        e.preventDefault();
+        setPureReadingMode((prev) => !prev);
         return;
       }
 
       if (!selectedToken) return;
       if (["1", "2", "3", "4"].includes(e.key)) {
+        e.preventDefault();
         handleSaveStatus(Number(e.key) as VocabStatus);
-      } else if (e.key.toLowerCase() === "k") {
+      } else if (lower === "k" || e.key === "Enter") {
+        e.preventDefault();
         handleSaveStatus(5);
-      } else if (e.key.toLowerCase() === "x") {
+      } else if (lower === "x" || e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
         handleSaveStatus(-1);
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeSentenceIdx, handleSaveStatus, playNativeTTS, playingKey, selectedToken, sentences, stopAudio]);
+  }, [activeSentenceIdx, handleSaveStatus, playNativeTTS, seekPrimaryAudio, selectedToken, sentences, showToast, togglePrimaryAudio]);
 
   // Detect drag-selection of multi-word phrase (Phrase LingQ)
   function handleTextMouseUp(sentenceText: string, sentenceIdx: number) {
@@ -1893,47 +2013,32 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           )}
 
           {effectiveAudioUrl && (
-            <div className="shrink-0 px-4 sm:px-6 pb-2">
-              <div className="max-w-[780px] mx-auto rounded-xl bg-black/[0.05] px-3.5 py-2 flex flex-wrap items-center gap-3 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700 shrink-0">
-                  <Volume2 className="w-3.5 h-3.5" />
-                  {lesson.audio_url
-                    ? isZhUI
-                      ? "原版音频"
-                      : "Original Audio"
-                    : isZhUI
-                      ? "AI 真人级音频"
-                      : "Neural Audio"}
-                </span>
-                <audio
-                  ref={chapterAudioRef}
-                  src={effectiveAudioUrl}
-                  controls
-                  preload="metadata"
-                  onPlay={() => {
-                    if (audioRef.current) {
-                      audioRef.current.pause();
-                      setPlayingKey(null);
-                    }
-                    if (chapterAudioRef.current) {
-                      chapterAudioRef.current.playbackRate = playbackRate;
-                    }
-                  }}
-                  className="h-8 flex-1 min-w-[200px]"
-                />
-                {generatedAudioUrl && !lesson.audio_url && (
-                  <a
-                    href={generatedAudioUrl}
-                    download={`${lesson.title.slice(0, 40)}.mp3`}
-                    title={isZhUI ? "下载整篇 MP3" : "Download MP3"}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-black/10 text-stone-700 font-semibold transition shrink-0"
-                  >
-                    <Download className="w-3 h-3" />
-                    MP3
-                  </a>
-                )}
-              </div>
-            </div>
+            <audio
+              ref={chapterAudioRef}
+              src={effectiveAudioUrl}
+              preload="metadata"
+              loop={loopSentence}
+              onLoadedMetadata={(e) => {
+                const dur = e.currentTarget.duration;
+                if (Number.isFinite(dur) && dur > 0) setChapterDuration(dur);
+              }}
+              onTimeUpdate={(e) => {
+                setChapterCurrentTime(e.currentTarget.currentTime);
+              }}
+              onPlay={() => {
+                if (audioRef.current) {
+                  audioRef.current.pause();
+                  setPlayingKey(null);
+                }
+                if (chapterAudioRef.current) {
+                  chapterAudioRef.current.playbackRate = playbackRate;
+                }
+                setChapterPlaying(true);
+              }}
+              onPause={() => setChapterPlaying(false)}
+              onEnded={() => setChapterPlaying(false)}
+              className="hidden"
+            />
           )}
 
           <div className="flex-1 min-h-0 relative flex flex-col">
@@ -2602,6 +2707,59 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         </div>
       )}
 
+      {/* Keyboard Shortcuts Cheat-Sheet Modal (? key) */}
+      {shortcutsOpen && (
+        <div
+          onClick={() => setShortcutsOpen(false)}
+          className="fixed inset-0 z-50 bg-stone-950/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-2xl border border-stone-200 shadow-2xl p-5 space-y-4 text-stone-900"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif text-lg font-bold">
+                {isZhUI ? "阅读器快捷键（LingQ 风格）" : "Reader Shortcuts (LingQ-Style)"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-900 hover:bg-stone-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 text-xs">
+              {(
+                [
+                  ["Space / P", isZhUI ? "播放 / 暂停主音频" : "Play / Pause Audio"],
+                  ["J / ←", isZhUI ? "音频快退 5 秒（或上一句）" : "Rewind 5s (or Prev Sentence)"],
+                  ["L / →", isZhUI ? "音频快进 5 秒（或下一句）" : "Forward 5s (or Next Sentence)"],
+                  ["[ / ]", isZhUI ? "调慢 / 调快语速" : "Decrease / Increase Speed"],
+                  ["A", isZhUI ? "朗读当前选中单词 / 当前句" : "Speak Selected Word / Sentence"],
+                  ["1 – 4", isZhUI ? "标记选中词熟悉度 1–4" : "Set Word Status 1–4"],
+                  ["K / Enter", isZhUI ? "标记选中词为已知 (Known)" : "Mark Word as Known"],
+                  ["X / Delete", isZhUI ? "忽略选中词 (Ignore)" : "Ignore Word"],
+                  ["T / R", isZhUI ? "切换整句翻译 / 单句循环" : "Toggle Translation / Loop"],
+                  ["H / S", isZhUI ? "纯净阅读模式 / 右侧词卡栏" : "Pure Reading / Vocab Panel"],
+                  ["? / Esc", isZhUI ? "快捷键帮助 / 关闭浮窗" : "Shortcuts Help / Close Popup"],
+                ] as const
+              ).map(([keys, desc]) => (
+                <div
+                  key={keys}
+                  className="flex items-center justify-between py-1.5 border-b border-stone-100 last:border-b-0"
+                >
+                  <span className="text-stone-600">{desc}</span>
+                  <kbd className="px-2 py-0.5 rounded-md bg-stone-100 border border-stone-200 font-mono text-[11px] font-semibold text-stone-800">
+                    {keys}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       <BottomAudioBar
         lessonTitle={lesson.title}
         langConfig={langConfig}
@@ -2613,10 +2771,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         showTranslation={showTranslation}
         activeSentenceIdx={activeSentenceIdx}
         totalSentences={sentences.length}
-        audioCurrentTime={audioCurrentTime}
-        audioDuration={audioDuration}
-        isPlaying={playingKey === activeSentenceKey}
-        isLoading={audioLoadingKey === activeSentenceKey}
+        audioCurrentTime={effectiveAudioUrl ? chapterCurrentTime : audioCurrentTime}
+        audioDuration={effectiveAudioUrl ? chapterDuration : audioDuration}
+        isPlaying={effectiveAudioUrl ? chapterPlaying : playingKey === activeSentenceKey}
+        isLoading={!effectiveAudioUrl && audioLoadingKey === activeSentenceKey}
         hasFullAudio={Boolean(effectiveAudioUrl)}
         generatingAudio={generatingAudio}
         generateProgress={generateProgress}
@@ -2629,22 +2787,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         onToggleLoop={() => setLoopSentence((v) => !v)}
         onToggleAutoAdvance={() => setAutoAdvance((v) => !v)}
         onToggleTranslation={() => setShowTranslation((v) => !v)}
-        onPrev={() => {
-          stopAudio();
-          setActiveSentenceIdx((i) => Math.max(0, i - 1));
-        }}
-        onNext={() => {
-          stopAudio();
-          setActiveSentenceIdx((i) => Math.min(sentences.length - 1, i + 1));
-        }}
-        onTogglePlay={() => {
-          if (!currentSentence) return;
-          if (playingKey === activeSentenceKey) stopAudio();
-          else
-            playNativeTTS(currentSentence.text, activeSentenceKey, {
-              allowLoop: true,
-              sentenceIndex: currentSentence.index,
-            });
+        onPrev={() => seekPrimaryAudio(-5)}
+        onNext={() => seekPrimaryAudio(5)}
+        onTogglePlay={togglePrimaryAudio}
+        onSeek={(sec) => {
+          if (chapterAudioRef.current) {
+            chapterAudioRef.current.currentTime = sec;
+            setChapterCurrentTime(sec);
+          }
         }}
         onGenerateFullAudio={handleGenerateFullAudio}
         onMarkAllKnown={handleMarkRemainingKnown}
@@ -2653,6 +2803,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           setPanelOpen((v) => !v);
         }}
         onOpenSettings={() => setOverlayModal("settings")}
+        onOpenShortcuts={() => setShortcutsOpen((v) => !v)}
       />
     </div>
   );

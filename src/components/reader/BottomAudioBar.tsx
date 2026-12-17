@@ -6,19 +6,21 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronsUpDown,
+  Keyboard,
   Languages,
   Loader2,
   MoreVertical,
   PanelRight,
+  Pause,
   Play,
   Repeat,
   RotateCcw,
   RotateCw,
   Settings,
   Sparkles,
-  Square,
   Subtitles,
   Timer,
+  Volume2,
   X,
 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
@@ -64,10 +66,12 @@ interface BottomAudioBarProps {
   onPrev: () => void;
   onNext: () => void;
   onTogglePlay: () => void;
+  onSeek?: (sec: number) => void;
   onGenerateFullAudio?: () => void;
   onMarkAllKnown: () => void;
   onTogglePanel: () => void;
   onOpenSettings: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 export function BottomAudioBar({
@@ -100,20 +104,22 @@ export function BottomAudioBar({
   onPrev,
   onNext,
   onTogglePlay,
+  onSeek,
   onGenerateFullAudio,
   onMarkAllKnown,
   onTogglePanel,
   onOpenSettings,
+  onOpenShortcuts,
 }: BottomAudioBarProps) {
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [audioMenuOpen, setAudioMenuOpen] = useState(false);
-  const [playerExpanded, setPlayerExpanded] = useState(false);
+  const [playerExpanded, setPlayerExpanded] = useState(hasFullAudio);
   const modeRef = useRef<HTMLDivElement | null>(null);
   const audioMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (isPlaying) setPlayerExpanded(true);
-  }, [isPlaying]);
+    if (isPlaying || hasFullAudio) setPlayerExpanded(true);
+  }, [isPlaying, hasFullAudio]);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -136,65 +142,87 @@ export function BottomAudioBar({
     scroll: { label: t.chipAll === "全部" ? "滚动精读" : "Scroll Mode", icon: <AlignLeft className="w-4 h-4" /> },
   };
 
-  const sentenceProgressPct = Math.round(
-    ((activeSentenceIdx + (audioDuration > 0 ? audioCurrentTime / audioDuration : 0)) /
-      Math.max(1, totalSentences)) *
-      100
-  );
+  const audioProgressPct =
+    hasFullAudio && audioDuration > 0
+      ? Math.min(100, Math.max(0, (audioCurrentTime / audioDuration) * 100))
+      : Math.round(
+          ((activeSentenceIdx + (audioDuration > 0 ? audioCurrentTime / audioDuration : 0)) /
+            Math.max(1, totalSentences)) *
+            100
+        );
 
-  // EXPANDED DOCKED AUDIO BAR (Exact LingQ Screenshot 2)
+  // EXPANDED DOCKED AUDIO BAR (Unified Original Audio + TTS Controls)
   if (playerExpanded) {
     return (
       <footer className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200/80 text-stone-900">
-        <div className="h-[3px] w-full bg-black/[0.07]">
+        <div
+          role={hasFullAudio && audioDuration > 0 && onSeek ? "slider" : undefined}
+          aria-label="Audio progress"
+          onClick={(e) => {
+            if (!hasFullAudio || !audioDuration || !onSeek) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+            onSeek(ratio * audioDuration);
+          }}
+          className={`h-1.5 w-full bg-black/[0.08] group ${
+            hasFullAudio && audioDuration > 0 && onSeek ? "cursor-pointer hover:h-2 transition-all" : ""
+          }`}
+        >
           <div
-            className="h-full bg-[#38a169] transition-all duration-200"
-            style={{ width: `${Math.min(100, Math.max(2, sentenceProgressPct))}%` }}
+            className="h-full bg-[#38a169] transition-all duration-150"
+            style={{ width: `${Math.min(100, Math.max(hasFullAudio ? 0 : 2, audioProgressPct))}%` }}
           />
         </div>
 
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          {/* Left: Play Circle + Prev/Next + Real Timer Pill */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* Left: Play Circle + -5s/+5s (or Prev/Next) + Real Timer Pill */}
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={onTogglePlay}
-              title={`${t.playSentence} (Space)`}
-              className="w-10 h-10 rounded-full border border-black/15 bg-white hover:bg-slate-50 flex items-center justify-center shadow-2xs transition cursor-pointer"
+              title={`${t.playSentence} (Space / P)`}
+              className="w-10 h-10 rounded-full border border-black/15 bg-white hover:bg-slate-50 flex items-center justify-center shadow-2xs transition cursor-pointer shrink-0"
             >
               {isLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : isPlaying ? (
-                <Square className="w-3.5 h-3.5 fill-current" />
+                <Pause className="w-4 h-4 fill-current" />
               ) : (
-                <Play className="w-4 h-4 ml-0.5" />
+                <Play className="w-4 h-4 ml-0.5 fill-current" />
               )}
             </button>
 
             <button
               type="button"
-              disabled={activeSentenceIdx <= 0}
+              disabled={!hasFullAudio && activeSentenceIdx <= 0}
               onClick={onPrev}
-              title={`${t.previousSentence} (←)`}
+              title={hasFullAudio ? (t.chipAll === "全部" ? "快退 5 秒 (J / ←)" : "Rewind 5s (J / ←)") : `${t.previousSentence} (←)`}
               className="p-2 rounded-full text-slate-700 hover:bg-black/5 disabled:opacity-30 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
             <button
               type="button"
-              disabled={activeSentenceIdx >= totalSentences - 1}
+              disabled={!hasFullAudio && activeSentenceIdx >= totalSentences - 1}
               onClick={onNext}
-              title={`${t.nextSentence} (→)`}
+              title={hasFullAudio ? (t.chipAll === "全部" ? "快进 5 秒 (L / →)" : "Forward 5s (L / →)") : `${t.nextSentence} (→)`}
               className="p-2 rounded-full text-slate-700 hover:bg-black/5 disabled:opacity-30 cursor-pointer"
             >
               <RotateCw className="w-4 h-4" />
             </button>
 
-            <span className="px-3 py-1 rounded-full bg-black/[0.06] text-xs font-bold text-slate-700 font-mono">
+            <span className="px-3 py-1 rounded-full bg-black/[0.06] text-xs font-bold text-slate-700 font-mono tabular-nums">
               {audioDuration > 0
                 ? `${fmtSec(audioCurrentTime)} / ${fmtSec(audioDuration)}`
                 : `${activeSentenceIdx + 1} / ${totalSentences}`}
             </span>
+
+            {hasFullAudio && (
+              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10px] font-bold">
+                <Volume2 className="w-3 h-3" />
+                {t.chipAll === "全部" ? "原版音频" : "Audio"}
+              </span>
+            )}
           </div>
 
           {/* Right: Loop + Auto-Next + Speed + Accent + Translate + Mode + Close */}
@@ -387,6 +415,17 @@ export function BottomAudioBar({
             >
               <CheckCircle2 className="w-4 h-4" />
             </button>
+
+            {onOpenShortcuts && (
+              <button
+                type="button"
+                onClick={onOpenShortcuts}
+                title={t.chipAll === "全部" ? "键盘快捷键 (?)" : "Keyboard Shortcuts (?)"}
+                className="p-2 rounded-lg hover:bg-black/5 text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                <Keyboard className="w-4 h-4" />
+              </button>
+            )}
 
             <button
               type="button"
