@@ -43,6 +43,7 @@ import {
   AUTO_IMMERSE_THRESHOLDS,
   DEFAULT_PREFERRED_TOPICS,
   getActivePreferredTopics,
+  getEffectiveUILocale,
   PREFERRED_TOPICS,
 } from "@/lib/preferences";
 import { UILocale, UserProfile } from "@/lib/types";
@@ -147,10 +148,18 @@ export function SettingsView({
     accumulator: false,
   });
 
-  const isZh = profile.ui_locale.startsWith("zh");
+  const { locale: effectiveLocale } = getEffectiveUILocale(
+    profile,
+    profile.active_target_lang,
+    knownCount
+  );
+  const isZh = effectiveLocale.startsWith("zh");
   const selectedTopics = getActivePreferredTopics(profile);
-  const autoImmerseEnabled = profile.auto_immerse_ui ?? true;
-  const autoImmerseThreshold = profile.auto_immerse_threshold ?? 3000;
+  const autoImmerseEnabled = profile.auto_immerse_ui ?? false;
+  const rawThreshold = profile.auto_immerse_threshold ?? 6000;
+  const autoImmerseThreshold = AUTO_IMMERSE_THRESHOLDS.some((x) => x.words === rawThreshold)
+    ? rawThreshold
+    : 6000;
   const optedOutLangs = profile.immerse_opted_out_langs ?? [];
 
   useEffect(() => {
@@ -332,9 +341,14 @@ export function SettingsView({
                     <input
                       type="checkbox"
                       checked={autoImmerseEnabled}
-                      onChange={(e) =>
-                        onPatchProfile?.({ auto_immerse_ui: e.target.checked })
-                      }
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        // Re-enabling auto-immersion clears previous opt-out blacklist so it takes effect immediately
+                        onPatchProfile?.({
+                          auto_immerse_ui: checked,
+                          ...(checked ? { immerse_opted_out_langs: [] } : {}),
+                        });
+                      }}
                       className="w-4 h-4 mt-1 accent-emerald-700 cursor-pointer shrink-0"
                     />
                   </div>
@@ -344,7 +358,12 @@ export function SettingsView({
                       <select
                         value={autoImmerseThreshold}
                         onChange={(e) =>
-                          onPatchProfile?.({ auto_immerse_threshold: Number(e.target.value) })
+                          onPatchProfile?.({
+                            auto_immerse_threshold: Number(e.target.value),
+                            immerse_opted_out_langs: optedOutLangs.filter(
+                              (l) => l !== profile.active_target_lang
+                            ),
+                          })
                         }
                         className="h-9 px-3 rounded-xl border border-stone-200 bg-stone-50/70 text-xs font-medium text-stone-800 focus:outline-none focus:border-stone-400"
                       >
