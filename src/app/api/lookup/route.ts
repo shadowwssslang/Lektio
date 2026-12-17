@@ -430,15 +430,21 @@ export async function POST(req: NextRequest) {
     const bestPhonetic = aiRes?.phonetic || freeEnRes.phonetic || jishoRes.phonetic || "";
 
     if (aiRes) {
+      const skippedMeaning =
+        aiRes.skip && !aiRes.meaning
+          ? uiLocale.startsWith("zh")
+            ? "人名 / 地名（可按 X 忽略）"
+            : "Proper noun (press X to ignore)"
+          : aiRes.meaning || "";
       return NextResponse.json({
         term,
         phonetic: bestPhonetic,
-        meaning: aiRes.meaning || "",
-        grammarNote: aiRes.grammarNote || "",
-        context_meaning: aiRes.context_meaning || aiRes.meaning || "",
-        core_framework: aiRes.core_framework || "",
-        branches: aiRes.branches || [],
-        extra_note: aiRes.extra_note || "",
+        meaning: skippedMeaning,
+        grammarNote: aiRes.skip ? "" : aiRes.grammarNote || "",
+        context_meaning: skippedMeaning,
+        core_framework: aiRes.skip ? "" : aiRes.core_framework || "",
+        branches: aiRes.skip ? [] : aiRes.branches || [],
+        extra_note: aiRes.skip ? "" : aiRes.extra_note || "",
         skip: Boolean(aiRes.skip),
         dictionaries,
         source: "ai",

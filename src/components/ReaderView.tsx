@@ -78,6 +78,7 @@ import {
   getVocabMap,
   openOrCreateCourseChapter,
   parseCourseSourceUrl,
+  readLibrarySnapshot,
   updateUserPreferences,
   upsertVocabItem,
 } from "@/lib/storage";
@@ -303,7 +304,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [addingLang, setAddingLang] = useState(false);
   const [langQuery, setLangQuery] = useState("");
   const [knownByLang, setKnownByLang] = useState<Record<string, number>>({});
-  const [inlineAnchor, setInlineAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [inlineAnchor, setInlineAnchor] = useState<{ x: number; y: number; bottom?: number } | null>(null);
   const aaRef = useRef<HTMLDivElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef<HTMLDivElement | null>(null);
@@ -449,7 +450,24 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     sentenceIdx: number;
   } | null>(null);
 
-  const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>({});
+  const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>(() => {
+    // 0ms instant paint from local SWR snapshot so opening a lesson NEVER flashes all-blue!
+    const snap = readLibrarySnapshot(profile.id, lesson.language_code);
+    if (!snap) return {};
+    const hydrated: Record<string, VocabItem> = {};
+    for (const [norm, st] of Object.entries(snap.vocabStatusMap)) {
+      hydrated[norm] = {
+        language_code: lesson.language_code,
+        term: norm,
+        normalized_term: norm,
+        status: st,
+        meaning: "",
+        phonetic: "",
+        context_sentence: "",
+      };
+    }
+    return hydrated;
+  });
   const [activity, setActivity] = useState<UserActivityStats>(() =>
     getActivityStats(profile.id, lesson.language_code)
   );
@@ -457,6 +475,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     token: WordToken;
     sentenceText: string;
     isPhrase?: boolean;
+    tokenIdx?: number;
   } | null>(null);
 
   const [meaningInput, setMeaningInput] = useState("");
@@ -1222,9 +1241,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         if (typeof data.grammarNote === "string") {
           setGrammarNote(data.grammarNote);
         }
-        // Auto-persist AI/dictionary lookup meaning so the user NEVER has to re-lookup the same word!
+        // Auto-persist single-word lookup meaning so user NEVER re-looks up the same word.
+        // For multi-word dragged phrases, let user decide whether to save (1-4) or ignore/dismiss!
         const norm = normalizeTerm(term);
-        if (!data.skip && data.meaning && data.meaning.trim()) {
+        const isMultiWordPhrase = term.trim().includes(" ");
+        if (!isMultiWordPhrase && !data.skip && data.meaning && data.meaning.trim()) {
           const existingItem = vocabMap[norm];
           const nextStatus: VocabStatus =
             existingItem && existingItem.status >= 1 && existingItem.status <= 5
@@ -1237,7 +1258,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             language_code: lesson.language_code,
             term,
             normalized_term: norm,
-            is_phrase: term.includes(" "),
+            is_phrase: false,
             status: nextStatus,
             meaning: data.meaning.trim(),
             phonetic: (data.phonetic || existingItem?.phonetic || "").trim(),
@@ -1283,7 +1304,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     token: WordToken,
     sentenceText: string,
     isPhrase = false,
-    anchor?: { x: number; y: number }
+    anchor?: { x: number; y: number; bottom?: number },
+    tokenIdx?: number
   ) {
     if (!token.isWordLike) return;
     // Do not swallow a multi-word drag selection immediately followed by click
@@ -1297,7 +1319,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     }
     lookupReqIdRef.current += 1;
     setPhraseDraft(null);
-    setSelectedToken({ token, sentenceText, isPhrase });
+    setSelectedToken({ token, sentenceText, isPhrase, tokenIdx });
     setActiveSentenceIdx(token.sentenceIndex);
 
     // Mobile (<1024px): open bottom-sheet word card cleanly; Desktop: sidebar or inline popup
@@ -1317,14 +1339,21 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     }
 
     const existing = vocabMap[token.normalized];
-    setMeaningInput(existing?.meaning || "");
+    const hasLegacyEnglishDict =
+      Boolean(existing?.meaning) &&
+      (/^(?:proper noun|noun|verb|adj|adv|pron|prep)\s*:/i.test(existing!.meaning.trim()) ||
+        (profile.ui_locale.startsWith("zh") &&
+          lesson.language_code === "en" &&
+          !/[\u4e00-\u9fff]/.test(existing!.meaning)));
+
+    setMeaningInput(hasLegacyEnglishDict ? "" : existing?.meaning || "");
     setPhoneticInput(existing?.phonetic || "");
     setGrammarNote(readSavedVocabNote(token.normalized));
     setLookupDictionaries([]);
 
     playNativeTTS(token.text, `word-${token.normalized}`);
-    // If word already has a saved meaning, show it instantly without re-fetching!
-    if (!existing?.meaning) {
+    // If word already has a clean saved meaning, show it instantly without re-fetching!
+    if (!existing?.meaning || hasLegacyEnglishDict) {
       await runContextualLookup(token.text, sentenceText);
     }
   }
@@ -1461,6 +1490,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
       if (e.key === "Escape") {
         setInlineAnchor(null);
+        setSelectedToken(null);
+        setPhraseDraft(null);
         setShortcutsOpen(false);
         return;
       }
@@ -1559,18 +1590,40 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeSentenceIdx, handleSaveStatus, playNativeTTS, seekPrimaryAudio, selectedToken, sentences, showToast, togglePrimaryAudio]);
 
-  // Detect drag-selection of multi-word phrase (Phrase LingQ)
+  // Detect drag-selection of multi-word phrase: immediately show inline translation popup (no forced save!)
   function handleTextMouseUp(sentenceText: string, sentenceIdx: number) {
-    const sel = window.getSelection()?.toString().trim() || "";
+    const selection = window.getSelection();
+    const sel = selection?.toString().trim() || "";
     if (!sel || sel.length < 3 || sel.length > 90) {
       setPhraseDraft(null);
       return;
     }
     const wordParts = sel.split(/\s+/).filter(Boolean);
-    const isMultiCharNonSpace = wordParts.length === 1 && sel.length >= 2 && /[\u3040-\u9fff\u0600-\u06ff\u0e00-\u0e7f]/.test(sel);
+    const isMultiCharNonSpace =
+      wordParts.length === 1 &&
+      sel.length >= 2 &&
+      /[\u3040-\u9fff\u0600-\u06ff\u0e00-\u0e7f]/.test(sel);
     if (wordParts.length >= 2 || isMultiCharNonSpace) {
       lastPhraseSelectAtRef.current = Date.now();
-      setPhraseDraft({ text: sel, sentenceText, sentenceIdx });
+      let anchor: { x: number; y: number; bottom: number } | undefined;
+      try {
+        if (selection && selection.rangeCount > 0) {
+          const r = selection.getRangeAt(0).getBoundingClientRect();
+          if (r.width > 0 || r.height > 0) {
+            anchor = { x: r.left + r.width / 2, y: r.top, bottom: r.bottom };
+          }
+        }
+      } catch {
+        // ignore
+      }
+      setPhraseDraft(null);
+      const phraseToken: WordToken = {
+        text: sel,
+        normalized: normalizeTerm(sel),
+        isWordLike: true,
+        sentenceIndex: sentenceIdx,
+      };
+      void handleSelectWord(phraseToken, sentenceText, true, anchor);
     } else {
       setPhraseDraft(null);
     }
@@ -1717,7 +1770,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       data-pure-reading={pureReadingMode ? "true" : "false"}
       data-show-blue={appearance.showBlueHighlight ? "true" : "false"}
       data-show-lingq={appearance.showLingqHighlight ? "true" : "false"}
-      onClick={() => setInlineAnchor(null)}
+      onClick={() => {
+        setInlineAnchor(null);
+        setSelectedToken(null);
+        setPhraseDraft(null);
+      }}
       className={`h-screen overflow-hidden flex flex-col ${theme.bg} ${theme.text} transition-colors`}
     >
       <ZhTwAutoConvert active={profile.ui_locale === "zh-TW"} />
@@ -2229,20 +2286,35 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                       if (!tok.isWordLike) return <span key={i}>{tok.text}</span>;
                       const st = vocabMap[tok.normalized]?.status ?? 0;
                       const isSelected =
-                        selectedToken?.token.normalized === tok.normalized &&
-                        selectedToken?.token.sentenceIndex === tok.sentenceIndex;
+                        selectedToken?.token.sentenceIndex === tok.sentenceIndex &&
+                        (selectedToken.tokenIdx === undefined
+                          ? selectedToken.token.normalized === tok.normalized
+                          : selectedToken.tokenIdx === i);
+                      const isGreyPhrase =
+                        st === 0 && tok.text.includes("-") && tok.text.length >= 4;
                       return (
                         <span
                           key={i}
                           onClick={(e) => {
                             e.stopPropagation();
                             const r = e.currentTarget.getBoundingClientRect();
-                            handleSelectWord(tok, currentSentence.text, false, {
-                              x: r.left + r.width / 2,
-                              y: r.top,
-                            });
+                            handleSelectWord(
+                              tok,
+                              currentSentence.text,
+                              isGreyPhrase,
+                              {
+                                x: r.left + r.width / 2,
+                                y: r.top,
+                                bottom: r.bottom,
+                              },
+                              i
+                            );
                           }}
-                          className={`ling-word ling-status-${st} ${isSelected ? "ling-selected" : ""}`}
+                          className={`ling-word ${
+                            isGreyPhrase
+                              ? "bg-stone-200/70 border border-stone-300/80 rounded px-1"
+                              : `ling-status-${st}`
+                          } ${isSelected ? "ling-selected" : ""}`}
                         >
                           {renderTokenText(tok, currentSentence.index)}
                         </span>
@@ -2382,22 +2454,35 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                                   if (!tok.isWordLike) return <span key={i}>{tok.text}</span>;
                                   const st = vocabMap[tok.normalized]?.status ?? 0;
                                   const isSelected =
-                                    selectedToken?.token.normalized === tok.normalized &&
-                                    selectedToken?.token.sentenceIndex === tok.sentenceIndex;
+                                    selectedToken?.token.sentenceIndex === tok.sentenceIndex &&
+                                    (selectedToken.tokenIdx === undefined
+                                      ? selectedToken.token.normalized === tok.normalized
+                                      : selectedToken.tokenIdx === i);
+                                  const isGreyPhrase =
+                                    st === 0 && tok.text.includes("-") && tok.text.length >= 4;
                                   return (
                                     <span
                                       key={i}
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         const r = e.currentTarget.getBoundingClientRect();
-                                        handleSelectWord(tok, s.text, false, {
-                                          x: r.left + r.width / 2,
-                                          y: r.top,
-                                        });
+                                        handleSelectWord(
+                                          tok,
+                                          s.text,
+                                          isGreyPhrase,
+                                          {
+                                            x: r.left + r.width / 2,
+                                            y: r.top,
+                                            bottom: r.bottom,
+                                          },
+                                          i
+                                        );
                                       }}
-                                      className={`ling-word ling-status-${st} ${
-                                        isSelected ? "ling-selected" : ""
-                                      }`}
+                                      className={`ling-word ${
+                                        isGreyPhrase
+                                          ? "bg-stone-200/70 border border-stone-300/80 rounded px-1"
+                                          : `ling-status-${st}`
+                                      } ${isSelected ? "ling-selected" : ""}`}
                                     >
                                       {renderTokenText(tok, s.index)}
                                     </span>
@@ -2467,22 +2552,35 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                             if (!tok.isWordLike) return <span key={i}>{tok.text}</span>;
                             const st = vocabMap[tok.normalized]?.status ?? 0;
                             const isSelected =
-                              selectedToken?.token.normalized === tok.normalized &&
-                              selectedToken?.token.sentenceIndex === tok.sentenceIndex;
+                              selectedToken?.token.sentenceIndex === tok.sentenceIndex &&
+                              (selectedToken.tokenIdx === undefined
+                                ? selectedToken.token.normalized === tok.normalized
+                                : selectedToken.tokenIdx === i);
+                            const isGreyPhrase =
+                              st === 0 && tok.text.includes("-") && tok.text.length >= 4;
                             return (
                               <span
                                 key={i}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   const r = e.currentTarget.getBoundingClientRect();
-                                  handleSelectWord(tok, s.text, false, {
-                                    x: r.left + r.width / 2,
-                                    y: r.top,
-                                  });
+                                  handleSelectWord(
+                                    tok,
+                                    s.text,
+                                    isGreyPhrase,
+                                    {
+                                      x: r.left + r.width / 2,
+                                      y: r.top,
+                                      bottom: r.bottom,
+                                    },
+                                    i
+                                  );
                                 }}
-                                className={`ling-word ling-status-${st} ${
-                                  isSelected ? "ling-selected" : ""
-                                }`}
+                                className={`ling-word ${
+                                  isGreyPhrase
+                                    ? "bg-stone-200/70 border border-stone-300/80 rounded px-1"
+                                    : `ling-status-${st}`
+                                } ${isSelected ? "ling-selected" : ""}`}
                               >
                                 {renderTokenText(tok, s.index)}
                               </span>
@@ -2639,7 +2737,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               playNativeTTS(selectedToken.sentenceText, `inline-sent-${activeSentenceIdx}`)
             }
             onSaveStatus={handleSaveStatus}
-            onClose={() => setInlineAnchor(null)}
+            onClose={() => {
+              setInlineAnchor(null);
+              setSelectedToken(null);
+            }}
           />
         )}
 

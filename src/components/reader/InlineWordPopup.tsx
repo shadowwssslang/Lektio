@@ -16,7 +16,7 @@ import { UIStrings } from "@/lib/i18n";
 import { DictionaryCandidate, UILocale, VocabStatus } from "@/lib/types";
 
 interface InlineWordPopupProps {
-  anchor: { x: number; y: number };
+  anchor: { x: number; y: number; bottom?: number };
   term: string;
   sentenceText: string;
   sentenceTranslation?: string;
@@ -86,18 +86,28 @@ export function InlineWordPopup({
     typeof window !== "undefined"
       ? Math.min(Math.max(16, anchor.x - estimatedWidth / 2), window.innerWidth - estimatedWidth - 16)
       : anchor.x;
-  const topPos =
-    typeof window !== "undefined"
-      ? expanded
-        ? Math.min(Math.max(72, anchor.y + 14), window.innerHeight - 460)
-        : Math.min(Math.max(72, anchor.y + 12), window.innerHeight - 160)
-      : anchor.y;
+  const wordBottom = anchor.bottom ?? anchor.y + 28;
+  const neededBelow = expanded ? 360 : 140;
+  const placeAbove =
+    typeof window !== "undefined" &&
+    window.innerHeight - wordBottom - 76 < neededBelow &&
+    anchor.y > neededBelow + 56;
+  const posStyle: React.CSSProperties =
+    typeof window !== "undefined" && placeAbove
+      ? { left: leftPos, bottom: Math.max(80, window.innerHeight - anchor.y + 10) }
+      : {
+          left: leftPos,
+          top:
+            typeof window !== "undefined"
+              ? Math.min(Math.max(68, wordBottom + 10), window.innerHeight - (expanded ? 380 : 150))
+              : wordBottom + 10,
+        };
 
-  // LAYER 1: Auto-expanding inline card (shows complete meaning without ellipsis truncation)
+  // LAYER 1: Auto-expanding inline card (never covers the clicked word)
   if (!expanded) {
     return (
       <div
-        style={{ left: leftPos, top: topPos, maxWidth: estimatedWidth }}
+        style={{ ...posStyle, maxWidth: estimatedWidth }}
         onClick={(e) => e.stopPropagation()}
         className="fixed z-50 min-w-[260px] bg-[#FAF8F5] dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_10px_32px_rgba(0,0,0,0.16)] border border-stone-200/90 dark:border-stone-700 px-3.5 py-2.5 flex items-start gap-2.5"
       >
@@ -179,9 +189,9 @@ export function InlineWordPopup({
   // LAYER 2: Auto-sized Core Concept Framework + Natural Branches / Dictionaries
   return (
     <div
-      style={{ left: leftPos, top: topPos, width: estimatedWidth }}
+      style={{ ...posStyle, width: estimatedWidth }}
       onClick={(e) => e.stopPropagation()}
-      className="fixed z-50 max-h-[70vh] bg-[#FAF8F5] dark:bg-[#242424] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)] border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden"
+      className="fixed z-50 max-h-[68vh] bg-[#FAF8F5] dark:bg-[#242424] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)] border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden"
     >
       {/* Header: Term + Layer 1 meaning + Pronunciation */}
       <div className="px-4 py-3 border-b border-stone-200/70 dark:border-stone-700/70 flex items-start justify-between gap-2">
