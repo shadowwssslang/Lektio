@@ -11,21 +11,39 @@ const DEMO_LESSONS_KEY = "lingflow_demo_lessons_v1";
 const DEMO_VOCAB_KEY = "lingflow_demo_vocab_v1";
 const DEMO_COURSES_KEY = "lingflow_demo_courses_v1";
 
-export function buildCourseSourceUrl(courseSlug: string, chapterNum: string): string {
-  return `lingflow://course/${encodeURIComponent(courseSlug)}/${encodeURIComponent(chapterNum)}`;
+export function buildCourseSourceUrl(
+  courseSlug: string,
+  chapterNum: string,
+  coverImageUrl?: string | null
+): string {
+  const base = `lingflow://course/${encodeURIComponent(courseSlug)}/${encodeURIComponent(chapterNum)}`;
+  if (coverImageUrl && /^https?:\/\//i.test(coverImageUrl.trim())) {
+    return `${base}?cover=${encodeURIComponent(coverImageUrl.trim())}`;
+  }
+  return base;
 }
 
 export function parseCourseSourceUrl(
   sourceUrl?: string | null
-): { courseSlug: string; chapterNum: string } | null {
+): { courseSlug: string; chapterNum: string; coverImageUrl?: string } | null {
   if (!sourceUrl || !sourceUrl.startsWith("lingflow://course/")) return null;
   const rest = sourceUrl.slice("lingflow://course/".length);
-  const parts = rest.split("/");
+  const qIdx = rest.indexOf("?");
+  const pathPart = qIdx >= 0 ? rest.slice(0, qIdx) : rest;
+  const queryPart = qIdx >= 0 ? rest.slice(qIdx + 1) : "";
+  const parts = pathPart.split("/");
   if (parts.length < 2) return null;
   try {
+    let coverImageUrl: string | undefined;
+    if (queryPart) {
+      const sp = new URLSearchParams(queryPart);
+      const c = sp.get("cover");
+      if (c && /^https?:\/\//i.test(c)) coverImageUrl = c;
+    }
     return {
       courseSlug: decodeURIComponent(parts[0]),
       chapterNum: decodeURIComponent(parts[1]),
+      coverImageUrl,
     };
   } catch {
     return null;
@@ -420,7 +438,10 @@ export function hydrateSavedCoursesFromLessons(
     localBySlug.set(c.slug, c);
   }
 
-  const grouped = new Map<string, Array<{ num: string; lesson: Lesson }>>();
+  const grouped = new Map<
+    string,
+    Array<{ num: string; lesson: Lesson; coverImageUrl?: string }>
+  >();
   for (const lesson of lessons) {
     if (lesson.language_code !== languageCode) continue;
     const parsed = parseCourseSourceUrl(lesson.source_url);
@@ -428,7 +449,7 @@ export function hydrateSavedCoursesFromLessons(
     if (builtInSlugs.has(parsed.courseSlug)) continue;
     if (localBySlug.has(parsed.courseSlug)) continue;
     const arr = grouped.get(parsed.courseSlug) || [];
-    arr.push({ num: parsed.chapterNum, lesson });
+    arr.push({ num: parsed.chapterNum, lesson, coverImageUrl: parsed.coverImageUrl });
     grouped.set(parsed.courseSlug, arr);
   }
 
@@ -439,6 +460,7 @@ export function hydrateSavedCoursesFromLessons(
     items.sort((a, b) =>
       a.num.localeCompare(b.num, undefined, { numeric: true, sensitivity: "base" })
     );
+    const firstCover = items.find((it) => it.coverImageUrl)?.coverImageUrl ?? null;
     const firstTitle = items[0]?.lesson.title || slug;
     const dashIdx = firstTitle.indexOf(" — ");
     const courseTitle =
@@ -471,7 +493,7 @@ export function hydrateSavedCoursesFromLessons(
       level: "Intermediate 1",
       shortLevel: "Int 1",
       sourceType: "original",
-      coverImageUrl: null,
+      coverImageUrl: firstCover,
       tags: ["Imported"],
       chapters,
       created_at: items[0]?.lesson.created_at || new Date().toISOString(),
@@ -896,8 +918,9 @@ export async function bulkImportPrivateCourses(params: {
     const existingUrls = new Set(existing.map((l) => l.source_url).filter(Boolean));
 
     for (const ch of course.chapters || []) {
-      const sourceUrl = buildCourseSourceUrl(course.slug, ch.num);
-      if (existingUrls.has(sourceUrl)) continue;
+      const baseKey = buildCourseSourceUrl(course.slug, ch.num);
+      const sourceUrl = buildCourseSourceUrl(course.slug, ch.num, course.coverImageUrl);
+      if (existingUrls.has(sourceUrl) || existingUrls.has(baseKey)) continue;
       const content = (ch.content || "").trim();
       if (!content) continue;
       rows.push({
