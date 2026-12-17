@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
   BarChart2,
   BookOpen,
   Check,
@@ -16,15 +18,20 @@ import {
 } from "lucide-react";
 import { CountryFlag, getEditorialCover } from "@/components/CountryFlag";
 import { estimateDuration } from "@/components/library/LessonCards";
-import { getCircleCourseBySlug } from "@/lib/circles";
-import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
+import { VocabRateBadge } from "@/components/library/VocabRateBadge";
+import { getCircleCourseBySlug, listCircleCourses, listMyCircles } from "@/lib/circles";
+import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
+import { getBuiltInCourseBySlug, getGradedCoursesForLang } from "@/lib/gradedCourses";
 import { getUIStrings } from "@/lib/i18n";
 import { getLanguageConfig } from "@/lib/languages";
+import { computeCourseQuickStats } from "@/lib/quickMetrics";
+import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import {
   buildCourseSourceUrl,
   getSavedCourse,
   getVocabMap,
   listLessons,
+  listSavedCourses,
   openOrCreateCourseChapter,
   saveUserCourse,
 } from "@/lib/storage";
@@ -44,7 +51,9 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
   const isZh = profile.ui_locale === "zh-CN";
 
   const [course, setCourse] = useState<CourseRecord | null>(null);
+  const [directoryCourses, setDirectoryCourses] = useState<(CourseRecord & { isCircle?: boolean })[]>([]);
   const [loadingCourse, setLoadingCourse] = useState(true);
+  const isCollectionPage = courseKey === "mini-stories" || courseKey === "guided";
   const [courseError, setCourseError] = useState("");
   const [existingLessons, setExistingLessons] = useState<Lesson[]>([]);
   const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>({});
@@ -65,6 +74,58 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
       if (!active) return;
       setExistingLessons(ls);
       setVocabMap(vm);
+
+      // Collection overview pages (`/courses/mini-stories` & `/courses/guided`) render by Course, NOT 500+ flat lessons
+      if (courseKey === "mini-stories" || courseKey === "guided") {
+        const builtIn = getGradedCoursesForLang(langCode).map((c) => ({ ...c, isCircle: false }));
+        const savedList = listSavedCourses(profile.id, langCode).map((c) => ({ ...c, isCircle: false }));
+        let circleList: (CourseRecord & { isCircle?: boolean })[] = [];
+        try {
+          const { circles } = await listMyCircles(profile.id);
+          if (circles[0]) {
+            const rows = await listCircleCourses(circles[0].id, langCode);
+            circleList = rows.map((c) => ({ ...c, isCircle: true }));
+          }
+        } catch {
+          // ignore
+        }
+        if (!active) return;
+        const seen = new Set<string>();
+        const merged: (CourseRecord & { isCircle?: boolean })[] = [];
+        for (const item of [...circleList, ...savedList, ...builtIn]) {
+          const k = item.title.trim().toLowerCase();
+          if (seen.has(k)) continue;
+          seen.add(k);
+          merged.push(item);
+        }
+        merged.sort((a, b) => {
+          const sa = computeShelfEaseAndFunScore({
+            title: a.title,
+            summary: a.description || a.author,
+            tags: a.tags,
+            contentSample: a.chapters[0]?.content,
+            vocabMap: vm,
+            bcp47: langConfig.bcp47,
+            isCircle: a.isCircle,
+            shortLevel: a.shortLevel,
+          });
+          const sb = computeShelfEaseAndFunScore({
+            title: b.title,
+            summary: b.description || b.author,
+            tags: b.tags,
+            contentSample: b.chapters[0]?.content,
+            vocabMap: vm,
+            bcp47: langConfig.bcp47,
+            isCircle: b.isCircle,
+            shortLevel: b.shortLevel,
+          });
+          return sb - sa;
+        });
+        setDirectoryCourses(merged);
+        setCourse(null);
+        setLoadingCourse(false);
+        return;
+      }
 
       // 0. Check Private Circle shared cloud courses (strict RLS: only circle members see it)
       if (courseKey.startsWith("circle-")) {
@@ -251,7 +312,133 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
     return (
       <div className="min-h-screen bg-[#fafaf9] flex flex-col items-center justify-center gap-2.5 text-sm text-stone-500">
         <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
-        <span>{isZh ? "正在加载课程章节..." : "Loading course chapters..."}</span>
+        <span>{isZh ? "正在加载课程..." : "Loading courses..."}</span>
+      </div>
+    );
+  }
+
+  if (isCollectionPage) {
+    const q = query.trim().toLowerCase();
+    const visibleCourses = q
+      ? directoryCourses.filter(
+          (c) =>
+            c.title.toLowerCase().includes(q) ||
+            (c.author || "").toLowerCase().includes(q) ||
+            (c.description || "").toLowerCase().includes(q)
+        )
+      : directoryCourses;
+
+    return (
+      <div className="min-h-screen bg-[#fafaf9] text-stone-900 pb-16">
+        <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-stone-200/70">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => router.push("/")}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-600 hover:text-stone-950 transition cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{t.backToLibrary}</span>
+            </button>
+            <div className="font-serif text-sm font-bold text-stone-900 truncate">
+              {courseKey === "guided"
+                ? isZh
+                  ? `${langConfig.nativeName} 分级精读课程`
+                  : `${langConfig.nativeName} Guided Courses`
+                : isZh
+                  ? `${langConfig.nativeName} 全部课程合集`
+                  : `${langConfig.nativeName} All Courses`}
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-100 border border-stone-200/80 text-xs font-semibold text-stone-700 shrink-0">
+              <CountryFlag langCode={langCode} size={15} />
+              <span>{langConfig.nativeName}</span>
+            </span>
+          </div>
+        </header>
+
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-7 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-stone-950 tracking-tight">
+                {courseKey === "guided" ? t.guidedCourses : t.allCoursesTitle}
+              </h1>
+              <p className="text-xs text-stone-500 mt-1">
+                {isZh
+                  ? `共 ${visibleCourses.length} 套课程，按书社现代分级读物与简单有趣程度优先排序。`
+                  : `${visibleCourses.length} courses available, prioritizing fun & approachable graded series.`}
+              </p>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={isZh ? "搜索课程名称..." : "Search courses..."}
+                className="w-full h-9 pl-8 pr-3 rounded-xl border border-stone-200/90 bg-white text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            {visibleCourses.map((item, idx) => {
+              const cover = getEditorialCover(`dir-course-${item.slug}-${idx}`);
+              const st = computeCourseQuickStats(item.chapters, vocabMap, langConfig.bcp47);
+              return (
+                <Link
+                  key={`${item.slug}-${idx}`}
+                  href={`/courses/${item.slug}?lang=${langCode}`}
+                  className="group bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-emerald-300 hover:shadow-sm transition flex flex-col"
+                >
+                  <div
+                    className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}
+                  >
+                    <img
+                      src={
+                        item.coverImageUrl ||
+                        getDistinctCoverImage(`dir-course-img-${item.slug}-${item.title}`)
+                      }
+                      alt={item.title}
+                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                      loading="lazy"
+                      onError={(e) =>
+                        handleCoverImageError(e, `dir-course-fb-${item.slug}-${item.title}`)
+                      }
+                    />
+                    <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
+                      {item.isCircle ? (isZh ? "书社" : "Club") : item.shortLevel || "Int 1"}
+                    </span>
+                    <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/90 text-stone-900 text-[10px] font-semibold tabular-nums">
+                      {item.chapters.length} {t.chaptersUnit}
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                    <div>
+                      <h2 className="font-semibold text-[14px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                        {item.title}
+                      </h2>
+                      <p className="text-[11px] text-stone-500 line-clamp-2 mt-1 leading-relaxed">
+                        {item.description || item.author}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-1 pt-2 border-t border-stone-100 text-[11px]">
+                      {st ? (
+                        <VocabRateBadge stats={st} isZh={isZh} />
+                      ) : (
+                        <span className="text-stone-400">{item.shortLevel}</span>
+                      )}
+                      <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-700 shrink-0">
+                        {t.viewChapters}
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </main>
       </div>
     );
   }

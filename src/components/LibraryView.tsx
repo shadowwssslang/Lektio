@@ -901,6 +901,7 @@ export default function LibraryView({
               {sourceChip === "all" && (
                 <ForYouShelf
                   lessons={filteredLessons}
+                  savedCourses={filteredSavedCourses}
                   circleCourses={circleCourses}
                   metrics={lessonMetrics}
                   vocabMap={vocabMap}
@@ -1227,7 +1228,7 @@ export default function LibraryView({
                           vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
-                          onAddStarterStory={handleAddStarterStory}
+                          onSeeAll={() => setSourceChip("courses")}
                         />
                       );
                     } else if (shelfId === "podcasts") {
@@ -1249,11 +1250,12 @@ export default function LibraryView({
                           key={`mini-${activeLang.code}`}
                           activeLang={activeLang}
                           selectedAccent={selectedAccent}
+                          circleCourses={circleCourses}
                           vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
                           onSelectAccent={setSelectedAccent}
-                          onAddStarterStory={handleAddStarterStory}
+                          onSeeAll={() => setSourceChip("courses")}
                         />
                       );
                     } else if (shelfId === "live") {

@@ -11,6 +11,7 @@ import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
+import { parseCourseSourceUrl } from "@/lib/storage";
 import { CourseRecord, Lesson, VocabItem } from "@/lib/types";
 
 interface ImportedShelfProps {
@@ -67,7 +68,17 @@ export function ImportedShelf({
   sharedCourseTitles,
 }: ImportedShelfProps) {
   const userLessons = useMemo(() => {
-    const base = lessons.filter(isUserImportedLesson);
+    const courseTitlePrefixes = savedCourses.map((c) => c.title.trim().toLowerCase());
+    const base = lessons.filter((l) => {
+      if (!isUserImportedLesson(l)) return false;
+      // Hide individual chapter lessons that already belong to a Course card above
+      if (parseCourseSourceUrl(l.source_url)) return false;
+      const lowerTitle = l.title.trim().toLowerCase();
+      if (courseTitlePrefixes.some((p) => p.length >= 4 && lowerTitle.startsWith(p))) {
+        return false;
+      }
+      return true;
+    });
     return [...base].sort((a, b) => {
       const sa = computeShelfEaseAndFunScore({
         title: a.title,
@@ -83,7 +94,7 @@ export function ImportedShelf({
       });
       return sb - sa;
     });
-  }, [lessons, vocabMap, activeLang.bcp47]);
+  }, [lessons, savedCourses, vocabMap, activeLang.bcp47]);
   const sortedCourses = useMemo(() => {
     return [...savedCourses].sort((a, b) => {
       const sa = computeShelfEaseAndFunScore({
