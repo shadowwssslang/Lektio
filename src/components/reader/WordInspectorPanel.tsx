@@ -758,20 +758,30 @@ export function WordInspectorPanel({
               <EyeOff className="w-4 h-4" />
             </button>
 
-            {([1, 2, 3, 4] as VocabStatus[]).map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => onSaveStatus(lvl)}
-                className={`w-9 h-9 rounded-full text-xs font-bold transition cursor-pointer ${
-                  selectedStatus === lvl
-                    ? "border border-[#68be84] bg-[#d8f3df] text-[#144324]"
-                    : "text-slate-700 hover:bg-black/[0.05]"
-                }`}
-              >
-                {lvl}
-              </button>
-            ))}
+            {([1, 2, 3, 4] as VocabStatus[]).map((lvl) => {
+              const activeClass =
+                lvl === 1
+                  ? "border-2 border-[#4db372] bg-[#b6e3c6] text-[#10381e]"
+                  : lvl === 2
+                  ? "border-2 border-[#68be84] bg-[#d3f0dd] text-[#154526]"
+                  : lvl === 3
+                  ? "border-2 border-[#8fd1a5] bg-[#e8f7ed] text-[#1c4e2e]"
+                  : "border-2 border-dashed border-[#68be84] bg-[#f4fbf6] text-[#1c4e2e]";
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => onSaveStatus(lvl)}
+                  className={`w-9 h-9 rounded-full text-xs font-bold transition cursor-pointer ${
+                    selectedStatus === lvl
+                      ? activeClass
+                      : "text-slate-700 hover:bg-black/[0.05]"
+                  }`}
+                >
+                  {lvl}
+                </button>
+              );
+            })}
 
             <button
               type="button"

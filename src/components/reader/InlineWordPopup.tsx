@@ -463,20 +463,30 @@ export function InlineWordPopup({
         >
           <EyeOff className="w-3.5 h-3.5" />
         </button>
-        {([1, 2, 3, 4] as VocabStatus[]).map((lvl) => (
-          <button
-            key={lvl}
-            type="button"
-            onClick={() => onSaveStatus(lvl)}
-            className={`w-8 h-8 rounded-full text-xs font-bold cursor-pointer transition ${
-              status === lvl
-                ? "border-2 border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                : "text-stone-600 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-stone-800"
-            }`}
-          >
-            {lvl}
-          </button>
-        ))}
+        {([1, 2, 3, 4] as VocabStatus[]).map((lvl) => {
+          const activeClass =
+            lvl === 1
+              ? "border-2 border-[#4db372] bg-[#b6e3c6] text-[#10381e]"
+              : lvl === 2
+              ? "border-2 border-[#68be84] bg-[#d3f0dd] text-[#154526]"
+              : lvl === 3
+              ? "border-2 border-[#8fd1a5] bg-[#e8f7ed] text-[#1c4e2e]"
+              : "border-2 border-dashed border-[#68be84] bg-[#f4fbf6] text-[#1c4e2e]";
+          return (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => onSaveStatus(lvl)}
+              className={`w-8 h-8 rounded-full text-xs font-bold cursor-pointer transition ${
+                status === lvl
+                  ? activeClass
+                  : "text-stone-600 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-stone-800"
+              }`}
+            >
+              {lvl}
+            </button>
+          );
+        })}
         <button
           type="button"
           onClick={() => onSaveStatus(5)}
