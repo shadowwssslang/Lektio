@@ -507,10 +507,31 @@ export default function LibraryView({
     const builtIn = getBuiltInCoursesForLang(activeLang.code);
     const builtInSlugs = new Set(builtIn.map((c) => c.slug));
     const extraSaved = savedCourses.filter((c) => !builtInSlugs.has(c.slug));
-    return [...extraSaved, ...builtIn].filter((c) =>
+    const seenTitles = new Set(
+      [...extraSaved, ...builtIn].map((c) => c.title.trim().toLowerCase())
+    );
+    // Seamlessly merge Private Circle courses into standard library shelves (no separate club wall needed)
+    const mergedFromCircle: CourseRecord[] = circleCourses
+      .filter((cc) => cc.language_code === activeLang.code)
+      .filter((cc) => !seenTitles.has(cc.title.trim().toLowerCase()))
+      .map((cc) => ({
+        slug: `circle-${cc.id}`,
+        language_code: cc.language_code,
+        title: cc.title,
+        author: cc.author || cc.uploader_name || "Circle",
+        description: cc.description || `${cc.chapters.length} chapters`,
+        level: cc.level || "Intermediate 1",
+        shortLevel: cc.shortLevel || "Int 1",
+        sourceType: "original" as const,
+        coverImageUrl: cc.coverImageUrl ?? null,
+        tags: cc.tags || ["Circle"],
+        chapters: cc.chapters,
+        created_at: cc.created_at,
+      }));
+    return [...mergedFromCircle, ...extraSaved, ...builtIn].filter((c) =>
       isWithinLevelRange(c.level || c.shortLevel, levelRange)
     );
-  }, [savedCourses, activeLang.code, levelRange]);
+  }, [savedCourses, circleCourses, activeLang.code, levelRange]);
 
   const handleCircleStateChange = useCallback(
     (info: {

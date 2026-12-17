@@ -107,6 +107,7 @@ export function PrivateCircleShelf({
   const [circles, setCircles] = useState<PrivateCircle[]>([]);
   const [activeCircleId, setActiveCircleId] = useState<string>("");
   const [courses, setCourses] = useState<CircleCourseRecord[]>([]);
+  const [shelfExpanded, setShelfExpanded] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<CircleCategoryId | "all">("all");
   const [loading, setLoading] = useState(true);
   const [schemaMissing, setSchemaMissing] = useState(false);
@@ -389,8 +390,8 @@ export function PrivateCircleShelf({
           <p className="text-xs text-stone-500 mt-1">
             {activeCircle
               ? isZh
-                ? `圈内共享 ${activeLang.nativeName} 私有书架（共 ${courses.length} 套）· 公开访客完全不可见 · 各自生词进度独立。`
-                : `Shared ${activeLang.nativeName} bookshelf (${courses.length} books) · Hidden from public visitors · Personal vocab tracked separately.`
+                ? `圈内共享 ${activeLang.nativeName} 书单（共 ${courses.length} 套）已自动融入下方对应书架，各自生词进度独立；点击右侧可展开管理。`
+                : `Shared ${activeLang.nativeName} books (${courses.length}) are seamlessly merged into your library shelves below. Expand anytime to manage.`
               : isZh
                 ? "创建属于你和好友的私密书社（或输入邀请码加入），共享现代畅销书 EPUB、牛津书虫与课程包，非圈内成员完全看不到。"
                 : "Create or join an invite-only circle with friends to share EPUBs & modern book shelves privately. Invisible to non-members."}
@@ -400,6 +401,25 @@ export function PrivateCircleShelf({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {activeCircle && (
             <>
+              <button
+                type="button"
+                onClick={() => setShelfExpanded((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+                  shelfExpanded
+                    ? "border-stone-900 bg-stone-900 text-white"
+                    : "border-stone-200 bg-white hover:bg-stone-50 text-stone-800"
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                {shelfExpanded
+                  ? isZh
+                    ? "收起书社"
+                    : "Hide Circle"
+                  : isZh
+                    ? `查看书社 (${courses.length})`
+                    : `Open Circle (${courses.length})`}
+              </button>
+
               <button
                 type="button"
                 onClick={() => copyInviteCode(activeCircle.invite_code)}
@@ -494,7 +514,7 @@ export function PrivateCircleShelf({
         </div>
       )}
 
-      {/* Circle Bookshelf */}
+      {/* Circle Bookshelf (Collapsed by default when joined; books merge seamlessly into main shelves) */}
       {!activeCircle ? (
         <div className="rounded-2xl border border-stone-200/80 bg-gradient-to-br from-emerald-50/50 via-white to-amber-50/40 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
@@ -531,7 +551,7 @@ export function PrivateCircleShelf({
             </button>
           </div>
         </div>
-      ) : courses.length === 0 ? (
+      ) : !shelfExpanded ? null : courses.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-stone-300/80 bg-stone-50/60 p-7 text-center space-y-3">
           <p className="text-xs text-stone-600">
             {isZh

@@ -189,21 +189,6 @@ export function WordInspectorPanel({
     return base;
   }, [lessonVocabList, vocabSearch, sortMode, scopeFilter]);
 
-  if (!open) return null;
-
-  const posTag = selectedToken?.isPhrase ? "Phrase" : extractPosTag(meaningInput);
-  const quickLookupLocales = UI_LOCALES.filter((l) =>
-    ["zh-CN", "en", "zh-TW", "ja", "ko", "es", "fr", "de"].includes(l.code)
-  );
-
-  // Split candidate meanings for the LingQ "Suggested Meanings" sub-view
-  const suggestedMeanings = meaningInput
-    ? meaningInput
-        .split(/[；;。\n]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : [];
-
   const shortTargetLang = targetLang.split("-")[0].toLowerCase();
   const externalDictLinks = useMemo(() => {
     const q = encodeURIComponent(selectedToken?.token.text || "");
@@ -241,6 +226,21 @@ export function WordInspectorPanel({
       { label: "Etymonline", href: `https://www.etymonline.com/search?q=${q}` },
     ];
   }, [shortTargetLang, selectedToken?.token.text]);
+
+  if (!open) return null;
+
+  const posTag = selectedToken?.isPhrase ? "Phrase" : extractPosTag(meaningInput);
+  const quickLookupLocales = UI_LOCALES.filter((l) =>
+    ["zh-CN", "en", "zh-TW", "ja", "ko", "es", "fr", "de"].includes(l.code)
+  );
+
+  // Split candidate meanings for the LingQ "Suggested Meanings" sub-view
+  const suggestedMeanings = meaningInput
+    ? meaningInput
+        .split(/[；;。\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
 
   // TAB 2: Exact LingQ Floating White Word Card (Desktop sidebar 420px / Mobile Bottom Sheet)
   if (activeTab === "detail" && selectedToken) {

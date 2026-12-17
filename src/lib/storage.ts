@@ -911,16 +911,38 @@ export async function bulkImportPrivateCourses(params: {
     is_public: boolean;
   }> = [];
 
+  const updates: Array<{ id: string; source_url: string; audio_url?: string | null }> = [];
+
   for (const course of params.courses) {
     saveUserCourse(params.userId, course);
     const langCfg = getLanguageConfig(course.language_code || "en");
     const existing = await listLessons(params.userId, course.language_code || "en");
-    const existingUrls = new Set(existing.map((l) => l.source_url).filter(Boolean));
+    const existingByUrl = new Map<string, Lesson>();
+    for (const l of existing) {
+      if (l.source_url) {
+        existingByUrl.set(l.source_url, l);
+        const qIdx = l.source_url.indexOf("?");
+        if (qIdx > 0) existingByUrl.set(l.source_url.slice(0, qIdx), l);
+      }
+    }
 
     for (const ch of course.chapters || []) {
       const baseKey = buildCourseSourceUrl(course.slug, ch.num);
       const sourceUrl = buildCourseSourceUrl(course.slug, ch.num, course.coverImageUrl);
-      if (existingUrls.has(sourceUrl) || existingUrls.has(baseKey)) continue;
+      const existingRow = existingByUrl.get(sourceUrl) || existingByUrl.get(baseKey);
+      if (existingRow) {
+        // Backfill cover URL or audio URL onto legacy rows that were imported without cover/audio
+        const needCover = Boolean(course.coverImageUrl) && existingRow.source_url !== sourceUrl;
+        const needAudio = Boolean(ch.audioUrl) && !existingRow.audio_url;
+        if (needCover || needAudio) {
+          updates.push({
+            id: existingRow.id,
+            source_url: sourceUrl,
+            ...(needAudio ? { audio_url: ch.audioUrl ?? null } : {}),
+          });
+        }
+        continue;
+      }
       const content = (ch.content || "").trim();
       if (!content) continue;
       rows.push({
@@ -934,6 +956,19 @@ export async function bulkImportPrivateCourses(params: {
         word_count: countWords(content, langCfg.bcp47),
         is_public: false,
       });
+    }
+  }
+
+  if (updates.length > 0 && isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    for (const upd of updates) {
+      await supabase
+        .from("lessons")
+        .update({
+          source_url: upd.source_url,
+          ...(upd.audio_url !== undefined ? { audio_url: upd.audio_url } : {}),
+        })
+        .eq("id", upd.id);
     }
   }
 

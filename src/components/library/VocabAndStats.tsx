@@ -615,17 +615,6 @@ export function VocabListView({
             <Download className="w-3.5 h-3.5" />
             {isZh ? "备份 JSON" : "Backup JSON"}
           </button>
-          <button
-            type="button"
-            disabled={srsDueList.length === 0}
-            onClick={startSrsSession}
-            className="h-9 px-4 rounded-xl bg-stone-950 hover:bg-stone-800 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer tabular-nums"
-          >
-            <Layers className="w-3.5 h-3.5 text-emerald-400" />
-            {isZh
-              ? `开始 SRS 复习 (${Math.min(srsDueList.length, Math.max(5, loadReaderBehavior().cardsPerSession || 15))})`
-              : `SRS Review (${Math.min(srsDueList.length, Math.max(5, loadReaderBehavior().cardsPerSession || 15))})`}
-          </button>
         </div>
       </div>
 
@@ -682,8 +671,8 @@ export function VocabListView({
               {
                 id: "srs",
                 label: isZh
-                  ? `待复习 SRS (${srsDueList.length})`
-                  : `Due for Review (${srsDueList.length})`,
+                  ? `半熟词 (${learningList.length})`
+                  : `Learning (${learningList.length})`,
               },
             ] as const
           ).map((tab) => (

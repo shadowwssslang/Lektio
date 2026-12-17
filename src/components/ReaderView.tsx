@@ -963,6 +963,40 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       const myReqId = ++audioReqIdRef.current;
       const rateParam = options?.slow ? "-30%" : "+0%";
       const cacheKey = `${voiceId}::${rateParam}::${text}`;
+      const isShortWordTap =
+        key.startsWith("word-") && !options?.slow && text.trim().length <= 36;
+
+      // Instant 0ms pronunciation for single-word taps when not yet cached (avoids 1-2s VPS roundtrip lag)
+      if (
+        isShortWordTap &&
+        !audioCacheRef.current.has(cacheKey) &&
+        typeof window !== "undefined" &&
+        "speechSynthesis" in window
+      ) {
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = langConfig.bcp47;
+          const voices = window.speechSynthesis.getVoices();
+          const langPrefix = langConfig.bcp47.split("-")[0].toLowerCase();
+          const matchedVoice =
+            voices.find((v) => v.lang.toLowerCase() === langConfig.bcp47.toLowerCase()) ||
+            voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
+          if (matchedVoice) utter.voice = matchedVoice;
+          utter.rate = Math.min(1.15, Math.max(0.8, playbackRate));
+          setPlayingKey(key);
+          utter.onend = () => {
+            if (audioReqIdRef.current === myReqId) setPlayingKey(null);
+          };
+          utter.onerror = () => {
+            if (audioReqIdRef.current === myReqId) setPlayingKey(null);
+          };
+          window.speechSynthesis.speak(utter);
+          return;
+        } catch {
+          // Fall through to remote Edge Neural TTS
+        }
+      }
 
       try {
         let url = audioCacheRef.current.get(cacheKey);
@@ -1737,7 +1771,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
               <button
                 type="button"
-                onClick={() => setPanelOpen((v) => !v)}
+                onClick={() => {
+                  setInlineAnchor(null);
+                  setPanelOpen((v) => !v);
+                }}
                 title={isZhUI ? "展开/收起右侧词卡栏" : "Toggle Vocabulary Panel"}
                 className={`h-8 w-8 rounded-full flex items-center justify-center transition cursor-pointer ${
                   panelOpen

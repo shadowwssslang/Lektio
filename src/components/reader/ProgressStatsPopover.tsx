@@ -75,51 +75,56 @@ export function ProgressStatsPopover({
   const remH = Math.floor(remMinTotal / 60);
   const remM = remMinTotal % 60;
 
-  return (
-    <div className="absolute right-0 top-11 w-[360px] max-h-[82vh] overflow-y-auto ling-scroll bg-[#faf8f0] text-slate-900 rounded-2xl shadow-[0_14px_45px_rgba(0,0,0,0.18)] border border-black/10 z-50 p-4 space-y-4">
-      {/* Top Row: Flag + Known Words | Total Coins */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 font-extrabold text-sm">
-          <CountryFlag langCode={langCode} size={18} />
-          <span>{knownCount.toLocaleString()} Known Words</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setGoalEditOpen((v) => !v)}
-          title="Change Daily Goal"
-          className="inline-flex items-center gap-1 text-xs font-extrabold text-slate-800 hover:opacity-75 cursor-pointer"
-        >
-          <span>{activity.totalCoins.toLocaleString()}</span>
-          <span className="inline-block w-4 h-4 rounded-full bg-amber-400 border border-amber-500" />
-        </button>
-      </div>
+  // Universal Known-Word Proficiency Ladder (aligned with Lektio Theory & Spec: real assets only)
+  const LEVEL_LADDER = [
+    { name: "Beginner 1", min: 0, next: 500 },
+    { name: "Beginner 2", min: 500, next: 1500 },
+    { name: "Intermediate 1", min: 1500, next: 3500 },
+    { name: "Intermediate 2", min: 3500, next: 7000 },
+    { name: "Advanced 1", min: 7000, next: 13000 },
+    { name: "Advanced 2", min: 13000, next: 25000 },
+  ];
+  const currentTier =
+    LEVEL_LADDER.find((lv) => knownCount < lv.next) || LEVEL_LADDER[LEVEL_LADDER.length - 1];
+  const tierProgressPct = Math.min(
+    100,
+    Math.max(
+      0,
+      Math.round(((knownCount - currentTier.min) / Math.max(1, currentTier.next - currentTier.min)) * 100)
+    )
+  );
 
-      {goalEditOpen && (
-        <div className="rounded-xl bg-white border border-black/10 p-2.5 space-y-1.5">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
-            Daily Goal Target
+  return (
+    <div className="absolute right-0 top-11 w-[360px] max-h-[82vh] overflow-y-auto ling-scroll bg-[#FAF8F5] text-[#222222] rounded-2xl shadow-[0_14px_45px_rgba(0,0,0,0.18)] border border-black/10 z-50 p-4 space-y-4">
+      {/* Top Row: Flag + Real Known Words Asset + Current Proficiency Tier */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 font-extrabold text-sm">
+            <CountryFlag langCode={langCode} size={18} />
+            <span>{knownCount.toLocaleString()} Known Words</span>
           </div>
-          <div className="grid grid-cols-4 gap-1.5">
-            {DAILY_GOAL_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  onChangeDailyGoal(p.coins);
-                  setGoalEditOpen(false);
-                }}
-                className={`py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
-                  activity.dailyGoal === p.coins
-                    ? "bg-slate-900 text-white border-slate-900"
-                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                {p.coins}
-              </button>
-            ))}
+          <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+            {currentTier.name}
+          </span>
+        </div>
+        <div className="space-y-1">
+          <div className="h-1.5 w-full rounded-full bg-stone-200/80 overflow-hidden">
+            <div
+              className="h-full bg-emerald-600 rounded-full transition-all"
+              style={{ width: `${tierProgressPct}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[10px] text-stone-500 tabular-nums">
+            <span>{currentTier.min.toLocaleString()}</span>
+            <span>
+              {knownCount < currentTier.next
+                ? `${(currentTier.next - knownCount).toLocaleString()} to next level`
+                : "Mastery tier"}
+            </span>
+            <span>{currentTier.next.toLocaleString()}</span>
           </div>
         </div>
-      )}
+      </div>
 
       {/* Blue Terms Passed Banner (Exact match to video 00:01) */}
       {newWordsPassed > 0 && onMarkPassedKnown && (
