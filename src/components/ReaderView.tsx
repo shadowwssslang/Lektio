@@ -1626,10 +1626,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   const pageWidthClass =
     appearance.pageWidth === "standard"
-      ? "max-w-[880px]"
+      ? "max-w-[700px]"
       : appearance.pageWidth === "two-columns"
       ? "max-w-[1160px] md:columns-2 md:gap-12"
-      : "max-w-[1060px]";
+      : "max-w-[920px]";
 
   const typographyStyle: React.CSSProperties = {
     fontSize: appearance.fontSize,
@@ -1651,19 +1651,19 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       className={`h-screen overflow-hidden flex flex-col ${theme.bg} ${theme.text} transition-colors`}
     >
       <ZhTwAutoConvert active={profile.ui_locale === "zh-TW"} />
-      {/* Exact LingQ Top Bar: Logo + Mini Cover + Title/Source | Streak+Coins + Flag+Known */}
-      <header className="shrink-0 z-40 relative px-4 sm:px-5 h-13 flex items-center justify-between gap-3 bg-inherit">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* Exact LingQ Top Bar: Logo + Mini Cover + Title/Source + Word Dots | Warm Cream Capsules */}
+      <header className="shrink-0 z-40 relative px-3.5 sm:px-5 h-12 flex items-center justify-between gap-3 bg-inherit">
+        <div className="flex items-center gap-2.5 min-w-0">
           <Link
             href="/"
             title={t.backToLibrary}
             className="shrink-0 hover:opacity-85 transition"
           >
-            <BrandLogo size={28} />
+            <BrandLogo size={26} />
           </Link>
 
           <div
-            className={`w-8 h-8 rounded-md ${cover.bg} ${cover.text} shrink-0 flex items-center justify-center shadow-2xs overflow-hidden`}
+            className={`w-7 h-7 rounded-md ${cover.bg} ${cover.text} shrink-0 flex items-center justify-center shadow-2xs overflow-hidden`}
           >
             {courseContext?.coverImageUrl ? (
               <img
@@ -1672,23 +1672,35 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 className="w-full h-full object-cover"
               />
             ) : (
-              <CountryFlag langCode={lesson.language_code} size={20} />
+              <CountryFlag langCode={lesson.language_code} size={18} />
             )}
           </div>
 
           <div className="min-w-0">
-            <div className="text-[13px] font-bold leading-tight truncate">{lesson.title}</div>
-            <div className={`text-[11px] leading-tight truncate ${theme.muted} mt-0.5`}>
-              {courseContext ? (
-                <Link
-                  href={`/courses/${courseContext.slug}?lang=${lesson.language_code}`}
-                  className="hover:underline"
-                >
-                  {courseContext.title}
-                </Link>
-              ) : (
-                langConfig.nativeName
-              )}
+            <div className="text-[12.5px] font-bold leading-tight truncate">{lesson.title}</div>
+            <div className={`text-[11px] leading-tight flex items-center gap-2 ${theme.muted} mt-0.5`}>
+              <span className="truncate max-w-[260px]">
+                {courseContext ? (
+                  <Link
+                    href={`/courses/${courseContext.slug}?lang=${lesson.language_code}`}
+                    className="hover:underline"
+                  >
+                    {courseContext.title}
+                  </Link>
+                ) : (
+                  langConfig.nativeName
+                )}
+              </span>
+              <span className="hidden sm:inline-flex items-center gap-2 shrink-0 text-[10.5px] font-semibold tabular-nums">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                  {newWordsCount}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  {lessonVocabList.filter((v) => v.status >= 1 && v.status <= 4).length}
+                </span>
+              </span>
             </div>
           </div>
         </div>
@@ -1703,7 +1715,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 setMoreMenuOpen(false);
                 setLangMenuOpen(false);
               }}
-              className="hidden sm:flex h-8.5 px-3 rounded-full bg-black/[0.05] hover:bg-black/[0.09] items-center gap-2.5 text-xs font-semibold transition cursor-pointer tabular-nums"
+              className={`hidden sm:flex h-8 px-2.5 rounded-lg items-center gap-2 text-xs font-semibold transition cursor-pointer tabular-nums ${
+                theme.isDark
+                  ? "bg-white/10 hover:bg-white/15"
+                  : "bg-[#efede4] hover:bg-[#e6e3d8]"
+              }`}
             >
               <span className="inline-flex items-center gap-1">
                 <Flame
@@ -1746,7 +1762,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 setLangMenuOpen((v) => !v);
                 setAddingLang(false);
               }}
-              className="h-8.5 px-3 rounded-full bg-black/[0.05] hover:bg-black/[0.09] flex items-center gap-2 text-xs font-semibold transition cursor-pointer tabular-nums"
+              className={`h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer tabular-nums ${
+                theme.isDark
+                  ? "bg-white/10 hover:bg-white/15"
+                  : "bg-[#efede4] hover:bg-[#e6e3d8]"
+              }`}
             >
               <CountryFlag langCode={lesson.language_code} size={17} />
               <span>{totalKnownAll.toLocaleString()}</span>
@@ -1872,11 +1892,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         )}
       </header>
 
-      {/* Full-Width Split Workspace: Clean bottom margin (pb-[76px]) above floating BottomAudioBar */}
-      <div className="flex-1 min-h-0 w-full pb-[76px] flex flex-col lg:flex-row relative">
+      {/* Full-Width Split Workspace: Clean bottom margin (pb-[64px]) above docked BottomAudioBar */}
+      <div className="flex-1 min-h-0 w-full pb-[64px] flex flex-col lg:flex-row relative">
         <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
           {/* Exact LingQ Canvas Sub-Header: Left Exit Icon | Right Aa, ⋮, Panel Toggle */}
-          <div className="shrink-0 z-20 px-4 sm:px-5 pt-2 pb-1 flex items-center justify-between">
+          <div className="shrink-0 z-20 px-3.5 sm:px-5 pt-1.5 pb-1 flex items-center justify-between">
             <Link
               href="/"
               title={t.backToLibrary}
@@ -2809,6 +2829,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         generateProgress={generateProgress}
         newWordsCount={newWordsCount}
         panelOpen={panelOpen}
+        paperBgClass={theme.bg}
+        isDarkPaper={theme.isDark}
         t={t}
         onVoiceChange={setVoiceId}
         onRateChange={setPlaybackRate}
