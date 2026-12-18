@@ -158,6 +158,7 @@ export async function GET(req: NextRequest) {
   const lang = searchParams.get("lang") || "";
   const slug = searchParams.get("slug") || "";
   const summaryOnly = searchParams.get("summary") === "1";
+  const indexOnly = searchParams.get("index") === "1";
   const refresh = searchParams.get("refresh") === "1";
 
   const all = loadAllCuratedPacks(refresh);
@@ -171,6 +172,19 @@ export async function GET(req: NextRequest) {
   }
 
   const filtered = lang ? all.filter((c) => c.language_code === lang) : all;
+
+  // Lightweight index (id/title/language only) for accurate merged counts without payload bloat.
+  if (indexOnly) {
+    return NextResponse.json({
+      total: filtered.length,
+      items: filtered.map((c) => ({
+        id: c.slug,
+        slug: c.slug,
+        title: c.title,
+        language_code: c.language_code,
+      })),
+    });
+  }
 
   // In summary mode (for fast library shelves), include first chapter sample (<= 2000 chars) + chapter count metadata
   const payload = summaryOnly

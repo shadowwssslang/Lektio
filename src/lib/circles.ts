@@ -328,6 +328,112 @@ export async function listCircleCourses(
   return all.filter((c) => c.circle_id === circleId && c.language_code === languageCode);
 }
 
+/**
+ * True total number of books shared inside a circle (all target languages),
+ * served by a database `count: exact` query instead of a paginated row array.
+ */
+export async function countCircleCourses(circleId: string): Promise<number> {
+  if (!circleId) return 0;
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { count, error } = await supabase
+      .from("circle_courses")
+      .select("id", { count: "exact", head: true })
+      .eq("circle_id", circleId);
+    if (error || typeof count !== "number") return 0;
+    return count;
+  }
+  const all = readLocal<CircleCourseRecord[]>(DEMO_CIRCLE_COURSES_KEY, []);
+  return all.filter((c) => c.circle_id === circleId).length;
+}
+
+interface CuratedPackIndexItem {
+  id?: string;
+  slug?: string;
+  title?: string;
+  language_code?: string;
+}
+
+function normalizeCountTitle(title?: string | null): string {
+  return String(title || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Full book count for a circle: Supabase `circle_courses` rows (all languages) merged
+ * with server-side curated packs (`data/curated-courses` / LEKTIO_PACKS_DIR), deduped
+ * by id/slug and normalized title so VPS deployments include the curated 54-book shelf.
+ */
+export async function countCircleBooks(circleId: string): Promise<number> {
+  if (!circleId) return 0;
+
+  let rows: Array<{ id?: string | null; slug?: string | null; title?: string | null }> = [];
+  let dbCount = 0;
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const [countRes, rowsRes] = await Promise.all([
+      supabase
+        .from("circle_courses")
+        .select("id", { count: "exact", head: true })
+        .eq("circle_id", circleId),
+      supabase
+        .from("circle_courses")
+        .select("id,slug,title")
+        .eq("circle_id", circleId),
+    ]);
+    if (!rowsRes.error && Array.isArray(rowsRes.data)) {
+      rows = rowsRes.data as typeof rows;
+    }
+    dbCount =
+      typeof countRes.count === "number" ? countRes.count : rows.length;
+  } else {
+    const all = readLocal<CircleCourseRecord[]>(DEMO_CIRCLE_COURSES_KEY, []);
+    rows = all
+      .filter((c) => c.circle_id === circleId)
+      .map((c) => ({ id: c.id, slug: c.slug, title: c.title }));
+    dbCount = rows.length;
+  }
+
+  let curated: CuratedPackIndexItem[] = [];
+  try {
+    const res = await fetch("/api/catalog/curated-packs?index=1", { cache: "no-store" });
+    if (res.ok) {
+      const json = (await res.json()) as { items?: CuratedPackIndexItem[] };
+      if (Array.isArray(json?.items)) curated = json.items;
+    }
+  } catch {
+    // Curated packs optional (e.g. local repo without data/curated-courses)
+  }
+
+  const seen = new Set<string>();
+  const addKeys = (id?: string | null, slug?: string | null, title?: string | null): string[] => {
+    const keys: string[] = [];
+    const push = (prefix: string, val?: string | null) => {
+      const clean = String(val || "").trim().toLowerCase();
+      if (clean) keys.push(`${prefix}:${clean}`);
+    };
+    push("id", id);
+    push("slug", slug);
+    push("title", normalizeCountTitle(title));
+    return keys;
+  };
+
+  for (const row of rows) {
+    for (const k of addKeys(row.id, row.slug, row.title)) seen.add(k);
+  }
+
+  let total = dbCount;
+  for (const item of curated) {
+    const keys = addKeys(item.id || item.slug, item.slug, item.title);
+    const duplicate = keys.some((k) => seen.has(k));
+    for (const k of keys) seen.add(k);
+    if (!duplicate) total++;
+  }
+  return total;
+}
+
 export async function getCircleCourseBySlug(slug: string): Promise<CircleCourseRecord | null> {
   if (!slug.startsWith("circle-")) return null;
   if (isSupabaseConfigured()) {
