@@ -317,10 +317,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     while (i < s.tokens.length) {
       const phrase = phraseMap?.get(i);
       if (phrase) {
-        const isSelected =
-          selectedToken?.isPhrase &&
-          selectedToken.token.sentenceIndex === s.index &&
-          selectedToken.token.normalized === phrase.normalized &&
+        const isPhraseSelected =
+          Boolean(selectedToken?.isPhrase) &&
+          selectedToken?.token.sentenceIndex === s.index &&
+          selectedToken?.token.normalized === phrase.normalized &&
           (selectedToken.tokenIdx === undefined || selectedToken.tokenIdx === phrase.startTokenIdx);
         const phraseToken: WordToken = {
           text: phrase.text,
@@ -329,10 +329,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           sentenceIndex: s.index,
         };
         const startIdx = phrase.startTokenIdx;
+        const endIdx = phrase.endTokenIdx;
         const statusClass =
           phrase.status >= 1 && phrase.status <= 4
             ? `ling-status-${phrase.status}`
             : "bg-[#eef3ff] hover:bg-[#e1ebff] text-inherit rounded px-1 -mx-0.5 border-b border-blue-200/75";
+        const innerTokens = s.tokens.slice(startIdx, endIdx + 1);
         nodes.push(
           <span
             key={`ph-${startIdx}`}
@@ -351,12 +353,70 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 startIdx
               );
             }}
-            className={`ling-word ${statusClass} ${isSelected ? "ling-selected" : ""}`}
+            className={`ling-word ${statusClass} ${isPhraseSelected ? "ling-selected" : ""}`}
           >
-            {phrase.text}
+            {innerTokens.map((innerTok, offset) => {
+              const absIdx = startIdx + offset;
+              if (!innerTok.isWordLike) {
+                return <span key={absIdx}>{innerTok.text}</span>;
+              }
+              const innerSt = vocabMap[innerTok.normalized]?.status ?? 0;
+              const isInnerSelected =
+                !selectedToken?.isPhrase &&
+                selectedToken?.token.sentenceIndex === innerTok.sentenceIndex &&
+                (selectedToken.tokenIdx === undefined
+                  ? selectedToken.token.normalized === innerTok.normalized
+                  : selectedToken.tokenIdx === absIdx);
+              const innerStatusClass =
+                innerSt >= 1 && innerSt <= 4 ? `ling-status-${innerSt}` : "";
+              return (
+                <span
+                  key={absIdx}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    // First click selects the phrase (easy 1-4 / Ignore);
+                    // clicking any word inside an already-selected phrase selects that individual word!
+                    if (isPhraseSelected || e.altKey) {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      handleSelectWord(
+                        innerTok,
+                        s.text,
+                        false,
+                        {
+                          x: r.left + r.width / 2,
+                          y: r.top,
+                          bottom: r.bottom,
+                        },
+                        absIdx
+                      );
+                    } else {
+                      const wrapperRect =
+                        e.currentTarget.parentElement?.getBoundingClientRect() ??
+                        e.currentTarget.getBoundingClientRect();
+                      handleSelectWord(
+                        phraseToken,
+                        s.text,
+                        true,
+                        {
+                          x: wrapperRect.left + wrapperRect.width / 2,
+                          y: wrapperRect.top,
+                          bottom: wrapperRect.bottom,
+                        },
+                        startIdx
+                      );
+                    }
+                  }}
+                  className={`${innerStatusClass ? `rounded px-0.5 ${innerStatusClass}` : ""} ${
+                    isInnerSelected ? "ling-selected rounded px-0.5" : ""
+                  }`}
+                >
+                  {renderTokenText(innerTok, s.index)}
+                </span>
+              );
+            })}
           </span>
         );
-        i = phrase.endTokenIdx + 1;
+        i = endIdx + 1;
         continue;
       }
 
