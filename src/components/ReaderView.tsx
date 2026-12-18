@@ -47,6 +47,7 @@ import {
   isRubySupportedLang,
   splitJapaneseRuby,
 } from "@/lib/rubyAnnotator";
+import { detectSentencePhrases } from "@/lib/phraseDetector";
 import {
   AutoPreprocessProgress,
   WordInspectorPanel,
@@ -307,6 +308,103 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       );
     }
     return tok.text;
+  }
+
+  function renderSentenceTokens(s: { index: number; text: string; tokens: WordToken[] }) {
+    const phraseMap = detectSentencePhrases(s.tokens, lesson.language_code, vocabMap);
+    const nodes: React.ReactNode[] = [];
+    let i = 0;
+    while (i < s.tokens.length) {
+      const phrase = phraseMap.get(i);
+      if (phrase) {
+        const isSelected =
+          selectedToken?.isPhrase &&
+          selectedToken.token.sentenceIndex === s.index &&
+          selectedToken.token.normalized === phrase.normalized &&
+          (selectedToken.tokenIdx === undefined || selectedToken.tokenIdx === phrase.startTokenIdx);
+        const phraseToken: WordToken = {
+          text: phrase.text,
+          normalized: phrase.normalized,
+          isWordLike: true,
+          sentenceIndex: s.index,
+        };
+        const startIdx = phrase.startTokenIdx;
+        const statusClass =
+          phrase.status >= 1 && phrase.status <= 4
+            ? `ling-status-${phrase.status}`
+            : "bg-[#eef3ff] hover:bg-[#e1ebff] text-inherit rounded px-1 -mx-0.5 border-b border-blue-200/75";
+        nodes.push(
+          <span
+            key={`ph-${startIdx}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              handleSelectWord(
+                phraseToken,
+                s.text,
+                true,
+                {
+                  x: r.left + r.width / 2,
+                  y: r.top,
+                  bottom: r.bottom,
+                },
+                startIdx
+              );
+            }}
+            className={`ling-word ${statusClass} ${isSelected ? "ling-selected" : ""}`}
+          >
+            {phrase.text}
+          </span>
+        );
+        i = phrase.endTokenIdx + 1;
+        continue;
+      }
+
+      const tok = s.tokens[i];
+      const idx = i;
+      if (!tok.isWordLike) {
+        nodes.push(<span key={idx}>{tok.text}</span>);
+      } else {
+        const st = vocabMap[tok.normalized]?.status ?? 0;
+        const isSelected =
+          !selectedToken?.isPhrase &&
+          selectedToken?.token.sentenceIndex === tok.sentenceIndex &&
+          (selectedToken.tokenIdx === undefined
+            ? selectedToken.token.normalized === tok.normalized
+            : selectedToken.tokenIdx === idx);
+        const isGreyPhrase =
+          st === 0 && tok.text.includes("-") && tok.text.length >= 4;
+        nodes.push(
+          <span
+            key={idx}
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              handleSelectWord(
+                tok,
+                s.text,
+                isGreyPhrase,
+                {
+                  x: r.left + r.width / 2,
+                  y: r.top,
+                  bottom: r.bottom,
+                },
+                idx
+              );
+            }}
+            className={`ling-word ${
+              isGreyPhrase
+                ? "bg-[#eef3ff] hover:bg-[#e1ebff] rounded px-1 border-b border-blue-200/75"
+                : `ling-status-${st}`
+            } ${isSelected ? "ling-selected" : ""}`}
+          >
+            {renderTokenText(tok, s.index)}
+          </span>
+        );
+      }
+      i += 1;
+    }
+    return nodes;
   }
   const [aaOpen, setAaOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -2394,44 +2492,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                     }}
                     className={`rounded-2xl px-5 py-4 ${theme.focusParagraphBg}`}
                   >
-                    {currentSentence.tokens.map((tok, i) => {
-                      if (!tok.isWordLike) return <span key={i}>{tok.text}</span>;
-                      const st = vocabMap[tok.normalized]?.status ?? 0;
-                      const isSelected =
-                        selectedToken?.token.sentenceIndex === tok.sentenceIndex &&
-                        (selectedToken.tokenIdx === undefined
-                          ? selectedToken.token.normalized === tok.normalized
-                          : selectedToken.tokenIdx === i);
-                      const isGreyPhrase =
-                        st === 0 && tok.text.includes("-") && tok.text.length >= 4;
-                      return (
-                        <span
-                          key={i}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const r = e.currentTarget.getBoundingClientRect();
-                            handleSelectWord(
-                              tok,
-                              currentSentence.text,
-                              isGreyPhrase,
-                              {
-                                x: r.left + r.width / 2,
-                                y: r.top,
-                                bottom: r.bottom,
-                              },
-                              i
-                            );
-                          }}
-                          className={`ling-word ${
-                            isGreyPhrase
-                              ? "bg-stone-200/70 border border-stone-300/80 rounded px-1"
-                              : `ling-status-${st}`
-                          } ${isSelected ? "ling-selected" : ""}`}
-                        >
-                          {renderTokenText(tok, currentSentence.index)}
-                        </span>
-                      );
-                    })}
+                    {renderSentenceTokens(currentSentence)}
                   </div>
                 )}
 
@@ -2578,44 +2639,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                                 }}
                                 onMouseUp={() => handleTextMouseUp(s.text, s.index)}
                               >
-                                {s.tokens.map((tok, i) => {
-                                  if (!tok.isWordLike) return <span key={i}>{tok.text}</span>;
-                                  const st = vocabMap[tok.normalized]?.status ?? 0;
-                                  const isSelected =
-                                    selectedToken?.token.sentenceIndex === tok.sentenceIndex &&
-                                    (selectedToken.tokenIdx === undefined
-                                      ? selectedToken.token.normalized === tok.normalized
-                                      : selectedToken.tokenIdx === i);
-                                  const isGreyPhrase =
-                                    st === 0 && tok.text.includes("-") && tok.text.length >= 4;
-                                  return (
-                                    <span
-                                      key={i}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        const r = e.currentTarget.getBoundingClientRect();
-                                        handleSelectWord(
-                                          tok,
-                                          s.text,
-                                          isGreyPhrase,
-                                          {
-                                            x: r.left + r.width / 2,
-                                            y: r.top,
-                                            bottom: r.bottom,
-                                          },
-                                          i
-                                        );
-                                      }}
-                                      className={`ling-word ${
-                                        isGreyPhrase
-                                          ? "bg-stone-200/70 border border-stone-300/80 rounded px-1"
-                                          : `ling-status-${st}`
-                                      } ${isSelected ? "ling-selected" : ""}`}
-                                    >
-                                      {renderTokenText(tok, s.index)}
-                                    </span>
-                                  );
-                                })}
+                                {renderSentenceTokens(s)}
                                 {sIdx < group.items.length - 1 ? " " : ""}
                               </span>
                             );
@@ -2675,44 +2699,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                             <Volume2 className="w-3.5 h-3.5" />
                           </button>
 
-                          {s.tokens.map((tok, i) => {
-                            if (!tok.isWordLike) return <span key={i}>{tok.text}</span>;
-                            const st = vocabMap[tok.normalized]?.status ?? 0;
-                            const isSelected =
-                              selectedToken?.token.sentenceIndex === tok.sentenceIndex &&
-                              (selectedToken.tokenIdx === undefined
-                                ? selectedToken.token.normalized === tok.normalized
-                                : selectedToken.tokenIdx === i);
-                            const isGreyPhrase =
-                              st === 0 && tok.text.includes("-") && tok.text.length >= 4;
-                            return (
-                              <span
-                                key={i}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  const r = e.currentTarget.getBoundingClientRect();
-                                  handleSelectWord(
-                                    tok,
-                                    s.text,
-                                    isGreyPhrase,
-                                    {
-                                      x: r.left + r.width / 2,
-                                      y: r.top,
-                                      bottom: r.bottom,
-                                    },
-                                    i
-                                  );
-                                }}
-                                className={`ling-word ${
-                                  isGreyPhrase
-                                    ? "bg-stone-200/70 border border-stone-300/80 rounded px-1"
-                                    : `ling-status-${st}`
-                                } ${isSelected ? "ling-selected" : ""}`}
-                              >
-                                {renderTokenText(tok, s.index)}
-                              </span>
-                            );
-                          })}
+                          {renderSentenceTokens(s)}
                         </p>
 
                         {showTranslation && isFocused && (
