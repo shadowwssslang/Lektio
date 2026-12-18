@@ -373,6 +373,18 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   }
 
   const [activeSentenceIdx, setActiveSentenceIdx] = useState(0);
+
+  // Cumulative character offsets per sentence for proportional chapter-audio seek & auto-follow
+  // (automatically superseded once per-sentence WhisperX [start_ms, end_ms] timestamps are present)
+  const sentenceAudioMap = useMemo(() => {
+    const starts: number[] = [];
+    let acc = 0;
+    for (const s of sentences) {
+      starts.push(acc);
+      acc += Math.max(1, s.text.trim().length);
+    }
+    return { starts, total: Math.max(1, acc) };
+  }, [sentences]);
   const [voiceId, setVoiceId] = useState(
     lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural"
   );
@@ -1513,6 +1525,43 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     [effectiveAudioUrl, sentences.length, stopAudio]
   );
 
+  const jumpToSentence = useCallback(
+    (targetIdx: number, autoPlay = false) => {
+      const clamped = Math.max(0, Math.min(sentences.length - 1, targetIdx));
+      setActiveSentenceIdx(clamped);
+
+      if (effectiveAudioUrl && chapterAudioRef.current) {
+        const el = chapterAudioRef.current;
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
+        if (dur > 0) {
+          const ratio = (sentenceAudioMap.starts[clamped] ?? 0) / sentenceAudioMap.total;
+          const targetSec = Math.max(0, Math.min(dur - 0.1, ratio * dur));
+          el.currentTime = targetSec;
+          setChapterCurrentTime(targetSec);
+        }
+        if (autoPlay || !el.paused) {
+          if (audioRef.current) {
+            audioRef.current.pause();
+            setPlayingKey(null);
+          }
+          el.playbackRate = playbackRate;
+          el.play().catch(() => {});
+        }
+        return;
+      }
+
+      const target = sentences[clamped];
+      if (!target) return;
+      if (autoPlay || playingKey) {
+        playNativeTTS(target.text, `sent-${target.index}`, {
+          allowLoop: true,
+          sentenceIndex: target.index,
+        });
+      }
+    },
+    [chapterDuration, effectiveAudioUrl, playbackRate, playNativeTTS, playingKey, sentenceAudioMap, sentences]
+  );
+
   // LingQ Signature Keyboard Shortcuts (Space/P play, J/L/Arrows seek 5s or prev/next, [/] speed, A speak, 1-4/K/X vocab, T trans, R loop, H pure, S panel, ? help)
   useEffect(() => {
     const RATES = [0.7, 0.85, 1.0, 1.15, 1.3];
@@ -2248,7 +2297,20 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 if (Number.isFinite(dur) && dur > 0) setChapterDuration(dur);
               }}
               onTimeUpdate={(e) => {
-                setChapterCurrentTime(e.currentTarget.currentTime);
+                const curTime = e.currentTarget.currentTime;
+                setChapterCurrentTime(curTime);
+                const dur = e.currentTarget.duration;
+                if (Number.isFinite(dur) && dur > 0 && sentences.length > 0) {
+                  const targetChar = (curTime / dur) * sentenceAudioMap.total;
+                  let lo = 0;
+                  let hi = sentenceAudioMap.starts.length - 1;
+                  while (lo < hi) {
+                    const mid = (lo + hi + 1) >> 1;
+                    if (sentenceAudioMap.starts[mid] <= targetChar) lo = mid;
+                    else hi = mid - 1;
+                  }
+                  setActiveSentenceIdx((prev) => (prev === lo ? prev : lo));
+                }
               }}
               onPlay={() => {
                 if (audioRef.current) {
@@ -2473,32 +2535,48 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                         paraGroups.push({ paraIdx: s.paragraphIndex, items: [s] });
                       }
                     }
-                    return paraGroups.map((group) => (
+                    return paraGroups.map((group) => {
+                      const firstSent = group.items[0];
+                      const isParaPlaying = group.items.some((s) => playingKey === `sent-${s.index}`);
+                      const isParaActive = group.items.some((s) => activeSentenceIdx === s.index);
+                      return (
                       <div
                         key={`para-${group.paraIdx}`}
                         style={{ marginBottom: `${appearance.paragraphSpacing}px` }}
-                        className="break-inside-avoid"
+                        onClick={() => {
+                          if (typeof window !== "undefined" && window.getSelection()?.toString().trim()) return;
+                          jumpToSentence(firstSent.index, true);
+                        }}
+                        className={`group relative break-inside-avoid rounded-xl px-3.5 -mx-3.5 py-2.5 transition-colors cursor-pointer ${
+                          isParaPlaying || isParaActive
+                            ? theme.focusParagraphBg
+                            : "hover:bg-black/[0.025]"
+                        }`}
                       >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            jumpToSentence(firstSent.index, true);
+                          }}
+                          title={t.playSentence}
+                          className={`hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-full absolute -left-9 top-2.5 transition cursor-pointer ${
+                            isParaPlaying || (isParaActive && chapterPlaying)
+                              ? "opacity-100 bg-slate-200/90 text-slate-900"
+                              : "opacity-0 group-hover:opacity-75 hover:opacity-100 hover:bg-black/5"
+                          }`}
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
                         <p className="leading-[inherit]">
                           {group.items.map((s, sIdx) => {
-                            const sKey = `sent-${s.index}`;
-                            const isPlaying = playingKey === sKey;
-                            const isFocused = activeSentenceIdx === s.index;
                             return (
                               <span
                                 key={s.index}
                                 ref={(el) => {
                                   sentenceRefs.current[s.index] = el as HTMLParagraphElement | null;
                                 }}
-                                onClick={() => setActiveSentenceIdx(s.index)}
                                 onMouseUp={() => handleTextMouseUp(s.text, s.index)}
-                                className={`rounded-md transition ${
-                                  isPlaying
-                                    ? `${theme.focusParagraphBg} px-1 -mx-1 py-0.5`
-                                    : isFocused
-                                    ? "hover:bg-black/[0.03]"
-                                    : ""
-                                }`}
                               >
                                 {s.tokens.map((tok, i) => {
                                   if (!tok.isWordLike) return <span key={i}>{tok.text}</span>;
@@ -2553,7 +2631,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                             </p>
                           )}
                       </div>
-                    ));
+                      );
+                    });
                   })()
                 ) : (
                   visibleSentences.map((s) => {
@@ -2570,28 +2649,26 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                           ref={(el) => {
                             sentenceRefs.current[s.index] = el;
                           }}
-                          onClick={() => setActiveSentenceIdx(s.index)}
+                          onClick={() => {
+                            if (typeof window !== "undefined" && window.getSelection()?.toString().trim()) return;
+                            jumpToSentence(s.index, true);
+                          }}
                           onMouseUp={() => handleTextMouseUp(s.text, s.index)}
-                          className={`group relative rounded-xl px-3 -mx-3 py-2 transition ${
-                            isPlaying || isFocused ? theme.focusParagraphBg : ""
+                          className={`group relative rounded-xl px-3 -mx-3 py-2 transition cursor-pointer ${
+                            isPlaying || isFocused ? theme.focusParagraphBg : "hover:bg-black/[0.025]"
                           }`}
                         >
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setActiveSentenceIdx(s.index);
                               if (isPlaying) stopAudio();
-                              else
-                                playNativeTTS(s.text, sKey, {
-                                  allowLoop: true,
-                                  sentenceIndex: s.index,
-                                });
+                              else jumpToSentence(s.index, true);
                             }}
                             title={t.playSentence}
                             className={`hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-full absolute -left-9 top-2.5 transition cursor-pointer ${
-                              isPlaying
-                                ? "opacity-100 bg-slate-900 text-white"
+                              isPlaying || (isFocused && chapterPlaying)
+                                ? "opacity-100 bg-slate-200/90 text-slate-900"
                                 : "opacity-0 group-hover:opacity-70 hover:opacity-100 hover:bg-black/5"
                             }`}
                           >
