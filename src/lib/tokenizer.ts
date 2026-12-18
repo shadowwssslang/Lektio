@@ -20,11 +20,26 @@ export function normalizeTerm(raw: string): string {
 }
 
 /**
- * Pure-number tokens (04, 2026, 1,000, 3.14, 2026-12-17 …) are never vocabulary:
- * they must not be highlighted as blue words nor trigger lookups.
+ * Ordinals (1st, 2nd, 3rd, 25th, 100th) and decade/year abbreviations (80s, 1990s, 1990's)
+ * are never vocabulary: they must not be highlighted blue nor trigger lookups.
+ */
+export function isOrdinalOrDecadeTerm(normalized: string): boolean {
+  const s = normalized.trim();
+  if (!s) return false;
+  return (
+    /^\d+(?:st|nd|rd|th)$/i.test(s) ||
+    /^\d+(?:['’]?s)$/i.test(s)
+  );
+}
+
+/**
+ * Pure-number tokens (04, 2026, 1,000, 3.14, 2026-12-17 …) plus ordinals/decades
+ * (25th, 1st, 2nd, 3rd, 1990s …) are never vocabulary: they must not be highlighted
+ * as blue words nor trigger lookups.
  */
 export function isNumericOnlyTerm(normalized: string): boolean {
   if (!normalized) return false;
+  if (isOrdinalOrDecadeTerm(normalized)) return true;
   const stripped = normalized.replace(/[\s,.\-_/:'"`]+/g, "");
   return stripped.length > 0 && /^\d+$/.test(stripped);
 }

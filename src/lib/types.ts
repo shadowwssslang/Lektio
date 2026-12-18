@@ -35,6 +35,11 @@ export interface UserProfile {
   immerse_opted_out_langs?: string[];
   /** User-selected Preferred Topics IDs */
   preferred_topics?: string[];
+  /** Governance layer (user_profiles): role + soft quotas + onboarding state */
+  role?: "admin" | "member";
+  daily_prewarm_limit?: number;
+  daily_ai_lookup_limit?: number;
+  onboarding_done?: boolean;
 }
 
 export interface Lesson {
@@ -153,6 +158,13 @@ export interface DictionaryCandidate {
   phonetic?: string;
 }
 
+export type WordType = "monosemous" | "polysemous" | "homonymous";
+
+export interface HomonymHint {
+  lemma: string;
+  brief_meaning: string;
+}
+
 export interface LookupResult {
   term: string;
   phonetic: string;
@@ -160,12 +172,22 @@ export interface LookupResult {
   grammarNote: string;
   /** Layer 1: ultra-concise single contextual meaning (zero POS/jargon) */
   context_meaning?: string;
+  /** V3.0 lexical type of the term */
+  word_type?: WordType;
+  /** V3.4 entry class: A plain, B technical, C polysemous, D homograph/false-friend, E phrase, F function word, L light verb */
+  entry_class?: "A" | "B" | "C" | "D" | "E" | "F" | "L";
+  /** Only for homonymous words: unrelated homographs outside the current context sense */
+  other_homonyms?: HomonymHint[];
+  /** Only when a cross-language false-friend risk exists: <= 8 chars hint, else null */
+  false_friend_alert?: string | null;
   /** Layer 2: 1-sentence core mental image / underlying action (omitted for simple words) */
   core_framework?: string;
   /** Layer 2: 2-4 natural sense branches radiating from core_framework */
   branches?: string[];
   /** Optional brief collocation or false-friend reminder */
   extra_note?: string;
+  /** Spanish -> English lookups silently fell back to Chinese because of unknown English content words */
+  fallbackToZh?: boolean;
   dictionaries?: DictionaryCandidate[];
   skip?: boolean;
   skipReason?: string;
