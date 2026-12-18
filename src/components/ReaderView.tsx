@@ -47,7 +47,7 @@ import {
   isRubySupportedLang,
   splitJapaneseRuby,
 } from "@/lib/rubyAnnotator";
-import { detectSentencePhrases } from "@/lib/phraseDetector";
+import { buildUserPhraseTrie, detectSentencePhrases } from "@/lib/phraseDetector";
 import {
   AutoPreprocessProgress,
   WordInspectorPanel,
@@ -311,11 +311,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   }
 
   function renderSentenceTokens(s: { index: number; text: string; tokens: WordToken[] }) {
-    const phraseMap = detectSentencePhrases(s.tokens, lesson.language_code, vocabMap);
+    const phraseMap = sentencePhrasesByIdx.get(s.index);
     const nodes: React.ReactNode[] = [];
     let i = 0;
     while (i < s.tokens.length) {
-      const phrase = phraseMap.get(i);
+      const phrase = phraseMap?.get(i);
       if (phrase) {
         const isSelected =
           selectedToken?.isPhrase &&
@@ -592,6 +592,20 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   // Always-fresh vocab map for async lookup callbacks (avoids stale closures)
   const vocabMapRef = useRef(vocabMap);
   vocabMapRef.current = vocabMap;
+  const userPhraseTrie = useMemo(() => buildUserPhraseTrie(vocabMap), [vocabMap]);
+  const sentencePhrasesByIdx = useMemo(() => {
+    const byIdx = new Map<number, ReturnType<typeof detectSentencePhrases>>();
+    for (const s of sentences) {
+      const matched = detectSentencePhrases(
+        s.tokens,
+        lesson.language_code,
+        vocabMap,
+        userPhraseTrie
+      );
+      if (matched.size > 0) byIdx.set(s.index, matched);
+    }
+    return byIdx;
+  }, [sentences, lesson.language_code, vocabMap, userPhraseTrie]);
   const [activity, setActivity] = useState<UserActivityStats>(() =>
     getActivityStats(profile.id, lesson.language_code)
   );

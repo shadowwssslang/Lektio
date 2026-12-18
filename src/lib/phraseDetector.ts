@@ -231,6 +231,28 @@ function getBuiltInTrie(langCode: string): Map<string, string[][]> {
   return map;
 }
 
+export type PhraseTrie = Map<string, string[][]>;
+
+/**
+ * Build user saved-phrase trie ONCE per vocabMap change (instead of per sentence!).
+ */
+export function buildUserPhraseTrie(vocabMap: Record<string, VocabItem>): PhraseTrie {
+  const userTrie: PhraseTrie = new Map<string, string[][]>();
+  for (const item of Object.values(vocabMap)) {
+    if (!item.is_phrase || item.status < 1 || item.status > 4) continue;
+    const words = item.normalized_term.split(/\s+/).filter(Boolean);
+    if (words.length < 2) continue;
+    const first = words[0];
+    const bucket = userTrie.get(first) ?? [];
+    bucket.push(words);
+    userTrie.set(first, bucket);
+  }
+  for (const [, bucket] of userTrie) {
+    bucket.sort((a, b) => b.length - a.length);
+  }
+  return userTrie;
+}
+
 /**
  * Finds non-overlapping multi-word phrases inside a tokenized sentence:
  *  - User's saved learning phrases (vocabMap status 1..4, is_phrase = true)
@@ -240,7 +262,8 @@ function getBuiltInTrie(langCode: string): Map<string, string[][]> {
 export function detectSentencePhrases(
   tokens: WordToken[],
   langCode: string,
-  vocabMap: Record<string, VocabItem>
+  vocabMap: Record<string, VocabItem>,
+  precomputedUserTrie?: PhraseTrie
 ): Map<number, PhraseSpan> {
   const result = new Map<number, PhraseSpan>();
   if (tokens.length < 3) return result;
@@ -255,21 +278,7 @@ export function detectSentencePhrases(
   if (wordPositions.length < 2) return result;
 
   const builtIn = getBuiltInTrie(langCode);
-
-  // Also index user's saved phrases (status 1..4) by first word
-  const userTrie = new Map<string, string[][]>();
-  for (const item of Object.values(vocabMap)) {
-    if (!item.is_phrase || item.status < 1 || item.status > 4) continue;
-    const words = item.normalized_term.split(/\s+/).filter(Boolean);
-    if (words.length < 2) continue;
-    const first = words[0];
-    const bucket = userTrie.get(first) ?? [];
-    bucket.push(words);
-    userTrie.set(first, bucket);
-  }
-  for (const [, bucket] of userTrie) {
-    bucket.sort((a, b) => b.length - a.length);
-  }
+  const userTrie = precomputedUserTrie ?? buildUserPhraseTrie(vocabMap);
 
   let w = 0;
   while (w < wordPositions.length) {
