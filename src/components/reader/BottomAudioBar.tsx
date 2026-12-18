@@ -271,7 +271,11 @@ export function BottomAudioBar({
                 title="Auto-play next sentence"
                 className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition cursor-pointer ${
                   autoAdvance && !loopSentence
-                    ? "bg-slate-900 text-white"
+                    ? isDarkPaper
+                      ? "bg-white/20 text-white"
+                      : "bg-slate-200/90 text-slate-900"
+                    : isDarkPaper
+                    ? "text-stone-300 hover:bg-white/10"
                     : "text-slate-600 hover:bg-black/5"
                 }`}
               >
@@ -458,7 +462,11 @@ export function BottomAudioBar({
               onClick={onTogglePanel}
               title="Toggle Vocabulary Panel"
               className={`p-2 rounded-lg transition cursor-pointer ${
-                panelOpen ? "bg-slate-900 text-white" : "hover:bg-black/5 text-slate-700"
+                panelOpen
+                  ? isDarkPaper
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-200/90 text-slate-900"
+                  : "hover:bg-black/5 text-slate-700"
               }`}
             >
               <PanelRight className="w-4 h-4" />
