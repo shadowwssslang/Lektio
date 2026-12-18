@@ -202,12 +202,12 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
               </div>
               <div>
                 <p className="font-semibold text-stone-900">
-                  {isZh ? "独立语种释义与 SRS 间隔复习" : "Per-Language Dictionary & SRS"}
+                  {isZh ? "独立语种释义与自然复现习得" : "Per-Language Gloss & Natural Input"}
                 </p>
                 <p className="text-xs text-stone-500 mt-0.5 leading-relaxed">
                   {isZh
-                    ? "每种目标语独立配置查词释义语言与词库，支持闪卡、完形填空、选择与听写四题型复习。"
-                    : "Set a dedicated translation language per target language, and review with Flashcards, Cloze, Choice & Dictation."}
+                    ? "每种目标语独立配置查词语言与词库，点词即见当句极简释义，在真实阅读中自然内化，告别机械刷闪卡。"
+                    : "Configure a dedicated gloss language per target language, get crisp one-line contextual meanings, and acquire words naturally through reading — no flashcard grind."}
                 </p>
               </div>
             </div>

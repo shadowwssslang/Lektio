@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
+import { LearningTrendCharts } from "@/components/library/LearningTrendCharts";
 import { SrsReviewModal } from "@/components/review/SrsReviewModal";
 import {
   getLingqHistoryArchive,
@@ -595,15 +596,15 @@ export function VocabListView({
             )}
             {v2BatchState.running
               ? isZh
-                ? `停止 V2.0 (${v2BatchState.done}/${v2BatchState.total})`
-                : `Stop V2.0 (${v2BatchState.done}/${v2BatchState.total})`
+                ? `停止升级 (${v2BatchState.done}/${v2BatchState.total})`
+                : `Stop Upgrade (${v2BatchState.done}/${v2BatchState.total})`
               : isZh
                 ? selectedItems.length > 0
-                  ? `大框架升级选中 (${selectedItems.length})`
-                  : "大框架批量升级"
+                  ? `语境解析升级选中 (${selectedItems.length})`
+                  : "语境解析批量升级"
                 : selectedItems.length > 0
-                  ? `Core Upgrade (${selectedItems.length})`
-                  : "Core Batch Upgrade"}
+                  ? `Context Analysis Upgrade (${selectedItems.length})`
+                  : "Context Analysis Batch Upgrade"}
           </button>
           <button
             type="button"
@@ -1738,6 +1739,8 @@ export function StatsView({
           </li>
         </ul>
       </div>
+
+      <LearningTrendCharts userId={userId || ""} langCode={activeLang.code} t={t} />
     </section>
   );
 }

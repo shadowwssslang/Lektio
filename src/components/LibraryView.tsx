@@ -56,7 +56,7 @@ import {
   setDailyGoal,
   UserActivityStats,
 } from "@/lib/gamification";
-import { CircleCourseRecord, PrivateCircle, publishCourseToCircle } from "@/lib/circles";
+import { CircleCourseRecord, PrivateCircle, countCircleBooks, publishCourseToCircle } from "@/lib/circles";
 import { getBuiltInCoursesForLang } from "@/lib/gradedCourses";
 import { usePreloadedCatalogVersion } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
@@ -234,8 +234,28 @@ export default function LibraryView({
   const [activeCircle, setActiveCircle] = useState<PrivateCircle | null>(null);
   const [sharedCircleTitles, setSharedCircleTitles] = useState<Set<string>>(new Set());
   const [circleCourses, setCircleCourses] = useState<CircleCourseRecord[]>([]);
+  const [circleTotalCount, setCircleTotalCount] = useState<number | null>(null);
   const [circleModalOpen, setCircleModalOpen] = useState(false);
   const [circleRefreshTick, setCircleRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const circleId = activeCircle?.id;
+    if (!circleId) {
+      setCircleTotalCount(null);
+      return;
+    }
+    let cancelled = false;
+    countCircleBooks(circleId)
+      .then((n) => {
+        if (!cancelled) setCircleTotalCount(n);
+      })
+      .catch(() => {
+        if (!cancelled) setCircleTotalCount(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCircle?.id, circleRefreshTick]);
   const [sharingCourseSlug, setSharingCourseSlug] = useState<string | null>(null);
   const [bulkSharingCircle, setBulkSharingCircle] = useState(false);
   const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>({});
@@ -799,7 +819,7 @@ export default function LibraryView({
           onOpenStats={() => setActiveNav("stats")}
           onSelectOrAddLang={handleSelectOrAddTargetLang}
           circleLabel={activeCircle?.name ?? null}
-          circleBookCount={circleCourses.length}
+          circleBookCount={circleTotalCount ?? circleCourses.length}
           onOpenCircle={() => setCircleModalOpen(true)}
         />
 
