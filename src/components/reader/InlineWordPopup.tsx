@@ -140,51 +140,51 @@ export function InlineWordPopup({
               : wordBottom + 10,
         };
 
-  // LAYER 1 (LingQ-style dragged phrase capsule): [ + ]  translation  [ > ]
+  // LAYER 1 (LingQ-style dragged phrase capsule): [ + ]  translation / 2-bar skeleton  [ > ]
   if (isCompactPhrasePill) {
     const isSaved = status >= 1 && status <= 5;
     return (
       <div
         style={{ ...posStyle, maxWidth: estimatedWidth }}
         onClick={(e) => e.stopPropagation()}
-        className="ling-popup-enter fixed z-50 bg-white dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_8px_28px_rgba(0,0,0,0.14)] border border-black/[0.08] dark:border-stone-700 px-3 py-2 flex items-center gap-2.5"
+        className="ling-popup-enter fixed z-50 min-w-[208px] bg-white dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-xl shadow-[0_8px_28px_rgba(0,0,0,0.13)] border border-stone-200/90 dark:border-stone-700 px-3 py-2.5 flex items-center gap-3"
       >
         <button
           type="button"
           onClick={() => onSaveStatus(isSaved ? 5 : 1)}
           title={isSaved ? t.popupMarkKnownTitle : t.popupSaveLearning}
-          className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer shrink-0 transition ${
+          className={`w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer shrink-0 transition ${
             isSaved
               ? "bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-300"
-              : "bg-white hover:bg-stone-50 border-stone-300 text-stone-700 dark:bg-stone-800 dark:border-stone-600 dark:text-stone-200"
+              : "bg-white hover:bg-stone-50 border-stone-300 text-slate-700 dark:bg-stone-800 dark:border-stone-600 dark:text-stone-200"
           }`}
         >
-          {isSaved ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          {isSaved ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
         </button>
 
         <button
           type="button"
           onClick={handleExpand}
-          className="min-w-0 flex-1 text-left cursor-pointer px-0.5"
+          className="min-w-0 flex-1 text-left cursor-pointer"
           title={x.popupExpandHint}
         >
-          <div className="text-[14px] font-semibold leading-snug text-[#1f2937] dark:text-[#EAEAEA] whitespace-nowrap truncate">
-            {(fastLoading || aiLoading) && !cleanMeaning ? (
-              <span className="inline-flex items-center gap-1.5 text-stone-400 font-normal">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                {t.popupLookingUp}
-              </span>
-            ) : (
-              cleanMeaning || term
-            )}
-          </div>
+          {(fastLoading || aiLoading) && !cleanMeaning ? (
+            <div className="flex flex-col gap-1.5 py-0.5">
+              <div className="h-2.5 w-24 rounded-full bg-stone-200/90 dark:bg-stone-700 animate-pulse" />
+              <div className="h-2 w-14 rounded-full bg-stone-200/70 dark:bg-stone-700/70 animate-pulse" />
+            </div>
+          ) : (
+            <div className="text-[14px] font-semibold leading-snug text-[#1f2937] dark:text-[#EAEAEA] whitespace-nowrap truncate">
+              {cleanMeaning || term}
+            </div>
+          )}
         </button>
 
         <button
           type="button"
           onClick={handleExpand}
           title={t.popupMoreDetails}
-          className="w-6 h-6 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-900 dark:text-stone-400 flex items-center justify-center cursor-pointer shrink-0 transition"
+          className="w-6 h-6 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-slate-500 hover:text-slate-900 dark:text-stone-400 flex items-center justify-center cursor-pointer shrink-0 transition"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
