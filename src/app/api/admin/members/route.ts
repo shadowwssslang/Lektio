@@ -20,47 +20,92 @@ function getServiceClient() {
   });
 }
 
-async function syncUsersIntoAdminCircles(
-  adminClient: SupabaseClient,
+/**
+ * Resolve all target shared-library circle IDs.
+ * Prefers admin's circles, falls back to any existing circle in the site,
+ * and creates a default shared circle if none exists yet.
+ */
+async function resolveSharedCircleIds(
+  db: SupabaseClient,
+  adminUserId: string
+): Promise<string[]> {
+  const { data: allCircles, error: circErr } = await db
+    .from("circles")
+    .select("id, owner_id")
+    .order("created_at", { ascending: true });
+
+  if (circErr) {
+    throw new Error(`读取共享书库表 circles 失败: ${circErr.message}`);
+  }
+
+  const rows = (allCircles as Array<{ id: string; owner_id?: string }> | null) || [];
+  if (rows.length > 0) {
+    return rows.map((r) => r.id);
+  }
+
+  // No circle exists yet — bootstrap one shared library circle automatically
+  const { data: created, error: createErr } = await db
+    .from("circles")
+    .insert({
+      name: "Lektio Shared Library",
+      description: "Site-wide shared reading library",
+      invite_code: "LEKTIO-SHARED",
+      owner_id: adminUserId,
+    } as never)
+    .select("id")
+    .single();
+
+  if (createErr || !created) {
+    throw new Error(`创建默认共享书库失败: ${createErr?.message || "unknown error"}`);
+  }
+
+  const newId = (created as { id: string }).id;
+  await db.from("circle_members").upsert(
+    {
+      circle_id: newId,
+      user_id: adminUserId,
+      display_name: "Admin",
+      role: "owner",
+    } as never,
+    { onConflict: "circle_id,user_id", ignoreDuplicates: true }
+  );
+  return [newId];
+}
+
+async function syncUsersIntoSharedCircles(
+  db: SupabaseClient,
   adminUserId: string,
   users: Array<{ id: string; display_name: string }>
-): Promise<number> {
-  const { data: circles } = await adminClient
-    .from("circles")
-    .select("id")
-    .eq("owner_id", adminUserId);
-
-  const circleIds = (circles as Array<{ id: string }> | null)?.map((c) => c.id) ?? [];
-  if (circleIds.length === 0 || users.length === 0) return 0;
+): Promise<{ circleIds: string[]; syncedCount: number }> {
+  const circleIds = await resolveSharedCircleIds(db, adminUserId);
+  if (users.length === 0) return { circleIds, syncedCount: 0 };
 
   const rows: Array<{
     circle_id: string;
     user_id: string;
     display_name: string;
-    role: "member";
+    role: "owner" | "member";
   }> = [];
 
   for (const cid of circleIds) {
     for (const u of users) {
-      if (u.id === adminUserId) continue;
       rows.push({
         circle_id: cid,
         user_id: u.id,
         display_name: u.display_name || "Member",
-        role: "member",
+        role: u.id === adminUserId ? "owner" : "member",
       });
     }
   }
 
-  if (rows.length === 0) return 0;
-  const { error } = await adminClient
+  const { error } = await db
     .from("circle_members")
     .upsert(rows as never, { onConflict: "circle_id,user_id", ignoreDuplicates: true });
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error(`写入 circle_members 失败: ${error.message}`);
   }
-  return rows.length;
+  return { circleIds, syncedCount: rows.length };
 }
 
 export async function GET(req: NextRequest) {
@@ -83,10 +128,13 @@ export async function GET(req: NextRequest) {
   const db = adminClient ?? auth.supabase;
 
   try {
-    const { data: circles } = await db
+    const { data: circles, error: circErr } = await db
       .from("circles")
-      .select("id, name")
-      .eq("owner_id", auth.userId);
+      .select("id")
+      .order("created_at", { ascending: true });
+    if (circErr) {
+      return NextResponse.json({ error: circErr.message }, { status: 500 });
+    }
     const circleIds = ((circles as Array<{ id: string }> | null) || []).map((c) => c.id);
     if (circleIds.length === 0) {
       return NextResponse.json({ ok: true, circleCount: 0, sharedMemberIds: [auth.userId] });
@@ -185,8 +233,17 @@ export async function POST(req: NextRequest) {
         }));
       }
 
-      const synced = await syncUsersIntoAdminCircles(adminClient, auth.userId, list);
-      return NextResponse.json({ ok: true, syncedCount: synced, totalMembers: list.length });
+      const { circleIds, syncedCount } = await syncUsersIntoSharedCircles(
+        adminClient,
+        auth.userId,
+        list
+      );
+      return NextResponse.json({
+        ok: true,
+        circleCount: circleIds.length,
+        syncedCount,
+        totalMembers: list.length,
+      });
     } catch (err) {
       return NextResponse.json(
         { error: err instanceof Error ? err.message : "Sync failed" },
@@ -197,10 +254,12 @@ export async function POST(req: NextRequest) {
 
   if (body.action === "add_member" && body.userId) {
     try {
-      const synced = await syncUsersIntoAdminCircles(adminClient, auth.userId, [
-        { id: body.userId, display_name: (body.displayName || "").trim() || "Member" },
-      ]);
-      return NextResponse.json({ ok: true, syncedCount: synced });
+      const { circleIds, syncedCount } = await syncUsersIntoSharedCircles(
+        adminClient,
+        auth.userId,
+        [{ id: body.userId, display_name: (body.displayName || "").trim() || "Member" }]
+      );
+      return NextResponse.json({ ok: true, circleCount: circleIds.length, syncedCount });
     } catch (err) {
       return NextResponse.json(
         { error: err instanceof Error ? err.message : "Failed to add member" },
@@ -214,11 +273,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Cannot remove admin owner" }, { status: 400 });
     }
     try {
-      const { data: circles } = await adminClient
-        .from("circles")
-        .select("id")
-        .eq("owner_id", auth.userId);
-      const circleIds = ((circles as Array<{ id: string }> | null) || []).map((c) => c.id);
+      const circleIds = await resolveSharedCircleIds(adminClient, auth.userId);
       if (circleIds.length > 0) {
         const { error: delErr } = await adminClient
           .from("circle_members")
@@ -266,14 +321,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let synced = 0;
-    try {
-      synced = await syncUsersIntoAdminCircles(adminClient, auth.userId, [
-        { id: created.user.id, display_name: displayName },
-      ]);
-    } catch {
-      // Non-fatal if circles table hasn't been initialized yet
-    }
+    const { syncedCount } = await syncUsersIntoSharedCircles(adminClient, auth.userId, [
+      { id: created.user.id, display_name: displayName },
+    ]);
 
     return NextResponse.json({
       ok: true,
@@ -282,7 +332,7 @@ export async function POST(req: NextRequest) {
         email,
         displayName,
         password,
-        syncedCircles: synced,
+        syncedCircles: syncedCount,
       },
     });
   }

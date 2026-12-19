@@ -210,12 +210,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
         userId: m.id,
         displayName: m.display_name || m.email?.split("@")[0] || "Member",
       });
-      setSharedMemberIds((prev) => {
-        const next = new Set(prev);
-        if (inShared) next.delete(m.id);
-        else next.add(m.id);
-        return next;
-      });
+      await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Operation failed");
     } finally {
