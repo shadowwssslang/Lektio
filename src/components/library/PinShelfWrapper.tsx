@@ -1,6 +1,8 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Pin } from "lucide-react";
+import { getShelfStrings } from "@/lib/i18n-shelves";
+import { UILocale } from "@/lib/types";
 
 export type ShelfId =
   | "imported"
@@ -35,7 +37,9 @@ interface PinShelfWrapperProps {
   shelfId: ShelfId;
   pinnedIndex: number;
   pinnedTotal: number;
-  isZh: boolean;
+  uiLocale?: UILocale;
+  /** @deprecated Pass uiLocale instead */
+  isZh?: boolean;
   onTogglePin: (id: ShelfId) => void;
   onMovePin: (id: ShelfId, dir: -1 | 1) => void;
   children: React.ReactNode;
@@ -45,11 +49,13 @@ export function PinShelfWrapper({
   shelfId,
   pinnedIndex,
   pinnedTotal,
+  uiLocale,
   isZh,
   onTogglePin,
   onMovePin,
   children,
 }: PinShelfWrapperProps) {
+  const s = getShelfStrings(uiLocale, isZh);
   const isPinned = pinnedIndex >= 0;
 
   return (
@@ -59,15 +65,7 @@ export function PinShelfWrapper({
         <button
           type="button"
           onClick={() => onTogglePin(shelfId)}
-          title={
-            isPinned
-              ? isZh
-                ? `已置顶第 ${pinnedIndex + 1} 位（点击取消置顶）`
-                : `Pinned #${pinnedIndex + 1} (click to unpin)`
-              : isZh
-                ? "置顶该栏目到前面"
-                : "Pin this shelf to top"
-          }
+          title={isPinned ? s.pinPinnedTitle(pinnedIndex + 1) : s.pinToTopTitle}
           className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
             isPinned
               ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
@@ -83,7 +81,7 @@ export function PinShelfWrapper({
               type="button"
               disabled={pinnedIndex === 0}
               onClick={() => onMovePin(shelfId, -1)}
-              title={isZh ? "往前移一位" : "Move up"}
+              title={s.pinMoveUp}
               className="p-0.5 rounded text-stone-500 hover:text-stone-900 disabled:opacity-20 cursor-pointer"
             >
               <ArrowUp className="w-2.5 h-2.5" />
@@ -92,7 +90,7 @@ export function PinShelfWrapper({
               type="button"
               disabled={pinnedIndex >= pinnedTotal - 1}
               onClick={() => onMovePin(shelfId, 1)}
-              title={isZh ? "往后移一位" : "Move down"}
+              title={s.pinMoveDown}
               className="p-0.5 rounded text-stone-500 hover:text-stone-900 disabled:opacity-20 cursor-pointer"
             >
               <ArrowDown className="w-2.5 h-2.5" />

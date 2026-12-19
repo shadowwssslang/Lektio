@@ -8,18 +8,21 @@ import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeS
 import type { PodcastEpisodeItem } from "@/app/api/catalog/podcasts/route";
 import { getDistinctCoverImage } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
+import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { createLesson, listLessons } from "@/lib/storage";
-import { VocabItem } from "@/lib/types";
+import { UILocale, VocabItem } from "@/lib/types";
 
 interface PodcastsShelfProps {
   userId: string;
   activeLang: LanguageConfig;
   vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
-  isZh: boolean;
+  uiLocale?: UILocale;
+  /** @deprecated Pass uiLocale instead */
+  isZh?: boolean;
   levelRange?: LevelRange;
   expanded?: boolean;
   onSeeAll?: () => void;
@@ -30,11 +33,14 @@ export function PodcastsShelf({
   activeLang,
   vocabMap = {},
   t,
+  uiLocale,
   isZh,
   levelRange = [0, 5],
   expanded = false,
   onSeeAll,
 }: PodcastsShelfProps) {
+  const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
+  const s = getShelfStrings(resolvedLocale);
   const router = useRouter();
   const shortLang =
     activeLang.code.toLowerCase() === "zh-tw" ? "zh-tw" : activeLang.code.split("-")[0];
@@ -120,9 +126,7 @@ export function PodcastsShelf({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
-              {isZh
-                ? `${activeLang.nativeName} · 播客精听 (Podcasts)`
-                : `${activeLang.nativeName} · Podcasts`}
+              {s.podcastTitle(activeLang.nativeName)}
             </h2>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-semibold">
               <Headphones className="w-3 h-3" />
@@ -130,9 +134,7 @@ export function PodcastsShelf({
             </span>
           </div>
           <p className="text-xs text-stone-500 mt-1">
-            {isZh
-              ? `精选 ${activeLang.nativeName} 初中级至母语真实播客节目（共 ${filtered.length} 集），点击直接携带原版真人音频进入精读器。`
-              : `Curated ${activeLang.nativeName} learner & native podcasts (${filtered.length} episodes) with direct MP3 audio playback.`}
+            {s.podcastDesc(activeLang.nativeName, filtered.length)}
           </p>
         </div>
 
@@ -185,7 +187,7 @@ export function PodcastsShelf({
         </div>
       ) : shown.length === 0 ? (
         <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
-          {isZh ? "当前等级区间下暂无匹配的播客节目。" : "No podcast episodes in this level range."}
+          {s.podcastEmptyLevel}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
@@ -249,16 +251,16 @@ export function PodcastsShelf({
                         8
                       );
                       return st ? (
-                        <VocabRateBadge stats={st} isZh={isZh} estimated />
+                        <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated />
                       ) : (
                         <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
                           <Headphones className="w-3 h-3" />
-                          {isZh ? "原声播客" : "Audio"}
+                          {s.podcastAudioBadge}
                         </span>
                       );
                     })()}
                     <span className="font-semibold text-emerald-700 shrink-0">
-                      {isZh ? "精听 →" : "Listen →"}
+                      {s.podcastListenCta}
                     </span>
                   </div>
                 </div>

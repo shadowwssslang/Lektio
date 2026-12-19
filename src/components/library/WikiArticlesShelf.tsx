@@ -7,6 +7,7 @@ import { getEditorialCover } from "@/components/CountryFlag";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
+import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import {
   getPreloadedArticleById,
@@ -17,13 +18,14 @@ import { createLesson, listLessons } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
-import { CatalogArticleItem, VocabItem } from "@/lib/types";
+import { CatalogArticleItem, UILocale, VocabItem } from "@/lib/types";
 
 interface WikiArticlesShelfProps {
   userId: string;
   activeLang: LanguageConfig;
   vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
+  uiLocale?: UILocale;
   levelRange?: LevelRange;
   expanded?: boolean;
 }
@@ -33,13 +35,15 @@ export function WikiArticlesShelf({
   activeLang,
   vocabMap = {},
   t,
+  uiLocale,
   levelRange = [0, 5],
   expanded = false,
 }: WikiArticlesShelfProps) {
   const router = useRouter();
   const shortLang =
     activeLang.code.toLowerCase() === "zh-tw" ? "zh-TW" : activeLang.code.split("-")[0];
-  const isZh = t.chipAll === "全部";
+  const resolvedLocale = resolveShelfLocale(uiLocale, undefined, t.chipAll);
+  const s = getShelfStrings(resolvedLocale);
 
   const defaultSourceForLang =
     shortLang === "en"
@@ -113,11 +117,7 @@ export function WikiArticlesShelf({
         }
       } catch {
         if (active) {
-          setErrorMsg(
-            isZh
-              ? "在线维基暂时不可用，可点击重试；已预载的文章仍可直接阅读。"
-              : "Live Wikipedia search unavailable. Tap retry; pre-imported articles are still ready."
-          );
+          setErrorMsg(s.wikiUnavailableErr);
         }
       } finally {
         if (timer !== undefined) window.clearTimeout(timer);
@@ -130,7 +130,7 @@ export function WikiArticlesShelf({
       if (timer !== undefined) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [shortLang, source, submittedQuery, shuffleSeed, preloaded.length, retryTick, isZh]);
+  }, [shortLang, source, submittedQuery, shuffleSeed, preloaded.length, retryTick, s.wikiUnavailableErr]);
 
   const usingRemote = Boolean(submittedQuery) || shuffleSeed > 0 || preloaded.length === 0;
   const articles = useMemo(() => {
@@ -223,11 +223,7 @@ export function WikiArticlesShelf({
             {t.wikiTitle}
           </h2>
           <p className="text-xs text-stone-500 mt-1">
-            {shortLang === "en"
-              ? t.wikiDescEn
-              : isZh
-                ? `已预载 ${activeLang.nativeName} 维基百科精选深度长文，点击即读，也可在线搜索任意词条。`
-                : `Pre-imported ${activeLang.nativeName} Wikipedia articles ready to read instantly, or search any topic live.`}
+            {shortLang === "en" ? t.wikiDescEn : s.wikiDescLang(activeLang.nativeName)}
           </p>
         </div>
 
@@ -285,7 +281,7 @@ export function WikiArticlesShelf({
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loadingRemote ? "animate-spin" : ""}`} />
-          {isZh ? "换一批随机维基长文" : "Shuffle Random Articles"}
+          {s.wikiShuffleBtn}
         </button>
 
         {(submittedQuery || shuffleSeed > 0) && preloaded.length > 0 && (
@@ -312,7 +308,7 @@ export function WikiArticlesShelf({
             className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-red-200 text-red-700 hover:bg-red-100 cursor-pointer"
           >
             <RefreshCw className="w-3 h-3" />
-            {isZh ? "重试" : "Retry"}
+            {s.wikiRetryBtn}
           </button>
         </div>
       )}
@@ -325,13 +321,7 @@ export function WikiArticlesShelf({
       ) : shown.length === 0 ? (
         <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl space-y-2">
           <p>
-            {usingRemote
-              ? isZh
-                ? "没有找到匹配的文章，可换个关键词或重试。"
-                : "No matching articles found. Try another keyword or retry."
-              : isZh
-                ? "当前筛选条件下暂无预载文章，请调整等级区间或在线搜索。"
-                : "No preloaded articles in this range. Adjust the level filter or search online."}
+            {usingRemote ? s.wikiEmptyRemote : s.wikiEmptyPreloaded}
           </p>
           {usingRemote && (
             <button
@@ -340,7 +330,7 @@ export function WikiArticlesShelf({
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" />
-              {isZh ? "重试" : "Retry"}
+              {s.wikiRetryBtn}
             </button>
           )}
         </div>
@@ -399,7 +389,7 @@ export function WikiArticlesShelf({
                         activeLang.bcp47
                       );
                       return st ? (
-                        <VocabRateBadge stats={st} isZh={isZh} estimated={!localArt?.content} />
+                        <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated={!localArt?.content} />
                       ) : (
                         <span className="text-stone-400 truncate">{art.sourceLabel}</span>
                       );

@@ -8,6 +8,7 @@ import { getEditorialCover } from "@/components/CountryFlag";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
+import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import {
   getPreloadedBookById,
@@ -23,13 +24,14 @@ import {
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
-import { CatalogBookItem, CourseRecord, VocabItem } from "@/lib/types";
+import { CatalogBookItem, CourseRecord, UILocale, VocabItem } from "@/lib/types";
 
 interface BooksCatalogShelfProps {
   userId: string;
   activeLang: LanguageConfig;
   vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
+  uiLocale?: UILocale;
   levelRange?: LevelRange;
   expanded?: boolean;
   onCourseImported?: (course: CourseRecord) => void;
@@ -38,14 +40,14 @@ interface BooksCatalogShelfProps {
 const EN_LEVELS = ["all", "Beginner 2", "Intermediate 1", "Intermediate 2", "Advanced 1"] as const;
 const ES_LEVELS = ["all", "Beginner 2", "Intermediate 1"] as const;
 
-const BOOK_GENRES = [
-  { id: "curated", label: "Curated Audio", labelZh: "精选有声" },
-  { id: "popular", label: "70,000+ All", labelZh: "全库热门" },
-  { id: "fiction", label: "Fiction", labelZh: "小说" },
-  { id: "mystery", label: "Mystery", labelZh: "侦探悬疑" },
-  { id: "science fiction", label: "Sci-Fi", labelZh: "科幻" },
-  { id: "history", label: "History", labelZh: "历史" },
-  { id: "philosophy", label: "Philosophy", labelZh: "哲学" },
+const BOOK_GENRE_IDS = [
+  { id: "curated", key: "bookGenreCurated" },
+  { id: "popular", key: "bookGenrePopular" },
+  { id: "fiction", key: "bookGenreFiction" },
+  { id: "mystery", key: "bookGenreMystery" },
+  { id: "science fiction", key: "bookGenreSciFi" },
+  { id: "history", key: "bookGenreHistory" },
+  { id: "philosophy", key: "bookGenrePhilosophy" },
 ] as const;
 
 export function BooksCatalogShelf({
@@ -53,6 +55,7 @@ export function BooksCatalogShelf({
   activeLang,
   vocabMap = {},
   t,
+  uiLocale,
   levelRange = [0, 5],
   expanded = false,
   onCourseImported,
@@ -86,7 +89,8 @@ export function BooksCatalogShelf({
   const [importError, setImportError] = useState("");
   const [savedSlugs, setSavedSlugs] = useState<Set<string>>(new Set());
 
-  const isZh = t.chipAll === "全部";
+  const resolvedLocale = resolveShelfLocale(uiLocale, undefined, t.chipAll);
+  const s = getShelfStrings(resolvedLocale);
 
   useEffect(() => {
     const saved = listSavedCourses(userId, activeLang.code);
@@ -272,7 +276,7 @@ export function BooksCatalogShelf({
 
       {/* Genre / 70,000+ Gutenberg Explorer Strip */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {BOOK_GENRES.filter((g) => g.id !== "curated" || preloadedItems.length > 0).map((g) => (
+        {BOOK_GENRE_IDS.filter((g) => g.id !== "curated" || preloadedItems.length > 0).map((g) => (
           <button
             key={g.id}
             type="button"
@@ -288,7 +292,7 @@ export function BooksCatalogShelf({
                 : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
             }`}
           >
-            {isZh ? g.labelZh : g.label}
+            {s[g.key]}
           </button>
         ))}
 
@@ -341,7 +345,7 @@ export function BooksCatalogShelf({
         </div>
       ) : displayed.length === 0 ? (
         <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
-          {isZh ? "当前等级筛选下暂无匹配的书籍。" : "No books matched this level filter."}
+          {s.booksEmptyLevel}
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
@@ -408,7 +412,7 @@ export function BooksCatalogShelf({
                             activeLang.bcp47
                           );
                           if (!st) return null;
-                          return <VocabRateBadge stats={st} isZh={isZh} />;
+                          return <VocabRateBadge stats={st} uiLocale={resolvedLocale} />;
                         })()}
                       </div>
                     </div>
@@ -459,7 +463,7 @@ export function BooksCatalogShelf({
             className="px-5 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-800 inline-flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
           >
             {loadingRemote && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            {isZh ? "加载更多古登堡名著 →" : "Load More Gutenberg Books →"}
+            {s.booksLoadMore}
           </button>
         </div>
       )}

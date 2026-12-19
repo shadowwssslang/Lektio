@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { ArrowRight, BookOpen, Check, Feather, Sparkles } from "lucide-react";
+import { getShelfStrings } from "@/lib/i18n-shelves";
 import { TARGET_LANGUAGES } from "@/lib/languages";
 import { UserProfile } from "@/lib/types";
 
 interface OnboardingCardProps {
   profile: UserProfile;
-  isZh: boolean;
+  /** @deprecated Derived from profile.ui_locale automatically */
+  isZh?: boolean;
   onComplete: (choice: {
     active_target_lang: string;
     target_languages: string[];
@@ -16,32 +18,18 @@ interface OnboardingCardProps {
   onSkip: () => void | Promise<void>;
 }
 
-const FEELINGS = [
-  {
-    id: "fresh",
-    icon: Feather,
-    zh: "刚起步，想从短句读起",
-    en: "Just starting — keep it short",
-  },
-  {
-    id: "warm",
-    icon: BookOpen,
-    zh: "能读一点，想多认些词",
-    en: "Can read a bit — grow vocab",
-  },
-  {
-    id: "ready",
-    icon: Sparkles,
-    zh: "状态在线，直接开读",
-    en: "Feeling ready — start reading",
-  },
-];
+const FEELING_DEFS = [
+  { id: "fresh", icon: Feather, key: "onboardFeelFresh" },
+  { id: "warm", icon: BookOpen, key: "onboardFeelWarm" },
+  { id: "ready", icon: Sparkles, key: "onboardFeelReady" },
+] as const;
 
 /**
  * One-step, 10-second lightweight onboarding card for new accounts.
  * Existing users (onboarding_done = true) never see this.
  */
 export function OnboardingCard({ profile, isZh, onComplete, onSkip }: OnboardingCardProps) {
+  const s = getShelfStrings(profile.ui_locale, isZh);
   const [lang, setLang] = useState(
     TARGET_LANGUAGES.some((l) => l.code === profile.active_target_lang)
       ? profile.active_target_lang
@@ -80,21 +68,19 @@ export function OnboardingCard({ profile, isZh, onComplete, onSkip }: Onboarding
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 text-slate-700 px-2.5 py-1 text-[11px] font-semibold">
               <Sparkles className="w-3 h-3" />
-              {isZh ? "10 秒完成 · 1 步设置" : "10-second · 1-step setup"}
+              {s.onboardBadge}
             </div>
             <h2 className="font-serif text-2xl font-semibold text-slate-900 tracking-tight">
-              {isZh ? "先选你想读的语种和今天的手感" : "Pick your reading language & today's feel"}
+              {s.onboardTitle}
             </h2>
             <p className="text-xs text-slate-500 leading-relaxed">
-              {isZh
-                ? "之后随时能在设置里修改；选好就能直接进书库，或跳到导入你的第一篇课文。"
-                : "You can change this later in Settings. Then jump straight into the library or import your first text."}
+              {s.onboardSubtitle}
             </p>
           </div>
 
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              {isZh ? "1 · 学习语种" : "1 · Target language"}
+              {s.onboardStepLang}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {quickLangs.map((l) => {
@@ -121,10 +107,10 @@ export function OnboardingCard({ profile, isZh, onComplete, onSkip }: Onboarding
 
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              {isZh ? "2 · 当前手感" : "2 · Current feel"}
+              {s.onboardStepFeel}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {FEELINGS.map((f) => {
+              {FEELING_DEFS.map((f) => {
                 const Icon = f.icon;
                 const active = feeling === f.id;
                 return (
@@ -140,7 +126,7 @@ export function OnboardingCard({ profile, isZh, onComplete, onSkip }: Onboarding
                   >
                     <Icon className="w-4 h-4 mb-1.5" />
                     <div className="text-xs font-semibold leading-snug">
-                      {isZh ? f.zh : f.en}
+                      {s[f.key]}
                     </div>
                   </button>
                 );
@@ -155,13 +141,7 @@ export function OnboardingCard({ profile, isZh, onComplete, onSkip }: Onboarding
               onClick={submit}
               className="flex-1 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
             >
-              {saving
-                ? isZh
-                  ? "正在进入..."
-                  : "Opening..."
-                : isZh
-                  ? "开始阅读"
-                  : "Start reading"}
+              {saving ? s.onboardOpening : s.onboardStartBtn}
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
@@ -170,7 +150,7 @@ export function OnboardingCard({ profile, isZh, onComplete, onSkip }: Onboarding
               onClick={() => void onSkip()}
               className="h-11 px-4 rounded-xl border border-stone-200 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-stone-50 transition cursor-pointer disabled:opacity-60"
             >
-              {isZh ? "跳过，直接导入" : "Skip to import"}
+              {s.onboardSkipBtn}
             </button>
           </div>
         </div>

@@ -16,8 +16,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
+import { getShelfStrings } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
-import { Lesson } from "@/lib/types";
+import { Lesson, UILocale } from "@/lib/types";
 
 export type TextLayoutMode = "paragraphs" | "sentences";
 
@@ -25,6 +26,8 @@ interface ReaderMoreMenuProps {
   open: boolean;
   lesson: Lesson;
   langConfig: LanguageConfig;
+  uiLocale?: UILocale;
+  /** @deprecated Pass uiLocale instead */
   isZh?: boolean;
   courseSlug?: string | null;
   hasPrevChapter?: boolean;
@@ -50,6 +53,7 @@ export function ReaderMoreMenu({
   open,
   lesson,
   langConfig,
+  uiLocale,
   isZh = false,
   courseSlug,
   hasPrevChapter,
@@ -72,6 +76,7 @@ export function ReaderMoreMenu({
 }: ReaderMoreMenuProps) {
   if (!open) return null;
 
+  const s = getShelfStrings(uiLocale, isZh);
   const cover = getEditorialCover(lesson.id + lesson.title);
 
   return (
@@ -126,16 +131,10 @@ export function ReaderMoreMenu({
         >
           <span className="flex items-center gap-2.5 font-semibold text-stone-800">
             <Pilcrow className="w-4 h-4 text-stone-500" />
-            {isZh ? "排版方式" : "Text layout"}
+            {s.menuTextLayout}
           </span>
           <span className="text-xs font-medium text-stone-500">
-            {textLayout === "paragraphs"
-              ? isZh
-                ? "按段落"
-                : "By paragraphs"
-              : isZh
-                ? "逐句分行"
-                : "By sentences"}
+            {textLayout === "paragraphs" ? s.menuByParagraphs : s.menuBySentences}
           </span>
         </button>
 
@@ -148,10 +147,10 @@ export function ReaderMoreMenu({
             <Languages className="w-4 h-4 text-stone-500 mt-0.5 shrink-0" />
             <span>
               <span className="block font-semibold text-stone-800 leading-tight">
-                {isZh ? "显示整句翻译" : "Show Translations"}
+                {s.menuShowTranslations}
               </span>
               <span className="block text-[11px] text-stone-400 mt-0.5">
-                {isZh ? "逐句精读时自动展示" : "When viewing sentences"}
+                {s.menuShowTranslationsSub}
               </span>
             </span>
           </span>
@@ -174,7 +173,7 @@ export function ReaderMoreMenu({
           className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition font-semibold text-slate-800 cursor-pointer"
         >
           <Sparkles className="w-4 h-4 text-emerald-600" />
-          <span>{isZh ? "AI 简化课文" : "Simplify Lesson (AI)"}</span>
+          <span>{s.menuSimplifyAi}</span>
         </button>
 
         <button
@@ -186,7 +185,7 @@ export function ReaderMoreMenu({
           className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/[0.04] transition font-medium text-stone-500 cursor-pointer"
         >
           <RefreshCw className="w-4 h-4 text-stone-400" />
-          <span>{isZh ? "AI 改写变体练习" : "Regenerate Lesson (AI)"}</span>
+          <span>{s.menuRegenerateAi}</span>
         </button>
       </div>
 
@@ -199,7 +198,7 @@ export function ReaderMoreMenu({
         >
           <span className="flex items-center gap-2.5">
             <BookOpen className="w-4 h-4 text-stone-500" />
-            {isZh ? "所属课程目录" : "Course"}
+            {s.menuCourse}
           </span>
           <ChevronRight className="w-4 h-4 text-stone-400" />
         </Link>
@@ -214,7 +213,7 @@ export function ReaderMoreMenu({
         >
           <span className="flex items-center gap-2.5">
             <ListMusic className="w-4 h-4 text-stone-500" />
-            {isZh ? "加入播放列表" : "Add to Playlist"}
+            {s.menuAddPlaylist}
           </span>
           <ChevronRight className="w-4 h-4 text-stone-400" />
         </button>
@@ -222,7 +221,7 @@ export function ReaderMoreMenu({
         <div className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-black/[0.04] transition">
           <span className="flex items-center gap-2.5 font-semibold text-stone-800">
             <Download className="w-4 h-4 text-stone-500" />
-            {isZh ? "导出与打印" : "Download & Print"}
+            {s.menuDownloadPrint}
           </span>
           <div className="flex items-center gap-1.5 text-[11px] font-bold">
             <button
@@ -243,7 +242,7 @@ export function ReaderMoreMenu({
               }}
               className="px-2 py-0.5 rounded bg-black/[0.06] hover:bg-black/10 text-stone-700 cursor-pointer"
             >
-              {isZh ? "打印" : "Print"}
+              {s.menuPrint}
             </button>
           </div>
         </div>
@@ -260,7 +259,7 @@ export function ReaderMoreMenu({
           className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition font-semibold text-stone-800 cursor-pointer"
         >
           <Settings className="w-4 h-4 text-stone-500" />
-          <span>{isZh ? "阅读设置" : "Settings"}</span>
+          <span>{s.menuSettings}</span>
         </button>
 
         <button
@@ -272,7 +271,7 @@ export function ReaderMoreMenu({
           className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition font-semibold text-stone-800 cursor-pointer"
         >
           <BarChart3 className="w-4 h-4 text-stone-500" />
-          <span>{isZh ? "学习统计" : "Statistics"}</span>
+          <span>{s.menuStats}</span>
         </button>
 
         <button
@@ -285,7 +284,7 @@ export function ReaderMoreMenu({
         >
           <span className="flex items-center gap-2.5">
             <HelpCircle className="w-4 h-4 text-stone-500" />
-            {isZh ? "快捷键说明" : "Help"}
+            {s.menuHelp}
           </span>
           <ChevronRight className="w-4 h-4 text-stone-400" />
         </button>

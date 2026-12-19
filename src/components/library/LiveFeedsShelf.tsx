@@ -8,31 +8,34 @@ import { getDistinctCoverImage } from "@/lib/coverHelper";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import type { LiveFeedItem } from "@/app/api/catalog/feeds/route";
 import { UIStrings } from "@/lib/i18n";
+import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { createLesson, listLessons } from "@/lib/storage";
-import { VocabItem } from "@/lib/types";
+import { UILocale, VocabItem } from "@/lib/types";
 
 interface LiveFeedsShelfProps {
   userId: string;
   activeLang: LanguageConfig;
   vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
-  isZh: boolean;
+  uiLocale?: UILocale;
+  /** @deprecated Pass uiLocale instead */
+  isZh?: boolean;
   levelRange?: LevelRange;
   expanded?: boolean;
   onSeeAll?: () => void;
 }
 
-const FEED_CATS = [
-  { id: "all", label: "All", labelZh: "全部" },
-  { id: "news", label: "World News", labelZh: "国际新闻" },
-  { id: "tech", label: "Tech", labelZh: "科技" },
-  { id: "business", label: "Business", labelZh: "商业" },
-  { id: "science", label: "Science", labelZh: "科学" },
-  { id: "culture", label: "Culture", labelZh: "文化" },
-  { id: "sports", label: "Sports", labelZh: "体育" },
+const FEED_CAT_IDS = [
+  { id: "all", key: "feedCatAll" },
+  { id: "news", key: "feedCatNews" },
+  { id: "tech", key: "feedCatTech" },
+  { id: "business", key: "feedCatBusiness" },
+  { id: "science", key: "feedCatScience" },
+  { id: "culture", key: "feedCatCulture" },
+  { id: "sports", key: "feedCatSports" },
 ] as const;
 
 export function LiveFeedsShelf({
@@ -40,11 +43,14 @@ export function LiveFeedsShelf({
   activeLang,
   vocabMap = {},
   t,
+  uiLocale,
   isZh,
   levelRange = [0, 5],
   expanded = false,
   onSeeAll,
 }: LiveFeedsShelfProps) {
+  const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
+  const s = getShelfStrings(resolvedLocale);
   const router = useRouter();
   const shortLang =
     activeLang.code.toLowerCase() === "zh-tw" ? "zh-tw" : activeLang.code.split("-")[0];
@@ -146,9 +152,7 @@ export function LiveFeedsShelf({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
-              {isZh
-                ? `${activeLang.nativeName} · 今日外刊实时流`
-                : `${activeLang.nativeName} · Live Press & Feeds`}
+              {s.liveTitle(activeLang.nativeName)}
             </h2>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -156,9 +160,7 @@ export function LiveFeedsShelf({
             </span>
           </div>
           <p className="text-xs text-stone-500 mt-1">
-            {isZh
-              ? "实时聚合 BBC、NPR、Guardian、El País、DW、France 24、NHK 等每日最新外语文章，点击自动提取全文进精读器。"
-              : "Fresh daily articles from BBC, NPR, Guardian, El País, DW, France 24, NHK & more — click to extract and read."}
+            {s.liveDesc}
           </p>
         </div>
 
@@ -175,7 +177,7 @@ export function LiveFeedsShelf({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {FEED_CATS.map((cat) => (
+        {FEED_CAT_IDS.map((cat) => (
           <button
             key={cat.id}
             type="button"
@@ -186,7 +188,7 @@ export function LiveFeedsShelf({
                 : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
             }`}
           >
-            {isZh ? cat.labelZh : cat.label}
+            {s[cat.key]}
           </button>
         ))}
       </div>
@@ -204,7 +206,7 @@ export function LiveFeedsShelf({
         </div>
       ) : shown.length === 0 ? (
         <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
-          {isZh ? "当前等级区间下暂无匹配的实时外刊，试试放宽顶部等级拉条。" : "No live articles in this level range."}
+          {s.liveEmptyLevel}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
@@ -244,7 +246,7 @@ export function LiveFeedsShelf({
                   {isOpening && (
                     <div className="absolute inset-0 z-20 bg-stone-950/75 flex items-center justify-center gap-1.5 text-white text-xs font-semibold">
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      {isZh ? "提取全文..." : "Importing..."}
+                      {s.liveImporting}
                     </div>
                   )}
                 </div>
@@ -269,7 +271,7 @@ export function LiveFeedsShelf({
                         8
                       );
                       return st ? (
-                        <VocabRateBadge stats={st} isZh={isZh} estimated />
+                        <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated />
                       ) : (
                         <span className="text-stone-400 truncate">{item.source}</span>
                       );

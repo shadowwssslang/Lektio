@@ -8,11 +8,12 @@ import { estimateDuration, LessonMetric } from "@/components/library/LessonCards
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { getDistinctCoverImage, handleCoverImageError, resolveLessonMeta } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
+import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { parseCourseSourceUrl } from "@/lib/storage";
-import { CourseRecord, Lesson, VocabItem } from "@/lib/types";
+import { CourseRecord, Lesson, UILocale, VocabItem } from "@/lib/types";
 
 interface ImportedShelfProps {
   activeLang: LanguageConfig;
@@ -21,7 +22,9 @@ interface ImportedShelfProps {
   metrics: Record<string, LessonMetric>;
   vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
-  isZh: boolean;
+  uiLocale?: UILocale;
+  /** @deprecated Pass uiLocale instead */
+  isZh?: boolean;
   expanded?: boolean;
   onSeeAll?: () => void;
   onOpenImport: () => void;
@@ -55,6 +58,7 @@ export function ImportedShelf({
   metrics,
   vocabMap = {},
   t,
+  uiLocale,
   isZh,
   expanded = false,
   onSeeAll,
@@ -67,6 +71,8 @@ export function ImportedShelf({
   bulkSharing = false,
   sharedCourseTitles,
 }: ImportedShelfProps) {
+  const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
+  const s = getShelfStrings(resolvedLocale);
   const userLessons = useMemo(() => {
     const courseTitlePrefixes = savedCourses.map((c) => c.title.trim().toLowerCase());
     const base = lessons.filter((l) => {
@@ -133,17 +139,15 @@ export function ImportedShelf({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
-              {isZh ? "我的导入课程" : "My Imported Courses"}
+              {s.importedTitle}
             </h2>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold">
               <FolderLock className="w-3 h-3" />
-              {isZh ? "仅本人可见" : "Private"}
+              {s.importedPrivateBadge}
             </span>
           </div>
           <p className="text-xs text-stone-500 mt-1">
-            {isZh
-              ? `只展示你自己导入的 ${activeLang.nativeName} 私有课程包、EPUB、网页、YouTube 与文本课文（${savedCourses.length} 套课程 / ${totalReadableUnits} 篇内容）。`
-              : `Only your own imported ${activeLang.nativeName} lessons, private packs, EPUBs, and web/YouTube imports (${savedCourses.length} courses · ${totalReadableUnits} chapters/lessons).`}
+            {s.importedDesc(activeLang.nativeName, savedCourses.length, totalReadableUnits)}
           </p>
         </div>
 
@@ -160,7 +164,7 @@ export function ImportedShelf({
               ) : (
                 <Share2 className="w-3.5 h-3.5" />
               )}
-              {isZh ? "一键全部共享到书社" : "Share All to Circle"}
+              {s.importedShareAllBtn}
             </button>
           )}
           <button
@@ -169,7 +173,7 @@ export function ImportedShelf({
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            {isZh ? "导入新课程" : "Import"}
+            {s.importedImportBtn}
           </button>
           {onSeeAll && !expanded && totalCount > 0 && (
             <button
@@ -219,7 +223,7 @@ export function ImportedShelf({
                     <span>
                       {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
                     </span>
-                    {st && <VocabRateBadge stats={st} isZh={isZh} />}
+                    {st && <VocabRateBadge stats={st} uiLocale={resolvedLocale} />}
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -235,15 +239,7 @@ export function ImportedShelf({
                           e.stopPropagation();
                           onShareCourseToCircle(course);
                         }}
-                        title={
-                          alreadyShared
-                            ? isZh
-                              ? "已共享到私密书社"
-                              : "Already in Circle"
-                            : isZh
-                              ? "一键分享到私密书社"
-                              : "Share to Private Circle"
-                        }
+                        title={alreadyShared ? s.importedAlreadySharedTitle : s.importedShareToCircleTitle}
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
                           alreadyShared
                             ? "bg-emerald-50 text-emerald-700 cursor-default"
@@ -258,13 +254,7 @@ export function ImportedShelf({
                           <Share2 className="w-3 h-3" />
                         )}
                         <span className="hidden sm:inline">
-                          {alreadyShared
-                            ? isZh
-                              ? "已共享"
-                              : "Shared"
-                            : isZh
-                              ? "分享"
-                              : "Share"}
+                          {alreadyShared ? s.importedSharedLabel : s.importedShareLabel}
                         </span>
                       </button>
                     );
@@ -290,9 +280,7 @@ export function ImportedShelf({
       {shownLessons.length === 0 && shownCourses.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-stone-300/80 bg-stone-50/60 p-8 text-center space-y-2.5">
           <p className="text-xs text-stone-600">
-            {isZh
-              ? `你在 ${activeLang.nativeName} 下还没有手动导入过课程，点击上方「导入新课程」或使用浏览器扩展一键导入吧。`
-              : `No personal imported lessons in ${activeLang.nativeName} yet. Click Import above or use the browser extension.`}
+            {s.importedEmpty(activeLang.nativeName)}
           </p>
         </div>
       ) : shownLessons.length > 0 ? (
@@ -338,7 +326,7 @@ export function ImportedShelf({
                   </h3>
                   <div className="flex items-center justify-between text-[11px] text-stone-500 pt-1.5 border-t border-stone-100 tabular-nums">
                     {m ? (
-                      <VocabRateBadge stats={m} isZh={isZh} />
+                      <VocabRateBadge stats={m} uiLocale={resolvedLocale} />
                     ) : (
                       <span className="inline-flex items-center gap-1">
                         <Headphones className="w-3 h-3 text-stone-400" />

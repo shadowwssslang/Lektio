@@ -1,9 +1,13 @@
 "use client";
 
+import { getShelfStrings } from "@/lib/i18n-shelves";
 import { QuickUnknownStats } from "@/lib/quickMetrics";
+import { UILocale } from "@/lib/types";
 
 interface VocabRateBadgeProps {
   stats: Pick<QuickUnknownStats, "newPct" | "learningPct" | "unknownTotalPct">;
+  uiLocale?: UILocale;
+  /** @deprecated Pass uiLocale instead */
   isZh?: boolean;
   /** Whether the rate is estimated from a title/summary rather than full lesson text */
   estimated?: boolean;
@@ -16,19 +20,15 @@ interface VocabRateBadgeProps {
  */
 export function VocabRateBadge({
   stats,
+  uiLocale,
   isZh = false,
   estimated = false,
   compact = false,
 }: VocabRateBadgeProps) {
-  const newLabel = isZh ? "蓝词（新词）" : "New (Blue)";
-  const learnLabel = isZh ? "黄词（学习中）" : "Learning (Yellow)";
-  const totalLabel = isZh
-    ? estimated
-      ? "基于摘要估算的蓝+黄合计生词率"
-      : "蓝词 + 黄词合计生词率"
-    : estimated
-      ? "Estimated total unknown rate (Blue + Yellow from summary)"
-      : "Total unknown rate (Blue + Yellow)";
+  const s = getShelfStrings(uiLocale, isZh);
+  const newLabel = s.badgeNewBlue;
+  const learnLabel = s.badgeLearningYellow;
+  const totalLabel = estimated ? s.badgeTotalEstimated : s.badgeTotalExact;
 
   return (
     <span className="inline-flex items-center gap-1.5 text-[11px] font-medium tabular-nums shrink-0">

@@ -14,13 +14,14 @@ import {
   getModernGradedChaptersForLang,
 } from "@/lib/gradedCourses";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
+import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
 import { buildCourseSourceUrl } from "@/lib/storage";
 import { computeCourseQuickStats, computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { computeForYouScore, computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
-import { CourseRecord, Lesson, VocabItem } from "@/lib/types";
+import { CourseRecord, Lesson, UILocale, VocabItem } from "@/lib/types";
 
 export interface LessonMetric {
   newCount: number;
@@ -85,6 +86,7 @@ export function ForYouShelf({
   vocabMap = {},
   activeLang,
   t,
+  uiLocale,
   isZh,
   levelRange = [0, 5],
   difficultyZone,
@@ -100,7 +102,9 @@ export function ForYouShelf({
   vocabMap?: Record<string, VocabItem>;
   activeLang: LanguageConfig;
   t: UIStrings;
-  isZh: boolean;
+  uiLocale?: UILocale;
+  /** @deprecated Pass uiLocale instead */
+  isZh?: boolean;
   levelRange?: LevelRange;
   difficultyZone: DifficultyZoneId;
   customRange: { min: number; max: number };
@@ -108,6 +112,9 @@ export function ForYouShelf({
   onChangeCustomRange: (range: { min: number; max: number }) => void;
   onSeeAll: () => void;
 }) {
+  const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
+  const isZhLocale = resolvedLocale.startsWith("zh");
+  const s = getShelfStrings(resolvedLocale);
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
@@ -320,12 +327,8 @@ export function ForYouShelf({
           </h2>
           <span className="text-xs text-stone-500">
             {circleCourses.length > 0
-              ? isZh
-                ? `优先推荐书社现代分级读物与简单有趣内容（目标生词率 ${minPct}%–${maxPct}%）`
-                : `Prioritizing fun & easy graded reads from your club (target ${minPct}%–${maxPct}%)`
-              : isZh
-                ? `优先推荐简单有趣的精读内容（目标生词率 ${minPct}%–${maxPct}%）`
-                : `Fun & approachable picks ranked by your unknown rate (target ${minPct}%–${maxPct}%)`}
+              ? s.forYouCircleHint(minPct, maxPct)
+              : s.forYouDefaultHint(minPct, maxPct)}
           </span>
         </div>
         <button
@@ -351,7 +354,7 @@ export function ForYouShelf({
                 : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
             }`}
           >
-            {isZh ? preset.labelZh : preset.label}
+            {isZhLocale ? preset.labelZh : preset.label}
           </button>
         ))}
 
@@ -364,7 +367,7 @@ export function ForYouShelf({
               : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
           }`}
         >
-          {isZh ? "自定义区间" : "Custom"}
+          {s.forYouCustomRange}
         </button>
 
         {difficultyZone === "custom" && (
@@ -427,7 +430,7 @@ export function ForYouShelf({
                   onError={(e) => handleCoverImageError(e, `foryou-fb-${card.id}-${card.title}`)}
                 />
                 <span className="relative z-10 self-start m-2 px-1.5 py-0.5 rounded bg-stone-950/75 backdrop-blur-xs text-[10px] font-semibold tracking-wide text-white">
-                  {card.isCircle ? (isZh ? "书社" : "Club") : card.shortLevel}
+                  {card.isCircle ? s.forYouClubBadge : card.shortLevel}
                 </span>
                 <div className="relative z-10 w-full">
                   <VocabProgressBar metric={m} />
@@ -442,7 +445,7 @@ export function ForYouShelf({
                     </h3>
                     {isBestMatch && (
                       <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold shrink-0">
-                        {isZh ? "最佳" : "Match"}
+                        {s.forYouBestBadge}
                       </span>
                     )}
                   </div>
@@ -452,11 +455,11 @@ export function ForYouShelf({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-stone-500 tabular-nums">
-                  <span className="inline-flex items-center gap-1" title={isZh ? "蓝词（新词）" : "New (Blue)"}>
+                  <span className="inline-flex items-center gap-1" title={s.badgeNewBlue}>
                     <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
                     {m.newPct}%
                   </span>
-                  <span className="inline-flex items-center gap-1" title={isZh ? "学习中（黄/绿词）" : "Learning"}>
+                  <span className="inline-flex items-center gap-1" title={s.forYouLearningTitle}>
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     {m.learningPct}%
                   </span>
@@ -467,7 +470,7 @@ export function ForYouShelf({
                         : "bg-stone-100 text-stone-700"
                     }`}
                   >
-                    {isZh ? `合计 ${m.unknownTotalPct}%` : `Total ${m.unknownTotalPct}%`}
+                    {s.badgeTotalShort(m.unknownTotalPct)}
                   </span>
                 </div>
               </div>
@@ -638,7 +641,7 @@ export function MiniStoriesShelf({
                   {st && (
                     <>
                       <span className="text-stone-300">·</span>
-                      <VocabRateBadge stats={st} isZh={t.chipAll === "全部"} />
+                      <VocabRateBadge stats={st} uiLocale={resolveShelfLocale(undefined, undefined, t.chipAll)} />
                     </>
                   )}
                 </div>
@@ -772,9 +775,7 @@ export function GuidedCoursesShelf({
 
       {shown.length === 0 ? (
         <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
-          {t.chipAll === "全部"
-            ? `该等级（${localizeLevel(effectiveLevel, t)}）暂无课程，切换上方其他等级试试。`
-            : `No courses yet for ${effectiveLevel}. Try another level tab above.`}
+          {getShelfStrings(undefined, undefined, t.chipAll).guidedEmptyLevel(localizeLevel(effectiveLevel, t))}
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
@@ -818,7 +819,7 @@ export function GuidedCoursesShelf({
                     <span className="truncate">
                       {course.isCircle ? `Club · ${course.author}` : course.author}
                     </span>
-                    {st && <VocabRateBadge stats={st} isZh={t.chipAll === "全部"} />}
+                    {st && <VocabRateBadge stats={st} uiLocale={resolveShelfLocale(undefined, undefined, t.chipAll)} />}
                   </div>
                 </div>
               </Link>

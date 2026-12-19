@@ -6,18 +6,21 @@ import { ArrowRight, ExternalLink, Loader2, Play, RefreshCw } from "lucide-react
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import type { YouTubeFeedItem } from "@/app/api/catalog/youtube-feeds/route";
 import { UIStrings } from "@/lib/i18n";
+import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { createLesson, listLessons } from "@/lib/storage";
-import { VocabItem } from "@/lib/types";
+import { UILocale, VocabItem } from "@/lib/types";
 
 interface YouTubeShelfProps {
   userId: string;
   activeLang: LanguageConfig;
   vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
-  isZh: boolean;
+  uiLocale?: UILocale;
+  /** @deprecated Pass uiLocale instead */
+  isZh?: boolean;
   levelRange?: LevelRange;
   expanded?: boolean;
   onSeeAll?: () => void;
@@ -28,11 +31,14 @@ export function YouTubeShelf({
   activeLang,
   vocabMap = {},
   t,
+  uiLocale,
   isZh,
   levelRange = [0, 5],
   expanded = false,
   onSeeAll,
 }: YouTubeShelfProps) {
+  const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
+  const s = getShelfStrings(resolvedLocale);
   const router = useRouter();
   const shortLang =
     activeLang.code.toLowerCase() === "zh-tw" ? "zh-tw" : activeLang.code.split("-")[0];
@@ -107,11 +113,7 @@ export function YouTubeShelf({
       const data = await res.json();
       if (!res.ok || !data.content) {
         setBlockedVideo(video);
-        setErrorMsg(
-          isZh
-            ? "YouTube 限制了服务端匿名直拉该视频字幕。点右侧按钮打开视频页，点击页面内的绿色「+ Import to Lektio」扩展按钮即可 100% 导入。"
-            : "YouTube blocked server-side caption fetch for this video. Open it on YouTube and click the green '+ Import to Lektio' browser extension button."
-        );
+        setErrorMsg(s.ytBlockedErr);
         return;
       }
       const created = await createLesson({
@@ -124,11 +126,7 @@ export function YouTubeShelf({
       router.push(`/lessons/${created.id}`);
     } catch {
       setBlockedVideo(video);
-      setErrorMsg(
-        isZh
-          ? "无法直连 YouTube 抓取字幕，可点击右侧按钮前往 YouTube 用扩展一键导入。"
-          : "Could not fetch captions directly. Open on YouTube and use the browser extension."
-      );
+      setErrorMsg(s.ytDirectErr);
     } finally {
       setImportingId(null);
     }
@@ -143,14 +141,10 @@ export function YouTubeShelf({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
           <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
-            {isZh
-              ? `${activeLang.nativeName} · YouTube 频道精选`
-              : `${activeLang.nativeName} · Curated YouTube Channels`}
+            {s.ytTitle(activeLang.nativeName)}
           </h2>
           <p className="text-xs text-stone-500 mt-1">
-            {isZh
-              ? `实时同步 ${activeLang.nativeName} 优质母语与学习频道最新视频，点击一键提取字幕进精读器。`
-              : `Latest videos from top ${activeLang.nativeName} native & learner channels — click any video to import its transcript straight into Reader.`}
+            {s.ytDesc(activeLang.nativeName)}
           </p>
         </div>
 
@@ -207,7 +201,7 @@ export function YouTubeShelf({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold transition shrink-0"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              {isZh ? "去 YouTube 用扩展导入" : "Open on YouTube"}
+              {s.ytOpenExtension}
             </a>
           )}
         </div>
@@ -220,7 +214,7 @@ export function YouTubeShelf({
         </div>
       ) : shown.length === 0 ? (
         <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
-          {isZh ? "当前等级区间下暂无匹配的频道视频。" : "No videos in this level range."}
+          {s.ytEmptyLevel}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
@@ -253,7 +247,7 @@ export function YouTubeShelf({
                   {isImporting && (
                     <div className="absolute inset-0 z-20 bg-stone-950/80 flex flex-col items-center justify-center gap-1.5 text-white text-xs font-semibold px-2 text-center">
                       <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>{isZh ? "抓取字幕中..." : "Fetching captions..."}</span>
+                      <span>{s.ytFetchingCaptions}</span>
                     </div>
                   )}
                 </div>
@@ -269,13 +263,13 @@ export function YouTubeShelf({
                     {(() => {
                       const st = computeQuickUnknownStats(video.title, vocabMap, activeLang.bcp47, 6);
                       return st ? (
-                        <VocabRateBadge stats={st} isZh={isZh} estimated />
+                        <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated />
                       ) : (
                         <span className="text-stone-500 truncate">{video.channelName}</span>
                       );
                     })()}
                     <span className="font-semibold text-emerald-700 shrink-0">
-                      {isZh ? "导字幕 →" : "Import →"}
+                      {s.ytImportCta}
                     </span>
                   </div>
                 </div>

@@ -7,6 +7,7 @@ import { getEditorialCover } from "@/components/CountryFlag";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
+import { resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import { getPreloadedTopicsForLang, usePreloadedCatalogVersion } from "@/lib/preloadedCatalog";
 import { createLesson, listLessons } from "@/lib/storage";
@@ -196,7 +197,7 @@ export function TopicsFeedShelf({
                   {(() => {
                     const st = computeQuickUnknownStats(item.content, vocabMap, activeLang.bcp47);
                     return st ? (
-                      <VocabRateBadge stats={st} isZh={t.chipAll === "全部"} />
+                      <VocabRateBadge stats={st} uiLocale={resolveShelfLocale(undefined, undefined, t.chipAll)} />
                     ) : (
                       <span className="text-stone-400 truncate">{item.sourceLabel}</span>
                     );

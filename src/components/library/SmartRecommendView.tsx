@@ -10,6 +10,7 @@ import { CircleCourseRecord } from "@/lib/circles";
 import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { getAllOriginalChaptersForLang } from "@/lib/gradedCourses";
 import { UIStrings } from "@/lib/i18n";
+import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
 import { computeForYouScore } from "@/lib/recommendRanker";
@@ -20,7 +21,7 @@ import {
 } from "@/lib/preloadedCatalog";
 import { buildCourseSourceUrl, createLesson, listLessons } from "@/lib/storage";
 import { tokenizeText } from "@/lib/tokenizer";
-import { Lesson, VocabItem } from "@/lib/types";
+import { Lesson, UILocale, VocabItem } from "@/lib/types";
 
 type SourceKind = "all" | "news" | "stories" | "culture_food" | "wiki";
 
@@ -54,7 +55,9 @@ interface SmartRecommendViewProps {
   circleCourses?: CircleCourseRecord[];
   vocabMap: Record<string, VocabItem>;
   t: UIStrings;
-  isZh: boolean;
+  uiLocale?: UILocale;
+  /** @deprecated Pass uiLocale instead */
+  isZh?: boolean;
   levelRange?: LevelRange;
   difficultyZone: DifficultyZoneId;
   customRange: { min: number; max: number };
@@ -97,6 +100,7 @@ export function SmartRecommendView({
   circleCourses = [],
   vocabMap,
   t,
+  uiLocale,
   isZh,
   levelRange = [0, 5],
   difficultyZone,
@@ -105,6 +109,9 @@ export function SmartRecommendView({
   onChangeCustomRange,
 }: SmartRecommendViewProps) {
   const router = useRouter();
+  const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
+  const isZhLocale = resolvedLocale.startsWith("zh");
+  const s = getShelfStrings(resolvedLocale);
   const [kindFilter, setKindFilter] = useState<SourceKind>("all");
 
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
@@ -189,7 +196,7 @@ export function SmartRecommendView({
           title,
           subtitle: cc.uploader_name || cc.author,
           kind: "stories",
-          kindLabel: isZh ? "私密书社专属" : "Circle Exclusive",
+          kindLabel: s.smartCircleExclusive,
           isCircle: true,
           tags: cc.tags,
           content: ch.content,
@@ -223,7 +230,7 @@ export function SmartRecommendView({
 
     return items;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLang.code, activeLang.bcp47, activeLang.nativeName, lessons, circleCourses, isZh, vocabMap, t, catalogVersion]);
+  }, [activeLang.code, activeLang.bcp47, activeLang.nativeName, lessons, circleCourses, s.smartCircleExclusive, vocabMap, t, catalogVersion]);
 
   const filteredAndRanked = useMemo(() => {
     const byRange = candidates.filter((c) => isWithinLevelRange(c.shortLevel, levelRange));
@@ -296,15 +303,11 @@ export function SmartRecommendView({
           </h1>
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold tabular-nums">
             <Sparkles className="w-3.5 h-3.5" />
-            {isZh
-              ? `全站共 ${matchedCount} 篇落在 ${minPct}%–${maxPct}% 目标区间`
-              : `${matchedCount} items in ${minPct}%–${maxPct}% target zone`}
+            {s.smartMatchedBadge(matchedCount, minPct, maxPct)}
           </span>
         </div>
         <p className="text-xs text-stone-500">
-          {isZh
-            ? "综合扫描全站新闻、故事课程、美食人文与维基百科，按你的实时词库计算「蓝词 + 学习中」合计生词率并推荐最趁手的精读材料。"
-            : "Scans news, graded stories, culture & Wikipedia across the library, ranking every article by your live total unknown rate (Blue + Learning)."}
+          {s.smartDesc}
         </p>
       </div>
 
@@ -322,7 +325,7 @@ export function SmartRecommendView({
                   : "bg-white border border-stone-200/80 text-stone-600 hover:text-stone-950"
               }`}
             >
-              {isZh ? preset.labelZh : preset.label}
+              {isZhLocale ? preset.labelZh : preset.label}
             </button>
           ))}
           <button
@@ -334,7 +337,7 @@ export function SmartRecommendView({
                 : "bg-white border border-stone-200/80 text-stone-600 hover:text-stone-950"
             }`}
           >
-            {isZh ? "自定义区间" : "Custom"}
+            {s.forYouCustomRange}
           </button>
 
           {difficultyZone === "custom" && (
@@ -427,7 +430,7 @@ export function SmartRecommendView({
                 </span>
                 {isMatch && (
                   <span className="relative z-10 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-semibold">
-                    {isZh ? "最佳匹配" : "Best Match"}
+                    {s.smartBestMatch}
                   </span>
                 )}
               </div>
@@ -459,7 +462,7 @@ export function SmartRecommendView({
                           : "bg-stone-100 text-stone-800"
                       }`}
                     >
-                      {isZh ? `合计 ${item.unknownTotalPct}%` : `Total ${item.unknownTotalPct}%`}
+                      {s.badgeTotalShort(item.unknownTotalPct)}
                     </span>
                   </div>
                   <span className="inline-flex items-center gap-1 text-stone-400">
