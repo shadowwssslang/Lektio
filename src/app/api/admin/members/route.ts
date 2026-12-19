@@ -1,0 +1,181 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { getRequestAuthContext } from "@/lib/supabase/server";
+
+function generateReadablePassword(): string {
+  const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+  let out = "Lk";
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function getServiceClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return null;
+  return createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
+async function syncUsersIntoAdminCircles(
+  adminClient: SupabaseClient,
+  adminUserId: string,
+  users: Array<{ id: string; display_name: string }>
+): Promise<number> {
+  const { data: circles } = await adminClient
+    .from("circles")
+    .select("id")
+    .eq("owner_id", adminUserId);
+
+  const circleIds = (circles as Array<{ id: string }> | null)?.map((c) => c.id) ?? [];
+  if (circleIds.length === 0 || users.length === 0) return 0;
+
+  const rows: Array<{
+    circle_id: string;
+    user_id: string;
+    display_name: string;
+    role: "member";
+  }> = [];
+
+  for (const cid of circleIds) {
+    for (const u of users) {
+      if (u.id === adminUserId) continue;
+      rows.push({
+        circle_id: cid,
+        user_id: u.id,
+        display_name: u.display_name || "Member",
+        role: "member",
+      });
+    }
+  }
+
+  if (rows.length === 0) return 0;
+  const { error } = await adminClient
+    .from("circle_members")
+    .upsert(rows as never, { onConflict: "circle_id,user_id", ignoreDuplicates: true });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+  return rows.length;
+}
+
+export async function POST(req: NextRequest) {
+  const auth = await getRequestAuthContext(req);
+  if (!auth) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { data: callerProfile } = await auth.supabase
+    .from("user_profiles")
+    .select("role")
+    .eq("id", auth.userId)
+    .maybeSingle();
+
+  if (callerProfile?.role !== "admin") {
+    return NextResponse.json({ error: "Forbidden: admin only" }, { status: 403 });
+  }
+
+  const adminClient = getServiceClient();
+  if (!adminClient) {
+    return NextResponse.json(
+      {
+        error: "MISSING_SERVICE_ROLE_KEY",
+        message:
+          "服务端尚未配置 SUPABASE_SERVICE_ROLE_KEY。请在 .env.local 中添加该密钥并重启本地服务。",
+      },
+      { status: 503 }
+    );
+  }
+
+  let body: {
+    action?: string;
+    email?: string;
+    displayName?: string;
+    password?: string;
+  };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  if (body.action === "sync_existing") {
+    try {
+      const { data: allProfiles, error: profErr } = await adminClient
+        .from("user_profiles")
+        .select("id, display_name, email");
+      if (profErr) throw new Error(profErr.message);
+
+      const list = ((allProfiles as Array<{ id: string; display_name: string; email: string }>) ||
+        []).map((p) => ({
+        id: p.id,
+        display_name: p.display_name || p.email?.split("@")[0] || "Member",
+      }));
+
+      const synced = await syncUsersIntoAdminCircles(adminClient, auth.userId, list);
+      return NextResponse.json({ ok: true, syncedCount: synced, totalMembers: list.length });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Sync failed" },
+        { status: 500 }
+      );
+    }
+  }
+
+  if (body.action === "create_and_add") {
+    const email = (body.email || "").trim().toLowerCase();
+    if (!email || !email.includes("@")) {
+      return NextResponse.json({ error: "请输入有效的朋友邮箱地址。" }, { status: 400 });
+    }
+    const displayName = (body.displayName || "").trim() || email.split("@")[0];
+    const password = (body.password || "").trim() || generateReadablePassword();
+    if (password.length < 6) {
+      return NextResponse.json({ error: "初始密码至少 6 位。" }, { status: 400 });
+    }
+
+    const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: {
+        display_name: displayName,
+        ui_locale: "zh-CN",
+        active_target_lang: "en",
+        invited_by_code: "ADMIN-DIRECT",
+      },
+    });
+
+    if (createErr || !created.user) {
+      return NextResponse.json(
+        { error: createErr?.message || "创建账号失败（该邮箱可能已注册）。" },
+        { status: 400 }
+      );
+    }
+
+    let synced = 0;
+    try {
+      synced = await syncUsersIntoAdminCircles(adminClient, auth.userId, [
+        { id: created.user.id, display_name: displayName },
+      ]);
+    } catch {
+      // Non-fatal if circles table hasn't been initialized yet
+    }
+
+    return NextResponse.json({
+      ok: true,
+      user: {
+        id: created.user.id,
+        email,
+        displayName,
+        password,
+        syncedCircles: synced,
+      },
+    });
+  }
+
+  return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
+}

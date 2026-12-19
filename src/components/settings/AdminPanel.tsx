@@ -1,7 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, KeyRound, Link2, Plus, RefreshCw, Shield, Users } from "lucide-react";
+import {
+  Check,
+  Copy,
+  KeyRound,
+  Link2,
+  Plus,
+  RefreshCw,
+  Shield,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { UserProfile } from "@/lib/types";
 
@@ -23,6 +33,12 @@ interface MemberRow {
   created_at: string;
 }
 
+interface CreatedMemberCredential {
+  email: string;
+  displayName: string;
+  password: string;
+}
+
 interface AdminPanelProps {
   profile: UserProfile;
   isZh: boolean;
@@ -42,7 +58,17 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
+  // 1-click direct add friend state
+  const [friendEmail, setFriendEmail] = useState("");
+  const [friendName, setFriendName] = useState("");
+  const [addingFriend, setAddingFriend] = useState(false);
+  const [createdCred, setCreatedCred] = useState<CreatedMemberCredential | null>(null);
+  const [copiedCred, setCopiedCred] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
+
+  // Invite code management state
   const [newCode, setNewCode] = useState(() => generateRandomCode());
   const [newMaxUses, setNewMaxUses] = useState("10");
   const [newNote, setNewNote] = useState("");
@@ -89,6 +115,87 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  async function callAdminMembersApi(payload: Record<string, unknown>) {
+    const supabase = getSupabaseBrowserClient();
+    const { data: sessionData } = supabase
+      ? await supabase.auth.getSession()
+      : { data: { session: null } };
+    const token = sessionData.session?.access_token;
+
+    const res = await fetch("/api/admin/members", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.message || json.error || "Request failed");
+    }
+    return json;
+  }
+
+  async function handleDirectAddFriend(e: React.FormEvent) {
+    e.preventDefault();
+    if (!friendEmail.trim()) return;
+    setAddingFriend(true);
+    setError("");
+    setNotice("");
+    setCreatedCred(null);
+    try {
+      const json = await callAdminMembersApi({
+        action: "create_and_add",
+        email: friendEmail.trim(),
+        displayName: friendName.trim(),
+      });
+      if (json.user) {
+        setCreatedCred({
+          email: json.user.email,
+          displayName: json.user.displayName,
+          password: json.user.password,
+        });
+      }
+      setFriendEmail("");
+      setFriendName("");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to add friend");
+    } finally {
+      setAddingFriend(false);
+    }
+  }
+
+  async function handleSyncExistingMembers() {
+    setSyncingAll(true);
+    setError("");
+    setNotice("");
+    try {
+      const json = await callAdminMembersApi({ action: "sync_existing" });
+      setNotice(
+        isZh
+          ? `已将全站 ${json.totalMembers ?? members.length} 位成员同步接入共享书库，他们登录即可直接看到全部共享书。`
+          : `Synced all ${json.totalMembers ?? members.length} members into the shared library.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sync failed");
+    } finally {
+      setSyncingAll(false);
+    }
+  }
+
+  function handleCopyCreatedCredential() {
+    if (!createdCred || typeof navigator === "undefined" || !navigator.clipboard) return;
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const text = isZh
+      ? `Lektio 共享书库账号已帮你建好，直接登录即可看书：\n网址：${origin}\n邮箱：${createdCred.email}\n初始密码：${createdCred.password}`
+      : `Your Lektio shared library account is ready:\nURL: ${origin}\nEmail: ${createdCred.email}\nPassword: ${createdCred.password}`;
+    navigator.clipboard.writeText(text).catch(() => {});
+    setCopiedCred(true);
+    setTimeout(() => setCopiedCred(false), 2000);
+  }
 
   async function handleCreateCode(e: React.FormEvent) {
     e.preventDefault();
@@ -152,7 +259,13 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
   }
 
   function handleCopyLink(code: string) {
-    if (typeof window === "undefined" || typeof navigator === "undefined" || !navigator.clipboard) return;
+    if (
+      typeof window === "undefined" ||
+      typeof navigator === "undefined" ||
+      !navigator.clipboard
+    ) {
+      return;
+    }
     const url = `${window.location.origin}/?invite=${encodeURIComponent(code)}`;
     navigator.clipboard.writeText(url).catch(() => {});
     setCopiedLink(code);
@@ -165,21 +278,21 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
 
   return (
     <div className="space-y-5">
-      {/* Header & Create Invite Code */}
-      <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-5">
+      {/* Section 1: 1-Click Direct Add Friend (Zero Signup Friction) */}
+      <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-700">
-              <Shield className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-xl bg-stone-900 flex items-center justify-center text-white shrink-0">
+              <UserPlus className="w-4 h-4" />
             </div>
             <div>
               <h2 className="font-serif text-xl font-semibold text-stone-950">
-                {isZh ? "邀请码与站点管理" : "Invite Codes & Site Admin"}
+                {isZh ? "一键拉朋友进书库（免注册）" : "Add Friend Directly (No Signup)"}
               </h2>
               <p className="text-xs text-stone-500">
                 {isZh
-                  ? "新成员凭邀请码注册后自动共享全站书库，个人词库与阅读进度各自隔离。"
-                  : "New members sign up with an invite code to share the library while keeping personal vocab isolated."}
+                  ? "输入朋友邮箱直接生成已激活账号并拉入共享书库，把账号密码丢给他即可秒登。"
+                  : "Create an activated account and add them to the shared library in one click."}
               </p>
             </div>
           </div>
@@ -187,7 +300,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
             type="button"
             onClick={() => void loadData()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition cursor-pointer shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             {isZh ? "刷新" : "Refresh"}
@@ -200,7 +313,164 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
           </div>
         )}
 
-        <form onSubmit={handleCreateCode} className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
+        {notice && (
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+            {notice}
+          </div>
+        )}
+
+        <form onSubmit={handleDirectAddFriend} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div className="sm:col-span-5">
+            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+              {isZh ? "朋友邮箱" : "Friend's Email"}
+            </label>
+            <input
+              type="email"
+              required
+              value={friendEmail}
+              onChange={(e) => setFriendEmail(e.target.value)}
+              placeholder="friend@example.com"
+              className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3 py-2 text-xs text-stone-900 focus:outline-none focus:border-stone-400"
+            />
+          </div>
+          <div className="sm:col-span-4">
+            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+              {isZh ? "昵称（可选）" : "Display Name (optional)"}
+            </label>
+            <input
+              type="text"
+              value={friendName}
+              onChange={(e) => setFriendName(e.target.value)}
+              placeholder={isZh ? "例如：小明" : "e.g. Alex"}
+              className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3 py-2 text-xs text-stone-900 focus:outline-none focus:border-stone-400"
+            />
+          </div>
+          <div className="sm:col-span-3 flex items-end">
+            <button
+              type="submit"
+              disabled={addingFriend}
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-stone-950 hover:bg-stone-800 disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              {addingFriend
+                ? isZh
+                  ? "正在拉入..."
+                  : "Adding..."
+                : isZh
+                  ? "一键拉入"
+                  : "Add Now"}
+            </button>
+          </div>
+        </form>
+
+        {createdCred && (
+          <div className="rounded-xl bg-emerald-50/90 border border-emerald-200 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1 text-xs text-emerald-950">
+              <p className="font-semibold">
+                {isZh
+                  ? `已为 ${createdCred.displayName} 建好账号并拉入共享书库：`
+                  : `Account ready for ${createdCred.displayName}:`}
+              </p>
+              <p className="font-mono text-[11px]">
+                {isZh ? "邮箱：" : "Email: "}
+                <strong>{createdCred.email}</strong> &nbsp;|&nbsp;{" "}
+                {isZh ? "初始密码：" : "Password: "}
+                <strong>{createdCred.password}</strong>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyCreatedCredential}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition cursor-pointer shrink-0"
+            >
+              {copiedCred ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  {isZh ? "已复制登录信息" : "Copied"}
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  {isZh ? "一键复制发给朋友" : "Copy Login Info"}
+                </>
+              )}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Section 2: Site Members + 1-Click Shared Library Sync */}
+      <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-stone-900">
+            <Users className="w-4 h-4 text-stone-500" />
+            <span>
+              {isZh ? `站点成员（${members.length}）` : `Site Members (${members.length})`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleSyncExistingMembers()}
+            disabled={syncingAll}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 disabled:opacity-60 text-xs font-semibold text-stone-800 transition cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncingAll ? "animate-spin" : ""}`} />
+            {isZh ? "一键全员同步共享书库" : "Sync All to Shared Library"}
+          </button>
+        </div>
+
+        <div className="divide-y divide-stone-100 border border-stone-200/80 rounded-xl overflow-hidden">
+          {members.map((m) => (
+            <div
+              key={m.id}
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs bg-white"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="font-semibold text-stone-900 truncate">
+                  {m.display_name || m.email || "User"}
+                </span>
+                {m.email && <span className="text-stone-400 truncate">{m.email}</span>}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {m.invited_by_code && (
+                  <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-stone-100 text-stone-600">
+                    {m.invited_by_code}
+                  </span>
+                )}
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                    m.role === "admin"
+                      ? "bg-stone-900 text-white"
+                      : "bg-stone-100 text-stone-600"
+                  }`}
+                >
+                  {m.role}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Section 3: Invite Codes (Optional Self-Signup Links) */}
+      <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-5">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-700">
+            <Shield className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-stone-950">
+              {isZh ? "自助注册邀请码（备用）" : "Self-Signup Invite Codes"}
+            </h3>
+            <p className="text-xs text-stone-500">
+              {isZh
+                ? "也可发邀请链接让朋友自行填写邮箱密码注册。"
+                : "Optionally share an invite link for friends to register themselves."}
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleCreateCode} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-4">
             <label className="block text-[11px] font-semibold text-stone-600 mb-1">
               {isZh ? "新邀请码" : "Invite Code"}
@@ -263,8 +533,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
           </div>
         </form>
 
-        {/* Invite Codes List */}
-        <div className="space-y-2 pt-2">
+        <div className="space-y-2 pt-1">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-700">
             <KeyRound className="w-3.5 h-3.5 text-stone-500" />
             <span>
@@ -369,48 +638,6 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
               })}
             </div>
           )}
-        </div>
-      </div>
-
-      {/* Site Members */}
-      <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-semibold text-stone-900">
-          <Users className="w-4 h-4 text-stone-500" />
-          <span>
-            {isZh ? `站点成员（${members.length}）` : `Site Members (${members.length})`}
-          </span>
-        </div>
-
-        <div className="divide-y divide-stone-100 border border-stone-200/80 rounded-xl overflow-hidden">
-          {members.map((m) => (
-            <div
-              key={m.id}
-              className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs bg-white"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="font-semibold text-stone-900 truncate">
-                  {m.display_name || m.email || "User"}
-                </span>
-                {m.email && <span className="text-stone-400 truncate">{m.email}</span>}
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {m.invited_by_code && (
-                  <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-stone-100 text-stone-600">
-                    {m.invited_by_code}
-                  </span>
-                )}
-                <span
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                    m.role === "admin"
-                      ? "bg-stone-900 text-white"
-                      : "bg-stone-100 text-stone-600"
-                  }`}
-                >
-                  {m.role}
-                </span>
-              </div>
-            </div>
-          ))}
         </div>
       </div>
     </div>
