@@ -99,9 +99,26 @@ export function layer1Issue(raw: string, uiLocale: string): string | null {
 }
 
 /**
+ * Extract trailing false-friend alert like `[≠ embarrassed]` or `≠ carpet` so Layer-1
+ * sanitization never strips it away.
+ */
+function splitFalseFriendTail(text: string): { main: string; alert: string } {
+  const bracketed = text.match(/^(.*?)\s*[\[【(（]\s*(≠[^\]】)）]{1,36})\s*[\]】)）]\s*$/);
+  if (bracketed) {
+    return { main: bracketed[1].trim(), alert: `[${bracketed[2].trim()}]` };
+  }
+  const bare = text.match(/^(.*?)\s+(≠\s*[\p{L}\p{N}\s'-]{1,28})$/u);
+  if (bare) {
+    return { main: bare[1].trim(), alert: `[${bare[2].trim()}]` };
+  }
+  return { main: text, alert: "" };
+}
+
+/**
  * One-shot cleanup for Layer 1 (AI output is not retried in /api/lookup):
  * strips POS/brackets, takes the first segment before stacking punctuation,
- * removes ellipsis tails, and hard-caps Han characters at 12.
+ * removes ellipsis tails, preserves `[≠ ...]` false-friend alerts,
+ * and hard-caps Han characters at 12.
  */
 export function sanitizeLayer1Meaning(raw: string, uiLocale: string): string {
   let s = String(raw ?? "")
@@ -109,6 +126,8 @@ export function sanitizeLayer1Meaning(raw: string, uiLocale: string): string {
     .replace(/\s+/g, " ")
     .trim();
   if (!s) return "";
+  const { main, alert } = splitFalseFriendTail(s);
+  s = main;
   s = stripPosPrefix(s);
   s = stripBracketNotes(s);
   const firstSegment = s.split(/[、/|｜；;]/)[0] || s;
@@ -132,7 +151,56 @@ export function sanitizeLayer1Meaning(raw: string, uiLocale: string): string {
       s = chars.slice(0, cut).join("").trim();
     }
   }
-  return s;
+  return alert ? `${s} ${alert}`.trim() : s;
+}
+
+const EN_BRIDGE_STOPWORDS = new Set([
+  "i", "you", "he", "she", "it", "we", "they",
+  "me", "him", "her", "us", "them",
+  "my", "your", "his", "its", "our", "their",
+  "a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "by", "from",
+  "up", "out", "off", "into", "onto", "over", "under", "about", "as",
+  "is", "am", "are", "was", "were", "be", "been", "being",
+  "do", "does", "did", "have", "has", "had",
+  "will", "would", "can", "could", "may", "might", "must", "shall", "should",
+  "not", "no", "or", "and", "but", "if", "so", "that", "this", "these", "those",
+  "there", "here", "very", "more", "most", "some", "any", "all", "one", "two",
+  "self", "myself", "yourself", "himself", "herself", "itself", "ourselves", "themselves", "oneself",
+]);
+
+/**
+ * Extracts core English content words (and simple lemma candidates) from an ES/IT -> EN
+ * bridge gloss so `/api/lookup` can verify whether the user strictly KNOWS (`status = 5`)
+ * every content word in their English `user_vocab`.
+ */
+export function extractBridgeContentWords(enGloss: string): string[][] {
+  const { main } = splitFalseFriendTail(String(enGloss || "").trim());
+  const cleaned = stripBracketNotes(main)
+    .toLowerCase()
+    .replace(/[^a-z\s'-]/g, " ");
+  const words = cleaned
+    .split(/\s+/)
+    .map((w) => w.replace(/^['-]+|['-]+$/g, ""))
+    .filter((w) => w.length >= 2 && !EN_BRIDGE_STOPWORDS.has(w));
+
+  const groups: string[][] = [];
+  for (const w of words) {
+    const variants = new Set<string>([w]);
+    if (w.endsWith("ies") && w.length > 4) variants.add(`${w.slice(0, -3)}y`);
+    if (w.endsWith("es") && w.length > 3) variants.add(w.slice(0, -2));
+    if (w.endsWith("s") && !w.endsWith("ss") && w.length > 3) variants.add(w.slice(0, -1));
+    if (w.endsWith("ied") && w.length > 4) variants.add(`${w.slice(0, -3)}y`);
+    if (w.endsWith("ed") && w.length > 3) {
+      variants.add(w.slice(0, -2));
+      variants.add(w.slice(0, -1));
+    }
+    if (w.endsWith("ing") && w.length > 4) {
+      variants.add(w.slice(0, -3));
+      variants.add(`${w.slice(0, -3)}e`);
+    }
+    groups.push(Array.from(variants));
+  }
+  return groups;
 }
 
 /**

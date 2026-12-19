@@ -8,6 +8,7 @@ import {
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import {
   cleanFreeDictMeaning,
+  extractBridgeContentWords,
   normalizeEntryClass,
   sanitizeLayer1Meaning,
   scrubInternalTerms,
@@ -22,6 +23,37 @@ import {
 } from "@/lib/supabase/server";
 
 export const maxDuration = 30;
+
+/**
+ * ES/IT -> EN Dynamic Bridge guard (V3.4):
+ * Strictly checks ONLY Known (`status = 5`) entries in the signed-in user's English `user_vocab`.
+ * Returns true only when every core English content word in `enBridge` is confirmed Known (`status = 5`).
+ */
+async function isEnglishBridgeKnown(
+  ctx: RequestAuthContext | null,
+  enBridge: string
+): Promise<boolean> {
+  if (!ctx?.userId || !enBridge.trim()) return false;
+  const groups = extractBridgeContentWords(enBridge);
+  if (groups.length === 0) return true;
+  const candidates = Array.from(new Set(groups.flat()));
+  try {
+    const { data, error } = await ctx.supabase
+      .from("user_vocab")
+      .select("normalized_term")
+      .eq("user_id", ctx.userId)
+      .eq("language_code", "en")
+      .eq("status", 5)
+      .in("normalized_term", candidates);
+    if (error || !Array.isArray(data)) return false;
+    const knownSet = new Set(
+      data.map((r: { normalized_term?: string }) => String(r.normalized_term || "").toLowerCase())
+    );
+    return groups.every((variants) => variants.some((v) => knownSet.has(v)));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Lookup latency budget.
@@ -655,7 +687,7 @@ export async function POST(req: NextRequest) {
         ? ""
         : ` HARD RULES (override the template if it conflicts): (1) Never use grammar jargon in any field (e.g. 冠词, 人称变位, 时态, 虚拟式, 分词, 词性, article, conjugation, subjunctive, part of speech). (2) If you output branches, the branch marked （当前语境） MUST mean exactly the same as context_meaning; if unsure, leave core_framework and branches empty.${
             isBeginnerTrack
-              ? " (3) The target language is Spanish/Italian (beginner track): context_meaning MUST be ultra-simple English only (<=150 chars, no Chinese, no target-language examples). For conjugated verbs include the English subject and natural tense, e.g. hablan -> 'they speak'. Leave core_framework, branches and extra_note empty."
+              ? ` (3) The target language is Spanish/Italian (beginner track): return BOTH "en_bridge" (ultra-simple natural English <=120 chars, including subject/object for verbs & enclitics like hablan -> "they speak", dármelo -> "give it to me", dimmelo -> "tell me it", plus "[≠ false_friend]" when applicable) AND "context_meaning" (concise ${uiLangName} fallback, 2-8 Han chars if Chinese, also keeping "[≠ false_friend]" when applicable). Leave core_framework, branches and extra_note empty.`
               : ""
           }`;
       const systemRule =
@@ -693,9 +725,9 @@ export async function POST(req: NextRequest) {
         const entryClass = normalizeEntryClass(parsed.entry_class);
         const isSkip = Boolean(parsed.skip) || entryClass === "L";
         const rawContextMeaning = String(parsed.context_meaning || parsed.meaning || "").trim();
-        const contextMeaning = isBeginnerTrack
-          ? scrubInternalTerms(rawContextMeaning).slice(0, 150)
-          : sanitizeLayer1Meaning(rawContextMeaning, uiLocale) || scrubInternalTerms(rawContextMeaning);
+        const rawEnBridge = scrubInternalTerms(String(parsed.en_bridge || "").trim()).slice(0, 150);
+        const sanitizedNativeMeaning =
+          sanitizeLayer1Meaning(rawContextMeaning, uiLocale) || scrubInternalTerms(rawContextMeaning);
         const isSimpleClass = entryClass === "A";
         const coreFramework = isSimpleClass
           ? ""
@@ -717,19 +749,31 @@ export async function POST(req: NextRequest) {
             ? ""
             : extraNoteRaw;
         if (isBeginnerTrack) {
+          // ES/IT -> EN Dynamic Bridge: use English gloss ONLY when UI is English OR every core
+          // content word in `en_bridge` is strictly Known (`status = 5`) in the user's EN vocab.
+          let beginnerMeaning = sanitizedNativeMeaning;
+          if (rawEnBridge) {
+            const useEnBridge =
+              uiLocale.toLowerCase().startsWith("en") ||
+              (await withBudget(isEnglishBridgeKnown(ctx, rawEnBridge), false, 800));
+            if (useEnBridge || !sanitizedNativeMeaning) {
+              beginnerMeaning = rawEnBridge;
+            }
+          }
           return {
             entry_class: entryClass ?? undefined,
             skip: isSkip,
             phonetic: String(parsed.phonetic || ""),
-            meaning: contextMeaning,
+            meaning: beginnerMeaning,
             grammarNote: "",
-            context_meaning: contextMeaning,
+            context_meaning: beginnerMeaning,
             core_framework: "",
             branches: [],
             extra_note: "",
             source: "ai",
           };
         }
+        const contextMeaning = sanitizedNativeMeaning;
         const structuredNote =
           coreFramework || branches.length > 0
             ? formatFrameworkNote(coreFramework, branches, extraNote)
@@ -764,7 +808,11 @@ export async function POST(req: NextRequest) {
       const phoneticOut = aiRes.phonetic || dictOutcome.phonetic || "";
 
       // Persist successful AI explanations into shared lookup_cache (fast path reads it later).
-      if (!aiRes.skip && (skippedMeaning || grammarNoteOut)) {
+      // Skip shared cache for ES/IT dynamic-bridge lookups on non-EN UI locales so a user's
+      // personal Known (status = 5) EN bridge never leaks to users who don't know those EN words.
+      const isDynamicBridgeTrack =
+        (shortLang === "es" || shortLang === "it") && !uiLocale.toLowerCase().startsWith("en");
+      if (!aiRes.skip && !isDynamicBridgeTrack && (skippedMeaning || grammarNoteOut)) {
         await withBudget(
           getAuthCtx().then((authCtx) =>
             writeLookupCacheRow(authCtx, {

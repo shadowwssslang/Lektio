@@ -45,6 +45,31 @@ export function isNumericOnlyTerm(normalized: string): boolean {
 }
 
 /**
+ * Italian & French apostrophe elision prefixes (e.g. l'amico, dell'uomo, un'idea, c'è, j'ai).
+ * Splitting the elided prefix keeps the content stem independently clickable and matchable
+ * against user_vocab, while preserving exact original characters with zero extra spacing.
+ * English contractions (don't, it's, you're) are never touched.
+ */
+const ELISION_PREFIX_RE =
+  /^((?:dell|all|nell|sull|dall|coll|pell|quelqu|jusqu|lorsqu|puisqu|presqu|aujourd|un|gl|qu|l|d|c|j|n|s|m|t)['’])(\p{L}+.*)$/iu;
+
+export function splitElidedWordSegment(
+  segment: string,
+  bcp47: string
+): { text: string; isElisionPrefix: boolean }[] {
+  const shortLang = (bcp47 || "").split("-")[0].toLowerCase();
+  if (shortLang !== "it" && shortLang !== "fr") {
+    return [{ text: segment, isElisionPrefix: false }];
+  }
+  const m = segment.match(ELISION_PREFIX_RE);
+  if (!m) return [{ text: segment, isElisionPrefix: false }];
+  return [
+    { text: m[1], isElisionPrefix: true },
+    { text: m[2], isElisionPrefix: false },
+  ];
+}
+
+/**
  * Splits any language text into sentences and word-like tokens using standard Intl.Segmenter.
  * Works for space-delimited (EN/FR/ES/DE/RU/AR) and non-space languages (JA/ZH/TH).
  */
@@ -85,17 +110,28 @@ export function tokenizeText(text: string, bcp47: string): SentenceBlock[] {
     const tokens: WordToken[] = [];
     if (wordSegmenter) {
       for (const seg of wordSegmenter.segment(sentenceText)) {
-        const normalized = seg.isWordLike ? normalizeTerm(seg.segment) : "";
-        tokens.push({
-          text: seg.segment,
-          normalized,
-          isWordLike: Boolean(
-            seg.isWordLike &&
-              normalized.length > 0 &&
-              !isNumericOnlyTerm(normalized)
-          ),
-          sentenceIndex,
-        });
+        if (seg.isWordLike) {
+          for (const piece of splitElidedWordSegment(seg.segment, bcp47)) {
+            const normalized = piece.isElisionPrefix ? "" : normalizeTerm(piece.text);
+            tokens.push({
+              text: piece.text,
+              normalized,
+              isWordLike: Boolean(
+                !piece.isElisionPrefix &&
+                  normalized.length > 0 &&
+                  !isNumericOnlyTerm(normalized)
+              ),
+              sentenceIndex,
+            });
+          }
+        } else {
+          tokens.push({
+            text: seg.segment,
+            normalized: "",
+            isWordLike: false,
+            sentenceIndex,
+          });
+        }
       }
     } else {
       const parts = sentenceText.split(/(\s+)/);

@@ -140,7 +140,7 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 
 【绝对零噪点铁律】
 1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（冠词、人称变位、时态、虚拟式、分词、不定式、阴阳性、词性、从句等）。
 2. 第一层 context_meaning 若为中文：严格 2–8 个汉字（硬上限 12 字），只给当前句最精准直白的 1 个意思；严禁出现 、 / | ； ; () 括号、音标或省略号。
-3. 若目标语言为西班牙语(es)或意大利语(it)（入门轨）：context_meaning 一律写成秒懂的极简英文（≤120 英文字符），动词变位必须带英文主语与自然时态（如 hablan → "they speak"），假朋友末尾加 "[≠ 易混英文]"；不得使用中文；core_framework/branches/extra_note 全部留空。
+3. 若目标语言为西班牙语(es)或意大利语(it)（入门轨）：同时返回 "en_bridge"（极简自然英文，≤120字符，如 hablan → "they speak"、dármelo → "give it to me"、dimmelo → "tell me it"、levantarse → "get up"，假朋友末尾加 "[≠ 易混英文]" 如 embarazada → "pregnant [≠ embarrassed]"、parenti → "relatives [≠ parents]"）和 "context_meaning"（2–8字中文兜底，假朋友同样保留 "[≠ 易混英文]"）；core_framework/branches/extra_note 全部留空；严禁任何语法术语。
 4. 自洽铁律：branches 中标“（当前语境）”的那一条必须与 context_meaning 意思一致；否则宁可把 core_framework 与 branches 留空。
 
 【第二层：core_framework + branches（仅 B/C/D/E/F 类填写；A/L 类一律留空）】
