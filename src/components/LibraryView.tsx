@@ -361,12 +361,16 @@ export default function LibraryView({
       })();
 
       const vocabTask = (async () => {
-        const vMap = await getVocabMap(profile.id, profile.active_target_lang);
-        if (!active) return;
-        latestVocab = vMap;
-        setVocabMap(vMap);
-        if (latestLessons) {
-          writeLibrarySnapshot(profile.id, profile.active_target_lang, latestLessons, vMap);
+        try {
+          const vMap = await getVocabMap(profile.id, profile.active_target_lang);
+          if (!active) return;
+          latestVocab = vMap;
+          setVocabMap(vMap);
+          if (latestLessons) {
+            writeLibrarySnapshot(profile.id, profile.active_target_lang, latestLessons, vMap);
+          }
+        } catch {
+          // Ignore transient auth-race or network errors (e.g. stale cached profile before sign-in redirect)
         }
       })();
 

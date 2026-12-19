@@ -792,6 +792,11 @@ export async function getVocabMap(
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return map;
+
     const PAGE = 1000;
     // Fast count query first so we can fetch all pages concurrently (6x faster for 14k+ vocab!)
     const { count, error: countErr } = await supabase
@@ -800,7 +805,10 @@ export async function getVocabMap(
       .eq("user_id", userId)
       .eq("language_code", languageCode);
 
-    if (countErr) throw new Error(countErr.message);
+    if (countErr) {
+      if (countErr.code === "42501" || /permission denied/i.test(countErr.message)) return map;
+      throw new Error(countErr.message);
+    }
     const total = count ?? 0;
     if (total === 0) return map;
 
@@ -826,7 +834,10 @@ export async function getVocabMap(
         )
       );
       for (const res of results) {
-        if (res.error) throw new Error(res.error.message);
+        if (res.error) {
+          if (res.error.code === "42501" || /permission denied/i.test(res.error.message)) return map;
+          throw new Error(res.error.message);
+        }
         if (res.data) {
           for (const row of res.data as VocabItem[]) {
             map[row.normalized_term] = row;
