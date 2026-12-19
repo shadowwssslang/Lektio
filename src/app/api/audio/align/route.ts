@@ -181,7 +181,14 @@ export async function POST(request: NextRequest) {
       timestamps: generated.timestamps,
     });
   } catch (err) {
-    const execErr = err as { stderr?: string; message?: string };
+    const execErr = err as { stderr?: string; stdout?: string; message?: string };
+    const fullLog = [
+      `[${new Date().toISOString()}] audioUrl=${audioUrl}`,
+      `MESSAGE: ${execErr?.message || ""}`,
+      `STDERR:\n${execErr?.stderr || ""}`,
+      `STDOUT:\n${execErr?.stdout || ""}`,
+    ].join("\n\n");
+    await fs.writeFile(path.join(cacheDir, "_last_error.log"), fullLog, "utf-8").catch(() => {});
     const stderrTail = (execErr?.stderr || "")
       .trim()
       .split(/\r?\n/)

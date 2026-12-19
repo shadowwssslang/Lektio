@@ -141,38 +141,45 @@ def transcribe_words(
 
     last_err: Exception | None = None
     for device, compute_type, model_size in attempts:
-        try:
-            model = WhisperModel(model_size, device=device, compute_type=compute_type)
-            segments, info = model.transcribe(
-                local_audio,
-                language=whisper_lang,
-                word_timestamps=True,
-                vad_filter=True,
-                condition_on_previous_text=False,
-                beam_size=1 if device == "cpu" else 3,
-            )
+        for hf_endpoint in (os.environ.get("HF_ENDPOINT"), "https://hf-mirror.com"):
+            try:
+                if hf_endpoint:
+                    os.environ["HF_ENDPOINT"] = hf_endpoint
+                model = WhisperModel(model_size, device=device, compute_type=compute_type)
+                segments, info = model.transcribe(
+                    local_audio,
+                    language=whisper_lang,
+                    word_timestamps=True,
+                    vad_filter=True,
+                    condition_on_previous_text=False,
+                    beam_size=1 if device == "cpu" else 3,
+                )
 
-            hyp_words: list[tuple[str, float, float]] = []
-            max_end = 0.0
-            for seg in segments:
-                if seg.end and seg.end > max_end:
-                    max_end = float(seg.end)
-                if not seg.words:
-                    continue
-                for w in seg.words:
-                    w_start = float(w.start) if w.start is not None else float(seg.start or 0.0)
-                    w_end = float(w.end) if w.end is not None else w_start
-                    if w_end > max_end:
-                        max_end = w_end
-                    for tok in tokenize_text(w.word or ""):
-                        hyp_words.append((tok, w_start, w_end))
+                hyp_words: list[tuple[str, float, float]] = []
+                max_end = 0.0
+                for seg in segments:
+                    if seg.end and seg.end > max_end:
+                        max_end = float(seg.end)
+                    if not seg.words:
+                        continue
+                    for w in seg.words:
+                        w_start = float(w.start) if w.start is not None else float(seg.start or 0.0)
+                        w_end = float(w.end) if w.end is not None else w_start
+                        if w_end > max_end:
+                            max_end = w_end
+                        for tok in tokenize_text(w.word or ""):
+                            hyp_words.append((tok, w_start, w_end))
 
-            duration = float(getattr(info, "duration", 0.0) or max_end or 0.0)
-            detected_lang = str(whisper_lang or getattr(info, "language", "en") or "en")
-            return hyp_words, duration, device, model_size, detected_lang
-        except Exception as exc:
-            last_err = exc
-            continue
+                duration = float(getattr(info, "duration", 0.0) or max_end or 0.0)
+                detected_lang = str(whisper_lang or getattr(info, "language", "en") or "en")
+                return hyp_words, duration, device, model_size, detected_lang
+            except Exception as exc:
+                last_err = exc
+                err_txt = str(exc).lower()
+                if hf_endpoint == "https://hf-mirror.com" or not any(
+                    k in err_txt for k in ("huggingface", "connect", "timeout", "ssl", "proxy", "http", "url", "download")
+                ):
+                    break
 
     raise RuntimeError(f"Whisper transcription failed: {last_err}")
 
