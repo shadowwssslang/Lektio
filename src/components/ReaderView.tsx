@@ -2065,42 +2065,58 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeSentenceIdx, handleSaveStatus, playNativeTTS, seekPrimaryAudio, selectedToken, sentences, showToast, togglePrimaryAudio]);
 
-  // Auto-snap partial drag selections (e.g. "here was silenc") to full word boundaries ("there was silence")
-  function snapSelectionToWordBoundaries(selection: Selection): string {
+  // Auto-snap partial drag selections (e.g. "here was silenc ") cleanly to full word elements ("there was silence")
+  function snapSelectionToWordBoundaries(selection: Selection, scopeEl?: HTMLElement | null): string {
     if (selection.rangeCount === 0) return "";
     const raw = selection.toString();
     if (!raw.trim()) return "";
     try {
       const range = selection.getRangeAt(0).cloneRange();
+      const container = scopeEl || (range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+        ? (range.commonAncestorContainer as HTMLElement)
+        : range.commonAncestorContainer.parentElement);
+
+      // Preferred LingQ-exact path: snap cleanly to the first & last .ling-word elements touched by the drag
+      if (container) {
+        const wordEls = Array.from(container.querySelectorAll<HTMLElement>(".ling-word"));
+        const touched: HTMLElement[] = [];
+        for (const el of wordEls) {
+          if (!range.intersectsNode(el)) continue;
+          // Exclude adjacent words merely grazed at boundary offset 0 (end) or full-length (start)
+          const elRange = document.createRange();
+          elRange.selectNodeContents(el);
+          if (range.compareBoundaryPoints(Range.START_TO_END, elRange) <= 0) continue;
+          if (range.compareBoundaryPoints(Range.END_TO_START, elRange) >= 0) continue;
+          touched.push(el);
+        }
+        if (touched.length > 0) {
+          const snapped = document.createRange();
+          snapped.setStartBefore(touched[0]);
+          snapped.setEndAfter(touched[touched.length - 1]);
+          selection.removeAllRanges();
+          selection.addRange(snapped);
+          return selection
+            .toString()
+            .replace(/\s+/g, " ")
+            .replace(/^[\s.,;:!?'"()[\]{}“”‘’«»—–-]+|[\s.,;:!?'"()[\]{}“”‘’«»—–-]+$/g, "")
+            .trim();
+        }
+      }
+
+      // Fallback text-node boundary snap
       const wordCharRe = /[\p{L}\p{N}'’\-]/u;
-
-      const findWordSpan = (node: Node): HTMLElement | null => {
-        const el = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement;
-        return el ? (el.closest(".ling-word") as HTMLElement | null) : null;
-      };
-
-      // Snap start boundary backward to full word start
-      const startWord = findWordSpan(range.startContainer);
-      if (startWord) {
-        range.setStartBefore(startWord);
-      } else if (range.startContainer.nodeType === Node.TEXT_NODE) {
+      if (range.startContainer.nodeType === Node.TEXT_NODE) {
         const txt = range.startContainer.textContent || "";
         let s = range.startOffset;
         while (s > 0 && wordCharRe.test(txt[s - 1])) s -= 1;
         range.setStart(range.startContainer, s);
       }
-
-      // Snap end boundary forward to full word end
-      const endWord = findWordSpan(range.endContainer);
-      if (endWord) {
-        range.setEndAfter(endWord);
-      } else if (range.endContainer.nodeType === Node.TEXT_NODE) {
+      if (range.endContainer.nodeType === Node.TEXT_NODE) {
         const txt = range.endContainer.textContent || "";
         let e = range.endOffset;
         while (e < txt.length && wordCharRe.test(txt[e])) e += 1;
         range.setEnd(range.endContainer, e);
       }
-
       selection.removeAllRanges();
       selection.addRange(range);
     } catch {
@@ -2114,7 +2130,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   }
 
   // Detect drag-selection of multi-word phrase: auto-snap partial words & immediately show inline translation popup
-  function handleTextMouseUp(sentenceText: string, sentenceIdx: number) {
+  function handleTextMouseUp(sentenceText: string, sentenceIdx: number, scopeEl?: HTMLElement | null) {
+    if (Date.now() - lastPhraseSelectAtRef.current < 80) return;
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed) {
       setPhraseDraft(null);
@@ -2125,7 +2142,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       setPhraseDraft(null);
       return;
     }
-    const sel = snapSelectionToWordBoundaries(selection);
+    const sel = snapSelectionToWordBoundaries(selection, scopeEl);
     if (!sel || sel.length < 2 || sel.length > 240) {
       setPhraseDraft(null);
       return;
@@ -2160,6 +2177,30 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       setPhraseDraft(null);
     }
   }
+
+  const handleTextMouseUpRef = useRef(handleTextMouseUp);
+  handleTextMouseUpRef.current = handleTextMouseUp;
+
+  // Global mouseup listener: catches drags even when the mouse is released outside the sentence span or in margins
+  useEffect(() => {
+    function onDocMouseUp() {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+      const range = selection.getRangeAt(0);
+      const startEl =
+        range.startContainer.nodeType === Node.ELEMENT_NODE
+          ? (range.startContainer as HTMLElement)
+          : range.startContainer.parentElement;
+      const sentEl = startEl?.closest("[data-sentence-idx]") as HTMLElement | null;
+      if (!sentEl) return;
+      const idxAttr = sentEl.getAttribute("data-sentence-idx");
+      const sIdx = idxAttr ? Number(idxAttr) : NaN;
+      if (!Number.isInteger(sIdx) || sIdx < 0 || sIdx >= sentences.length) return;
+      handleTextMouseUpRef.current(sentences[sIdx].text, sIdx, sentEl.closest("p, [data-sentence-idx]") as HTMLElement | null);
+    }
+    document.addEventListener("mouseup", onDocMouseUp);
+    return () => document.removeEventListener("mouseup", onDocMouseUp);
+  }, [sentences]);
 
   async function handleQuickStatusCycle(item: VocabItem) {
     const nextStatus: VocabStatus = item.status >= 4 ? 5 : ((item.status + 1) as VocabStatus);
@@ -2812,7 +2853,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 {currentSentence && (
                   <div
                     dir={langConfig.rtl ? "rtl" : "ltr"}
-                    onMouseUp={() => handleTextMouseUp(currentSentence.text, currentSentence.index)}
+                    data-sentence-idx={currentSentence.index}
+                    onMouseUp={(e) => handleTextMouseUp(currentSentence.text, currentSentence.index, e.currentTarget)}
                     style={{
                       ...typographyStyle,
                       fontSize: Math.min(34, appearance.fontSize + 4),
@@ -2932,6 +2974,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                         key={`para-${group.paraIdx}`}
                         style={{ marginBottom: `${appearance.paragraphSpacing}px` }}
                         onClick={() => {
+                          if (Date.now() - lastPhraseSelectAtRef.current < 350) return;
                           if (typeof window !== "undefined" && window.getSelection()?.toString().trim()) return;
                           if (inlineAnchor || selectedToken) {
                             setInlineAnchor(null);
@@ -2966,10 +3009,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                             return (
                               <span
                                 key={s.index}
+                                data-sentence-idx={s.index}
                                 ref={(el) => {
                                   sentenceRefs.current[s.index] = el as HTMLParagraphElement | null;
                                 }}
-                                onMouseUp={() => handleTextMouseUp(s.text, s.index)}
+                                onMouseUp={(e) => handleTextMouseUp(s.text, s.index, e.currentTarget.parentElement)}
                               >
                                 {renderSentenceTokens(s)}
                                 {sIdx < group.items.length - 1 ? " " : ""}
@@ -3002,10 +3046,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                         className="break-inside-avoid"
                       >
                         <p
+                          data-sentence-idx={s.index}
                           ref={(el) => {
                             sentenceRefs.current[s.index] = el;
                           }}
                           onClick={() => {
+                            if (Date.now() - lastPhraseSelectAtRef.current < 350) return;
                             if (typeof window !== "undefined" && window.getSelection()?.toString().trim()) return;
                             if (inlineAnchor || selectedToken) {
                               setInlineAnchor(null);
@@ -3014,7 +3060,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                             }
                             jumpToSentence(s.index, true);
                           }}
-                          onMouseUp={() => handleTextMouseUp(s.text, s.index)}
+                          onMouseUp={(e) => handleTextMouseUp(s.text, s.index, e.currentTarget)}
                           className={`group relative rounded-xl px-3 -mx-3 py-2 transition-colors duration-200 ease-out cursor-pointer ${
                             isPlaying || isFocused ? theme.focusParagraphBg : "hover:bg-black/[0.025]"
                           }`}
