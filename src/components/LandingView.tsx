@@ -11,6 +11,7 @@ import {
   Plus,
   Volume2,
 } from "lucide-react";
+import LandingScienceLabs from "@/components/LandingScienceLabs";
 import { UI_LOCALES } from "@/lib/languages";
 import { UILocale } from "@/lib/types";
 
@@ -24,7 +25,7 @@ interface InteractiveToken {
   text: string;
   glossZh: string;
   glossEn: string;
-  initialStatus: 0 | 1 | 2; // 0 = new (blue), 1 = learning (warm yellow/amber), 2 = known
+  initialStatus: 0 | 1 | 2; // 0 = new (blue), 1 = learning (warm yellow), 2 = known
 }
 
 const SPECIMEN_TOKENS: InteractiveToken[] = [
@@ -74,13 +75,6 @@ interface LandingCopy {
   specimenTitle: string;
   specimenHint: string;
   specimenStatus: [string, string, string];
-  scienceKicker: string;
-  scienceHeading: string;
-  scienceIntro: string;
-  evidenceTitle: string;
-  evidenceItems: { stat: string; unit: string; title: string; body: string }[];
-  mindsetTitle: string;
-  mindsetItems: { keyword: string; title: string; body: string }[];
   libraryKicker: string;
   libraryHeading: string;
   librarySub: string;
@@ -132,49 +126,6 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     specimenTitle: "点词试试看 · 实时生词率",
     specimenHint: "点击高亮词切换熟悉度（支持自定义配色）",
     specimenStatus: ["新词", "学习中", "已掌握"],
-    scienceKicker: "HOW WE LEARN · 我们是怎么学习的",
-    scienceHeading: "语言不是靠背规则考出来的，而是在足够多的真实语境里，自然长出来的。",
-    scienceIntro:
-      "Lektio 基于二语习得核心的「可理解输入（i+1）」原则：持续看、听那些略高于当前水平却真正吸引你的内容，大脑会自动完成词汇与语感的生长。",
-    evidenceTitle: "三条核心研究依据",
-    evidenceItems: [
-      {
-        stat: "10–30+",
-        unit: "次自然相遇",
-        title: "词汇靠复现内化，而非孤立背诵",
-        body: "一个生词通常要在不同真实句子里遇见几十次才会变成直觉。故事里的每一次重逢，都在悄悄替你加固记忆。",
-      },
-      {
-        stat: "5%–10%",
-        unit: "舒适生词区",
-        title: "刚好能懂，吸收才最快",
-        body: "生词太多寸步难行，太少原地踏步。通过实时生词率与词义熟悉度渐变标记，让你始终待在「顺畅又能涨词」的黄金区间。",
-      },
-      {
-        stat: "听 + 读",
-        unit: "双通道同步",
-        title: "把声音韵律和拼写直接焊在一起",
-        body: "边听母语原声边看逐句对齐文本，同时拉升听力辨识度与阅读速度，绕开「看得懂却听不懂」的困局。",
-      },
-    ],
-    mindsetTitle: "比工具更重要的三条心法",
-    mindsetItems: [
-      {
-        keyword: "耐心",
-        title: "允许前期的「模糊感」",
-        body: "不必第一遍就拆清每个词的语法。允许 10% 的模糊，顺着故事往下读，大脑会在后续相遇中自己补齐拼图。",
-      },
-      {
-        keyword: "坚持",
-        title: "每天 20–60 分钟，胜过周末突击",
-        body: "稳定的日常复利远胜偶尔苦学四小时。语言是神经回路的长期重塑，节奏比爆发力更重要。",
-      },
-      {
-        keyword: "热爱",
-        title: "只读你真正想看的内容",
-        body: "枯燥教材会迅速耗尽意志力。当你沉浸在真正喜欢的短片、播客或小说里，忘记自己在「学习」时，习得反而最快。",
-      },
-    ],
     libraryKicker: "MULTIMEDIA LIBRARY · 多媒介进阶书房",
     libraryHeading: "按阶段切换媒介，而不是硬啃同一张书单。",
     librarySub:
@@ -264,49 +215,6 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     specimenTitle: "點詞試試看 · 即時生詞率",
     specimenHint: "點擊高亮詞切換熟悉度（支援自訂配色）",
     specimenStatus: ["新詞", "學習中", "已掌握"],
-    scienceKicker: "HOW WE LEARN · 我們是怎麼學習的",
-    scienceHeading: "語言不是靠背規則考出來的，而是在足夠多的真實語境裡，自然長出來的。",
-    scienceIntro:
-      "Lektio 基於二語習得核心的「可理解輸入（i+1）」原則：持續看、聽那些略高於當前程度卻真正吸引你的內容，大腦會自動完成詞彙與語感的生長。",
-    evidenceTitle: "三條核心研究依據",
-    evidenceItems: [
-      {
-        stat: "10–30+",
-        unit: "次自然相遇",
-        title: "詞彙靠復現內化，而非孤立背誦",
-        body: "一個生詞通常要在不同真實句子裡遇見幾十次才會變成直覺。故事裡的每一次重逢，都在悄悄替你加固記憶。",
-      },
-      {
-        stat: "5%–10%",
-        unit: "舒適生詞區",
-        title: "剛好能懂，吸收才最快",
-        body: "生詞太多寸步難行，太少原地踏步。透過即時生詞率與詞義熟悉度漸變標記，讓你始終待在順暢又能漲詞的黃金區間。",
-      },
-      {
-        stat: "聽 + 讀",
-        unit: "雙通道同步",
-        title: "把聲音韻律和拼寫直接焊在一起",
-        body: "邊聽母語原聲邊看逐句對齊文本，同時拉升聽力辨識度與閱讀速度，繞開「看得懂卻聽不懂」的困局。",
-      },
-    ],
-    mindsetTitle: "比工具更重要的三條心法",
-    mindsetItems: [
-      {
-        keyword: "耐心",
-        title: "允許前期的「模糊感」",
-        body: "不必第一遍就拆清每個詞的文法。允許 10% 的模糊，順著故事往下讀，大腦會在後續相遇中自己補齊拼圖。",
-      },
-      {
-        keyword: "堅持",
-        title: "每天 20–60 分鐘，勝過週末突擊",
-        body: "穩定的日常複利遠勝偶爾苦學四小時。語言是神經迴路的長期重塑，節奏比爆發力更重要。",
-      },
-      {
-        keyword: "熱愛",
-        title: "只讀你真正想看的內容",
-        body: "枯燥教材會迅速耗盡意志力。當你沉浸在真正喜歡的短片、Podcast 或小說裡，忘記自己在「學習」時，習得反而最快。",
-      },
-    ],
     libraryKicker: "MULTIMEDIA LIBRARY · 多媒介進階書房",
     libraryHeading: "按階段切換媒介，而不是硬啃同一張書單。",
     librarySub:
@@ -396,49 +304,6 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     specimenTitle: "Try clicking a word · Live unknown rate",
     specimenHint: "Click highlighted words to shift familiarity",
     specimenStatus: ["New", "Learning", "Known"],
-    scienceKicker: "HOW WE LEARN · PRINCIPLE, EVIDENCE & MINDSET",
-    scienceHeading: "Languages are not memorized like exam formulas—they grow inside real, compelling stories.",
-    scienceIntro:
-      "Lektio is built on Comprehensible Input (i+1): regularly reading and listening to authentic material just above your level—stories you genuinely care about—lets vocabulary and intuition grow naturally.",
-    evidenceTitle: "Three core research pillars",
-    evidenceItems: [
-      {
-        stat: "10–30+",
-        unit: "natural encounters",
-        title: "Words stick through context, not isolated lists",
-        body: "Second-language acquisition research shows a word needs dozens of natural encounters in varied sentences before it turns automatic.",
-      },
-      {
-        stat: "5%–10%",
-        unit: "optimal unknown zone",
-        title: "Stay in the flow where comprehension compounds",
-        body: "Too many unknown words cause friction; too few stall growth. Live unknown-word tracking and familiarity highlights keep every session in the sweet spot.",
-      },
-      {
-        stat: "Listen + Read",
-        unit: "dual-channel sync",
-        title: "Weld spoken cadence to written spelling",
-        body: "Sentence-aligned native audio bridges eye and ear together, lifting listening comprehension and reading speed at the same time.",
-      },
-    ],
-    mindsetTitle: "Three habits that matter more than any app",
-    mindsetItems: [
-      {
-        keyword: "Patience",
-        title: "Welcome early ambiguity",
-        body: "Don't dissect every grammar rule on pass one. Tolerate 10% fuzziness and keep reading—your brain fills the gaps on later encounters.",
-      },
-      {
-        keyword: "Daily",
-        title: "20–60 calm minutes beats weekend cramming",
-        body: "Steady daily repetition rewires language circuits far faster than occasional marathon sessions followed by silence.",
-      },
-      {
-        keyword: "Curiosity",
-        title: "Read only what genuinely pulls you in",
-        body: "Dry textbooks drain willpower. When you get lost in a film, podcast, or novel you truly enjoy, acquisition accelerates effortlessly.",
-      },
-    ],
     libraryKicker: "MULTIMEDIA LIBRARY · STAGED BY MEDIUM",
     libraryHeading: "Switch mediums as you grow, instead of forcing one booklist.",
     librarySub:
@@ -528,49 +393,6 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     specimenTitle: "単語をクリック · 未知語率をリアルタイム計測",
     specimenHint: "ハイライト単語をクリックして習熟度を切り替え",
     specimenStatus: ["未知語", "学習中", "習得済"],
-    scienceKicker: "HOW WE LEARN · 学習の原理と心構え",
-    scienceHeading: "言葉は文法を暗記する教科ではなく、十分な文脈の中で自然に育つもの。",
-    scienceIntro:
-      "Lektio は「理解可能なインプット（i+1）」に基づき、今の実力より少し上でも心から楽しめる本物の素材に毎日触れることで語彙と語感を育てます。",
-    evidenceTitle: "研究が示す3つの根拠",
-    evidenceItems: [
-      {
-        stat: "10–30+",
-        unit: "回の自然な出会い",
-        title: "語彙は多様な文脈での再会から定着する",
-        body: "単語が直感になるまでには数十回の自然な接触が必要です。生きた物語の中での再会が記憶を定着させます。",
-      },
-      {
-        stat: "5%–10%",
-        unit: "心地よい未知語率",
-        title: "「だいたい分かる」領域が最も伸びる",
-        body: "リアルタイムの未知語率と習熟度ハイライトにより、挫折せず着実に伸びる最適なフロー領域を保てます。",
-      },
-      {
-        stat: "聴く + 読む",
-        unit: "音声と文字の同期",
-        title: "音のリズムと綴りを同時に結びつける",
-        body: "ネイティブ音声を聴きながら文字を追うことで、リスニングとリーディングを同時に引き上げます。",
-      },
-    ],
-    mindsetTitle: "ツール以上に大切な3つの心構え",
-    mindsetItems: [
-      {
-        keyword: "忍耐",
-        title: "最初の「曖昧さ」を許容する",
-        body: "10% の分からなさを許して先へ進むことで、脳が次の出会いで自然に意味を補完します。",
-      },
-      {
-        keyword: "継続",
-        title: "週末の詰め込みより、毎日20〜60分",
-        body: "安定した毎日のリズムこそが、言語回路を確実に育てます。",
-      },
-      {
-        keyword: "没頭",
-        title: "本当に観たい・読みたいものを選ぶ",
-        body: "勉強を忘れるほど夢中になれる作品を選ぶとき、習得は最も速く進みます。",
-      },
-    ],
     libraryKicker: "MULTIMEDIA LIBRARY · 段階別マルチメディア書斎",
     libraryHeading: "段階に合わせてメディアを切り替え、無理なく原書へ。",
     librarySub:
@@ -660,49 +482,6 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     specimenTitle: "Haz clic en una palabra · Tasa en vivo",
     specimenHint: "Toca las palabras resaltadas para cambiar su estado",
     specimenStatus: ["Nueva", "Aprendiendo", "Conocida"],
-    scienceKicker: "HOW WE LEARN · PRINCIPIO, EVIDENCIA Y HÁBITOS",
-    scienceHeading: "Un idioma no se memoriza como un examen: crece dentro de historias reales.",
-    scienceIntro:
-      "Lektio sigue el Input Comprensible (i+1): leer y escuchar material auténtico que de verdad te atrapa hace que el vocabulario y la intuición crezcan de forma natural.",
-    evidenceTitle: "Tres pilares respaldados por la investigación",
-    evidenceItems: [
-      {
-        stat: "10–30+",
-        unit: "encuentros naturales",
-        title: "El vocabulario arraiga en contexto real",
-        body: "Una palabra suele necesitar decenas de encuentros en frases distintas para volverse intuitiva.",
-      },
-      {
-        stat: "5%–10%",
-        unit: "zona cómoda de desconocidas",
-        title: "El punto exacto donde el progreso se acelera",
-        body: "La tasa en vivo y el marcado gradual de familiaridad te mantienen siempre en el punto justo.",
-      },
-      {
-        stat: "Oír + Leer",
-        unit: "doble canal sincronizado",
-        title: "Une el sonido nativo con la escritura",
-        body: "Escuchar audio alineado frase por frase mientras lees conecta el oído con la ortografía.",
-      },
-    ],
-    mindsetTitle: "Tres hábitos más importantes que cualquier app",
-    mindsetItems: [
-      {
-        keyword: "Paciencia",
-        title: "Acepta la ambigüedad inicial",
-        body: "Permite un 10% de incertidumbre y sigue adelante: el cerebro completará el sentido en futuros encuentros.",
-      },
-      {
-        keyword: "Constancia",
-        title: "20–60 minutos diarios superan los maratones",
-        body: "El ritmo diario constante construye fluidez mucho más rápido que estudiar cuatro horas aisladas.",
-      },
-      {
-        keyword: "Interés",
-        title: "Elige solo lo que disfrutas de verdad",
-        body: "Cuando te sumerges en una historia que te atrapa y olvidas que estás estudiando, aprendes más rápido.",
-      },
-    ],
     libraryKicker: "MULTIMEDIA LIBRARY · PROGRESIÓN POR FORMATO",
     libraryHeading: "Cambia de formato según tu etapa, sin forzar una sola lista.",
     librarySub:
@@ -878,542 +657,305 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
         </div>
       </header>
 
-      {/* SECTION 1: Hero — Bold, Tight, Asymmetric Editorial Collage */}
+      {/* SECTION 1: Hero — Option A Asymmetric 45/55 Editorial Spread (Left Copy / Right Lush Overlapping Media Wall) */}
       <section
         id="top"
-        className="relative overflow-hidden border-b border-stone-200/80 pt-16 pb-24 sm:pt-20 sm:pb-32 lg:min-h-[88vh] lg:flex lg:items-center"
+        className="relative overflow-hidden border-b border-stone-200/80 py-14 sm:py-20 lg:py-0 lg:min-h-[88vh] lg:flex lg:items-center"
       >
-        <div className="max-w-[1440px] w-full mx-auto px-5 sm:px-8 relative">
-          {/* Desktop Dramatic Collage — Larger Scale, Tighter Overlap, Bold Varied Angles */}
-          <div className="hidden lg:block pointer-events-none select-none">
-            {/* TOP-LEFT: Oversized Dramatic Stacked Books (-34deg / -16deg / +18deg) */}
-            <div className="absolute -top-24 -left-4 xl:left-2 w-80 h-80 pointer-events-auto">
-              <div className="absolute top-12 left-0 w-36 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300/90 shadow-[0_18px_40px_rgba(12,10,9,0.16)] -rotate-[34deg] transition-transform duration-500 hover:-rotate-[38deg] hover:-translate-y-1 bg-stone-200">
-                <img
-                  src="/covers/book-1342.jpg"
-                  alt="Pride and Prejudice"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="absolute top-2 left-16 w-44 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300/90 shadow-[0_26px_54px_rgba(12,10,9,0.22)] -rotate-[16deg] transition-transform duration-500 hover:-rotate-[10deg] hover:-translate-y-2 z-20 bg-stone-200">
-                <img
-                  src="/covers/book-64317.jpg"
-                  alt="The Great Gatsby"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="absolute top-24 left-40 w-32 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300/90 shadow-[0_16px_36px_rgba(12,10,9,0.16)] rotate-[18deg] transition-transform duration-500 hover:rotate-[22deg] z-10 bg-stone-200">
-                <img
-                  src="/covers/book-1661.jpg"
-                  alt="Sherlock Holmes"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </div>
-
-            {/* BOTTOM-LEFT: Large Steeply Angled Atmospheric Cinema + Visual Story */}
-            <div className="absolute -bottom-28 -left-2 xl:left-6 w-96 h-64 pointer-events-auto">
-              {/* 3:4 Kyoto Visual Card tucked boldly behind */}
-              <div className="absolute -top-12 left-2 w-32 aspect-[3/4] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_18px_38px_rgba(12,10,9,0.16)] -rotate-[32deg] bg-white p-1.5 z-10 transition-transform duration-500 hover:-rotate-[26deg]">
-                <img
-                  src="/covers/topic-wv-en-culture-kyoto.jpg"
-                  alt="Kyoto visual story"
-                  className="w-full h-[82%] object-cover rounded-[1px]"
-                />
-                <div className="pt-1 text-[8.5px] font-mono tracking-wider text-stone-500 truncate">
-                  {t.heroVisualTag}
-                </div>
+        <div className="max-w-7xl w-full mx-auto px-5 sm:px-8">
+          <div className="grid lg:grid-cols-12 gap-12 lg:gap-6 items-center">
+            {/* LEFT 5 COLS (45%): Sculptural Editorial Typography & CTAs */}
+            <div className="lg:col-span-5 relative z-20 lg:pr-4">
+              <div className="inline-flex items-center gap-2 text-[11px] font-mono tracking-[0.2em] text-stone-500 uppercase mb-6">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#0C0A09]" />
+                {t.heroEyebrow}
               </div>
 
-              {/* Large 16:9 Real Cinema Frame */}
-              <div className="absolute bottom-2 left-16 w-72 aspect-video rounded-[4px] overflow-hidden border border-stone-900/70 shadow-[0_28px_60px_rgba(12,10,9,0.26)] -rotate-[15deg] transition-transform duration-500 hover:-rotate-[8deg] z-20 bg-[#141210]">
-                <img
-                  src="/covers/topic-wv-es-culture-barcelona.jpg"
-                  alt="Barcelona street cinema"
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/10" />
-                <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between text-[9.5px] font-mono text-white/85">
-                  <span className="bg-black/50 px-1.5 py-0.5 rounded-[2px]">16:9</span>
-                  <span className="bg-black/50 px-1.5 py-0.5 rounded-[2px]">04:18</span>
-                </div>
-                <div className="absolute bottom-3 left-3.5 right-3.5 text-center">
-                  <div className="text-xs text-white font-medium tracking-wide drop-shadow">
-                    {t.heroFilmCaption}
-                  </div>
-                  <div className="text-[10px] text-stone-300 mt-0.5 drop-shadow">
-                    {t.heroFilmSub}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* TOP-RIGHT: Tight Intersecting Tall Books + Steep Podcast Strip */}
-            <div className="absolute -top-24 -right-2 xl:right-4 w-96 h-72 pointer-events-auto">
-              {/* Tall Book 1 tilted strongly */}
-              <div className="absolute top-2 right-24 w-36 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_20px_42px_rgba(12,10,9,0.18)] rotate-[26deg] transition-transform duration-500 hover:rotate-[30deg] bg-stone-200 z-10">
-                <img
-                  src="/covers/book-2000.jpg"
-                  alt="Don Quixote"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              {/* Tall Book 2 tighter beside it */}
-              <div className="absolute top-12 right-2 w-32 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_18px_38px_rgba(12,10,9,0.16)] -rotate-[22deg] transition-transform duration-500 hover:-rotate-[16deg] bg-stone-200">
-                <img
-                  src="/covers/book-174.jpg"
-                  alt="Dorian Gray"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-
-              {/* Boldly Angled Podcast Player cutting across */}
-              <div className="absolute top-32 right-10 w-72 bg-white border border-stone-200/95 rounded-[4px] p-3.5 shadow-[0_22px_48px_rgba(12,10,9,0.14)] -rotate-[20deg] transition-transform duration-500 hover:-rotate-[10deg] z-20">
-                <div className="flex items-center gap-3">
-                  <img
-                    src="/covers/topic-wv-en-blog-coffee.jpg"
-                    alt="Podcast cover"
-                    className="w-13 h-13 rounded-[3px] object-cover border border-stone-200 shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between text-[10px] font-mono text-stone-400">
-                      <span className="inline-flex items-center gap-1 truncate">
-                        <Headphones className="w-3 h-3 shrink-0" />
-                        {t.heroAudioLabel}
-                      </span>
-                      <span>12:04</span>
-                    </div>
-                    <div className="flex items-center gap-2 mt-2">
-                      <button
-                        type="button"
-                        onClick={() => setAudioPlaying((v) => !v)}
-                        aria-label="Toggle audio preview"
-                        className="w-7 h-7 rounded-full bg-[#0C0A09] text-white flex items-center justify-center shrink-0 hover:bg-stone-800 transition-colors cursor-pointer"
-                      >
-                        {audioPlaying ? (
-                          <Pause className="w-3 h-3" />
-                        ) : (
-                          <Play className="w-3 h-3 ml-0.5" />
-                        )}
-                      </button>
-                      <div className="flex items-center gap-[3px] flex-1 h-5">
-                        {[38, 72, 52, 92, 65, 84, 44, 96, 58, 76, 36, 62, 48, 30, 50].map(
-                          (h, idx) => (
-                            <span
-                              key={idx}
-                              className={`w-[2.5px] rounded-full transition-all duration-300 ${
-                                idx < 8
-                                  ? audioPlaying
-                                    ? "bg-[#D97706] animate-pulse"
-                                    : "bg-[#0C0A09]"
-                                  : "bg-stone-300"
-                              }`}
-                              style={{ height: `${Math.round((h / 100) * 18)}px` }}
-                            />
-                          )
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* BOTTOM-RIGHT: Oversized Steeply Tilted Editorial Card + Layered Book Backing */}
-            <div className="pointer-events-auto absolute -bottom-28 -right-4 xl:right-2 w-[360px] h-72">
-              {/* Large Backing Book Cover tilted steeply behind */}
-              <div className="absolute -top-8 right-4 w-44 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_22px_48px_rgba(12,10,9,0.18)] rotate-[30deg] bg-stone-200">
-                <img
-                  src="/covers/book-1184.jpg"
-                  alt="Monte Cristo"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-
-              {/* Interactive Reading Specimen Card — Large & Boldly Angled */}
-              <div className="absolute bottom-2 right-12 w-[310px] bg-white border border-stone-200/95 rounded-[4px] p-5 shadow-[0_28px_60px_rgba(12,10,9,0.14)] -rotate-[14deg] transition-transform duration-500 hover:rotate-0 z-20">
-                <div className="flex items-center justify-between border-b border-stone-100 pb-2.5 mb-3">
-                  <span className="text-[10px] font-mono tracking-wider text-stone-400">
-                    {t.specimenTitle}
-                  </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-[2px] bg-[#0C0A09] text-white">
-                    {unknownPct}%
-                  </span>
-                </div>
-                <p
-                  className="text-[15.5px] leading-[1.95] text-[#0C0A09]"
-                  style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
-                >
-                  {SPECIMEN_TOKENS.map((tok, i) => {
-                    const st = tokenStatuses[i];
-                    const cls =
-                      st === 0
-                        ? "bg-[#DBEAFE] text-[#1E3A8A] px-1 py-0.5 rounded-[3px]"
-                        : st === 1
-                        ? "bg-[#FEF08A] text-[#713F12] px-1 py-0.5 rounded-[3px]"
-                        : "text-[#0C0A09] hover:bg-stone-100 px-0.5 rounded-[3px]";
-                    return (
-                      <span key={i}>
-                        <button
-                          type="button"
-                          onClick={() => handleTokenClick(i)}
-                          className={`${cls} transition-colors cursor-pointer ${
-                            selectedIdx === i ? "ring-1 ring-[#0C0A09]/40" : ""
-                          }`}
-                        >
-                          {tok.text}
-                        </button>{" "}
-                      </span>
-                    );
-                  })}
-                </p>
-                <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs">
-                  <div className="truncate">
-                    <span className="font-semibold text-[#0C0A09]">
-                      {selectedToken.text.replace(/[.,]/g, "")}
-                    </span>
-                    <span className="text-stone-400 mx-1.5">·</span>
-                    <span className="text-stone-600">
-                      {isZh ? selectedToken.glossZh : selectedToken.glossEn}
-                    </span>
-                  </div>
-                  <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] border border-stone-200 text-stone-500">
-                    {t.specimenStatus[selectedStatus]}
-                  </span>
-                </div>
-                <div className="mt-2 text-[10px] text-stone-400">{t.specimenHint}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Center Sculptural Headline */}
-          <div className="max-w-xl mx-auto text-center relative z-30 py-8 lg:py-20">
-            <div className="inline-flex items-center gap-2 text-[11px] font-mono tracking-[0.2em] text-stone-500 uppercase mb-6 bg-[#FAFAF9]/90 px-3 py-1 rounded-full border border-stone-200/80">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0C0A09]" />
-              {t.heroEyebrow}
-            </div>
-
-            <h1
-              className="text-4xl sm:text-5xl lg:text-[64px] leading-[1.12] tracking-[-0.025em] text-[#0C0A09] font-normal text-balance"
-              style={{
-                fontFamily: isZh
-                  ? "var(--font-noto-serif), Georgia, serif"
-                  : "var(--font-bodoni), var(--font-lora), Georgia, serif",
-              }}
-            >
-              {t.heroLine1}
-              <br />
-              {t.heroLine2}
-            </h1>
-
-            <p className="mt-6 text-[15px] sm:text-base leading-relaxed text-stone-600 max-w-md mx-auto text-balance">
-              {t.heroSub}
-            </p>
-
-            <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => onOpenAuth("signup", uiLocale)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#0C0A09] text-[#FAFAF9] hover:bg-stone-800 transition-colors px-6 py-3.5 rounded-[4px] text-sm font-medium cursor-pointer shadow-sm"
-              >
-                {t.heroCtaPrimary}
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenAuth("signin", uiLocale)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white border border-stone-300 text-[#0C0A09] hover:border-[#0C0A09] transition-colors px-6 py-3.5 rounded-[4px] text-sm font-medium cursor-pointer"
-              >
-                {t.heroCtaSecondary}
-              </button>
-            </div>
-          </div>
-
-          {/* Mobile / Tablet Compact Visual + Interactive Preview */}
-          <div className="lg:hidden mt-10 max-w-md mx-auto space-y-5">
-            <div className="flex items-center justify-center -space-x-4 py-3">
-              <img
-                src="/covers/book-1342.jpg"
-                alt="Book cover"
-                className="w-24 aspect-[2/3] object-cover rounded-[3px] border border-stone-300 shadow-md -rotate-[16deg]"
-              />
-              <img
-                src="/covers/book-64317.jpg"
-                alt="Book cover"
-                className="w-28 aspect-[2/3] object-cover rounded-[3px] border border-stone-300 shadow-lg z-10 -rotate-[3deg]"
-              />
-              <img
-                src="/covers/topic-wv-es-culture-barcelona.jpg"
-                alt="Cinema frame"
-                className="w-32 aspect-video object-cover rounded-[3px] border border-stone-300 shadow-md rotate-[12deg]"
-              />
-            </div>
-
-            <div className="bg-white border border-stone-200/90 rounded-[4px] p-4 shadow-sm">
-              <div className="flex items-center justify-between border-b border-stone-100 pb-2 mb-3">
-                <span className="text-[10px] font-mono tracking-wider text-stone-400">
-                  {t.specimenTitle}
-                </span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] bg-[#0C0A09] text-white">
-                  {unknownPct}%
-                </span>
-              </div>
-              <p
-                className="text-[15px] leading-[1.9] text-[#0C0A09]"
-                style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
-              >
-                {SPECIMEN_TOKENS.map((tok, i) => {
-                  const st = tokenStatuses[i];
-                  const cls =
-                    st === 0
-                      ? "bg-[#DBEAFE] text-[#1E3A8A] px-1 py-0.5 rounded-[3px]"
-                      : st === 1
-                      ? "bg-[#FEF08A] text-[#713F12] px-1 py-0.5 rounded-[3px]"
-                      : "text-[#0C0A09] px-0.5 rounded-[3px]";
-                  return (
-                    <span key={i}>
-                      <button
-                        type="button"
-                        onClick={() => handleTokenClick(i)}
-                        className={`${cls} transition-colors cursor-pointer`}
-                      >
-                        {tok.text}
-                      </button>{" "}
-                    </span>
-                  );
-                })}
-              </p>
-              <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between text-xs">
-                <div>
-                  <span className="font-semibold">
-                    {selectedToken.text.replace(/[.,]/g, "")}
-                  </span>
-                  <span className="text-stone-400 mx-1.5">·</span>
-                  <span className="text-stone-600">
-                    {isZh ? selectedToken.glossZh : selectedToken.glossEn}
-                  </span>
-                </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] border border-stone-200 text-stone-500">
-                  {t.specimenStatus[selectedStatus]}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION 2: High-Contrast Dark Obsidian Architectural Band — How We Learn */}
-      <section
-        id="science"
-        className="bg-[#0C0A09] text-[#FAFAF9] py-24 sm:py-32 relative overflow-hidden"
-      >
-        <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          {/* Editorial Opening Thesis */}
-          <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-end pb-16 border-b border-stone-800">
-            <div className="lg:col-span-8">
-              <div className="text-[11px] font-mono tracking-[0.22em] text-stone-400 uppercase mb-5">
-                {t.scienceKicker}
-              </div>
-              <h2
-                className="text-3xl sm:text-4xl lg:text-[46px] leading-[1.2] text-[#FAFAF9] font-normal text-balance"
+              <h1
+                className="text-4xl sm:text-5xl lg:text-[58px] leading-[1.13] tracking-[-0.025em] text-[#0C0A09] font-normal text-balance"
                 style={{
                   fontFamily: isZh
                     ? "var(--font-noto-serif), Georgia, serif"
                     : "var(--font-bodoni), var(--font-lora), Georgia, serif",
                 }}
               >
-                {t.scienceHeading}
-              </h2>
-            </div>
-            <div className="lg:col-span-4">
-              <p className="text-sm sm:text-[15px] leading-relaxed text-stone-400">
-                {t.scienceIntro}
+                {t.heroLine1}
+                <br />
+                {t.heroLine2}
+              </h1>
+
+              <p className="mt-6 text-[15px] sm:text-base leading-relaxed text-stone-600 max-w-md">
+                {t.heroSub}
               </p>
-            </div>
-          </div>
 
-          {/* 3 Visualized Science Exhibits (Diagrammatic, Scannable, Zero Wall-of-Text) */}
-          <div className="py-16 border-b border-stone-800">
-            <div className="text-[11px] font-mono tracking-[0.2em] text-stone-500 uppercase mb-8">
-              {t.evidenceTitle}
-            </div>
-            <div className="grid lg:grid-cols-3 gap-6">
-              {/* Pillar 1: Natural Encounters Visual Progression */}
-              <div className="bg-[#161412] border border-stone-800/90 rounded-[6px] p-7 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-baseline justify-between mb-6">
-                    <span
-                      className="text-4xl sm:text-5xl text-[#FAFAF9] tracking-tight"
-                      style={{ fontFamily: "var(--font-bodoni), Georgia, serif" }}
-                    >
-                      {t.evidenceItems[0].stat}
-                    </span>
-                    <span className="text-[11px] font-mono text-stone-400">
-                      {t.evidenceItems[0].unit}
-                    </span>
-                  </div>
-
-                  {/* Visual Graphic: Word Familiarity Fade Across Encounters */}
-                  <div className="bg-[#0C0A09] border border-stone-800 rounded-[4px] p-4 mb-6">
-                    <div className="flex items-center justify-between gap-1.5 text-[11px] font-mono">
-                      <span className="px-2 py-1 rounded-[3px] bg-[#DBEAFE] text-[#1E3A8A] font-medium">
-                        #1
-                      </span>
-                      <span className="h-[1px] flex-1 bg-stone-700" />
-                      <span className="px-2 py-1 rounded-[3px] bg-[#FEF08A] text-[#713F12] font-medium">
-                        #8
-                      </span>
-                      <span className="h-[1px] flex-1 bg-stone-700" />
-                      <span className="px-2 py-1 rounded-[3px] bg-[#FEF9C3]/80 text-[#713F12]">
-                        #18
-                      </span>
-                      <span className="h-[1px] flex-1 bg-stone-700" />
-                      <span className="px-2 py-1 rounded-[3px] border border-stone-700 text-[#FAFAF9]">
-                        #30 ✓
-                      </span>
-                    </div>
-                    <div className="mt-2.5 flex items-center justify-between text-[10px] text-stone-500 font-mono">
-                      <span>{isZh ? "初次遇见" : "First sight"}</span>
-                      <span>{isZh ? "自然内化" : "Intuitive"}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <h3 className="text-lg font-medium text-[#FAFAF9] mb-2">
-                    {t.evidenceItems[0].title}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-stone-400">
-                    {t.evidenceItems[0].body}
-                  </p>
-                </div>
+              <div className="mt-9 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth("signup", uiLocale)}
+                  className="inline-flex items-center justify-center gap-2 bg-[#0C0A09] text-[#FAFAF9] hover:bg-stone-800 transition-colors px-6 py-3.5 rounded-[4px] text-sm font-medium cursor-pointer shadow-sm"
+                >
+                  {t.heroCtaPrimary}
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth("signin", uiLocale)}
+                  className="inline-flex items-center justify-center gap-2 bg-white border border-stone-300 text-[#0C0A09] hover:border-[#0C0A09] transition-colors px-6 py-3.5 rounded-[4px] text-sm font-medium cursor-pointer"
+                >
+                  {t.heroCtaSecondary}
+                </button>
               </div>
+            </div>
 
-              {/* Pillar 2: 5%-10% Sweet Spot Comprehension Gauge */}
-              <div className="bg-[#161412] border border-stone-800/90 rounded-[6px] p-7 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-baseline justify-between mb-6">
-                    <span
-                      className="text-4xl sm:text-5xl text-[#FAFAF9] tracking-tight"
-                      style={{ fontFamily: "var(--font-bodoni), Georgia, serif" }}
-                    >
-                      {t.evidenceItems[1].stat}
-                    </span>
-                    <span className="text-[11px] font-mono text-stone-400">
-                      {t.evidenceItems[1].unit}
-                    </span>
+            {/* RIGHT 7 COLS (55%): Lush, Tightly Layered, Steeply Tilted Overlapping Media Wall */}
+            <div className="lg:col-span-7 relative">
+              {/* Desktop Rich Layered Composition */}
+              <div className="hidden lg:block relative h-[600px] xl:h-[640px] w-[112%] -mr-[12%]">
+                {/* 1. Large Classic Book — Upper Center-Left (-15deg) */}
+                <div className="absolute top-6 left-4 w-48 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_24px_54px_rgba(12,10,9,0.20)] -rotate-[15deg] transition-transform duration-500 hover:-rotate-[11deg] hover:-translate-y-1.5 z-20 bg-stone-200">
+                  <img
+                    src="/covers/book-64317.jpg"
+                    alt="The Great Gatsby"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+
+                {/* 2. Tall Literary Volume — Overlapping Center (+12deg) */}
+                <div className="absolute top-16 left-40 w-44 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_26px_58px_rgba(12,10,9,0.22)] rotate-[12deg] transition-transform duration-500 hover:rotate-[8deg] hover:-translate-y-1.5 z-30 bg-stone-200">
+                  <img
+                    src="/covers/book-2000.jpg"
+                    alt="Don Quixote"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+
+                {/* 3. Atmospheric 16:9 Street Cinema Still — Upper Right (+10deg, bleeding right) */}
+                <div className="absolute top-2 right-2 w-72 aspect-video rounded-[4px] overflow-hidden border border-stone-900/70 shadow-[0_28px_60px_rgba(12,10,9,0.25)] rotate-[10deg] transition-transform duration-500 hover:rotate-[6deg] z-20 bg-[#141210]">
+                  <img
+                    src="/covers/topic-wv-es-culture-barcelona.jpg"
+                    alt="Barcelona street cinema"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/10" />
+                  <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between text-[9.5px] font-mono text-white/85">
+                    <span className="bg-black/50 px-1.5 py-0.5 rounded-[2px]">16:9</span>
+                    <span className="bg-black/50 px-1.5 py-0.5 rounded-[2px]">04:18</span>
                   </div>
-
-                  {/* Visual Graphic: Sweet Spot Spectrum Gauge */}
-                  <div className="bg-[#0C0A09] border border-stone-800 rounded-[4px] p-4 mb-6">
-                    <div className="relative h-2.5 rounded-full bg-stone-800 overflow-hidden">
-                      <div className="absolute left-[18%] width-[26%] w-[28%] h-full bg-gradient-to-r from-[#FDE047] to-[#F59E0B] rounded-full" />
+                  <div className="absolute bottom-3 left-3 right-3 text-center">
+                    <div className="text-xs text-white font-medium tracking-wide drop-shadow">
+                      {t.heroFilmCaption}
                     </div>
-                    <div className="mt-3 flex items-center justify-between text-[10px] font-mono">
-                      <span className="text-stone-500">0%</span>
-                      <span className="text-[#FDE047]">
-                        {isZh ? "黄金吸收区 5%–10%" : "Flow Zone 5%–10%"}
-                      </span>
-                      <span className="text-stone-500">30%+</span>
+                    <div className="text-[10px] text-stone-300 mt-0.5 drop-shadow">
+                      {t.heroFilmSub}
                     </div>
                   </div>
                 </div>
 
-                <div>
-                  <h3 className="text-lg font-medium text-[#FAFAF9] mb-2">
-                    {t.evidenceItems[1].title}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-stone-400">
-                    {t.evidenceItems[1].body}
-                  </p>
+                {/* 4. Deep Olive/Dark Hardcover Book — Tucked Mid-Center (+19deg) */}
+                <div className="absolute top-52 left-56 w-44 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_22px_48px_rgba(12,10,9,0.20)] rotate-[19deg] transition-transform duration-500 hover:rotate-[15deg] z-10 bg-stone-200">
+                  <img
+                    src="/covers/book-1342.jpg"
+                    alt="Pride and Prejudice"
+                    className="w-full h-full object-cover"
+                  />
                 </div>
-              </div>
 
-              {/* Pillar 3: Dual-Channel Listen + Read Sync Visual */}
-              <div className="bg-[#161412] border border-stone-800/90 rounded-[6px] p-7 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-baseline justify-between mb-6">
-                    <span
-                      className="text-3xl sm:text-4xl text-[#FAFAF9] tracking-tight"
-                      style={{
-                        fontFamily: isZh
-                          ? "var(--font-noto-serif), Georgia, serif"
-                          : "var(--font-bodoni), Georgia, serif",
-                      }}
-                    >
-                      {t.evidenceItems[2].stat}
-                    </span>
-                    <span className="text-[11px] font-mono text-stone-400">
-                      {t.evidenceItems[2].unit}
-                    </span>
+                {/* 5. 3:4 Kyoto Editorial Visual Story — Mid Right (+14deg, bleeding right) */}
+                <div className="absolute top-44 -right-2 w-40 aspect-[3/4] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_20px_44px_rgba(12,10,9,0.18)] rotate-[14deg] bg-white p-1.5 z-20 transition-transform duration-500 hover:rotate-[9deg]">
+                  <img
+                    src="/covers/topic-wv-en-culture-kyoto.jpg"
+                    alt="Kyoto visual story"
+                    className="w-full h-[82%] object-cover rounded-[1px]"
+                  />
+                  <div className="pt-1 text-[8.5px] font-mono tracking-wider text-stone-500 truncate">
+                    {t.heroVisualTag}
                   </div>
+                </div>
 
-                  {/* Visual Graphic: Audio Waveform Locked to Highlighted Text */}
-                  <div className="bg-[#0C0A09] border border-stone-800 rounded-[4px] p-4 mb-6 space-y-2.5">
-                    <div className="flex items-center gap-[3px] h-5">
-                      {[30, 65, 90, 50, 80, 45, 95, 70, 40, 85, 60, 35, 75, 50, 65, 40, 80, 55].map(
-                        (h, i) => (
+                {/* 6. Interactive Podcast Audio Card — Lower Left (-9deg) */}
+                <div className="absolute bottom-8 left-6 w-64 bg-white border border-stone-200/95 rounded-[4px] p-4 shadow-[0_24px_54px_rgba(12,10,9,0.14)] -rotate-[9deg] transition-transform duration-500 hover:-rotate-[3deg] z-30">
+                  <div className="flex items-center gap-3 mb-3">
+                    <img
+                      src="/covers/topic-wv-en-blog-coffee.jpg"
+                      alt="Podcast cover"
+                      className="w-14 h-14 rounded-[3px] object-cover border border-stone-200 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-mono text-stone-400 inline-flex items-center gap-1">
+                        <Headphones className="w-3 h-3" />
+                        {t.heroAudioLabel}
+                      </div>
+                      <div className="text-xs font-medium text-[#0C0A09] mt-0.5 truncate">
+                        Morning Espresso · 1.0×
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setAudioPlaying((v) => !v)}
+                      aria-label="Toggle audio preview"
+                      className="w-7 h-7 rounded-full bg-[#0C0A09] text-white flex items-center justify-center shrink-0 hover:bg-stone-800 transition-colors cursor-pointer"
+                    >
+                      {audioPlaying ? (
+                        <Pause className="w-3 h-3" />
+                      ) : (
+                        <Play className="w-3 h-3 ml-0.5" />
+                      )}
+                    </button>
+                    <div className="flex items-center gap-[3px] flex-1 h-5">
+                      {[38, 72, 52, 92, 65, 84, 44, 96, 58, 76, 36, 62, 48, 30, 50].map(
+                        (h, idx) => (
                           <span
-                            key={i}
-                            className={`flex-1 rounded-full ${
-                              i >= 4 && i <= 10 ? "bg-[#FDE047]" : "bg-stone-700"
+                            key={idx}
+                            className={`w-[2.5px] rounded-full transition-all duration-300 ${
+                              idx < 8
+                                ? audioPlaying
+                                  ? "bg-[#D97706] animate-pulse"
+                                  : "bg-[#0C0A09]"
+                                : "bg-stone-300"
                             }`}
                             style={{ height: `${Math.round((h / 100) * 18)}px` }}
                           />
                         )
                       )}
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] font-serif text-stone-400">
-                      <span>The</span>
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-[#FDE047]/20 text-[#FDE047] border border-[#FDE047]/30">
-                        cadence
-                      </span>
-                      <span>meets the page.</span>
-                    </div>
+                    <span className="text-[10px] font-mono text-stone-400">12:04</span>
                   </div>
                 </div>
 
-                <div>
-                  <h3 className="text-lg font-medium text-[#FAFAF9] mb-2">
-                    {t.evidenceItems[2].title}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-stone-400">
-                    {t.evidenceItems[2].body}
+                {/* 7. Interactive Reading Specimen Card — Lower Right (+11deg, tactile & clickable) */}
+                <div className="absolute bottom-2 right-6 w-[290px] bg-white border border-stone-200/95 rounded-[4px] p-4 shadow-[0_28px_60px_rgba(12,10,9,0.16)] rotate-[8deg] transition-transform duration-500 hover:rotate-0 z-40">
+                  <div className="flex items-center justify-between border-b border-stone-100 pb-2 mb-2.5">
+                    <span className="text-[10px] font-mono tracking-wider text-stone-400">
+                      {t.specimenTitle}
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-[2px] bg-[#0C0A09] text-white">
+                      {unknownPct}%
+                    </span>
+                  </div>
+                  <p
+                    className="text-[15px] leading-[1.9] text-[#0C0A09]"
+                    style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
+                  >
+                    {SPECIMEN_TOKENS.map((tok, i) => {
+                      const st = tokenStatuses[i];
+                      const cls =
+                        st === 0
+                          ? "bg-[#DBEAFE] text-[#1E3A8A] px-1 py-0.5 rounded-[3px]"
+                          : st === 1
+                          ? "bg-[#FEF08A] text-[#713F12] px-1 py-0.5 rounded-[3px]"
+                          : "text-[#0C0A09] hover:bg-stone-100 px-0.5 rounded-[3px]";
+                      return (
+                        <span key={i}>
+                          <button
+                            type="button"
+                            onClick={() => handleTokenClick(i)}
+                            className={`${cls} transition-colors cursor-pointer ${
+                              selectedIdx === i ? "ring-1 ring-[#0C0A09]/40" : ""
+                            }`}
+                          >
+                            {tok.text}
+                          </button>{" "}
+                        </span>
+                      );
+                    })}
                   </p>
+                  <div className="mt-2.5 pt-2 border-t border-stone-100 flex items-center justify-between gap-2 text-xs">
+                    <div className="truncate">
+                      <span className="font-semibold text-[#0C0A09]">
+                        {selectedToken.text.replace(/[.,]/g, "")}
+                      </span>
+                      <span className="text-stone-400 mx-1.5">·</span>
+                      <span className="text-stone-600">
+                        {isZh ? selectedToken.glossZh : selectedToken.glossEn}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] border border-stone-200 text-stone-500">
+                      {t.specimenStatus[selectedStatus]}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 text-[10px] text-stone-400">{t.specimenHint}</div>
+                </div>
+              </div>
+
+              {/* Mobile / Tablet Compact Visual + Interactive Preview */}
+              <div className="lg:hidden space-y-5">
+                <div className="flex items-center justify-center -space-x-4 py-3">
+                  <img
+                    src="/covers/book-64317.jpg"
+                    alt="Book cover"
+                    className="w-24 aspect-[2/3] object-cover rounded-[3px] border border-stone-300 shadow-md -rotate-[14deg]"
+                  />
+                  <img
+                    src="/covers/book-2000.jpg"
+                    alt="Book cover"
+                    className="w-28 aspect-[2/3] object-cover rounded-[3px] border border-stone-300 shadow-lg z-10 rotate-[5deg]"
+                  />
+                  <img
+                    src="/covers/topic-wv-es-culture-barcelona.jpg"
+                    alt="Cinema frame"
+                    className="w-32 aspect-video object-cover rounded-[3px] border border-stone-300 shadow-md rotate-[12deg]"
+                  />
+                </div>
+
+                <div className="bg-white border border-stone-200/90 rounded-[4px] p-4 shadow-sm">
+                  <div className="flex items-center justify-between border-b border-stone-100 pb-2 mb-3">
+                    <span className="text-[10px] font-mono tracking-wider text-stone-400">
+                      {t.specimenTitle}
+                    </span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] bg-[#0C0A09] text-white">
+                      {unknownPct}%
+                    </span>
+                  </div>
+                  <p
+                    className="text-[15px] leading-[1.9] text-[#0C0A09]"
+                    style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
+                  >
+                    {SPECIMEN_TOKENS.map((tok, i) => {
+                      const st = tokenStatuses[i];
+                      const cls =
+                        st === 0
+                          ? "bg-[#DBEAFE] text-[#1E3A8A] px-1 py-0.5 rounded-[3px]"
+                          : st === 1
+                          ? "bg-[#FEF08A] text-[#713F12] px-1 py-0.5 rounded-[3px]"
+                          : "text-[#0C0A09] px-0.5 rounded-[3px]";
+                      return (
+                        <span key={i}>
+                          <button
+                            type="button"
+                            onClick={() => handleTokenClick(i)}
+                            className={`${cls} transition-colors cursor-pointer`}
+                          >
+                            {tok.text}
+                          </button>{" "}
+                        </span>
+                      );
+                    })}
+                  </p>
+                  <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="font-semibold">
+                        {selectedToken.text.replace(/[.,]/g, "")}
+                      </span>
+                      <span className="text-stone-400 mx-1.5">·</span>
+                      <span className="text-stone-600">
+                        {isZh ? selectedToken.glossZh : selectedToken.glossEn}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] border border-stone-200 text-stone-500">
+                      {t.specimenStatus[selectedStatus]}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-
-          {/* 3 Mindsets — Sculptural Typographic Contrast (Zero Boring Boxes) */}
-          <div className="pt-16">
-            <div className="text-[11px] font-mono tracking-[0.2em] text-stone-500 uppercase mb-10">
-              {t.mindsetTitle}
-            </div>
-            <div className="grid md:grid-cols-3 gap-10 md:gap-12">
-              {t.mindsetItems.map((m, idx) => (
-                <div key={idx} className="group">
-                  <div
-                    className="text-3xl sm:text-4xl text-[#FDE047] mb-3 tracking-tight"
-                    style={{
-                      fontFamily: isZh
-                        ? "var(--font-noto-serif), Georgia, serif"
-                        : "var(--font-bodoni), Georgia, serif",
-                    }}
-                  >
-                    {m.keyword}
-                  </div>
-                  <div className="h-[1px] w-full bg-stone-800 mb-4 group-hover:bg-stone-600 transition-colors" />
-                  <h3 className="text-base font-medium text-[#FAFAF9] mb-2">
-                    {m.title}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-stone-400">{m.body}</p>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       </section>
+
+      {/* SECTION 2: 6 Interactive SLA Science Labs (Dark Obsidian Exhibition) */}
+      <LandingScienceLabs isZh={isZh} />
 
       {/* SECTION 3: Asymmetric Editorial Gallery — Multi-Media Staged Library */}
       <section id="library" className="border-b border-stone-200/80 py-24 sm:py-32 bg-[#FAFAF9]">
@@ -1441,13 +983,12 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
             </div>
           </div>
 
-          {/* Asymmetric Editorial Lookbook Rows (Instead of 3 Cramped Equal Boxes) */}
+          {/* Asymmetric Editorial Lookbook Rows */}
           <div className="space-y-8">
             {/* ROW 1: Stage I Wide Feature Showcase */}
             <div className="grid lg:grid-cols-12 bg-white border border-stone-200/90 rounded-[6px] overflow-hidden">
               <div className="lg:col-span-7 bg-[#141210] p-6 sm:p-10 flex items-center justify-center relative overflow-hidden min-h-[300px]">
                 <div className="relative w-full max-w-lg flex items-center">
-                  {/* Large 16:9 Cinema Frame */}
                   <div className="w-[78%] aspect-video rounded-[4px] overflow-hidden relative shadow-2xl border border-white/15">
                     <img
                       src="/covers/topic-wv-es-culture-barcelona.jpg"
@@ -1467,7 +1008,6 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                       </div>
                     </div>
                   </div>
-                  {/* Overlapping 3:4 Visual Story Frame */}
                   <div className="w-[34%] -ml-10 mt-10 aspect-[3/4] rounded-[4px] overflow-hidden bg-white border border-stone-200 p-1.5 shadow-2xl rotate-[6deg] z-10">
                     <img
                       src="/covers/topic-wv-en-culture-kyoto.jpg"
@@ -1511,7 +1051,6 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
 
             {/* ROW 2: Stage II + Stage III Asymmetric Split */}
             <div className="grid lg:grid-cols-2 gap-8">
-              {/* Stage II: Podcast + Synced Bridge Reading */}
               <div className="bg-white border border-stone-200/90 rounded-[6px] overflow-hidden flex flex-col">
                 <div className="bg-[#F3F1ED] p-7 sm:p-9 flex items-center justify-center min-h-[250px] border-b border-stone-200/80">
                   <div className="flex items-center gap-5 w-full max-w-md">
@@ -1579,7 +1118,6 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                 </div>
               </div>
 
-              {/* Stage III: Unabridged Books + YouTube Live Overlay */}
               <div className="bg-white border border-stone-200/90 rounded-[6px] overflow-hidden flex flex-col">
                 <div className="bg-[#1C1917] p-7 sm:p-9 flex items-center justify-center min-h-[250px] border-b border-stone-800">
                   <div className="flex items-center gap-4 w-full max-w-md">
@@ -1692,7 +1230,6 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
       <section id="manifesto" className="border-b border-stone-200/80 py-24 sm:py-32 bg-white">
         <div className="max-w-7xl mx-auto px-5 sm:px-8">
           <div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-            {/* Left: Large Editorial Photography + Overlapping Pull-Quote Card */}
             <div className="lg:col-span-6 relative">
               <div className="aspect-[4/3] rounded-[6px] overflow-hidden border border-stone-200 shadow-lg bg-stone-100">
                 <img
@@ -1718,7 +1255,6 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               </div>
             </div>
 
-            {/* Right: Founder Narrative */}
             <div className="lg:col-span-6 lg:pl-4">
               <div className="text-[11px] font-mono tracking-[0.2em] text-stone-400 uppercase mb-4">
                 {t.manifestoKicker}
