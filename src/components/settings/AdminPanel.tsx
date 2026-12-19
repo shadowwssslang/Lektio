@@ -56,6 +56,8 @@ function generateRandomCode(): string {
 export function AdminPanel({ profile, isZh }: AdminPanelProps) {
   const [codes, setCodes] = useState<InviteCodeRow[]>([]);
   const [members, setMembers] = useState<MemberRow[]>([]);
+  const [sharedMemberIds, setSharedMemberIds] = useState<Set<string>>(new Set());
+  const [togglingMemberId, setTogglingMemberId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -85,7 +87,10 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
     setError("");
     try {
       const supabase = getSupabaseBrowserClient()!;
-      const [codesRes, membersRes] = await Promise.all([
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+
+      const [codesRes, membersRes, sharedRes] = await Promise.all([
         supabase
           .from("invite_codes")
           .select("code, max_uses, used_count, disabled, note, created_at")
@@ -94,11 +99,19 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
           .from("user_profiles")
           .select("id, email, display_name, role, invited_by_code, created_at")
           .order("created_at", { ascending: true }),
+        fetch("/api/admin/members", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
       ]);
       if (codesRes.error) throw codesRes.error;
       if (membersRes.error) throw membersRes.error;
       setCodes((codesRes.data as InviteCodeRow[]) || []);
       setMembers((membersRes.data as MemberRow[]) || []);
+      if (sharedRes && Array.isArray(sharedRes.sharedMemberIds)) {
+        setSharedMemberIds(new Set<string>(sharedRes.sharedMemberIds));
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -179,10 +192,34 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
           ? `已将全站 ${json.totalMembers ?? members.length} 位成员同步接入共享书库，他们登录即可直接看到全部共享书。`
           : `Synced all ${json.totalMembers ?? members.length} members into the shared library.`
       );
+      await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sync failed");
     } finally {
       setSyncingAll(false);
+    }
+  }
+
+  async function handleToggleSharedMember(m: MemberRow, inShared: boolean) {
+    setTogglingMemberId(m.id);
+    setError("");
+    setNotice("");
+    try {
+      await callAdminMembersApi({
+        action: inShared ? "remove_member" : "add_member",
+        userId: m.id,
+        displayName: m.display_name || m.email?.split("@")[0] || "Member",
+      });
+      setSharedMemberIds((prev) => {
+        const next = new Set(prev);
+        if (inShared) next.delete(m.id);
+        else next.add(m.id);
+        return next;
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Operation failed");
+    } finally {
+      setTogglingMemberId(null);
     }
   }
 
@@ -405,7 +442,9 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
           <div className="flex items-center gap-2 text-sm font-semibold text-stone-900">
             <Users className="w-4 h-4 text-stone-500" />
             <span>
-              {isZh ? `站点成员（${members.length}）` : `Site Members (${members.length})`}
+              {isZh
+                ? `站点成员（${members.length} · 共享书库内 ${members.filter((m) => m.role === "admin" || sharedMemberIds.has(m.id)).length}/${members.length}）`
+                : `Site Members (${members.length} · Shared Library ${members.filter((m) => m.role === "admin" || sharedMemberIds.has(m.id)).length}/${members.length})`}
             </span>
           </div>
           <button
@@ -420,35 +459,75 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
         </div>
 
         <div className="divide-y divide-stone-100 border border-stone-200/80 rounded-xl overflow-hidden">
-          {members.map((m) => (
-            <div
-              key={m.id}
-              className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs bg-white"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="font-semibold text-stone-900 truncate">
-                  {m.display_name || m.email || "User"}
-                </span>
-                {m.email && <span className="text-stone-400 truncate">{m.email}</span>}
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {m.invited_by_code && (
-                  <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-stone-100 text-stone-600">
-                    {m.invited_by_code}
+          {members.map((m) => {
+            const isOwner = m.role === "admin" || m.id === profile.id;
+            const inShared = isOwner || sharedMemberIds.has(m.id);
+            const busy = togglingMemberId === m.id;
+            return (
+              <div
+                key={m.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs bg-white"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="font-semibold text-stone-900 truncate">
+                    {m.display_name || m.email || "User"}
                   </span>
-                )}
-                <span
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                    m.role === "admin"
-                      ? "bg-stone-900 text-white"
-                      : "bg-stone-100 text-stone-600"
-                  }`}
-                >
-                  {m.role}
-                </span>
+                  {m.email && <span className="text-stone-400 truncate">{m.email}</span>}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                      inShared
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
+                        : "bg-stone-100 text-stone-500"
+                    }`}
+                  >
+                    {inShared ? (
+                      <>
+                        <Check className="w-3 h-3" />
+                        {isZh ? "已在共享书库" : "In Shared Library"}
+                      </>
+                    ) : isZh ? (
+                      "未入书库"
+                    ) : (
+                      "Not Added"
+                    )}
+                  </span>
+                  {!isOwner && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleToggleSharedMember(m, inShared)}
+                      className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition cursor-pointer disabled:opacity-50 ${
+                        inShared
+                          ? "border border-stone-200 text-stone-500 hover:text-red-600 hover:border-red-200"
+                          : "bg-stone-900 text-white hover:bg-stone-800"
+                      }`}
+                    >
+                      {busy
+                        ? "..."
+                        : inShared
+                          ? isZh
+                            ? "移出"
+                            : "Remove"
+                          : isZh
+                            ? "拉入书库"
+                            : "Add"}
+                    </button>
+                  )}
+                  <span
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                      m.role === "admin"
+                        ? "bg-stone-900 text-white"
+                        : "bg-stone-100 text-stone-600"
+                    }`}
+                  >
+                    {m.role}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
