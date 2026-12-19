@@ -105,16 +105,30 @@ export async function POST(req: NextRequest) {
 
   if (body.action === "sync_existing") {
     try {
-      const { data: allProfiles, error: profErr } = await adminClient
+      // Use the verified admin's authenticated client (RLS allows is_admin() to select all user_profiles)
+      const { data: allProfiles, error: profErr } = await auth.supabase
         .from("user_profiles")
         .select("id, display_name, email");
-      if (profErr) throw new Error(profErr.message);
 
-      const list = ((allProfiles as Array<{ id: string; display_name: string; email: string }>) ||
-        []).map((p) => ({
-        id: p.id,
-        display_name: p.display_name || p.email?.split("@")[0] || "Member",
-      }));
+      let list: Array<{ id: string; display_name: string }> = [];
+      if (!profErr && Array.isArray(allProfiles) && allProfiles.length > 0) {
+        list = allProfiles.map((p: { id: string; display_name?: string; email?: string }) => ({
+          id: p.id,
+          display_name: p.display_name || p.email?.split("@")[0] || "Member",
+        }));
+      } else {
+        const { data: usersPage, error: listErr } = await adminClient.auth.admin.listUsers({
+          perPage: 200,
+        });
+        if (listErr) throw new Error(listErr.message);
+        list = (usersPage?.users || []).map((u) => ({
+          id: u.id,
+          display_name:
+            String(u.user_metadata?.display_name || "").trim() ||
+            u.email?.split("@")[0] ||
+            "Member",
+        }));
+      }
 
       const synced = await syncUsersIntoAdminCircles(adminClient, auth.userId, list);
       return NextResponse.json({ ok: true, syncedCount: synced, totalMembers: list.length });

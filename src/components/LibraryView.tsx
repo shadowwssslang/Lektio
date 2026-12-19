@@ -295,24 +295,42 @@ export default function LibraryView({
       setLoading(true);
     }
 
-    // 2. Background concurrent cloud sync (6x faster parallel paged vocab fetch)
+    // 2. Decoupled concurrent cloud sync: paint lessons immediately without waiting on 9,000+ vocab rows
     async function load() {
-      await ensureStarterLibrarySeeded(profile.id, profile.active_target_lang);
-      const [lessonRows, vMap] = await Promise.all([
-        deduplicateUserLessons(profile.id, profile.active_target_lang),
-        getVocabMap(profile.id, profile.active_target_lang),
-      ]);
-      if (!active) return;
-      setLessons(lessonRows);
-      setSavedCourses(
-        hydrateSavedCoursesFromLessons(profile.id, profile.active_target_lang, lessonRows)
-      );
-      setVocabMap(vMap);
-      setActivity(getActivityStats(profile.id, profile.active_target_lang));
-      setSelectedAccent(activeLang.voices[0]?.label || "");
-      setContinuePage(0);
-      setLoading(false);
-      writeLibrarySnapshot(profile.id, profile.active_target_lang, lessonRows, vMap);
+      let latestLessons: Lesson[] | null = snap?.lessons ?? null;
+      let latestVocab: Record<string, VocabItem> | null = null;
+
+      const lessonsTask = (async () => {
+        if (!snap || snap.lessons.length === 0) {
+          await ensureStarterLibrarySeeded(profile.id, profile.active_target_lang);
+        }
+        const lessonRows = await deduplicateUserLessons(profile.id, profile.active_target_lang);
+        if (!active) return;
+        latestLessons = lessonRows;
+        setLessons(lessonRows);
+        setSavedCourses(
+          hydrateSavedCoursesFromLessons(profile.id, profile.active_target_lang, lessonRows)
+        );
+        setActivity(getActivityStats(profile.id, profile.active_target_lang));
+        setSelectedAccent(activeLang.voices[0]?.label || "");
+        setContinuePage(0);
+        setLoading(false);
+        if (latestVocab) {
+          writeLibrarySnapshot(profile.id, profile.active_target_lang, lessonRows, latestVocab);
+        }
+      })();
+
+      const vocabTask = (async () => {
+        const vMap = await getVocabMap(profile.id, profile.active_target_lang);
+        if (!active) return;
+        latestVocab = vMap;
+        setVocabMap(vMap);
+        if (latestLessons) {
+          writeLibrarySnapshot(profile.id, profile.active_target_lang, latestLessons, vMap);
+        }
+      })();
+
+      await Promise.all([lessonsTask, vocabTask]);
     }
     load();
     return () => {

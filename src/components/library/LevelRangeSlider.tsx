@@ -79,9 +79,13 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
 
   function updateDraftFromRatio(handle: 0 | 1, ratio: number) {
     const idx = Math.round(ratio * MAX);
+    const snapTarget = idx / MAX;
+    // Magnetic snap when pointer is within ~28% of a step from a tick dot
+    const SNAP_RADIUS = 0.28 / MAX;
+    const snappedRatio = Math.abs(ratio - snapTarget) <= SNAP_RADIUS ? snapTarget : ratio;
     const [curMin, curMax] = draftRef.current;
     if (handle === 0) {
-      const clampedRatio = Math.min(ratio, curMax / MAX);
+      const clampedRatio = Math.min(snappedRatio, curMax / MAX);
       setDragPct(clampedRatio * 100);
       const next = Math.min(idx, curMax);
       if (next !== curMin) {
@@ -90,7 +94,7 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
         setDraft(nextRange);
       }
     } else {
-      const clampedRatio = Math.max(ratio, curMin / MAX);
+      const clampedRatio = Math.max(snappedRatio, curMin / MAX);
       setDragPct(clampedRatio * 100);
       const next = Math.max(idx, curMin);
       if (next !== curMax) {
