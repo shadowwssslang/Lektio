@@ -2470,7 +2470,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               }}
               onTimeUpdate={(e) => {
                 const curTime = e.currentTarget.currentTime;
-                setChapterCurrentTime(curTime);
+                const sec = Math.floor(curTime);
+                setChapterCurrentTime((prev) => (Math.floor(prev) === sec ? prev : curTime));
                 const dur = e.currentTarget.duration;
                 if (Number.isFinite(dur) && dur > 0 && sentences.length > 0) {
                   const targetChar = (curTime / dur) * sentenceAudioMap.total;
@@ -2680,9 +2681,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                         style={{ marginBottom: `${appearance.paragraphSpacing}px` }}
                         onClick={() => {
                           if (typeof window !== "undefined" && window.getSelection()?.toString().trim()) return;
+                          if (inlineAnchor || selectedToken) {
+                            setInlineAnchor(null);
+                            setSelectedToken(null);
+                            return;
+                          }
                           jumpToSentence(firstSent.index, true);
                         }}
-                        className={`group relative break-inside-avoid rounded-xl px-3.5 -mx-3.5 py-2.5 transition-colors cursor-pointer ${
+                        className={`group relative break-inside-avoid rounded-xl px-3.5 -mx-3.5 py-2.5 transition-colors duration-200 ease-out cursor-pointer ${
                           isParaPlaying || isParaActive
                             ? theme.focusParagraphBg
                             : "hover:bg-black/[0.025]"
@@ -2749,10 +2755,15 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                           }}
                           onClick={() => {
                             if (typeof window !== "undefined" && window.getSelection()?.toString().trim()) return;
+                            if (inlineAnchor || selectedToken) {
+                              setInlineAnchor(null);
+                              setSelectedToken(null);
+                              return;
+                            }
                             jumpToSentence(s.index, true);
                           }}
                           onMouseUp={() => handleTextMouseUp(s.text, s.index)}
-                          className={`group relative rounded-xl px-3 -mx-3 py-2 transition cursor-pointer ${
+                          className={`group relative rounded-xl px-3 -mx-3 py-2 transition-colors duration-200 ease-out cursor-pointer ${
                             isPlaying || isFocused ? theme.focusParagraphBg : "hover:bg-black/[0.025]"
                           }`}
                         >

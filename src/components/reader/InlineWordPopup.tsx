@@ -127,7 +127,7 @@ export function InlineWordPopup({
       <div
         style={{ ...posStyle, maxWidth: estimatedWidth }}
         onClick={(e) => e.stopPropagation()}
-        className="fixed z-50 min-w-[260px] bg-[#FAF8F5] dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_10px_32px_rgba(0,0,0,0.16)] border border-stone-200/90 dark:border-stone-700 px-3.5 py-2.5 flex items-start gap-2.5"
+        className="ling-popup-enter fixed z-50 min-w-[260px] bg-[#FAF8F5] dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_10px_32px_rgba(0,0,0,0.16)] border border-stone-200/90 dark:border-stone-700 px-3.5 py-2.5 flex items-start gap-2.5"
       >
         <button
           type="button"
@@ -142,7 +142,7 @@ export function InlineWordPopup({
           type="button"
           onClick={handleExpand}
           className="min-w-0 flex-1 text-left cursor-pointer group"
-          title={isZh ? "点击展开大框架、词典或微调" : "Click to expand core framework or dictionary"}
+          title={isZh ? "点击展开核心画面、词典或微调" : "Click to expand core image or dictionary"}
         >
           <div className="text-[13.5px] font-semibold leading-relaxed text-[#222222] dark:text-[#EAEAEA] whitespace-pre-wrap break-words group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
             {fastLoading && !cleanMeaning ? (
@@ -177,8 +177,8 @@ export function InlineWordPopup({
             disabled={aiLoading}
             title={
               isZh
-                ? "AI 解释当前句 + 大框架（自动保存为黄词）"
-                : "AI contextual explanation + framework (auto-saved)"
+                ? "AI 解释当前句 + 核心画面（自动保存为学习词）"
+                : "AI contextual explanation + core image (auto-saved)"
             }
             className="px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 cursor-pointer shrink-0 transition disabled:opacity-60"
           >
@@ -208,15 +208,24 @@ export function InlineWordPopup({
           {status === 0 ? "1" : <Check className="w-3.5 h-3.5" />}
         </button>
 
-        {/* Only emphasize expand cue when Core Framework exists, or provide subtle chevron */}
+        <button
+          type="button"
+          onClick={() => onSaveStatus(-1)}
+          title={isZh ? "忽略此词 / 短语 (X)" : "Ignore (X)"}
+          className="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 dark:bg-stone-800 dark:text-stone-400 dark:hover:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
+        >
+          <EyeOff className="w-3.5 h-3.5" />
+        </button>
+
+        {/* Only emphasize expand cue when Core Image exists, or provide subtle chevron */}
         <button
           type="button"
           onClick={handleExpand}
           title={
             hasFramework
               ? isZh
-                ? "展开大框架"
-                : "Show Core Framework"
+                ? "展开核心画面"
+                : "Show Core Image"
               : isZh
               ? "展开（AI 解释 + 词典）"
               : "More options"
