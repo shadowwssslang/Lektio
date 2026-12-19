@@ -20,8 +20,9 @@
 ## 待 Antigravity 接手执行的任务（按顺序）
 
 ### 1. 搬书与搬播客入库（扩充精选内容库）
-- 参考 `docs/CURATED_INPUT_LIBRARY.md`，将新的分级原版书 / 播客单集整理并写入 `data/curated-courses/`（遵循现有 JSON Schema，保留合法 MP3 `audioUrl` 与干净正文）。
-- 如需批量生成高质量书单封面或清洗脏字幕，优先在本地脚本完成并做去重校验。
+- **优先读 `docs/CURATED_INPUT_LIBRARY_2026_VERIFIED.md`**（已从 Google Drive 同步，含 **9 档已核验原生 XML RSS 直链**：西语 4 档、英语 5 档，及西语 239 册 / 英语 234 册分级清单）。
+- 首批先导入 9 档已核验免费播客 RSS（尤其是带官方逐字稿的 `Intermediate Spanish Podcast`、`This American Life`），再按 `docs/CURATED_INPUT_LIBRARY.md` 与 `docs/CURATED_LIBRARY_3X_IDEA.md` 扩充 `data/curated-courses/`（保留合法 MP3 `audioUrl` 与干净正文并去重）。
+- **避坑**：部分西语 YouTube 频道（如 `Luisito Comunica`）已开启自动配音（`Dubbed`），抓音轨或观看时须切回原生西班牙语。
 
 ### 2. 精选音频批量精准预对齐（上线 Vercel 前执行）
 - Vercel 无本地 Python/Whisper 环境，需在本地提前生成时间戳缓存：
