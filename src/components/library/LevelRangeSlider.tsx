@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
+import { getExtraStrings } from "@/lib/i18n-extra";
 import { LevelName } from "@/lib/types";
 
 export const LEVEL_STOPS: LevelName[] = [
@@ -48,6 +49,7 @@ const MAX = LEVEL_STOPS.length - 1;
 
 /** Compact, frameless dual-handle level slider with lag-free local drag & commit-on-release */
 export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderProps) {
+  const x = getExtraStrings(isZh ? "zh-CN" : "en");
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState<0 | 1 | null>(null);
   // Local draft range updated at 60fps during drag; parent onChange only fires on release/click
@@ -182,7 +184,7 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
     // `isolate` creates its own stacking context so thumbs never paint over header popovers
     <div className="isolate relative flex flex-wrap items-center gap-x-5 gap-y-2">
       <span className="text-xs font-semibold text-stone-500 shrink-0">
-        {isZh ? "等级" : "Level"}
+        {x.commonLevel}
       </span>
 
       <div className="w-full max-w-[420px] min-w-[240px] flex-1 sm:flex-none">
@@ -190,7 +192,7 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
         <div
           ref={trackRef}
           role="group"
-          aria-label={isZh ? "内容等级区间" : "Level range"}
+          aria-label={x.commonLevelRange}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
@@ -287,7 +289,7 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
           className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-400 hover:text-stone-900 transition cursor-pointer"
         >
           <RotateCcw className="w-3 h-3" />
-          {isZh ? "重置" : "Reset"}
+          {x.commonReset}
         </button>
       )}
     </div>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BookOpen, Globe, Headphones, Sparkles } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { getUIStrings } from "@/lib/i18n";
+import { getExtraStrings } from "@/lib/i18n-extra";
 import { TARGET_LANGUAGES, UI_LOCALES } from "@/lib/languages";
 import { signInUser, signUpUser } from "@/lib/storage";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
@@ -36,7 +37,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
   }, []);
 
   const t = getUIStrings(uiLocale);
-  const isZh = uiLocale === "zh-CN" || uiLocale === "zh-TW";
+  const x = getExtraStrings(uiLocale);
   const isRtlUI = uiLocale === "ar";
   const isDemo = !isSupabaseConfigured();
 
@@ -44,7 +45,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
     e.preventDefault();
     setError("");
     if (!email.trim() || !password.trim()) {
-      setError(isZh ? "请输入邮箱和密码。" : "Please enter email and password.");
+      setError(t.authErrCredentials);
       return;
     }
 
@@ -52,7 +53,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
     try {
       if (mode === "signup") {
         if (!isDemo && !inviteCode.trim()) {
-          setError(isZh ? "请输入邀请码后再注册。" : "Please enter your invite code.");
+          setError(t.authErrInviteRequired);
           return;
         }
         const res = await signUpUser({
@@ -95,7 +96,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
               Lektio
             </span>
             <span className="text-[10px] font-medium text-stone-400 tracking-wide mt-0.5">
-              {isZh ? "沉浸式外语精读工坊" : "Immersive Reading Studio"}
+              {t.authBrandTagline}
             </span>
           </div>
         </div>
@@ -103,7 +104,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
         <div className="flex items-center gap-2 bg-white border border-stone-200/90 rounded-xl px-3 py-1.5 shadow-2xs">
           <Globe className="w-4 h-4 text-stone-400" />
           <select
-            aria-label={isZh ? "界面语言" : "Interface Language"}
+            aria-label={t.authInterfaceLanguage}
             value={uiLocale}
             onChange={(e) => setUiLocale(e.target.value as UILocale)}
             className="text-xs font-semibold text-stone-700 bg-transparent focus:outline-none cursor-pointer"
@@ -130,9 +131,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
         <div className="lg:col-span-6 space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full bg-white border border-stone-200/90 px-3 py-1 text-xs font-semibold text-stone-700 shadow-2xs">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            {isZh
-              ? "多语种精读 · 母语跟读 · 智能生词追踪"
-              : "Multi-Language Reading · Native Shadowing · Smart Vocab"}
+            {t.authHeroBadge}
           </div>
 
           <h1 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-stone-950 leading-[1.2]">
@@ -167,15 +166,15 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
             <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-medium text-stone-500">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[#dceeff] border border-sky-200" />
-                {isZh ? "蓝词（新词）" : "New word"}
+                {t.authLegendNew}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[#bce4c6] border border-emerald-300" />
-                {isZh ? "学习中（1–4 级）" : "Learning (1–4)"}
+                {t.authLegendLearning}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-sm bg-white border border-stone-300" />
-                {isZh ? "已掌握" : "Known"}
+                {t.authLegendKnown}
               </span>
             </div>
           </div>
@@ -186,13 +185,9 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
                 <BookOpen className="w-4 h-4" />
               </div>
               <div>
-                <p className="font-semibold text-stone-900">
-                  {isZh ? "五级词汇追踪与三段式生词率" : "5-Level Vocab & Unknown Rate"}
-                </p>
+                <p className="font-semibold text-stone-900">{t.authFeature1Title}</p>
                 <p className="text-xs text-stone-500 mt-0.5 leading-relaxed">
-                  {isZh
-                    ? "跨文章自动同步每个词的熟悉度，翻页一键标记熟词，精准锁定 5%–8% 高效精读区。"
-                    : "Track every word across all articles, bulk-mark known words on page turn, and spot your sweet-spot reading zone."}
+                  {t.authFeature1Desc}
                 </p>
               </div>
             </div>
@@ -202,13 +197,9 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
                 <Headphones className="w-4 h-4" />
               </div>
               <div>
-                <p className="font-semibold text-stone-900">
-                  {isZh ? "四大免费内容引擎与原生跟读" : "4 Free Content Engines & Shadowing"}
-                </p>
+                <p className="font-semibold text-stone-900">{t.authFeature2Title}</p>
                 <p className="text-xs text-stone-500 mt-0.5 leading-relaxed">
-                  {isZh
-                    ? "内置外刊 RSS、外语 YouTube、7 万本古登堡名著与有声书，支持逐句循环与 0.7x 慢速发音。"
-                    : "Read live news RSS, YouTube transcripts, 70,000+ Gutenberg classics & human audiobooks with sentence-loop shadowing."}
+                  {t.authFeature2Desc}
                 </p>
               </div>
             </div>
@@ -218,13 +209,9 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
                 <Globe className="w-4 h-4" />
               </div>
               <div>
-                <p className="font-semibold text-stone-900">
-                  {isZh ? "独立语种释义与自然复现习得" : "Per-Language Gloss & Natural Input"}
-                </p>
+                <p className="font-semibold text-stone-900">{t.authFeature3Title}</p>
                 <p className="text-xs text-stone-500 mt-0.5 leading-relaxed">
-                  {isZh
-                    ? "每种目标语独立配置查词语言与词库，点词即见当句极简释义，在真实阅读中自然内化，告别机械刷闪卡。"
-                    : "Configure a dedicated gloss language per target language, get crisp one-line contextual meanings, and acquire words naturally through reading — no flashcard grind."}
+                  {t.authFeature3Desc}
                 </p>
               </div>
             </div>
@@ -271,7 +258,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
                   {!isDemo && inviteFromUrl ? (
                     <div className="rounded-xl bg-emerald-50/90 border border-emerald-200/80 px-3.5 py-2 text-xs text-emerald-900 flex items-center justify-between gap-2">
                       <span>
-                        {isZh ? "已自动填入邀请码：" : "Invite code applied: "}
+                        {x.authInviteApplied}
                         <strong className="font-mono">{inviteCode}</strong>
                       </span>
                       <button
@@ -279,27 +266,23 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
                         onClick={() => setInviteFromUrl(false)}
                         className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer shrink-0"
                       >
-                        {isZh ? "修改" : "Edit"}
+                        {x.commonEdit}
                       </button>
                     </div>
                   ) : !isDemo ? (
                     <div>
                       <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                        {isZh ? "邀请码" : "Invite Code"}
+                        {t.authInviteLabel}
                       </label>
                       <input
                         type="text"
                         required
                         value={inviteCode}
                         onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                        placeholder="LEKTIO-2026"
+                        placeholder={t.authInvitePlaceholder}
                         className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3.5 py-2.5 text-sm font-mono tracking-wider text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
                       />
-                      <p className="text-[11px] text-stone-400 mt-1">
-                        {isZh
-                          ? "凭证注册后即可使用全站共享书库，个人生词与进度完全独立。"
-                          : "Join with an invite code to access the shared library with private vocab & progress."}
-                      </p>
+                      <p className="text-[11px] text-stone-400 mt-1">{t.authInviteHint}</p>
                     </div>
                   ) : null}
                   <div>
@@ -310,7 +293,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder={isZh ? "例如：小明 / Alex" : "e.g. Alex"}
+                      placeholder={t.authNamePlaceholder}
                       className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
                     />
                   </div>
@@ -395,13 +378,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
                 disabled={loading}
                 className="w-full py-2.5 rounded-xl bg-stone-950 hover:bg-stone-800 disabled:opacity-60 text-white text-sm font-semibold shadow-2xs transition cursor-pointer mt-1"
               >
-                {loading
-                  ? isZh
-                    ? "正在进入书库..."
-                    : "Signing in..."
-                  : mode === "signup"
-                    ? t.signUp
-                    : t.signIn}
+                {loading ? t.authSubmitting : mode === "signup" ? t.signUp : t.signIn}
               </button>
             </form>
           </div>

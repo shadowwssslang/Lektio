@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, Headphones, HelpCircle, Keyboard, Layers, Volume2, X } from "lucide-react";
+import { getExtraStrings } from "@/lib/i18n-extra";
 import { UILocale, VocabItem, VocabStatus } from "@/lib/types";
 import {
   createCardFromVocab,
@@ -24,20 +25,6 @@ interface SrsReviewModalProps {
   onRate: (item: VocabItem, nextStatus: VocabStatus) => Promise<void>;
   onClose: () => void;
 }
-
-const FALLBACK_DISTRACTORS_EN = [
-  "quiet habit / daily routine",
-  "distant harbor / coastal breeze",
-  "sudden change / unexpected moment",
-  "warm conversation / friendly smile",
-];
-
-const FALLBACK_DISTRACTORS_ZH = [
-  "安静的习惯 / 日常作息",
-  "远方的港湾 / 海风轻拂",
-  "突然的变化 / 意外时刻",
-  "温暖的交谈 / 友善的微笑",
-];
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -66,7 +53,8 @@ export function SrsReviewModal({
   onRate,
   onClose,
 }: SrsReviewModalProps) {
-  const isZh = uiLocale === "zh-CN" || uiLocale === "zh-TW";
+  const x = getExtraStrings(uiLocale);
+  const isZhLocale = uiLocale === "zh-CN" || uiLocale === "zh-TW";
   const [mode, setMode] = useState<SrsMode>("flashcards");
   const [idx, setIdx] = useState(0);
   const [finished, setFinished] = useState(false);
@@ -110,7 +98,7 @@ export function SrsReviewModal({
     const pool = allVocab
       .filter((v) => v.normalized_term !== card.normalized_term && v.meaning.trim())
       .map((v) => v.meaning.trim());
-    const fallbacks = isZh ? FALLBACK_DISTRACTORS_ZH : FALLBACK_DISTRACTORS_EN;
+    const fallbacks = x.srsFallbackDistractors;
     const distractors: string[] = [];
     for (const m of [...pool, ...fallbacks]) {
       if (m !== correctMeaning && !distractors.includes(m)) {
@@ -121,7 +109,7 @@ export function SrsReviewModal({
     const combined = [correctMeaning, ...distractors];
     const shift = (card.term.length + idx) % combined.length;
     return [...combined.slice(shift), ...combined.slice(0, shift)];
-  }, [card, allVocab, idx, isZh]);
+  }, [card, allVocab, idx, x.srsFallbackDistractors]);
 
   if (!open) return null;
 
@@ -133,33 +121,21 @@ export function SrsReviewModal({
             <Check className="w-6 h-6" />
           </div>
           <h3 className="font-serif text-xl font-bold text-stone-950">
-            {finished
-              ? isZh
-                ? "本组复习完成！"
-                : "Review Session Complete!"
-              : isZh
-                ? "暂无待复习词条"
-                : "No Cards Due for Review"}
+            {finished ? x.srsCompleteTitle : x.srsEmptyTitle}
           </h3>
           {finished ? (
             <p className="text-sm text-stone-600 tabular-nums">
-              {isZh
-                ? `已完成 ${ratedCount} 张词卡复习${correctCount > 0 ? ` · 测验答对 ${correctCount} 题` : ""}。记忆曲线已自动更新。`
-                : `Reviewed ${ratedCount} cards${correctCount > 0 ? ` · ${correctCount} quiz correct` : ""}. SRS schedule updated.`}
+              {x.srsCompleteDesc(ratedCount, correctCount)}
             </p>
           ) : (
-            <p className="text-sm text-stone-500">
-              {isZh
-                ? "去阅读器里点击生词并创建词卡后，这里会自动安排间隔复习。"
-                : "Click new words in the Reader to create vocab cards, then review them here."}
-            </p>
+            <p className="text-sm text-stone-500">{x.srsEmptyDesc}</p>
           )}
           <button
             type="button"
             onClick={onClose}
             className="w-full py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-semibold transition cursor-pointer"
           >
-            {isZh ? "返回词库" : "Back to Vocabulary"}
+            {x.srsBackToVocab}
           </button>
         </div>
       </div>
@@ -212,12 +188,12 @@ export function SrsReviewModal({
   const correctMeaning = card.meaning.trim() || card.term;
 
   const modes: { id: SrsMode; label: string; icon: React.ReactNode }[] = [
-    { id: "flashcards", label: isZh ? "闪卡" : "Cards", icon: <Layers className="w-3.5 h-3.5" /> },
-    { id: "cloze", label: isZh ? "完形" : "Cloze", icon: <Keyboard className="w-3.5 h-3.5" /> },
-    { id: "choice", label: isZh ? "选择" : "Choice", icon: <HelpCircle className="w-3.5 h-3.5" /> },
+    { id: "flashcards", label: x.srsModeCards, icon: <Layers className="w-3.5 h-3.5" /> },
+    { id: "cloze", label: x.srsModeCloze, icon: <Keyboard className="w-3.5 h-3.5" /> },
+    { id: "choice", label: x.srsModeChoice, icon: <HelpCircle className="w-3.5 h-3.5" /> },
     {
       id: "dictation",
-      label: isZh ? "听写" : "Dictation",
+      label: x.srsModeDictation,
       icon: <Headphones className="w-3.5 h-3.5" />,
     },
   ];
@@ -228,17 +204,17 @@ export function SrsReviewModal({
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
           <div className="text-xs font-bold text-stone-600 tabular-nums">
-            {isZh ? "SRS 间隔复习" : "SRS Review"} · {idx + 1} / {deck.length}
+            {x.srsHeaderTitle} · {idx + 1} / {deck.length}
             {correctCount > 0 && (
               <span className="ms-2 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
-                {isZh ? `${correctCount} 题正确` : `${correctCount} correct`}
+                {x.srsCorrectBadge(correctCount)}
               </span>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label={isZh ? "关闭" : "Close"}
+            aria-label={x.commonClose}
             className="p-1.5 rounded-full hover:bg-stone-100 text-stone-500 hover:text-stone-900 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -288,7 +264,7 @@ export function SrsReviewModal({
                 e.stopPropagation();
                 onSpeak(card.term);
               }}
-              aria-label={isZh ? "朗读单词" : "Play word"}
+              aria-label={x.srsPlayWord}
               className="w-10 h-10 rounded-full bg-white border border-stone-200/80 shadow-2xs flex items-center justify-center text-stone-700 hover:text-emerald-700 transition cursor-pointer"
             >
               <Volume2 className="w-4 h-4" />
@@ -304,11 +280,11 @@ export function SrsReviewModal({
             )}
             {flipped ? (
               <div className="mt-2 pt-3 border-t border-stone-200/80 w-full text-sm font-semibold text-stone-800">
-                {card.meaning || (isZh ? "（暂未保存释义）" : "(No meaning saved yet)")}
+                {card.meaning || x.srsNoMeaning}
               </div>
             ) : (
               <span className="text-[11px] font-semibold text-stone-500 bg-white/80 px-3 py-1 rounded-full border border-stone-200/70">
-                {isZh ? "点击卡片查看释义" : "Tap card to reveal"}
+                {x.srsTapToReveal}
               </span>
             )}
           </div>
@@ -318,14 +294,14 @@ export function SrsReviewModal({
         {mode === "cloze" && (
           <div className="rounded-2xl bg-[#faf8f0] border border-stone-200/70 p-5 space-y-4">
             <div className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
-              {isZh ? "语境完形填空" : "Fill in the blank"}
+              {x.srsClozeTitle}
             </div>
             <p className="text-base font-serif leading-relaxed text-stone-900">
               {makeClozeSentence(card.context_sentence, card.term)}
             </p>
             {card.meaning && (
               <div className="text-xs font-medium text-emerald-900 bg-emerald-50/90 border border-emerald-200/70 px-3 py-1.5 rounded-xl">
-                {isZh ? "释义提示：" : "Hint: "}
+                {x.srsHintPrefix}
                 {card.meaning}
               </div>
             )}
@@ -341,14 +317,14 @@ export function SrsReviewModal({
                 autoFocus
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
-                placeholder={isZh ? "输入空缺处的单词..." : "Type the missing word..."}
+                placeholder={x.srsClozePlaceholder}
                 className="flex-1 h-10 px-3.5 rounded-xl border border-stone-200 bg-white text-sm font-medium text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-500 transition"
               />
               <button
                 type="submit"
                 className="px-4 h-10 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-bold transition cursor-pointer"
               >
-                {isZh ? "检查" : "Check"}
+                {x.srsCheckBtn}
               </button>
             </form>
             {checkedResult !== "idle" && (
@@ -360,12 +336,8 @@ export function SrsReviewModal({
                 }`}
               >
                 {checkedResult === "correct"
-                  ? isZh
-                    ? `回答正确！“${card.term}”`
-                    : `Correct! “${card.term}”`
-                  : isZh
-                    ? `正确答案：${card.term}`
-                    : `Answer: ${card.term}`}
+                  ? x.srsCorrectMsg(card.term)
+                  : x.srsAnswerMsg(card.term)}
               </div>
             )}
           </div>
@@ -384,7 +356,7 @@ export function SrsReviewModal({
               <button
                 type="button"
                 onClick={() => onSpeak(card.term)}
-                aria-label={isZh ? "朗读单词" : "Play word"}
+                aria-label={x.srsPlayWord}
                 className="w-10 h-10 rounded-full bg-white border border-stone-200/80 shadow-2xs flex items-center justify-center text-stone-700 hover:text-emerald-700 transition cursor-pointer shrink-0"
               >
                 <Volume2 className="w-4 h-4" />
@@ -425,7 +397,7 @@ export function SrsReviewModal({
         {mode === "dictation" && (
           <div className="rounded-2xl bg-[#faf8f0] border border-stone-200/70 p-5 space-y-4 text-center">
             <div className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
-              {isZh ? "听音拼写" : "Listen & Type"}
+              {x.srsDictationPrompt}
             </div>
             <div className="flex items-center justify-center gap-2.5">
               <button
@@ -434,7 +406,7 @@ export function SrsReviewModal({
                 className="px-5 py-2.5 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer"
               >
                 <Volume2 className="w-4 h-4" />
-                {isZh ? "播放单词" : "Play Word"}
+                {x.srsPlayWord}
               </button>
               {card.context_sentence && (
                 <button
@@ -442,13 +414,13 @@ export function SrsReviewModal({
                   onClick={() => onSpeak(card.context_sentence)}
                   className="px-4 py-2.5 rounded-xl bg-white border border-stone-200 hover:bg-stone-50 text-stone-700 text-xs font-semibold transition cursor-pointer"
                 >
-                  {isZh ? "播放例句" : "Play Sentence"}
+                  {x.srsPlaySentence}
                 </button>
               )}
             </div>
             {card.meaning && (
               <div className="text-xs text-stone-600">
-                {isZh ? "释义：" : "Meaning: "}
+                {x.srsMeaningPrefix}
                 <span className="font-medium text-stone-800">{card.meaning}</span>
               </div>
             )}
@@ -464,14 +436,14 @@ export function SrsReviewModal({
                 autoFocus
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
-                placeholder={isZh ? "输入听到的单词..." : "Type what you hear..."}
+                placeholder={x.srsDictationPlaceholder}
                 className="flex-1 h-10 px-3.5 rounded-xl border border-stone-200 bg-white text-sm font-medium text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-500 transition"
               />
               <button
                 type="submit"
                 className="px-4 h-10 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-bold transition cursor-pointer"
               >
-                {isZh ? "检查" : "Check"}
+                {x.srsCheckBtn}
               </button>
             </form>
             {checkedResult !== "idle" && (
@@ -483,12 +455,8 @@ export function SrsReviewModal({
                 }`}
               >
                 {checkedResult === "correct"
-                  ? isZh
-                    ? `拼写完全正确！“${card.term}”`
-                    : `Spot on! “${card.term}”`
-                  : isZh
-                    ? `正确拼写：${card.term}`
-                    : `Correct spelling: ${card.term}`}
+                  ? x.srsSpotOnMsg(card.term)
+                  : x.srsSpellingMsg(card.term)}
               </div>
             )}
           </div>
@@ -497,16 +465,14 @@ export function SrsReviewModal({
         {/* Rating Row (FSRS-6 Scheduler + Local IndexedDB + Supabase Sync) */}
         <div className="space-y-2">
           <div className="text-[11px] font-semibold text-stone-400 text-center">
-            {isZh
-              ? "FSRS-6 记忆曲线评分，自动计算下次最佳复习间隔"
-              : "FSRS-6 memory rating — auto-schedules optimal next interval"}
+            {x.srsFsrsPrompt}
           </div>
           <div className="grid grid-cols-5 gap-1.5">
             {([
-              { rating: 1 as FsrsRating, zh: "重来", en: "Again", tone: "hover:bg-red-50 hover:border-red-300 text-red-700" },
-              { rating: 2 as FsrsRating, zh: "困难", en: "Hard", tone: "hover:bg-amber-50 hover:border-amber-300 text-amber-800" },
-              { rating: 3 as FsrsRating, zh: "良好", en: "Good", tone: "hover:bg-emerald-50 hover:border-emerald-400 text-emerald-800" },
-              { rating: 4 as FsrsRating, zh: "简单", en: "Easy", tone: "hover:bg-sky-50 hover:border-sky-300 text-sky-800" },
+              { rating: 1 as FsrsRating, label: x.srsAgain, tone: "hover:bg-red-50 hover:border-red-300 text-red-700" },
+              { rating: 2 as FsrsRating, label: x.srsHard, tone: "hover:bg-amber-50 hover:border-amber-300 text-amber-800" },
+              { rating: 3 as FsrsRating, label: x.srsGood, tone: "hover:bg-emerald-50 hover:border-emerald-400 text-emerald-800" },
+              { rating: 4 as FsrsRating, label: x.srsEasy, tone: "hover:bg-sky-50 hover:border-sky-300 text-sky-800" },
             ]).map((btn) => (
               <button
                 key={btn.rating}
@@ -514,10 +480,10 @@ export function SrsReviewModal({
                 onClick={() => handleFsrsRate(btn.rating)}
                 className={`py-2 px-1 rounded-xl border border-stone-200 bg-white flex flex-col items-center justify-center leading-tight transition cursor-pointer ${btn.tone}`}
               >
-                <span className="text-xs font-bold">{isZh ? btn.zh : btn.en}</span>
+                <span className="text-xs font-bold">{btn.label}</span>
                 {intervalPreview && (
                   <span className="text-[10px] font-medium text-stone-400 tabular-nums mt-0.5">
-                    {formatIntervalLabel(intervalPreview[btn.rating], isZh)}
+                    {formatIntervalLabel(intervalPreview[btn.rating], isZhLocale)}
                   </span>
                 )}
               </button>
@@ -529,7 +495,7 @@ export function SrsReviewModal({
             >
               <span className="inline-flex items-center gap-0.5">
                 <Check className="w-3.5 h-3.5" />
-                {isZh ? "已掌握" : "Known"}
+                {x.srsKnown}
               </span>
               <span className="text-[10px] font-normal text-emerald-100 mt-0.5">Status 5</span>
             </button>

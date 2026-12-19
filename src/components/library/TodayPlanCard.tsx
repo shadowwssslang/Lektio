@@ -1,11 +1,14 @@
 "use client";
 
 import { BookOpen, CheckCircle2, Layers, Sparkles } from "lucide-react";
+import { getExtraStrings } from "@/lib/i18n-extra";
 import type { TodayPlan } from "@/lib/todayPlan";
+import type { UILocale } from "@/lib/types";
 
 interface TodayPlanCardProps {
   plan: TodayPlan;
-  isZh: boolean;
+  uiLocale?: UILocale;
+  isZh?: boolean;
   onStartInput: () => void;
   onStartReview: () => void;
   onOpenPocket: () => void;
@@ -13,11 +16,14 @@ interface TodayPlanCardProps {
 
 export function TodayPlanCard({
   plan,
+  uiLocale,
   isZh,
   onStartInput,
   onStartReview,
   onOpenPocket,
 }: TodayPlanCardProps) {
+  const x = getExtraStrings(uiLocale ?? (isZh ? "zh-CN" : "en"));
+
   return (
     <section className="rounded-2xl border border-stone-200/90 bg-white p-4 sm:p-5 space-y-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
       <div className="flex items-center justify-between gap-3">
@@ -25,14 +31,10 @@ export function TodayPlanCard({
           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-stone-950 text-white tracking-wide">
             TODAY 1+2
           </span>
-          <h2 className="text-sm font-bold text-stone-900">
-            {isZh ? "今日科学学习流" : "Today's Scientific Flow"}
-          </h2>
+          <h2 className="text-sm font-bold text-stone-900">{x.todayTitle}</h2>
         </div>
         <span className="text-xs font-semibold text-stone-500 tabular-nums">
-          {isZh
-            ? `已完成 ${plan.completedSlots} / 3`
-            : `${plan.completedSlots} / 3 done`}
+          {x.todayDoneRatio(plan.completedSlots)}
         </span>
       </div>
 
@@ -47,25 +49,15 @@ export function TodayPlanCard({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700">
               <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
-              {isZh ? "1 · 核心输入" : "1 · Core Input"}
+              {x.todaySlotInput}
             </span>
             {plan.inputDone && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
           </div>
           <div className="text-sm font-semibold text-stone-950 line-clamp-1">
-            {plan.inputLesson
-              ? plan.inputLesson.title
-              : isZh
-                ? "从下方挑一篇开始读"
-                : "Pick any lesson below"}
+            {plan.inputLesson ? plan.inputLesson.title : x.todayPickLesson}
           </div>
           <div className="text-[11px] text-stone-500">
-            {plan.inputLesson
-              ? isZh
-                ? "点击继续沉浸阅读"
-                : "Click to continue reading"
-              : isZh
-                ? "每天 1 篇可理解输入"
-                : "1 comprehensible lesson daily"}
+            {plan.inputLesson ? x.todayContinueHint : x.todayDailyInputHint}
           </div>
         </button>
 
@@ -78,27 +70,17 @@ export function TodayPlanCard({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700">
               <Layers className="w-3.5 h-3.5 text-emerald-700" />
-              {isZh ? "+1 · FSRS-6 复习" : "+1 · FSRS-6 Review"}
+              {x.todaySlotReview}
             </span>
             {plan.reviewDone && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
           </div>
           <div className="text-sm font-semibold text-stone-950 tabular-nums">
             {plan.totalDueCount > 0
-              ? isZh
-                ? `${plan.reviewDeck.length} 张今日到期（共 ${plan.totalDueCount}）`
-                : `${plan.reviewDeck.length} due now (${plan.totalDueCount} total)`
-              : isZh
-                ? "今日到期词已清空"
-                : "All caught up"}
+              ? x.todayDueNow(plan.reviewDeck.length, plan.totalDueCount)
+              : x.todayAllCaughtUp}
           </div>
           <div className="text-[11px] text-stone-500 tabular-nums">
-            {plan.reviewedToday > 0
-              ? isZh
-                ? `今天已复习 ${plan.reviewedToday} 张`
-                : `${plan.reviewedToday} reviewed today`
-              : isZh
-                ? "按遗忘曲线精准安排"
-                : "Scheduled by FSRS-6 decay"}
+            {plan.reviewedToday > 0 ? x.todayReviewedCount(plan.reviewedToday) : x.todayFsrsHint}
           </div>
         </button>
 
@@ -111,27 +93,17 @@ export function TodayPlanCard({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700">
               <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-              {isZh ? "+1 · 输出口袋" : "+1 · Output Pocket"}
+              {x.todaySlotOutput}
             </span>
             {plan.outputDone && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
           </div>
           <div className="text-sm font-semibold text-stone-950 tabular-nums">
-            {plan.totalPocketCount > 0
-              ? isZh
-                ? `口袋内 ${plan.totalPocketCount} 条表达`
-                : `${plan.totalPocketCount} expressions saved`
-              : isZh
-                ? "收进 3 条想说出来的表达"
-                : "Save 3 active expressions"}
+            {plan.totalPocketCount > 0 ? x.todayPocketCount(plan.totalPocketCount) : x.todayPocketEmpty}
           </div>
           <div className="text-[11px] text-stone-500 tabular-nums">
             {plan.outputPracticedToday > 0
-              ? isZh
-                ? `今日已造句练习 ${plan.outputPracticedToday} 次`
-                : `${plan.outputPracticedToday} practiced today`
-              : isZh
-                ? "每天挑 3–5 条各造 1 句"
-                : "Write 1 sentence for 3–5 items"}
+              ? x.todayOutputPracticed(plan.outputPracticedToday)
+              : x.todayOutputHint}
           </div>
         </button>
       </div>

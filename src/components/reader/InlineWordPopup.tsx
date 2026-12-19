@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { parseFrameworkNote } from "@/lib/aiLookupConfig";
 import { UIStrings } from "@/lib/i18n";
+import { getExtraStrings } from "@/lib/i18n-extra";
 import { scrubInternalTerms } from "@/lib/lookup/v34Spec";
 import { DictionaryCandidate, UILocale, VocabStatus } from "@/lib/types";
 
@@ -78,7 +79,7 @@ export function InlineWordPopup({
 }: InlineWordPopupProps) {
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
-  const isZh = uiLocale.startsWith("zh");
+  const x = getExtraStrings(uiLocale);
 
   const aiLoading = lookupLoading && lookupPhase === "ai";
   const fastLoading = lookupLoading && lookupPhase !== "ai";
@@ -148,18 +149,18 @@ export function InlineWordPopup({
           type="button"
           onClick={handleExpand}
           className="min-w-0 flex-1 text-left cursor-pointer group"
-          title={isZh ? "点击展开核心画面、词典或微调" : "Click to expand core image or dictionary"}
+          title={x.popupExpandHint}
         >
           <div className="text-[13.5px] font-semibold leading-relaxed text-[#222222] dark:text-[#EAEAEA] whitespace-pre-wrap break-words group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
             {fastLoading && !cleanMeaning ? (
               <span className="inline-flex items-center gap-1.5 text-stone-400">
                 <Loader2 className="w-3 h-3 animate-spin" />
-                {isZh ? "查词中…" : "Looking up…"}
+                {t.popupLookingUp}
               </span>
             ) : aiLoading && !cleanMeaning ? (
               <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
                 <Loader2 className="w-3 h-3 animate-spin" />
-                {isZh ? "AI 解释中…" : "AI explaining…"}
+                {t.popupAiExplaining}
               </span>
             ) : (
               cleanMeaning || term
@@ -181,11 +182,7 @@ export function InlineWordPopup({
               onRunAiLookup();
             }}
             disabled={aiLoading}
-            title={
-              isZh
-                ? "AI 解释当前句 + 核心画面（自动保存为学习词）"
-                : "AI contextual explanation + core image (auto-saved)"
-            }
+            title={t.popupAiContext}
             className="px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 cursor-pointer shrink-0 transition disabled:opacity-60"
           >
             {aiLoading ? (
@@ -193,22 +190,14 @@ export function InlineWordPopup({
             ) : (
               <Sparkles className="w-3 h-3" />
             )}
-            <span>{isZh ? "AI 解释" : "AI"}</span>
+            <span>{x.popupAiShort}</span>
           </button>
         )}
 
         <button
           type="button"
           onClick={() => onSaveStatus(status === 0 ? 1 : 5)}
-          title={
-            status === 0
-              ? isZh
-                ? "记为学习中 (1)"
-                : "Save learning (1)"
-              : isZh
-              ? "标为已知 (✓)"
-              : "Mark Known (✓)"
-          }
+          title={status === 0 ? t.popupSaveLearning : t.popupMarkKnownTitle}
           className="w-7 h-7 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center justify-center text-[11px] font-bold cursor-pointer shrink-0 transition"
         >
           {status === 0 ? "1" : <Check className="w-3.5 h-3.5" />}
@@ -218,15 +207,7 @@ export function InlineWordPopup({
           <button
             type="button"
             onClick={onAddToPocket}
-            title={
-              inPocket
-                ? isZh
-                  ? "已在输出口袋中"
-                  : "Saved in Output Pocket"
-                : isZh
-                  ? "收进输出口袋（练表达）"
-                  : "Save to Output Pocket"
-            }
+            title={inPocket ? x.popupPocketAdded : x.popupPocketAdd}
             className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition ${
               inPocket
                 ? "bg-emerald-600 text-white"
@@ -240,7 +221,7 @@ export function InlineWordPopup({
         <button
           type="button"
           onClick={() => onSaveStatus(-1)}
-          title={isZh ? "忽略此词 / 短语 (X)" : "Ignore (X)"}
+          title={t.popupIgnore}
           className="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 dark:bg-stone-800 dark:text-stone-400 dark:hover:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
         >
           <EyeOff className="w-3.5 h-3.5" />
@@ -250,22 +231,14 @@ export function InlineWordPopup({
         <button
           type="button"
           onClick={handleExpand}
-          title={
-            hasFramework
-              ? isZh
-                ? "展开核心画面"
-                : "Show Core Image"
-              : isZh
-              ? "展开（AI 解释 + 词典）"
-              : "More options"
-          }
+          title={hasFramework ? t.popupMoreDetailsHint : t.popupMoreDetails}
           className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-0.5 cursor-pointer shrink-0 transition ${
             hasFramework
               ? "bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300"
               : "text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
           }`}
         >
-          {hasFramework && <span>{isZh ? "画面" : "Core"}</span>}
+          {hasFramework && <span>{x.popupCoreShort}</span>}
           <ChevronDown className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -295,9 +268,9 @@ export function InlineWordPopup({
               type="button"
               onClick={() => setEditing(true)}
               className="mt-0.5 text-left text-[13px] font-semibold text-emerald-800 dark:text-emerald-300 hover:underline cursor-pointer"
-              title={isZh ? "点击微调释义" : "Click to edit meaning"}
+              title={t.popupClickEdit}
             >
-              {cleanMeaning || (isZh ? "点击输入释义…" : "Click to add meaning…")}
+              {cleanMeaning || t.popupAddMeaning}
             </button>
           ) : (
             <input
@@ -328,7 +301,7 @@ export function InlineWordPopup({
             type="button"
             onClick={() => onPlayWord(true)}
             className="px-1.5 py-0.5 rounded-md bg-stone-200/70 dark:bg-stone-800 text-[10px] font-bold cursor-pointer"
-            title={isZh ? "0.7x 慢速发音" : "0.7x slow audio"}
+            title={x.popupSlowAudio}
           >
             0.7x
           </button>
@@ -336,7 +309,7 @@ export function InlineWordPopup({
             type="button"
             onClick={() => setExpanded(false)}
             className="p-1 rounded-full hover:bg-stone-200/70 dark:hover:bg-stone-700 cursor-pointer"
-            title={isZh ? "收起到第一层" : "Collapse"}
+            title={t.popupCollapse}
           >
             <ChevronUp className="w-4 h-4" />
           </button>
@@ -344,7 +317,7 @@ export function InlineWordPopup({
             type="button"
             onClick={onClose}
             className="p-1 rounded-full hover:bg-stone-200/70 dark:hover:bg-stone-700 cursor-pointer"
-            title={isZh ? "关闭" : "Close"}
+            title={t.popupClose}
           >
             <X className="w-4 h-4" />
           </button>
@@ -356,18 +329,14 @@ export function InlineWordPopup({
         {aiLoading && !hasFramework && (
           <div className="flex items-center gap-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/40 px-3.5 py-3 text-[12px] font-medium text-emerald-800 dark:text-emerald-300">
             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-            <span>
-              {isZh
-                ? "AI 正在生成当前句释义与核心画面（完成后自动保存）…"
-                : "AI is building the contextual meaning & core image (auto-saved)…"}
-            </span>
+            <span>{t.popupAiWorking}</span>
           </div>
         )}
 
         {parsed.coreFramework ? (
           <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3.5 py-2.5">
             <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700/90 dark:text-amber-400 mb-1">
-              {isZh ? "核心画面" : "Core Image"}
+              {x.popupCoreTitle}
             </div>
             <p className="text-[13px] leading-relaxed font-medium text-[#222222] dark:text-[#EAEAEA]">
               {parsed.coreFramework}
@@ -378,7 +347,7 @@ export function InlineWordPopup({
         {parsed.branches.length > 0 ? (
           <div className="space-y-1.5">
             <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {isZh ? "常见延伸" : "Extensions"}
+              {x.popupExtensionsTitle}
             </div>
             <ul className="space-y-1">
               {parsed.branches.map((br, idx) => {
@@ -420,13 +389,7 @@ export function InlineWordPopup({
         {!hasFramework && !aiLoading && (
           <div className="flex items-center justify-between gap-2 rounded-xl bg-stone-100/70 dark:bg-stone-800/50 px-3 py-2.5">
             <span className="text-[12px] text-stone-500 dark:text-stone-400">
-              {isAiResult
-                ? isZh
-                  ? "AI 已完成语境解析：此词在当前句直译即懂，无需展开延伸。"
-                  : "AI done — direct in this context, no extra extensions needed."
-                : isZh
-                ? "已秒出词典基础释义；需要语境画面解析时再点击右侧 AI 按钮。"
-                : "Dictionary meaning ready. Click AI on demand for contextual core image."}
+              {isAiResult ? t.popupAiDoneDirect : t.popupDictReadyHint}
             </span>
             <button
               type="button"
@@ -439,7 +402,7 @@ export function InlineWordPopup({
               ) : (
                 <Sparkles className="w-3 h-3" />
               )}
-              {isZh ? "AI 语境解析" : "AI Explain"}
+              {t.aiExplain}
             </button>
           </div>
         )}
@@ -449,15 +412,12 @@ export function InlineWordPopup({
             <button
               type="button"
               onClick={() => {
-                const next = window.prompt(
-                  isZh ? "编辑笔记 / 核心画面内容：" : "Edit note / core image:",
-                  grammarNote
-                );
+                const next = window.prompt(t.popupEditNotePrompt, grammarNote);
                 if (next !== null) onNoteChange(next);
               }}
               className="text-[11px] text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
             >
-              {isZh ? "微调笔记" : "Edit note"}
+              {t.popupEditNote}
             </button>
             <button
               type="button"
@@ -470,7 +430,7 @@ export function InlineWordPopup({
               ) : (
                 <Sparkles className="w-3 h-3" />
               )}
-              {isZh ? "重新生成 AI" : "Refresh AI"}
+              {t.popupRefreshAi}
             </button>
           </div>
         )}
@@ -479,7 +439,7 @@ export function InlineWordPopup({
         <div className="pt-2.5 border-t border-stone-200/70 dark:border-stone-700/60 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {isZh ? "快速词典释义" : "Quick Dictionaries"}
+              {t.popupBaseDictionary}
             </span>
             {onRefreshDictionary && (
               <button
@@ -488,7 +448,7 @@ export function InlineWordPopup({
                 disabled={lookupLoading}
                 className="text-[11px] text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer disabled:opacity-50"
               >
-                {fastLoading ? (isZh ? "查询中…" : "Loading…") : isZh ? "重查词典" : "Refresh"}
+                {fastLoading ? t.popupSearching : t.popupRefreshDictionary}
               </button>
             )}
           </div>
@@ -513,7 +473,7 @@ export function InlineWordPopup({
                         key={idx}
                         type="button"
                         onClick={() => onMeaningChange(entry)}
-                        title={isZh ? "点击选用此词典释义" : "Click to use this meaning"}
+                        title={t.popupUseDictionary}
                         className="w-full text-left rounded-lg px-2 py-1 text-[12px] leading-snug text-stone-700 dark:text-stone-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:text-emerald-900 dark:hover:text-emerald-200 transition cursor-pointer"
                       >
                         {entry}
@@ -525,13 +485,7 @@ export function InlineWordPopup({
             </div>
           ) : (
             <div className="text-[11.5px] text-stone-400 dark:text-stone-500">
-              {fastLoading
-                ? isZh
-                  ? "正在查词典…"
-                  : "Searching dictionaries…"
-                : isZh
-                ? "暂无额外词典释义，可点右上角重查。"
-                : "No extra dictionary entries."}
+              {fastLoading ? t.popupSearching : t.popupNoDictionary}
             </div>
           )}
         </div>
@@ -542,7 +496,7 @@ export function InlineWordPopup({
         <button
           type="button"
           onClick={() => onSaveStatus(-1)}
-          title={isZh ? "忽略此词 (X)" : "Ignore (X)"}
+          title={t.popupIgnore}
           className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${
             status === -1
               ? "bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900"
@@ -578,7 +532,7 @@ export function InlineWordPopup({
         <button
           type="button"
           onClick={() => onSaveStatus(5)}
-          title={isZh ? "标为已知 (K)" : "Known (K)"}
+          title={t.popupMarkKnown}
           className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${
             status === 5
               ? "bg-emerald-600 text-white"
