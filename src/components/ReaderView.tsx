@@ -1469,6 +1469,29 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (res.ok) {
         const data: LookupResult = await res.json();
         if (lookupReqIdRef.current !== reqId) return;
+        const isMultiWordPhrase = term.trim().includes(" ");
+        if (isMultiWordPhrase && (!data.meaning || !data.meaning.trim())) {
+          try {
+            const trRes = await fetch("/api/translate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                sentence: term.trim(),
+                targetLang: lang,
+                uiLocale: targetLookupLocale,
+              }),
+            });
+            if (trRes.ok) {
+              const trData = (await trRes.json()) as { translation?: string };
+              if (trData.translation && trData.translation.trim()) {
+                data.meaning = trData.translation.trim();
+              }
+            }
+          } catch {
+            // keep lookup result as-is
+          }
+        }
+        if (lookupReqIdRef.current !== reqId) return;
         applyLookupResultToUi(data);
         // Cache in memory + sessionStorage (AI entries are never downgraded by dict results)
         if (norm) setCachedLookup(lang, norm, sentenceText, targetLookupLocale, data);
@@ -1477,7 +1500,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         // lookup_cache / client cache) to user_vocab + notes, upgrading blue → yellow Status 1.
         // Plain fast dictionary lookups stay lightweight and never touch user_vocab.
         const aiBacked = data.source === "ai" && (sendAi || data.cached === true);
-        const isMultiWordPhrase = term.trim().includes(" ");
         if (aiBacked && !data.skip && !isMultiWordPhrase && data.meaning && data.meaning.trim()) {
           const existingItem = vocabMapRef.current[norm];
           const nextStatus: VocabStatus =
@@ -2043,11 +2065,68 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeSentenceIdx, handleSaveStatus, playNativeTTS, seekPrimaryAudio, selectedToken, sentences, showToast, togglePrimaryAudio]);
 
-  // Detect drag-selection of multi-word phrase: immediately show inline translation popup (no forced save!)
+  // Auto-snap partial drag selections (e.g. "here was silenc") to full word boundaries ("there was silence")
+  function snapSelectionToWordBoundaries(selection: Selection): string {
+    if (selection.rangeCount === 0) return "";
+    const raw = selection.toString();
+    if (!raw.trim()) return "";
+    try {
+      const range = selection.getRangeAt(0).cloneRange();
+      const wordCharRe = /[\p{L}\p{N}'’\-]/u;
+
+      const findWordSpan = (node: Node): HTMLElement | null => {
+        const el = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement;
+        return el ? (el.closest(".ling-word") as HTMLElement | null) : null;
+      };
+
+      // Snap start boundary backward to full word start
+      const startWord = findWordSpan(range.startContainer);
+      if (startWord) {
+        range.setStartBefore(startWord);
+      } else if (range.startContainer.nodeType === Node.TEXT_NODE) {
+        const txt = range.startContainer.textContent || "";
+        let s = range.startOffset;
+        while (s > 0 && wordCharRe.test(txt[s - 1])) s -= 1;
+        range.setStart(range.startContainer, s);
+      }
+
+      // Snap end boundary forward to full word end
+      const endWord = findWordSpan(range.endContainer);
+      if (endWord) {
+        range.setEndAfter(endWord);
+      } else if (range.endContainer.nodeType === Node.TEXT_NODE) {
+        const txt = range.endContainer.textContent || "";
+        let e = range.endOffset;
+        while (e < txt.length && wordCharRe.test(txt[e])) e += 1;
+        range.setEnd(range.endContainer, e);
+      }
+
+      selection.removeAllRanges();
+      selection.addRange(range);
+    } catch {
+      // Keep original selection if DOM range snap fails
+    }
+    return selection
+      .toString()
+      .replace(/\s+/g, " ")
+      .replace(/^[\s.,;:!?'"()[\]{}“”‘’«»—–-]+|[\s.,;:!?'"()[\]{}“”‘’«»—–-]+$/g, "")
+      .trim();
+  }
+
+  // Detect drag-selection of multi-word phrase: auto-snap partial words & immediately show inline translation popup
   function handleTextMouseUp(sentenceText: string, sentenceIdx: number) {
     const selection = window.getSelection();
-    const sel = selection?.toString().trim() || "";
-    if (!sel || sel.length < 3 || sel.length > 90) {
+    if (!selection || selection.isCollapsed) {
+      setPhraseDraft(null);
+      return;
+    }
+    const rawSel = selection.toString().trim();
+    if (!rawSel || rawSel.length < 2) {
+      setPhraseDraft(null);
+      return;
+    }
+    const sel = snapSelectionToWordBoundaries(selection);
+    if (!sel || sel.length < 2 || sel.length > 240) {
       setPhraseDraft(null);
       return;
     }
@@ -2060,7 +2139,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       lastPhraseSelectAtRef.current = Date.now();
       let anchor: { x: number; y: number; bottom: number } | undefined;
       try {
-        if (selection && selection.rangeCount > 0) {
+        if (selection.rangeCount > 0) {
           const r = selection.getRangeAt(0).getBoundingClientRect();
           if (r.width > 0 || r.height > 0) {
             anchor = { x: r.left + r.width / 2, y: r.top, bottom: r.bottom };
