@@ -2354,6 +2354,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       data-show-blue={appearance.showBlueHighlight ? "true" : "false"}
       data-show-lingq={appearance.showLingqHighlight ? "true" : "false"}
       onClick={() => {
+        if (Date.now() - lastPhraseSelectAtRef.current < 350) return;
+        if (typeof window !== "undefined" && window.getSelection()?.toString().trim()) return;
         setInlineAnchor(null);
         setSelectedToken(null);
         setPhraseDraft(null);
