@@ -49,6 +49,7 @@ import {
   resolveSentenceAtTime,
   resolveTimeForSentence,
   saveAudioSyncCalibration,
+  SentenceTimestamp,
   upsertSyncAnchor,
 } from "@/lib/audioSync";
 import { makePocketItemId, upsertOutputPocketItem } from "@/lib/localDb";
@@ -552,9 +553,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     [sentences, lesson.title]
   );
   const [audioSyncCal, setAudioSyncCal] = useState<AudioSyncCalibration>(EMPTY_AUDIO_SYNC_CALIBRATION);
+  const [sentenceTimestamps, setSentenceTimestamps] = useState<SentenceTimestamp[] | null>(null);
+  const [aligningAudio, setAligningAudio] = useState(false);
 
   useEffect(() => {
     setAudioSyncCal(loadAudioSyncCalibration(lesson.id));
+    setSentenceTimestamps(null);
   }, [lesson.id]);
   const [voiceId, setVoiceId] = useState(
     lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural"
@@ -1707,7 +1711,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         const el = chapterAudioRef.current;
         const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
         if (dur > 0) {
-          const targetSec = resolveTimeForSentence(clamped, dur, sentenceAudioMap, audioSyncCal);
+          const targetSec = resolveTimeForSentence(
+            clamped,
+            dur,
+            sentenceAudioMap,
+            audioSyncCal,
+            sentenceTimestamps
+          );
           el.currentTime = targetSec;
           setChapterCurrentTime(targetSec);
         }
@@ -1731,7 +1741,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         });
       }
     },
-    [audioSyncCal, chapterDuration, effectiveAudioUrl, playbackRate, playNativeTTS, playingKey, sentenceAudioMap, sentences]
+    [audioSyncCal, chapterDuration, effectiveAudioUrl, playbackRate, playNativeTTS, playingKey, sentenceAudioMap, sentenceTimestamps, sentences]
   );
 
   const handleNudgeAudioOffset = useCallback(
@@ -1747,13 +1757,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         const dur = el && Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
         const curTime = el ? el.currentTime : chapterCurrentTime;
         if (dur > 0 && sentences.length > 0) {
-          const idx = resolveSentenceAtTime(curTime, dur, sentenceAudioMap, next);
+          const idx = resolveSentenceAtTime(curTime, dur, sentenceAudioMap, next, sentenceTimestamps);
           setActiveSentenceIdx(idx);
         }
         return next;
       });
     },
-    [chapterCurrentTime, chapterDuration, lesson.id, sentenceAudioMap, sentences.length]
+    [chapterCurrentTime, chapterDuration, lesson.id, sentenceAudioMap, sentenceTimestamps, sentences.length]
   );
 
   const handleShiftSyncSentence = useCallback(
@@ -1791,7 +1801,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const dur = el && Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
     const curTime = el ? el.currentTime : chapterCurrentTime;
     if (dur > 0 && sentences.length > 0) {
-      const idx = resolveSentenceAtTime(curTime, dur, sentenceAudioMap, EMPTY_AUDIO_SYNC_CALIBRATION);
+      const idx = resolveSentenceAtTime(
+        curTime,
+        dur,
+        sentenceAudioMap,
+        EMPTY_AUDIO_SYNC_CALIBRATION,
+        sentenceTimestamps
+      );
       setActiveSentenceIdx(idx);
     }
     showToast(
@@ -1799,7 +1815,103 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         ? "已重置本课音频对齐"
         : "Audio sync reset"
     );
-  }, [chapterCurrentTime, chapterDuration, lesson.id, profile.ui_locale, sentenceAudioMap, sentences.length, showToast]);
+  }, [chapterCurrentTime, chapterDuration, lesson.id, profile.ui_locale, sentenceAudioMap, sentenceTimestamps, sentences.length, showToast]);
+
+  // Auto-load cached exact sentence timestamps (if pre-aligned via Whisper)
+  useEffect(() => {
+    if (!effectiveAudioUrl || sentences.length === 0) {
+      setSentenceTimestamps(null);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/audio/align", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        audioUrl: effectiveAudioUrl,
+        sentences: sentences.map((s) => s.text),
+        language: lesson.language_code,
+        checkOnly: true,
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data || data.status !== "ready" || !Array.isArray(data.timestamps)) return;
+        if (data.timestamps.length === sentences.length) {
+          setSentenceTimestamps(data.timestamps as SentenceTimestamp[]);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveAudioUrl, lesson.language_code, sentences]);
+
+  const handleAutoAlignAudio = useCallback(
+    async (force = false) => {
+      if (!effectiveAudioUrl || sentences.length === 0 || aligningAudio) return;
+      setAligningAudio(true);
+      const isZhLocale = profile.ui_locale === "zh-CN" || profile.ui_locale === "zh-TW";
+      showToast(
+        isZhLocale
+          ? "正在使用本地 Whisper 逐句精准对齐，请稍候几秒..."
+          : "Aligning sentences to audio via Whisper..."
+      );
+      try {
+        const res = await fetch("/api/audio/align", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            audioUrl: effectiveAudioUrl,
+            sentences: sentences.map((s) => s.text),
+            language: lesson.language_code,
+            force,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.status !== "ready" || !Array.isArray(data.timestamps)) {
+          showToast(
+            isZhLocale
+              ? `对齐失败：${data.error || "当前环境未检测到本地 Whisper"}`
+              : `Align failed: ${data.error || "Local Whisper aligner unavailable"}`
+          );
+          return;
+        }
+        const ts = data.timestamps as SentenceTimestamp[];
+        setSentenceTimestamps(ts);
+        saveAudioSyncCalibration(lesson.id, EMPTY_AUDIO_SYNC_CALIBRATION);
+        setAudioSyncCal(EMPTY_AUDIO_SYNC_CALIBRATION);
+        const el = chapterAudioRef.current;
+        const dur = el && Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
+        const curTime = el ? el.currentTime : chapterCurrentTime;
+        if (dur > 0) {
+          const idx = resolveSentenceAtTime(curTime, dur, sentenceAudioMap, EMPTY_AUDIO_SYNC_CALIBRATION, ts);
+          setActiveSentenceIdx(idx);
+        }
+        showToast(
+          isZhLocale
+            ? `逐句精准对齐完成（已锁定 ${data.matchedSentences ?? ts.length}/${ts.length} 句）`
+            : `Exact alignment ready (${data.matchedSentences ?? ts.length}/${ts.length} sentences)`
+        );
+      } catch {
+        showToast(isZhLocale ? "对齐请求出错，请稍后重试" : "Audio alignment request failed");
+      } finally {
+        setAligningAudio(false);
+      }
+    },
+    [
+      aligningAudio,
+      chapterCurrentTime,
+      chapterDuration,
+      effectiveAudioUrl,
+      lesson.id,
+      lesson.language_code,
+      profile.ui_locale,
+      sentenceAudioMap,
+      sentences,
+      showToast,
+    ]
+  );
 
   // LingQ Signature Keyboard Shortcuts (Space/P play, J/L/Arrows seek 5s or prev/next, [/] speed, A speak, 1-4/K/X vocab, T trans, R loop, H pure, S panel, ? help)
   useEffect(() => {
@@ -2533,7 +2645,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 setChapterCurrentTime((prev) => (Math.floor(prev) === sec ? prev : curTime));
                 const dur = e.currentTarget.duration;
                 if (Number.isFinite(dur) && dur > 0 && sentences.length > 0) {
-                  const lo = resolveSentenceAtTime(curTime, dur, sentenceAudioMap, audioSyncCal);
+                  const lo = resolveSentenceAtTime(
+                    curTime,
+                    dur,
+                    sentenceAudioMap,
+                    audioSyncCal,
+                    sentenceTimestamps
+                  );
                   setActiveSentenceIdx((prev) => (prev === lo ? prev : lo));
                 }
               }}
@@ -3275,6 +3393,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         isDarkPaper={theme.isDark}
         audioSyncOffsetSec={audioSyncCal.offsetSec}
         audioSyncAnchorCount={audioSyncCal.anchors.length}
+        hasExactTimestamps={Boolean(sentenceTimestamps && sentenceTimestamps.length === sentences.length)}
+        aligningAudio={aligningAudio}
         t={t}
         onVoiceChange={setVoiceId}
         onRateChange={setPlaybackRate}
@@ -3295,6 +3415,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         onShiftSyncSentence={handleShiftSyncSentence}
         onPinAudioAnchor={handlePinAudioAnchor}
         onResetAudioSync={handleResetAudioSync}
+        onAutoAlignAudio={handleAutoAlignAudio}
         onGenerateFullAudio={handleGenerateFullAudio}
         onMarkAllKnown={handleMarkRemainingKnown}
         onTogglePanel={() => {

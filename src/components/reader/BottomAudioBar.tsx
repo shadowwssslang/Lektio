@@ -63,6 +63,8 @@ interface BottomAudioBarProps {
   isDarkPaper?: boolean;
   audioSyncOffsetSec?: number;
   audioSyncAnchorCount?: number;
+  hasExactTimestamps?: boolean;
+  aligningAudio?: boolean;
   t: UIStrings;
   onVoiceChange: (voice: string) => void;
   onRateChange: (rate: number) => void;
@@ -78,6 +80,7 @@ interface BottomAudioBarProps {
   onShiftSyncSentence?: (deltaSentences: number) => void;
   onPinAudioAnchor?: () => void;
   onResetAudioSync?: () => void;
+  onAutoAlignAudio?: (force?: boolean) => void;
   onGenerateFullAudio?: () => void;
   onMarkAllKnown: () => void;
   onTogglePanel: () => void;
@@ -109,6 +112,8 @@ export function BottomAudioBar({
   isDarkPaper = false,
   audioSyncOffsetSec = 0,
   audioSyncAnchorCount = 0,
+  hasExactTimestamps = false,
+  aligningAudio = false,
   t,
   onVoiceChange,
   onRateChange,
@@ -124,6 +129,7 @@ export function BottomAudioBar({
   onShiftSyncSentence,
   onPinAudioAnchor,
   onResetAudioSync,
+  onAutoAlignAudio,
   onGenerateFullAudio,
   onMarkAllKnown,
   onTogglePanel,
@@ -270,21 +276,31 @@ export function BottomAudioBar({
                       : "Calibrate audio-to-sentence sync"
                   }
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
-                    syncMenuOpen || audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.1
+                    syncMenuOpen || hasExactTimestamps || audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.1
                       ? "bg-emerald-600 text-white shadow-2xs"
                       : "bg-emerald-600/10 text-emerald-800 hover:bg-emerald-600/20"
                   }`}
                 >
-                  <Volume2 className="w-3.5 h-3.5" />
+                  {aligningAudio ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  )}
                   <span className="hidden md:inline">
                     {t.chipAll === "全部" ? "原版音频" : "Audio"}
                   </span>
-                  {(audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.1) && (
-                    <span className="font-mono text-[10px] opacity-90">
-                      {audioSyncAnchorCount > 0
-                        ? `· ${audioSyncAnchorCount}${t.chipAll === "全部" ? "锚点" : "pt"}`
-                        : `· ${audioSyncOffsetSec > 0 ? "+" : ""}${audioSyncOffsetSec.toFixed(1)}s`}
+                  {hasExactTimestamps ? (
+                    <span className="font-mono text-[10px] opacity-95">
+                      · {t.chipAll === "全部" ? "精准" : "Exact"}
                     </span>
+                  ) : (
+                    (audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.1) && (
+                      <span className="font-mono text-[10px] opacity-90">
+                        {audioSyncAnchorCount > 0
+                          ? `· ${audioSyncAnchorCount}${t.chipAll === "全部" ? "锚点" : "pt"}`
+                          : `· ${audioSyncOffsetSec > 0 ? "+" : ""}${audioSyncOffsetSec.toFixed(1)}s`}
+                      </span>
+                    )
                   )}
                 </button>
 
@@ -300,10 +316,46 @@ export function BottomAudioBar({
                       </span>
                     </div>
 
+                    {onAutoAlignAudio && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onAutoAlignAudio(hasExactTimestamps)}
+                          disabled={aligningAudio}
+                          className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl font-semibold transition cursor-pointer disabled:opacity-60 ${
+                            hasExactTimestamps
+                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100"
+                              : "bg-slate-900 text-white hover:bg-slate-800"
+                          }`}
+                        >
+                          {aligningAudio ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5" />
+                          )}
+                          {aligningAudio
+                            ? t.chipAll === "全部"
+                              ? "Whisper 正在精准对齐..."
+                              : "Aligning with Whisper..."
+                            : hasExactTimestamps
+                            ? t.chipAll === "全部"
+                              ? "已逐句精准对齐（点击重算）"
+                              : "Exact Sync Active (Re-align)"
+                            : t.chipAll === "全部"
+                            ? "AI 逐句精准对齐（消除漂移）"
+                            : "AI Exact Sentence Sync"}
+                        </button>
+                      </div>
+                    )}
+
                     <p className="text-[11px] leading-relaxed text-slate-500">
-                      {t.chipAll === "全部"
-                        ? "长音频无逐句时间戳时，听到的句子偏前或偏后可直接点退/进一句，系统会自动锚定并记住本课节奏。"
-                        : "Shift the highlight to match what you hear; pins are saved automatically for this lesson."}
+                      {hasExactTimestamps
+                        ? t.chipAll === "全部"
+                          ? "当前已锁定本课 Whisper 逐句真实时间戳，不会再产生连锁漂移；下方仍可微调全局偏移。"
+                          : "Exact per-sentence timestamps are active; manual offset below remains available if needed."
+                        : t.chipAll === "全部"
+                        ? "长音频默认无逐句时间戳，容易产生连锁漂移。点击上方 AI 精准对齐即可一次性永久锁定本课每一句。"
+                        : "Long audio lacks native timestamps and can drift. Click AI Exact Sync above to lock every sentence."}
                     </p>
 
                     {onShiftSyncSentence && (
