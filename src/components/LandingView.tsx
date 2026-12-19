@@ -1,14 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ArrowRight,
-  ChevronDown,
-  Globe,
-  Play,
-  Plus,
-  Volume2,
-} from "lucide-react";
+import { ArrowRight, ChevronDown, Globe, Play, Plus, Volume2 } from "lucide-react";
 import LandingHeroCollage from "@/components/LandingHeroCollage";
 import LandingScienceLabs from "@/components/LandingScienceLabs";
 import { UI_LOCALES } from "@/lib/languages";
@@ -21,20 +14,20 @@ interface LandingViewProps {
 type CopyPackKey = "zh-CN" | "zh-TW" | "en" | "ja" | "es";
 
 const SUPPORTED_LANGUAGES = [
-  { native: "English", sub: "英语" },
-  { native: "Español", sub: "西班牙语" },
-  { native: "日本語", sub: "日语" },
-  { native: "中文", sub: "中文" },
-  { native: "Français", sub: "法语" },
-  { native: "Deutsch", sub: "德语" },
-  { native: "Italiano", sub: "意大利语" },
-  { native: "한국어", sub: "韩语" },
-  { native: "العربية", sub: "阿拉伯语" },
-  { native: "Português", sub: "葡萄牙语" },
-  { native: "Русский", sub: "俄语" },
-  { native: "Türkçe", sub: "土耳其语" },
-  { native: "Tiếng Việt", sub: "越南语" },
-  { native: "ไทย", sub: "泰语" },
+  "English",
+  "Español",
+  "日本語",
+  "中文",
+  "Français",
+  "Deutsch",
+  "Italiano",
+  "한국어",
+  "العربية",
+  "Português",
+  "Русский",
+  "Türkçe",
+  "Tiếng Việt",
+  "ไทย",
 ];
 
 interface LandingCopy {
@@ -48,13 +41,6 @@ interface LandingCopy {
   heroSub: string;
   heroCtaPrimary: string;
   heroCtaSecondary: string;
-  heroFilmCaption: string;
-  heroFilmSub: string;
-  heroAudioLabel: string;
-  heroVisualTag: string;
-  specimenTitle: string;
-  specimenHint: string;
-  specimenStatus: [string, string, string];
   libraryKicker: string;
   libraryHeading: string;
   librarySub: string;
@@ -63,14 +49,11 @@ interface LandingCopy {
     format: string;
     title: string;
     desc: string;
-    ratioLabel: string;
   }[];
   langTitle: string;
-  langSub: string;
   manifestoKicker: string;
   manifestoHeading: string;
   manifestoPullQuote: string;
-  manifestoCaption: string;
   manifestoParas: string[];
   manifestoSign: string;
   faqKicker: string;
@@ -87,71 +70,58 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     nav: [
       { id: "science", label: "学习原理" },
       { id: "library", label: "多媒介书房" },
-      { id: "manifesto", label: "缘起" },
-      { id: "faq", label: "问答" },
+      { id: "manifesto", label: "缘起与问答" },
+      { id: "closing", label: "加入" },
     ],
     login: "登录",
     join: "凭邀请码加入",
-    heroEyebrow: "面向成年人的多语种沉浸书房",
+    heroEyebrow: "LEKTIO STUDIO · 面向成年人的多语种沉浸书房",
     heroLine1: "在语言本身的声音里，",
     heroLine2: "重读世界。",
     heroSub:
       "不背枯燥词表，不做低龄闯关。把分级视频、图文故事、播客与原版书收进同一张安静的书桌，在真实语境里自然习得任何一门你想读懂的语言。",
     heroCtaPrimary: "凭邀请码进入书房",
     heroCtaSecondary: "已有账号，直接登录",
-    heroFilmCaption: "« Todo comienza en el silencio. »",
-    heroFilmSub: "一切都始于安静之中。",
-    heroAudioLabel: "播客精听 · Ep. 14",
-    heroVisualTag: "图文故事 · 3:4",
-    specimenTitle: "点词试试看 · 实时生词率",
-    specimenHint: "点击高亮词切换熟悉度（支持自定义配色）",
-    specimenStatus: ["新词", "学习中", "已掌握"],
-    libraryKicker: "MULTIMEDIA LIBRARY · 多媒介进阶书房",
-    libraryHeading: "按阶段切换媒介，而不是硬啃同一张书单。",
+    libraryKicker: "MULTIMEDIA LIBRARY · 按阶段切换媒介",
+    libraryHeading: "不同阶段，需要不同比例的画面、声音与文字。",
     librarySub:
-      "不同阶段需要不同比例的画面、声音与文字。Lektio 用统一的出版物画廊比例收纳视频、图文、播客与原版书，让从零到原版的过渡平滑自然。",
+      "告别从零起步就硬啃纯文字书的挫败感。Lektio 用统一的画廊比例收纳实景短片、成人图文、母语播客与原版长篇，让过渡平滑自然。",
     stages: [
       {
         stage: "STAGE I · 0 → BEGINNER 2",
         format: "16:9 实景视频 · 3:4 成人向图文",
         title: "先建立声音、画面与意思的直觉",
-        desc: "在起步期，用真实生活短片与现代成人向图文故事绕过翻译依赖，告别低龄绘本，轻松跨过最初的静音墙。",
-        ratioLabel: "WATCH & VISUAL",
+        desc: "在起步期，用真实生活短片与现代成人向图文故事绕过翻译依赖，轻松跨过最初的静音墙。",
       },
       {
         stage: "STAGE II · BEG 2 → INT 2",
         format: "1:1 母语播客 · 桥梁分级读物",
         title: "边听边读，让听力与阅读同步起飞",
-        desc: "接入精选母语播客与节奏紧凑的桥梁读物，配合逐句原声对齐与实时点词查义，快速织密高频词网。",
-        ratioLabel: "LISTEN & BRIDGE",
+        desc: "接入精选母语播客与紧凑的桥梁读物，配合逐句原声对齐与实时点词查义，快速织密高频词网。",
       },
       {
         stage: "STAGE III · INT 2 → ADV",
         format: "2:3 原版书 · YouTube 悬浮插件",
         title: "走进真正无删减的原生世界",
-        desc: "直接阅读成套原版长篇与经典文学，同时用配套浏览器插件在 YouTube 上实时悬浮查词、拖选短语并沉淀回个人词库。",
-        ratioLabel: "READ & EXTEND",
+        desc: "直接阅读成套原版长篇与经典文学，同时在 YouTube 上实时悬浮查词并沉淀回你的个人词库。",
       },
     ],
     langTitle: "为每一种你想读懂的语言而建",
-    langSub:
-      "无论你在学英语、西班牙语、日语、中文、法语、德语还是阿拉伯语，统一的沉浸阅读引擎与个人词库都会陪你一路读到原版。",
     manifestoKicker: "ORIGIN · 缘起与愿景",
     manifestoHeading: "为什么我们要自己造一间书房？",
     manifestoPullQuote: "“一张安静、耐看、只留给内容本身的长期书桌。”",
-    manifestoCaption: "LEKTIO STUDIO · PRIVATE EDITION",
     manifestoParas: [
-      "市面上的外语工具常常落在两个极端：一边把学习做成糖果色闯关游戏，刷完几百天连一页真实文章都读不下去；另一边功能繁杂、年费高昂，界面却像十年前的后台系统，每天打开都要先和杂乱的按钮搏斗。",
+      "市面上的外语工具常常落在两个极端：一边把学习做成糖果色闯关游戏，刷完几百天连一页真实文章都读不下去；另一边功能繁杂、年费高昂，界面却像十年前的后台系统。",
       "Lektio 最初只是为了给自己和身边的朋友搭一张安静、耐看、顺手的书桌——无论你想读懂哪一门语言，都能把分级视频、图文故事、播客、原版书和个人词库揉进同一套克制的阅读体验里。",
-      "目前它以 Private Edition（邀请制共读）的方式运行：小范围控制服务器与 AI 成本，也让我们有足够耐心把每一处排版与内容打磨扎实。如果有一天它真的帮到了足够多的人，我们会很乐意把它开放给更广阔的读者；在此之前，它先是一间随时欢迎你坐下来读二十分钟的私人书房。",
+      "目前它以 Private Edition（邀请制共读）的方式运行：让我们有足够耐心把每一处排版与内容打磨扎实。未来如果它帮到了足够多的人，我们会很乐意开放给更广阔的读者。",
     ],
     manifestoSign: "— Lektio 发起人手记 · 2026",
-    faqKicker: "QUESTIONS · 常见问题",
+    faqKicker: "FAQ · 常见问题",
     faqHeading: "开始之前，你可能想了解的几件事。",
     faqs: [
       {
         q: "Lektio 和普通背单词软件有什么不同？",
-        a: "普通背词软件把单词从句子里剥离出来反复刷卡，记忆孤立且容易遗忘；Lektio 始终让你在完整的视频、图文、播客或原版书语境里阅读和聆听，通过一次次真实相遇自然记住词义与语感。",
+        a: "普通背词软件把单词从句子里剥离出来反复刷卡；Lektio 始终让你在完整的视频、图文、播客或原版书语境里阅读和聆听，通过一次次真实相遇自然记住词义与语感。",
       },
       {
         q: "零基础成年人能用吗？会不会一上来全是密密麻麻的字？",
@@ -159,11 +129,11 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       },
       {
         q: "每天要学多久才能感受到明显变化？",
-        a: "建议每天保持 20–60 分钟的轻松输入，而不是偶尔突击几小时。坚持几周后，你会先察觉到高频词不再需要查字典；坚持数月，原本听不清的母语语速会自然慢下来。",
+        a: "建议每天保持 20–60 分钟的轻松输入，而不是偶尔突击几小时。坚持几周后，高频词不再需要查字典；坚持数月，母语语速会自然慢下来。",
       },
       {
-        q: "Private Edition 的邀请码怎么获取？以后会公开吗？",
-        a: "现阶段由发起人与熟人圈子直接发放邀请码，用于保障稳定的阅读与语音体验。如果你通过邀请链接访问，点击注册即可直接填入邀请码；未来体验完全成熟后，也会考虑向更多同好开放。",
+        q: "Private Edition 的邀请码怎么获取？",
+        a: "现阶段由发起人与熟人圈子直接发放邀请码，用于保障稳定的阅读与语音体验。点击注册即可直接填入邀请码入座。",
       },
     ],
     closingHeading: "推开这扇门，今天安静读二十分钟。",
@@ -176,83 +146,70 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     nav: [
       { id: "science", label: "學習原理" },
       { id: "library", label: "多媒介書房" },
-      { id: "manifesto", label: "緣起" },
-      { id: "faq", label: "問答" },
+      { id: "manifesto", label: "緣起與問答" },
+      { id: "closing", label: "加入" },
     ],
     login: "登入",
     join: "憑邀請碼加入",
-    heroEyebrow: "面向成年人的多語種沉浸書房",
+    heroEyebrow: "LEKTIO STUDIO · 面向成年人的多語種沉浸書房",
     heroLine1: "在語言本身的聲音裡，",
     heroLine2: "重讀世界。",
     heroSub:
       "不背枯燥字表，不做低齡闖關。把分級影片、圖文故事、Podcast 與原版書收進同一張安靜的書桌，在真實語境裡自然習得任何一門你想讀懂的語言。",
     heroCtaPrimary: "憑邀請碼進入書房",
     heroCtaSecondary: "已有帳號，直接登入",
-    heroFilmCaption: "« Todo comienza en el silencio. »",
-    heroFilmSub: "一切都始於安靜之中。",
-    heroAudioLabel: "Podcast 精聽 · Ep. 14",
-    heroVisualTag: "圖文故事 · 3:4",
-    specimenTitle: "點詞試試看 · 即時生詞率",
-    specimenHint: "點擊高亮詞切換熟悉度（支援自訂配色）",
-    specimenStatus: ["新詞", "學習中", "已掌握"],
-    libraryKicker: "MULTIMEDIA LIBRARY · 多媒介進階書房",
-    libraryHeading: "按階段切換媒介，而不是硬啃同一張書單。",
+    libraryKicker: "MULTIMEDIA LIBRARY · 按階段切換媒介",
+    libraryHeading: "不同階段，需要不同比例的畫面、聲音與文字。",
     librarySub:
-      "不同階段需要不同比例的畫面、聲音與文字。Lektio 用統一的出版物畫廊比例收納影片、圖文、Podcast 與原版書，讓過渡平滑自然。",
+      "Lektio 用統一的畫廊比例收納實景短片、成人圖文、母語 Podcast 與原版長篇，讓從零到原版的過渡平滑自然。",
     stages: [
       {
         stage: "STAGE I · 0 → BEGINNER 2",
         format: "16:9 實景影片 · 3:4 成人向圖文",
         title: "先建立聲音、畫面與意思的直覺",
-        desc: "在起步期，用真實生活短片與現代成人向圖文故事繞過翻譯依賴，告別低齡繪本，輕鬆跨過最初的靜音牆。",
-        ratioLabel: "WATCH & VISUAL",
+        desc: "在起步期，用真實生活短片與現代成人向圖文故事繞過翻譯依賴，輕鬆跨過最初的靜音牆。",
       },
       {
         stage: "STAGE II · BEG 2 → INT 2",
         format: "1:1 母語 Podcast · 橋樑分級讀物",
         title: "邊聽邊讀，讓聽力與閱讀同步起飛",
-        desc: "接入精選母語 Podcast 與節奏緊湊的橋樑讀物，配合逐句原聲對齊與即時點詞查義，快速織密高頻詞網。",
-        ratioLabel: "LISTEN & BRIDGE",
+        desc: "接入精選母語 Podcast 與緊湊的橋樑讀物，配合逐句原聲對齊與即時點詞查義。",
       },
       {
         stage: "STAGE III · INT 2 → ADV",
         format: "2:3 原版書 · YouTube 懸浮外掛",
         title: "走進真正無刪減的原生世界",
-        desc: "直接閱讀成套原版長篇與經典文學，同時用配套瀏覽器外掛在 YouTube 上即時懸浮查詞、拖選片語並沉澱回個人詞庫。",
-        ratioLabel: "READ & EXTEND",
+        desc: "直接閱讀成套原版長篇與經典文學，同時在 YouTube 上即時懸浮查詞並沉澱回個人詞庫。",
       },
     ],
     langTitle: "為每一種你想讀懂的語言而建",
-    langSub:
-      "無論你在學英語、西班牙語、日語、中文、法語、德語還是阿拉伯語，統一的沉浸閱讀引擎與個人詞庫都會陪你一路讀到原版。",
     manifestoKicker: "ORIGIN · 緣起與願景",
     manifestoHeading: "為什麼我們要自己造一間書房？",
     manifestoPullQuote: "「一張安靜、耐看、只留給內容本身的長期書桌。」",
-    manifestoCaption: "LEKTIO STUDIO · PRIVATE EDITION",
     manifestoParas: [
-      "市面上的外語工具常常落在兩個極端：一邊把學習做成糖果色闖關遊戲，刷完幾百天連一頁真實文章都讀不下去；另一邊功能繁雜、年費高昂，介面卻像十年前的後台系統。",
-      "Lektio 最初只是為了給自己和身邊的朋友搭一張安靜、耐看、順手的書桌——無論你想讀懂哪一門語言，都能把分級影片、圖文故事、Podcast、原版書和個人詞庫揉進同一套克制的閱讀體驗裡。",
-      "目前它以 Private Edition（邀請制共讀）的方式運行，讓我們有足夠耐心把每一處排版與內容打磨紮實。未來若能幫助更多人，我們也很樂意將它開放給更廣闊的讀者。",
+      "市面上的外語工具常常落在兩個極端：一邊把學習做成糖果色闖關遊戲；另一邊功能繁雜、介面像十年前的後台系統。",
+      "Lektio 最初只是為了給自己和身邊的朋友搭一張安靜、耐看、順手的書桌，把影片、圖文、Podcast、原版書與詞庫揉進同一套克制的閱讀體驗裡。",
+      "目前它以 Private Edition（邀請制共讀）運行，讓我們有足夠耐心把每一處排版與內容打磨紮實。",
     ],
     manifestoSign: "— Lektio 發起人手記 · 2026",
-    faqKicker: "QUESTIONS · 常見問題",
+    faqKicker: "FAQ · 常見問題",
     faqHeading: "開始之前，你可能想了解的幾件事。",
     faqs: [
       {
         q: "Lektio 和普通背單字軟體有什麼不同？",
-        a: "普通背字軟體把單字從句子裡剝離出來反覆刷卡；Lektio 始終讓你在完整的影片、圖文、Podcast 或原版書語境裡閱讀和聆聽，透過一次次真實相遇自然記住詞義與語感。",
+        a: "Lektio 始終讓你在完整的影片、圖文、Podcast 或原版書語境裡閱讀和聆聽，透過真實相遇自然記住詞義與語感。",
       },
       {
         q: "零基礎成年人能用嗎？",
-        a: "完全可以。入門階段從 16:9 視覺短片、3:4 成人向圖文故事與極短日常對話起步，再順滑過渡到 Podcast 與原版長篇。",
+        a: "完全可以。入門階段從 16:9 視覺短片與 3:4 成人向圖文故事起步，再順滑過渡到 Podcast 與原版長篇。",
       },
       {
         q: "每天要學多久才能感受到變化？",
-        a: "建議每天保持 20–60 分鐘的輕鬆輸入，而不是偶爾突擊幾小時。穩定累積幾週後，你會明顯感受到高頻詞與語速的自然變化。",
+        a: "建議每天保持 20–60 分鐘的輕鬆輸入，而不是偶爾突擊幾小時。",
       },
       {
         q: "Private Edition 的邀請碼怎麼獲取？",
-        a: "現階段由發起人與熟人圈子直接發放邀請碼。若你透過邀請連結造訪，點擊註冊即可填入邀請碼。",
+        a: "現階段由發起人與熟人圈子直接發放邀請碼，點擊註冊即可直接填入。",
       },
     ],
     closingHeading: "推開這扇門，今天安靜讀二十分鐘。",
@@ -265,25 +222,18 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     nav: [
       { id: "science", label: "How We Learn" },
       { id: "library", label: "Library" },
-      { id: "manifesto", label: "Origin" },
-      { id: "faq", label: "FAQ" },
+      { id: "manifesto", label: "Origin & FAQ" },
+      { id: "closing", label: "Join" },
     ],
     login: "Sign In",
     join: "Join with Invite",
-    heroEyebrow: "AN ADULT MULTILINGUAL READING STUDIO",
+    heroEyebrow: "LEKTIO STUDIO · AN ADULT MULTILINGUAL READING STUDIO",
     heroLine1: "Read the world again,",
     heroLine2: "in its own voice.",
     heroSub:
       "No isolated flashcards. No gamified streaks. Graded films, adult visual stories, podcasts, and unabridged books arranged on one quiet desk—for every language you want to live inside.",
     heroCtaPrimary: "Enter with Invite Code",
     heroCtaSecondary: "Sign In",
-    heroFilmCaption: "« Todo comienza en el silencio. »",
-    heroFilmSub: "Everything begins in silence.",
-    heroAudioLabel: "Podcast · Ep. 14",
-    heroVisualTag: "Visual Story · 3:4",
-    specimenTitle: "Try clicking a word · Live unknown rate",
-    specimenHint: "Click highlighted words to shift familiarity",
-    specimenStatus: ["New", "Learning", "Known"],
     libraryKicker: "MULTIMEDIA LIBRARY · STAGED BY MEDIUM",
     libraryHeading: "Switch mediums as you grow, instead of forcing one booklist.",
     librarySub:
@@ -294,34 +244,28 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
         format: "16:9 Film · 3:4 Adult Visual Stories",
         title: "Build direct intuition from sound and image",
         desc: "Start with real-world short films and adult illustrated stories instead of childish drills, crossing the early silent barrier smoothly.",
-        ratioLabel: "WATCH & VISUAL",
       },
       {
         stage: "STAGE II · BEG 2 → INT 2",
         format: "1:1 Podcasts · Graded Bridge Fiction",
         title: "Read while listening to lock in fluency",
         desc: "Pair native podcasts and page-turning bridge novels with sentence-aligned transcripts and one-tap contextual lookup.",
-        ratioLabel: "LISTEN & BRIDGE",
       },
       {
         stage: "STAGE III · INT 2 → ADV",
         format: "2:3 Unabridged Books · YouTube Extension",
         title: "Step straight into the native world",
         desc: "Read complete novels alongside our browser extension for live hover lookup and phrase capture on YouTube—synced to your lexicon.",
-        ratioLabel: "READ & EXTEND",
       },
     ],
     langTitle: "Built for every language you want to read",
-    langSub:
-      "Whether you are immersing in English, Spanish, Japanese, Chinese, French, German, Korean, Italian, or Arabic, Lektio's reading engine grows with you.",
     manifestoKicker: "ORIGIN · WHY WE BUILT THIS",
     manifestoHeading: "Why build a reading room of our own?",
     manifestoPullQuote: "“A quiet, uncluttered desk built strictly for deep immersion.”",
-    manifestoCaption: "LEKTIO STUDIO · PRIVATE EDITION",
     manifestoParas: [
       "Most language tools fall into two extremes: candy-colored streak games that leave you unable to read a single real page after a year, or cluttered legacy portals priced like enterprise software.",
       "Lektio began as a quiet, well-crafted desk for ourselves and close friends—bringing graded films, visual stories, podcasts, unabridged books, and a personal lexicon into one restrained reading space for any language.",
-      "For now it runs as an invite-only Private Edition so we can keep infrastructure lean and polish every typographic detail with patience. If it grows to help a wider circle of readers, we will gladly open the doors further.",
+      "For now it runs as an invite-only Private Edition so we can polish every typographic detail with patience. If it helps enough readers, we will gladly open the doors further.",
     ],
     manifestoSign: "— Founder's Note · 2026",
     faqKicker: "FAQ · BEFORE YOU BEGIN",
@@ -354,25 +298,18 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     nav: [
       { id: "science", label: "学習原理" },
       { id: "library", label: "書斎" },
-      { id: "manifesto", label: "原点" },
-      { id: "faq", label: "質問" },
+      { id: "manifesto", label: "原点と質問" },
+      { id: "closing", label: "参加" },
     ],
     login: "ログイン",
     join: "招待コードで参加",
-    heroEyebrow: "大人のための多言語イマージョン書斎",
+    heroEyebrow: "LEKTIO STUDIO · 大人のための多言語イマージョン書斎",
     heroLine1: "その言葉の声のままで、",
     heroLine2: "世界を読み直す。",
     heroSub:
-      "単調な単語帳も、ゲーム感覚の連続記録もありません。段階別の映像、ビジュアル物語、ポッドキャスト、原書を一つの静かな机に収め、学びたいあらゆる言語を自然な文脈で身につけます。",
+      "単調な単語帳も、ゲーム感覚の連続記録もありません。段階別の映像、ビジュアル物語、ポッドキャスト、原書を一つの静かな机に収め、あらゆる言語を自然な文脈で身につけます。",
     heroCtaPrimary: "招待コードで書斎へ",
     heroCtaSecondary: "ログイン",
-    heroFilmCaption: "« Todo comienza en el silencio. »",
-    heroFilmSub: "すべては静けさの中から始まる。",
-    heroAudioLabel: "ポッドキャスト · Ep. 14",
-    heroVisualTag: "ビジュアル物語 · 3:4",
-    specimenTitle: "単語をクリック · 未知語率をリアルタイム計測",
-    specimenHint: "ハイライト単語をクリックして習熟度を切り替え",
-    specimenStatus: ["未知語", "学習中", "習得済"],
     libraryKicker: "MULTIMEDIA LIBRARY · 段階別マルチメディア書斎",
     libraryHeading: "段階に合わせてメディアを切り替え、無理なく原書へ。",
     librarySub:
@@ -383,34 +320,28 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
         format: "16:9 映像 · 3:4 大人向けビジュアル物語",
         title: "まず音と映像から直感を育てる",
         desc: "入門期は翻訳に頼らず、リアルな短編映像と大人向けビジュアル物語で最初の壁を軽やかに越えます。",
-        ratioLabel: "WATCH & VISUAL",
       },
       {
         stage: "STAGE II · BEG 2 → INT 2",
         format: "1:1 ポッドキャスト · 段階別小説",
         title: "聴きながら読み、語彙と聴解を同時に伸ばす",
         desc: "ネイティブのポッドキャストと読みやすい橋渡し本を、文単位の音声同期とワンタップ辞書で読み進めます。",
-        ratioLabel: "LISTEN & BRIDGE",
       },
       {
         stage: "STAGE III · INT 2 → ADV",
         format: "2:3 原書 · YouTube 拡張機能",
         title: "本物のネイティブ世界へ踏み出す",
         desc: "原書の長編小説に加え、専用拡張機能で YouTube の字幕からも瞬時に語彙を自分の辞書へ蓄積します。",
-        ratioLabel: "READ & EXTEND",
       },
     ],
     langTitle: "学びたいすべての言語のために",
-    langSub:
-      "英語、スペイン語、日本語、中国語、フランス語、ドイツ語、韓国語、イタリア語、アラビア語など、どの言語でも同じ静かな読書体験を提供します。",
     manifestoKicker: "ORIGIN · なぜ作ったのか",
     manifestoHeading: "なぜ自分たちの書斎を作ったのか。",
     manifestoPullQuote: "「内容だけに集中できる、静かで端正な長期の机。」",
-    manifestoCaption: "LEKTIO STUDIO · PRIVATE EDITION",
     manifestoParas: [
       "世の中の語学アプリの多くは、ゲーム感覚の連続記録に偏るか、古びた管理画面のような煩雑さに陥っています。",
       "Lektio は、どの言語を学ぶときも毎日気持ちよく開ける静かな書斎を自分たちと仲間のために作ることから始まりました。",
-      "現在は招待制の Private Edition として細部まで丁寧に磨き上げています。いつかより多くの読者の役に立てる日が来れば、広く扉を開く予定です。",
+      "現在は招待制の Private Edition として細部まで丁寧に磨き上げています。",
     ],
     manifestoSign: "— Lektio 創設ノート · 2026",
     faqKicker: "FAQ · よくある質問",
@@ -443,25 +374,18 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     nav: [
       { id: "science", label: "Cómo aprendemos" },
       { id: "library", label: "Biblioteca" },
-      { id: "manifesto", label: "Origen" },
-      { id: "faq", label: "Preguntas" },
+      { id: "manifesto", label: "Origen y FAQ" },
+      { id: "closing", label: "Entrar" },
     ],
     login: "Iniciar sesión",
     join: "Entrar con invitación",
-    heroEyebrow: "UN ESTUDIO MULTILINGÜE DE LECTURA PARA ADULTOS",
+    heroEyebrow: "LEKTIO STUDIO · ESTUDIO MULTILINGÜE PARA ADULTOS",
     heroLine1: "Vuelve a leer el mundo,",
     heroLine2: "en su propia voz.",
     heroSub:
       "Sin listas interminables ni juegos infantiles. Videos graduados, historias visuales, pódcasts y libros originales reunidos en un escritorio tranquilo para cualquier idioma.",
     heroCtaPrimary: "Entrar con código de invitación",
     heroCtaSecondary: "Iniciar sesión",
-    heroFilmCaption: "« Todo comienza en el silencio. »",
-    heroFilmSub: "Todo comienza en el silencio.",
-    heroAudioLabel: "Pódcast · Ep. 14",
-    heroVisualTag: "Historia visual · 3:4",
-    specimenTitle: "Haz clic en una palabra · Tasa en vivo",
-    specimenHint: "Toca las palabras resaltadas para cambiar su estado",
-    specimenStatus: ["Nueva", "Aprendiendo", "Conocida"],
     libraryKicker: "MULTIMEDIA LIBRARY · PROGRESIÓN POR FORMATO",
     libraryHeading: "Cambia de formato según tu etapa, sin forzar una sola lista.",
     librarySub:
@@ -472,34 +396,28 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
         format: "Video 16:9 · Relatos visuales 3:4",
         title: "Crea intuición directa con sonido e imagen",
         desc: "Empieza con cortos reales e historias visuales adultas para superar la barrera inicial sin traducciones mecánicas.",
-        ratioLabel: "WATCH & VISUAL",
       },
       {
         stage: "STAGE II · BEG 2 → INT 2",
         format: "Pódcasts 1:1 · Novelas puente",
         title: "Escucha y lee al mismo tiempo",
         desc: "Combina pódcasts nativos y libros puente con transcripción sincronizada y consulta al instante.",
-        ratioLabel: "LISTEN & BRIDGE",
       },
       {
         stage: "STAGE III · INT 2 → ADV",
         format: "Libros 2:3 · Extensión para YouTube",
         title: "Entra al mundo nativo sin adaptaciones",
         desc: "Lee novelas completas y usa nuestra extensión en YouTube para guardar expresiones en tu léxico personal.",
-        ratioLabel: "READ & EXTEND",
       },
     ],
     langTitle: "Diseñado para cada idioma que quieras leer",
-    langSub:
-      "Inglés, español, japonés, chino, francés, alemán, italiano, coreano o árabe: el mismo motor de lectura te acompaña en cada lengua.",
     manifestoKicker: "ORIGIN · POR QUÉ EXISTE LEKTIO",
     manifestoHeading: "¿Por qué construir nuestra propia sala de lectura?",
     manifestoPullQuote: "«Un escritorio sereno, sobrio y dedicado solo al contenido.»",
-    manifestoCaption: "LEKTIO STUDIO · PRIVATE EDITION",
     manifestoParas: [
-      "Muchas aplicaciones de idiomas caen en dos extremos: juegos llenos de rachas que no te preparan para leer una página real, o plataformas recargadas con interfaces envejecidas.",
-      "Lektio nació para ofrecernos, a nosotros y a nuestros amigos, un espacio sereno donde reunir videos, relatos visuales, pódcasts, libros y léxico personal para cualquier idioma.",
-      "Hoy funciona como Private Edition por invitación para cuidar cada detalle con calma. Si llega a ayudar a más lectores, abriremos sus puertas con gusto.",
+      "Muchas aplicaciones de idiomas caen en dos extremos: juegos llenos de rachas o plataformas recargadas con interfaces envejecidas.",
+      "Lektio nació para ofrecernos un espacio sereno donde reunir videos, relatos visuales, pódcasts, libros y léxico personal para cualquier idioma.",
+      "Hoy funciona como Private Edition por invitación para cuidar cada detalle con calma.",
     ],
     manifestoSign: "— Nota del fundador · 2026",
     faqKicker: "FAQ · PREGUNTAS FRECUENTES",
@@ -536,6 +454,17 @@ function resolveCopyPack(locale: UILocale): LandingCopy {
   return COPY.en;
 }
 
+const SLIDE_ANCHORS = [
+  { id: "top", labelZh: "首页", labelEn: "Hero" },
+  { id: "science", labelZh: "情绪墙", labelEn: "Emotion Wall" },
+  { id: "narrow-reading", labelZh: "窄读与遗忘", labelEn: "Narrow Reading" },
+  { id: "tools-lab", labelZh: "零语法与听读", labelEn: "Tools Lab" },
+  { id: "compounding", labelZh: "沉默期与复利", labelEn: "Compounding" },
+  { id: "library", labelZh: "多媒介书房", labelEn: "Library" },
+  { id: "manifesto", labelZh: "缘起与问答", labelEn: "Origin & FAQ" },
+  { id: "closing", labelZh: "加入书房", labelEn: "Join" },
+];
+
 export default function LandingView({ onOpenAuth }: LandingViewProps) {
   const [uiLocale, setUiLocale] = useState<UILocale>("zh-CN");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -548,11 +477,11 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
   return (
     <div
       dir={isRtl ? "rtl" : "ltr"}
-      className="min-h-screen bg-[#FAFAF9] text-[#0C0A09] selection:bg-[#0C0A09] selection:text-[#FAFAF9]"
+      className="lg:h-screen lg:overflow-y-auto lg:snap-y lg:snap-mandatory scroll-smooth bg-[#FAFAF9] text-[#0C0A09] selection:bg-[#0C0A09] selection:text-[#FAFAF9]"
     >
-      {/* Top Editorial Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-[#FAFAF9]/90 backdrop-blur-md border-b border-stone-200/80">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+      {/* Top Editorial Navigation Bar (Sticky across all PPT slides) */}
+      <header className="sticky top-0 z-50 bg-[#FAFAF9]/92 backdrop-blur-md border-b border-stone-200/80 h-16">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 h-full flex items-center justify-between gap-4">
           <a href="#top" className="flex items-baseline gap-2.5 group shrink-0">
             <span
               className="text-2xl font-bold tracking-tight text-[#0C0A09]"
@@ -565,7 +494,7 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
             </span>
           </a>
 
-          <nav className="hidden md:flex items-center gap-9 text-[13px] text-stone-600">
+          <nav className="hidden md:flex items-center gap-9 text-sm font-medium text-stone-600">
             {t.nav.map((item) => (
               <a
                 key={item.id}
@@ -585,7 +514,7 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                 aria-label="Interface language"
                 value={uiLocale}
                 onChange={(e) => setUiLocale(e.target.value as UILocale)}
-                className="appearance-none bg-white border border-stone-200/90 hover:border-stone-400 rounded-md pl-7 pr-6 py-1.5 text-xs text-stone-700 cursor-pointer focus:outline-none focus:border-[#0C0A09] transition-colors"
+                className="appearance-none bg-white border border-stone-200/90 hover:border-stone-400 rounded-[4px] pl-7 pr-6 py-1.5 text-xs font-medium text-stone-700 cursor-pointer focus:outline-none focus:border-[#0C0A09] transition-colors"
               >
                 {UI_LOCALES.map((loc) => (
                   <option key={loc.code} value={loc.code}>
@@ -599,14 +528,14 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
             <button
               type="button"
               onClick={() => onOpenAuth("signin", uiLocale)}
-              className="text-xs sm:text-[13px] text-stone-600 hover:text-[#0C0A09] transition-colors px-2 py-1.5 cursor-pointer whitespace-nowrap"
+              className="text-xs sm:text-sm font-medium text-stone-600 hover:text-[#0C0A09] transition-colors px-2 py-1.5 cursor-pointer whitespace-nowrap"
             >
               {t.login}
             </button>
             <button
               type="button"
               onClick={() => onOpenAuth("signup", uiLocale)}
-              className="text-xs sm:text-[13px] font-medium bg-[#0C0A09] text-[#FAFAF9] hover:bg-stone-800 transition-colors px-3.5 sm:px-4 py-2 rounded-[4px] cursor-pointer whitespace-nowrap"
+              className="text-xs sm:text-sm font-semibold bg-[#0C0A09] text-[#FAFAF9] hover:bg-stone-800 transition-colors px-4 py-2 rounded-[3px] cursor-pointer whitespace-nowrap"
             >
               {t.join}
             </button>
@@ -614,22 +543,38 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
         </div>
       </header>
 
-      {/* SECTION 1: Hero — Option A Asymmetric 45/55 Editorial Spread (Left Copy / Right Lush Overlapping Media Wall) */}
+      {/* Right-Side Keynote / PPT Slide Dots (Desktop XL) */}
+      <nav
+        aria-label="Slide navigation"
+        className="hidden xl:flex fixed right-4 top-1/2 -translate-y-1/2 z-40 flex-col gap-2.5 bg-stone-500/15 backdrop-blur-sm px-1.5 py-2.5 rounded-full"
+      >
+        {SLIDE_ANCHORS.map((s) => (
+          <a
+            key={s.id}
+            href={`#${s.id}`}
+            title={isZh ? s.labelZh : s.labelEn}
+            className="w-2 h-2 rounded-full bg-stone-400/70 hover:bg-[#D97706] hover:scale-125 transition-all"
+          />
+        ))}
+      </nav>
+
+      {/* ================================================================= */}
+      {/* SLIDE 1 (LIGHT #FAFAF9): HERO — 1:1 Sculptural Kinfolk Spread      */}
+      {/* ================================================================= */}
       <section
         id="top"
-        className="relative overflow-hidden border-b border-stone-200/80 py-14 sm:py-20 lg:py-0 lg:min-h-[88vh] lg:flex lg:items-center"
+        className="relative overflow-hidden bg-[#FAFAF9] text-[#0C0A09] py-14 sm:py-20 lg:py-0 lg:min-h-[calc(100vh-4rem)] lg:snap-start lg:snap-always lg:flex lg:items-center"
       >
         <div className="max-w-7xl w-full mx-auto px-5 sm:px-8">
-          <div className="grid lg:grid-cols-12 gap-12 lg:gap-6 items-center">
-            {/* LEFT 5 COLS (45%): Sculptural Editorial Typography & CTAs */}
-            <div className="lg:col-span-5 relative z-20 lg:pr-4">
-              <div className="inline-flex items-center gap-2 text-[11px] font-mono tracking-[0.2em] text-stone-500 uppercase mb-6">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#0C0A09]" />
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-4 items-center">
+            {/* LEFT 5 COLS: Bold, Authoritative Editorial Headline + CTAs */}
+            <div className="lg:col-span-5 relative z-20 lg:pr-2">
+              <div className="text-[11px] sm:text-xs font-mono tracking-[0.18em] text-stone-500 uppercase mb-5">
                 {t.heroEyebrow}
               </div>
 
               <h1
-                className="text-4xl sm:text-5xl lg:text-[46px] xl:text-[52px] leading-[1.18] tracking-[-0.02em] text-[#0C0A09] font-normal"
+                className="text-4xl sm:text-5xl lg:text-[48px] xl:text-[56px] leading-[1.15] tracking-[-0.02em] text-[#0C0A09] font-bold"
                 style={{
                   fontFamily: isZh
                     ? "var(--font-noto-serif), Georgia, serif"
@@ -641,15 +586,15 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                 {t.heroLine2}
               </h1>
 
-              <p className="mt-6 text-[15px] sm:text-base leading-relaxed text-stone-600 max-w-md">
+              <p className="mt-6 text-base sm:text-[17px] leading-[1.75] text-stone-700 max-w-md">
                 {t.heroSub}
               </p>
 
-              <div className="mt-9 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="mt-9 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
                 <button
                   type="button"
                   onClick={() => onOpenAuth("signup", uiLocale)}
-                  className="inline-flex items-center justify-center gap-2 bg-[#0C0A09] text-[#FAFAF9] hover:bg-stone-800 transition-colors px-6 py-3.5 rounded-[4px] text-sm font-medium cursor-pointer shadow-sm"
+                  className="inline-flex items-center justify-center gap-2 bg-[#0C0A09] text-[#FAFAF9] hover:bg-stone-800 transition-colors px-7 py-3.5 rounded-[3px] text-[15px] font-semibold cursor-pointer shadow-sm"
                 >
                   {t.heroCtaPrimary}
                   <ArrowRight className="w-4 h-4" />
@@ -657,14 +602,14 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                 <button
                   type="button"
                   onClick={() => onOpenAuth("signin", uiLocale)}
-                  className="inline-flex items-center justify-center gap-2 bg-white border border-stone-300 text-[#0C0A09] hover:border-[#0C0A09] transition-colors px-6 py-3.5 rounded-[4px] text-sm font-medium cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 bg-white border border-stone-400/80 text-[#0C0A09] hover:border-[#0C0A09] transition-colors px-6 py-3.5 rounded-[3px] text-[15px] font-semibold cursor-pointer"
                 >
                   {t.heroCtaSecondary}
                 </button>
               </div>
             </div>
 
-            {/* RIGHT 7 COLS (55%): Kinfolk-Grade Fully Interactive Media Wall */}
+            {/* RIGHT 7 COLS: 1:1 Tightly Overlapping Interactive Flat-Lay */}
             <div className="lg:col-span-7 relative">
               <LandingHeroCollage isZh={isZh} />
             </div>
@@ -672,19 +617,26 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
         </div>
       </section>
 
-      {/* SECTION 2: 6 Interactive SLA Science Labs (Dark Obsidian Exhibition) */}
+      {/* ================================================================= */}
+      {/* SLIDES 2–5: ALTERNATING DARK → LIGHT → DARK → LIGHT SCIENCE LABS   */}
+      {/* ================================================================= */}
       <LandingScienceLabs isZh={isZh} />
 
-      {/* SECTION 3: Asymmetric Editorial Gallery — Multi-Media Staged Library */}
-      <section id="library" className="border-b border-stone-200/80 py-24 sm:py-32 bg-[#FAFAF9]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          <div className="grid lg:grid-cols-12 gap-8 items-end mb-16">
+      {/* ================================================================= */}
+      {/* SLIDE 6 (DARK #0C0A09): MULTIMEDIA STAGED LIBRARY + ALL LANGUAGES  */}
+      {/* ================================================================= */}
+      <section
+        id="library"
+        className="bg-[#0C0A09] text-[#FAFAF9] py-20 lg:py-12 lg:min-h-[calc(100vh-4rem)] lg:snap-start lg:snap-always flex items-center"
+      >
+        <div className="max-w-7xl w-full mx-auto px-5 sm:px-8">
+          <div className="grid lg:grid-cols-12 gap-6 items-end mb-10">
             <div className="lg:col-span-7">
-              <div className="text-[11px] font-mono tracking-[0.2em] text-stone-400 uppercase mb-4">
+              <div className="text-xs font-mono tracking-[0.2em] text-[#FDE047] uppercase mb-3">
                 {t.libraryKicker}
               </div>
               <h2
-                className="text-3xl sm:text-4xl lg:text-[42px] leading-[1.22] text-[#0C0A09] font-normal text-balance"
+                className="text-3xl sm:text-4xl lg:text-[42px] leading-[1.18] text-[#FAFAF9] font-semibold"
                 style={{
                   fontFamily: isZh
                     ? "var(--font-noto-serif), Georgia, serif"
@@ -695,324 +647,223 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               </h2>
             </div>
             <div className="lg:col-span-5">
-              <p className="text-sm sm:text-[15px] leading-relaxed text-stone-600">
+              <p className="text-base sm:text-[17px] leading-[1.7] text-stone-300">
                 {t.librarySub}
               </p>
             </div>
           </div>
 
-          {/* Asymmetric Editorial Lookbook Rows */}
-          <div className="space-y-8">
-            {/* ROW 1: Stage I Wide Feature Showcase */}
-            <div className="grid lg:grid-cols-12 bg-white border border-stone-200/90 rounded-[6px] overflow-hidden">
-              <div className="lg:col-span-7 bg-[#141210] p-6 sm:p-10 flex items-center justify-center relative overflow-hidden min-h-[300px]">
-                <div className="relative w-full max-w-lg flex items-center">
-                  <div className="w-[78%] aspect-video rounded-[4px] overflow-hidden relative shadow-2xl border border-white/15">
+          {/* Clean 3-Stage Gallery Cards with Bespoke Kinfolk Imagery */}
+          <div className="grid lg:grid-cols-3 gap-6">
+            {/* Stage I */}
+            <div className="bg-[#151311] border border-stone-800 rounded-md overflow-hidden flex flex-col">
+              <div className="relative h-52 bg-[#1D1A17] p-5 flex items-center justify-center overflow-hidden">
+                <div className="relative w-full max-w-[290px] flex items-center">
+                  <div className="w-[74%] aspect-video rounded-[3px] overflow-hidden relative shadow-2xl border border-white/15">
                     <img
-                      src="/covers/topic-wv-es-culture-barcelona.jpg"
+                      src="/covers/hero-cinema-dusk.jpg"
                       alt="Short film scene"
                       className="w-full h-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/15" />
-                    <div className="absolute top-2.5 right-3 text-[10px] font-mono text-white/90 bg-black/50 px-2 py-0.5 rounded-[2px]">
-                      16:9 · 06:14
-                    </div>
-                    <div className="absolute bottom-3 left-3 right-3 flex items-center gap-2.5">
-                      <span className="w-7 h-7 rounded-full bg-white text-[#0C0A09] flex items-center justify-center shrink-0 shadow">
-                        <Play className="w-3 h-3 fill-current ml-0.5" />
-                      </span>
-                      <div className="h-[2.5px] flex-1 bg-white/30 rounded-full overflow-hidden">
-                        <div className="h-full w-2/5 bg-white" />
-                      </div>
-                    </div>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                    <span className="absolute bottom-2 left-2.5 w-6 h-6 rounded-full bg-white text-[#0C0A09] flex items-center justify-center">
+                      <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
+                    </span>
                   </div>
-                  <div className="w-[34%] -ml-10 mt-10 aspect-[3/4] rounded-[4px] overflow-hidden bg-white border border-stone-200 p-1.5 shadow-2xl rotate-[6deg] z-10">
+                  <div className="w-[36%] -ml-7 mt-7 aspect-[3/4] rounded-[2px] overflow-hidden bg-[#F5F2EB] p-1 shadow-2xl rotate-[8deg] z-10">
                     <img
-                      src="/covers/topic-wv-en-culture-kyoto.jpg"
-                      alt="Illustrated story"
-                      className="w-full h-[80%] object-cover rounded-[2px]"
+                      src="/covers/hero-kyoto-quiet.jpg"
+                      alt="Kyoto visual story"
+                      className="w-full h-full object-cover"
                     />
-                    <div className="pt-1.5 text-[9px] font-mono text-stone-500 text-center">
-                      3:4 · VISUAL
-                    </div>
                   </div>
                 </div>
               </div>
-
-              <div className="lg:col-span-5 p-8 sm:p-10 flex flex-col justify-between">
-                <div>
-                  <div className="text-[10px] font-mono tracking-[0.2em] text-stone-400 uppercase mb-3">
-                    {t.stages[0].stage}
-                  </div>
-                  <div className="inline-block text-xs font-mono text-[#0C0A09] bg-stone-100 px-2.5 py-1 rounded-[3px] mb-5">
-                    {t.stages[0].format}
-                  </div>
-                  <h3
-                    className="text-2xl sm:text-[26px] leading-snug text-[#0C0A09] font-normal mb-4"
-                    style={{
-                      fontFamily: isZh
-                        ? "var(--font-noto-serif), Georgia, serif"
-                        : "var(--font-lora), Georgia, serif",
-                    }}
-                  >
-                    {t.stages[0].title}
-                  </h3>
-                  <p className="text-sm sm:text-[15px] leading-relaxed text-stone-600">
-                    {t.stages[0].desc}
-                  </p>
+              <div className="p-6 flex-1 flex flex-col">
+                <div className="text-[11px] font-mono tracking-[0.16em] text-stone-400 uppercase mb-2">
+                  {t.stages[0].stage}
                 </div>
-                <div className="mt-8 pt-4 border-t border-stone-100 text-[10px] font-mono tracking-[0.2em] text-stone-400">
-                  {t.stages[0].ratioLabel}
-                </div>
-              </div>
-            </div>
-
-            {/* ROW 2: Stage II + Stage III Asymmetric Split */}
-            <div className="grid lg:grid-cols-2 gap-8">
-              <div className="bg-white border border-stone-200/90 rounded-[6px] overflow-hidden flex flex-col">
-                <div className="bg-[#F3F1ED] p-7 sm:p-9 flex items-center justify-center min-h-[250px] border-b border-stone-200/80">
-                  <div className="flex items-center gap-5 w-full max-w-md">
-                    <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-[4px] overflow-hidden relative shadow-xl border border-stone-300/80 shrink-0 -rotate-[4deg]">
-                      <img
-                        src="/covers/topic-wv-en-blog-coffee.jpg"
-                        alt="Podcast artwork"
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-                      <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-[10px] font-mono text-white">
-                        <span className="inline-flex items-center gap-1">
-                          <Volume2 className="w-3 h-3" />
-                          1.0×
-                        </span>
-                        <span>1:1</span>
-                      </div>
-                    </div>
-                    <div className="flex-1 bg-white border border-stone-200 rounded-[4px] p-4 shadow-md rotate-[1.5deg] space-y-2 text-xs leading-relaxed text-stone-700">
-                      <div className="text-[9px] font-mono text-stone-400 uppercase tracking-wider">
-                        Synced Transcript
-                      </div>
-                      <p>
-                        Morning light{" "}
-                        <span className="bg-[#FEF08A] text-[#713F12] px-1 rounded-[2px]">
-                          settles
-                        </span>{" "}
-                        across the quiet counter.
-                      </p>
-                      <p className="text-stone-400">
-                        A{" "}
-                        <span className="bg-[#DBEAFE] text-[#1E3A8A] px-1 rounded-[2px]">
-                          familiar
-                        </span>{" "}
-                        voice begins…
-                      </p>
-                    </div>
-                  </div>
-                </div>
-                <div className="p-7 sm:p-9 flex-1 flex flex-col justify-between">
-                  <div>
-                    <div className="text-[10px] font-mono tracking-[0.2em] text-stone-400 uppercase mb-3">
-                      {t.stages[1].stage}
-                    </div>
-                    <div className="inline-block text-xs font-mono text-[#0C0A09] bg-stone-100 px-2.5 py-1 rounded-[3px] mb-4">
-                      {t.stages[1].format}
-                    </div>
-                    <h3
-                      className="text-xl sm:text-2xl text-[#0C0A09] font-normal mb-3"
-                      style={{
-                        fontFamily: isZh
-                          ? "var(--font-noto-serif), Georgia, serif"
-                          : "var(--font-lora), Georgia, serif",
-                      }}
-                    >
-                      {t.stages[1].title}
-                    </h3>
-                    <p className="text-sm leading-relaxed text-stone-600">
-                      {t.stages[1].desc}
-                    </p>
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-stone-100 text-[10px] font-mono tracking-[0.2em] text-stone-400">
-                    {t.stages[1].ratioLabel}
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white border border-stone-200/90 rounded-[6px] overflow-hidden flex flex-col">
-                <div className="bg-[#1C1917] p-7 sm:p-9 flex items-center justify-center min-h-[250px] border-b border-stone-800">
-                  <div className="flex items-center gap-4 w-full max-w-md">
-                    <div className="relative w-32 h-40 shrink-0">
-                      <img
-                        src="/covers/book-174.jpg"
-                        alt="Classic novel"
-                        className="absolute top-3 left-0 w-24 aspect-[2/3] object-cover rounded-[3px] border border-white/20 shadow-lg -rotate-[12deg]"
-                      />
-                      <img
-                        src="/covers/book-1184.jpg"
-                        alt="Classic novel"
-                        className="absolute top-0 left-7 w-24 aspect-[2/3] object-cover rounded-[3px] border border-white/25 shadow-2xl rotate-[6deg] z-10"
-                      />
-                    </div>
-                    <div className="flex-1 rounded-[4px] overflow-hidden border border-white/15 shadow-2xl bg-[#0C0A09] -rotate-[2deg]">
-                      <div className="relative aspect-video">
-                        <img
-                          src="/covers/topic-wv-en-culture-lisbon.jpg"
-                          alt="YouTube documentary"
-                          className="w-full h-full object-cover opacity-90"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
-                        <div className="absolute bottom-2 left-2.5 right-2.5 text-[10.5px] text-white leading-tight">
-                          <span className="bg-[#FDE047] text-[#0C0A09] font-medium px-1 rounded-[2px]">
-                            tramway
-                          </span>{" "}
-                          climbs the old hill
-                        </div>
-                      </div>
-                      <div className="bg-white px-2.5 py-1.5 text-[9.5px] font-mono text-stone-600 flex items-center justify-between">
-                        <span>YouTube Overlay</span>
-                        <span className="text-[#0C0A09] font-semibold">Live</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div className="p-7 sm:p-9 flex-1 flex flex-col justify-between">
-                  <div>
-                    <div className="text-[10px] font-mono tracking-[0.2em] text-stone-400 uppercase mb-3">
-                      {t.stages[2].stage}
-                    </div>
-                    <div className="inline-block text-xs font-mono text-[#0C0A09] bg-stone-100 px-2.5 py-1 rounded-[3px] mb-4">
-                      {t.stages[2].format}
-                    </div>
-                    <h3
-                      className="text-xl sm:text-2xl text-[#0C0A09] font-normal mb-3"
-                      style={{
-                        fontFamily: isZh
-                          ? "var(--font-noto-serif), Georgia, serif"
-                          : "var(--font-lora), Georgia, serif",
-                      }}
-                    >
-                      {t.stages[2].title}
-                    </h3>
-                    <p className="text-sm leading-relaxed text-stone-600">
-                      {t.stages[2].desc}
-                    </p>
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-stone-100 text-[10px] font-mono tracking-[0.2em] text-stone-400">
-                    {t.stages[2].ratioLabel}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Typographic Multi-Language Specimen Wall */}
-          <div className="mt-16 pt-12 border-t border-stone-200/90">
-            <div className="grid lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-4">
+                <div className="text-xs font-mono text-[#FDE047] mb-3">{t.stages[0].format}</div>
                 <h3
-                  className="text-xl sm:text-2xl text-[#0C0A09] font-normal"
+                  className="text-xl font-semibold text-[#FAFAF9] mb-2.5 leading-snug"
                   style={{
                     fontFamily: isZh
                       ? "var(--font-noto-serif), Georgia, serif"
                       : "var(--font-lora), Georgia, serif",
                   }}
                 >
-                  {t.langTitle}
+                  {t.stages[0].title}
                 </h3>
-                <p className="text-sm text-stone-600 mt-2 leading-relaxed">
-                  {t.langSub}
-                </p>
+                <p className="text-[15px] leading-[1.7] text-stone-300">{t.stages[0].desc}</p>
               </div>
-              <div className="lg:col-span-8 flex flex-wrap gap-2.5">
-                {SUPPORTED_LANGUAGES.map((lang) => (
-                  <span
-                    key={lang.native}
-                    className="inline-flex items-baseline gap-2 px-4 py-2.5 rounded-[4px] border border-stone-200 bg-white hover:border-[#0C0A09] transition-colors text-[15px] text-[#0C0A09]"
-                  >
-                    <span
-                      className="font-medium"
-                      style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
-                    >
-                      {lang.native}
-                    </span>
-                    {isZh && (
-                      <span className="text-[11px] text-stone-400">{lang.sub}</span>
-                    )}
-                  </span>
-                ))}
+            </div>
+
+            {/* Stage II */}
+            <div className="bg-[#151311] border border-stone-800 rounded-md overflow-hidden flex flex-col">
+              <div className="relative h-52 bg-[#1D1A17] p-5 flex items-center justify-center gap-3.5">
+                <div className="w-28 h-28 rounded-[4px] overflow-hidden relative shadow-xl border border-white/15 shrink-0 -rotate-[5deg]">
+                  <img
+                    src="/covers/hero-coffee-book.jpg"
+                    alt="Podcast artwork"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute bottom-2 left-2 bg-black/70 text-white text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] inline-flex items-center gap-1">
+                    <Volume2 className="w-2.5 h-2.5" /> 1.0×
+                  </div>
+                </div>
+                <div className="flex-1 bg-[#FAFAF9] text-[#0C0A09] rounded-[3px] p-3.5 shadow-xl rotate-[2deg] text-xs leading-relaxed">
+                  <div className="text-[9px] font-mono text-stone-400 uppercase mb-1">
+                    Synced Audio
+                  </div>
+                  Morning light{" "}
+                  <span className="bg-[#FEF08A] text-[#713F12] px-1 rounded-[2px] font-medium">
+                    settles
+                  </span>{" "}
+                  across the quiet table.
+                </div>
               </div>
+              <div className="p-6 flex-1 flex flex-col">
+                <div className="text-[11px] font-mono tracking-[0.16em] text-stone-400 uppercase mb-2">
+                  {t.stages[1].stage}
+                </div>
+                <div className="text-xs font-mono text-[#FDE047] mb-3">{t.stages[1].format}</div>
+                <h3
+                  className="text-xl font-semibold text-[#FAFAF9] mb-2.5 leading-snug"
+                  style={{
+                    fontFamily: isZh
+                      ? "var(--font-noto-serif), Georgia, serif"
+                      : "var(--font-lora), Georgia, serif",
+                  }}
+                >
+                  {t.stages[1].title}
+                </h3>
+                <p className="text-[15px] leading-[1.7] text-stone-300">{t.stages[1].desc}</p>
+              </div>
+            </div>
+
+            {/* Stage III */}
+            <div className="bg-[#151311] border border-stone-800 rounded-md overflow-hidden flex flex-col">
+              <div className="relative h-52 bg-[#1D1A17] p-5 flex items-center justify-center gap-3.5">
+                <div className="relative w-24 h-32 shrink-0">
+                  <img
+                    src="/covers/book-174.jpg"
+                    alt="Classic novel"
+                    className="absolute top-2 left-0 w-18 aspect-[2/3] object-cover rounded-[2px] border border-white/20 shadow-lg -rotate-[10deg]"
+                  />
+                  <img
+                    src="/covers/book-1184.jpg"
+                    alt="Classic novel"
+                    className="absolute top-0 left-6 w-18 aspect-[2/3] object-cover rounded-[2px] border border-white/25 shadow-2xl rotate-[6deg] z-10"
+                  />
+                </div>
+                <div className="flex-1 rounded-[3px] overflow-hidden border border-white/15 shadow-2xl bg-[#0C0A09] -rotate-[2deg]">
+                  <div className="relative aspect-video">
+                    <img
+                      src="/covers/topic-wv-en-culture-lisbon.jpg"
+                      alt="YouTube documentary"
+                      className="w-full h-full object-cover opacity-90"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
+                    <div className="absolute bottom-1.5 left-2 right-2 text-[10px] text-white leading-tight">
+                      <span className="bg-[#FDE047] text-[#0C0A09] font-semibold px-1 rounded-[2px]">
+                        tramway
+                      </span>{" "}
+                      climbs the hill
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="p-6 flex-1 flex flex-col">
+                <div className="text-[11px] font-mono tracking-[0.16em] text-stone-400 uppercase mb-2">
+                  {t.stages[2].stage}
+                </div>
+                <div className="text-xs font-mono text-[#FDE047] mb-3">{t.stages[2].format}</div>
+                <h3
+                  className="text-xl font-semibold text-[#FAFAF9] mb-2.5 leading-snug"
+                  style={{
+                    fontFamily: isZh
+                      ? "var(--font-noto-serif), Georgia, serif"
+                      : "var(--font-lora), Georgia, serif",
+                  }}
+                >
+                  {t.stages[2].title}
+                </h3>
+                <p className="text-[15px] leading-[1.7] text-stone-300">{t.stages[2].desc}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Equal All-Languages Strip */}
+          <div className="mt-8 pt-6 border-t border-stone-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <span className="text-sm font-medium text-stone-300 shrink-0">{t.langTitle}</span>
+            <div className="flex flex-wrap gap-2">
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <span
+                  key={lang}
+                  className="px-3 py-1 rounded-[3px] bg-[#181614] border border-stone-800 text-xs font-medium text-stone-200"
+                >
+                  {lang}
+                </span>
+              ))}
             </div>
           </div>
         </div>
       </section>
 
-      {/* SECTION 4: Magazine Feature Spread — Origin & Vision */}
-      <section id="manifesto" className="border-b border-stone-200/80 py-24 sm:py-32 bg-white">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          <div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-            <div className="lg:col-span-6 relative">
-              <div className="aspect-[4/3] rounded-[6px] overflow-hidden border border-stone-200 shadow-lg bg-stone-100">
-                <img
-                  src="/covers/topic-wv-en-blog-digital.jpg"
-                  alt="Quiet reading desk"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="mt-4 sm:mt-0 sm:absolute sm:-bottom-8 sm:-right-6 bg-[#0C0A09] text-[#FAFAF9] p-6 sm:p-7 rounded-[4px] max-w-sm shadow-2xl">
-                <p
-                  className="text-lg sm:text-xl leading-snug font-normal"
+      {/* ================================================================= */}
+      {/* SLIDE 7 (LIGHT #FAFAF9): ORIGIN STORY + EXPANDABLE FAQ SPREAD      */}
+      {/* ================================================================= */}
+      <section
+        id="manifesto"
+        className="bg-[#FAFAF9] text-[#0C0A09] py-20 lg:py-12 lg:min-h-[calc(100vh-4rem)] lg:snap-start lg:snap-always flex items-center"
+      >
+        <div className="max-w-7xl w-full mx-auto px-5 sm:px-8">
+          <div className="grid lg:grid-cols-12 gap-12 lg:gap-14 items-start">
+            {/* LEFT 6 COLS: Origin Editorial Story */}
+            <div className="lg:col-span-6 space-y-6">
+              <div>
+                <div className="text-xs font-mono tracking-[0.2em] text-stone-500 uppercase mb-3">
+                  {t.manifestoKicker}
+                </div>
+                <h2
+                  className="text-3xl sm:text-4xl lg:text-[40px] leading-[1.2] text-[#0C0A09] font-semibold"
                   style={{
                     fontFamily: isZh
                       ? "var(--font-noto-serif), Georgia, serif"
-                      : "var(--font-lora), Georgia, serif",
+                      : "var(--font-bodoni), var(--font-lora), Georgia, serif",
                   }}
                 >
-                  {t.manifestoPullQuote}
-                </p>
-                <div className="mt-3 text-[10px] font-mono tracking-[0.2em] text-stone-400 uppercase">
-                  {t.manifestoCaption}
-                </div>
+                  {t.manifestoHeading}
+                </h2>
               </div>
-            </div>
 
-            <div className="lg:col-span-6 lg:pl-4">
-              <div className="text-[11px] font-mono tracking-[0.2em] text-stone-400 uppercase mb-4">
-                {t.manifestoKicker}
-              </div>
-              <h2
-                className="text-3xl sm:text-4xl leading-[1.25] text-[#0C0A09] font-normal mb-8 text-balance"
+              <blockquote
+                className="border-l-[3px] border-[#0C0A09] pl-5 py-1 text-lg sm:text-xl text-[#0C0A09] font-medium leading-relaxed"
                 style={{
                   fontFamily: isZh
                     ? "var(--font-noto-serif), Georgia, serif"
-                    : "var(--font-bodoni), var(--font-lora), Georgia, serif",
+                    : "var(--font-lora), Georgia, serif",
                 }}
               >
-                {t.manifestoHeading}
-              </h2>
-              <div className="space-y-5 text-[15px] sm:text-base leading-[1.9] text-stone-700">
-                {t.manifestoParas.map((para, i) => (
-                  <p key={i}>{para}</p>
-                ))}
-                <p
-                  className="pt-4 text-sm text-stone-500 italic"
-                  style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
-                >
-                  {t.manifestoSign}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+                {t.manifestoPullQuote}
+              </blockquote>
 
-      {/* SECTION 5: Editorial FAQ */}
-      <section id="faq" className="py-24 sm:py-28 bg-[#FAFAF9]">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8">
-          <div className="grid lg:grid-cols-12 gap-10">
-            <div className="lg:col-span-4">
-              <div className="text-[11px] font-mono tracking-[0.2em] text-stone-400 uppercase mb-4">
+              <div className="space-y-4 text-base leading-[1.8] text-stone-700">
+                {t.manifestoParas.map((p, idx) => (
+                  <p key={idx}>{p}</p>
+                ))}
+              </div>
+
+              <div className="pt-2 text-sm font-mono text-stone-500">{t.manifestoSign}</div>
+            </div>
+
+            {/* RIGHT 6 COLS: Clean Expandable FAQ */}
+            <div id="faq" className="lg:col-span-6">
+              <div className="text-xs font-mono tracking-[0.2em] text-stone-500 uppercase mb-3">
                 {t.faqKicker}
               </div>
-              <h2
-                className="text-2xl sm:text-3xl leading-[1.3] text-[#0C0A09] font-normal text-balance"
+              <h3
+                className="text-2xl sm:text-3xl leading-snug text-[#0C0A09] font-semibold mb-6"
                 style={{
                   fontFamily: isZh
                     ? "var(--font-noto-serif), Georgia, serif"
@@ -1020,93 +871,102 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                 }}
               >
                 {t.faqHeading}
-              </h2>
-            </div>
+              </h3>
 
-            <div className="lg:col-span-8 divide-y divide-stone-200 border-t border-b border-stone-200">
-              {t.faqs.map((item, idx) => {
-                const isOpen = openFaq === idx;
-                return (
-                  <div key={idx}>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaq(isOpen ? null : idx)}
-                      className="w-full py-6 flex items-center justify-between gap-4 text-left cursor-pointer group"
-                    >
-                      <span className="text-base sm:text-[17px] font-medium text-[#0C0A09] group-hover:text-stone-600 transition-colors">
-                        {item.q}
-                      </span>
-                      <Plus
-                        className={`w-4 h-4 text-stone-400 shrink-0 transition-transform duration-200 ${
-                          isOpen ? "rotate-45 text-[#0C0A09]" : ""
-                        }`}
-                      />
-                    </button>
-                    {isOpen && (
-                      <div className="pb-6 pr-8 text-sm sm:text-[15px] leading-relaxed text-stone-600">
-                        {item.a}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              <div className="divide-y divide-stone-200 border-y border-stone-200">
+                {t.faqs.map((item, idx) => {
+                  const isOpen = openFaq === idx;
+                  return (
+                    <div key={idx}>
+                      <button
+                        type="button"
+                        onClick={() => setOpenFaq(isOpen ? null : idx)}
+                        className="w-full py-5 flex items-center justify-between gap-4 text-left cursor-pointer group"
+                      >
+                        <span className="text-base sm:text-[17px] font-semibold text-[#0C0A09] group-hover:text-stone-700 transition-colors">
+                          {item.q}
+                        </span>
+                        <Plus
+                          className={`w-5 h-5 text-stone-500 shrink-0 transition-transform duration-300 ${
+                            isOpen ? "rotate-45 text-[#0C0A09]" : ""
+                          }`}
+                        />
+                      </button>
+                      {isOpen && (
+                        <div className="pb-5 pr-8 text-[15px] leading-[1.8] text-stone-600">
+                          {item.a}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* High-Contrast Dark Obsidian Closing CTA */}
-      <section className="bg-[#0C0A09] text-[#FAFAF9] py-24 sm:py-32 relative overflow-hidden">
-        <div className="max-w-3xl mx-auto px-5 sm:px-8 text-center relative z-10">
-          <h2
-            className="text-3xl sm:text-5xl leading-[1.2] text-[#FAFAF9] font-normal text-balance"
-            style={{
-              fontFamily: isZh
-                ? "var(--font-noto-serif), Georgia, serif"
-                : "var(--font-bodoni), var(--font-lora), Georgia, serif",
-            }}
-          >
-            {t.closingHeading}
-          </h2>
-          <p className="mt-5 text-sm sm:text-base text-stone-400">{t.closingSub}</p>
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3.5">
-            <button
-              type="button"
-              onClick={() => onOpenAuth("signup", uiLocale)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#FAFAF9] text-[#0C0A09] hover:bg-stone-200 transition-colors px-7 py-3.5 rounded-[4px] text-sm font-medium cursor-pointer"
+      {/* ================================================================= */}
+      {/* SLIDE 8 (DARK #0C0A09): CLOSING CTA + QUIET EDITORIAL FOOTER       */}
+      {/* ================================================================= */}
+      <section
+        id="closing"
+        className="bg-[#0C0A09] text-[#FAFAF9] py-24 lg:py-16 lg:min-h-[calc(100vh-4rem)] lg:snap-start lg:snap-always flex flex-col justify-between"
+      >
+        <div className="flex-1 flex items-center justify-center">
+          <div className="max-w-3xl mx-auto px-5 sm:px-8 text-center">
+            <div className="text-xs font-mono tracking-[0.22em] text-[#FDE047] uppercase mb-5">
+              LEKTIO · PRIVATE EDITION
+            </div>
+            <h2
+              className="text-3xl sm:text-5xl lg:text-[52px] leading-[1.18] font-bold text-[#FAFAF9]"
+              style={{
+                fontFamily: isZh
+                  ? "var(--font-noto-serif), Georgia, serif"
+                  : "var(--font-bodoni), var(--font-lora), Georgia, serif",
+              }}
             >
-              {t.heroCtaPrimary}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenAuth("signin", uiLocale)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-transparent border border-stone-700 text-[#FAFAF9] hover:border-[#FAFAF9] transition-colors px-7 py-3.5 rounded-[4px] text-sm font-medium cursor-pointer"
-            >
-              {t.heroCtaSecondary}
-            </button>
+              {t.closingHeading}
+            </h2>
+            <p className="mt-6 text-base sm:text-lg text-stone-300 leading-relaxed max-w-xl mx-auto">
+              {t.closingSub}
+            </p>
+            <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
+              <button
+                type="button"
+                onClick={() => onOpenAuth("signup", uiLocale)}
+                className="inline-flex items-center justify-center gap-2 bg-[#FAFAF9] text-[#0C0A09] hover:bg-stone-200 transition-colors px-8 py-4 rounded-[3px] text-[15px] font-semibold cursor-pointer"
+              >
+                {t.heroCtaPrimary}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth("signin", uiLocale)}
+                className="inline-flex items-center justify-center gap-2 bg-transparent border border-stone-600 text-[#FAFAF9] hover:border-[#FAFAF9] transition-colors px-8 py-4 rounded-[3px] text-[15px] font-semibold cursor-pointer"
+              >
+                {t.heroCtaSecondary}
+              </button>
+            </div>
           </div>
         </div>
-      </section>
 
-      {/* Quiet Editorial Footer */}
-      <footer className="bg-[#0C0A09] border-t border-stone-800/80 py-8">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
-          <div className="flex items-center gap-2.5">
+        <footer className="max-w-7xl w-full mx-auto px-5 sm:px-8 pt-8 border-t border-stone-800/90 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-stone-400">
+          <div className="flex items-center gap-3">
             <span
-              className="text-base font-bold text-[#FAFAF9]"
+              className="text-xl font-bold text-[#FAFAF9]"
               style={{ fontFamily: "var(--font-bodoni), Georgia, serif" }}
             >
               Lektio
             </span>
-            <span>·</span>
+            <span className="text-stone-600">·</span>
             <span>{t.footerNote}</span>
           </div>
-          <div className="font-mono tracking-wider uppercase text-[10px]">
-            {t.edition} · 2026
+          <div className="font-mono text-xs text-stone-500">
+            © {new Date().getFullYear()} LEKTIO STUDIO
           </div>
-        </div>
-      </footer>
+        </footer>
+      </section>
     </div>
   );
 }
