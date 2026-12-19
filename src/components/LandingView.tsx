@@ -5,12 +5,11 @@ import {
   ArrowRight,
   ChevronDown,
   Globe,
-  Headphones,
-  Pause,
   Play,
   Plus,
   Volume2,
 } from "lucide-react";
+import LandingHeroCollage from "@/components/LandingHeroCollage";
 import LandingScienceLabs from "@/components/LandingScienceLabs";
 import { UI_LOCALES } from "@/lib/languages";
 import { UILocale } from "@/lib/types";
@@ -20,25 +19,6 @@ interface LandingViewProps {
 }
 
 type CopyPackKey = "zh-CN" | "zh-TW" | "en" | "ja" | "es";
-
-interface InteractiveToken {
-  text: string;
-  glossZh: string;
-  glossEn: string;
-  initialStatus: 0 | 1 | 2; // 0 = new (blue), 1 = learning (warm yellow), 2 = known
-}
-
-const SPECIMEN_TOKENS: InteractiveToken[] = [
-  { text: "The", glossZh: "（定冠词）", glossEn: "the", initialStatus: 2 },
-  { text: "quiet", glossZh: "安静的", glossEn: "quiet", initialStatus: 2 },
-  { text: "murmur", glossZh: "低语；细微声响", glossEn: "low continuous sound", initialStatus: 0 },
-  { text: "of", glossZh: "……的", glossEn: "of", initialStatus: 2 },
-  { text: "the", glossZh: "（定冠词）", glossEn: "the", initialStatus: 2 },
-  { text: "city", glossZh: "城市", glossEn: "city", initialStatus: 2 },
-  { text: "lingers", glossZh: "萦绕不去；徘徊", glossEn: "stays slowly", initialStatus: 1 },
-  { text: "at", glossZh: "在……时分", glossEn: "at", initialStatus: 2 },
-  { text: "dusk.", glossZh: "黄昏；暮色", glossEn: "twilight, nightfall", initialStatus: 0 },
-];
 
 const SUPPORTED_LANGUAGES = [
   { native: "English", sub: "英语" },
@@ -558,35 +538,12 @@ function resolveCopyPack(locale: UILocale): LandingCopy {
 
 export default function LandingView({ onOpenAuth }: LandingViewProps) {
   const [uiLocale, setUiLocale] = useState<UILocale>("zh-CN");
-  const [tokenStatuses, setTokenStatuses] = useState<number[]>(
-    SPECIMEN_TOKENS.map((t) => t.initialStatus)
-  );
-  const [selectedIdx, setSelectedIdx] = useState<number>(2);
-  const [audioPlaying, setAudioPlaying] = useState<boolean>(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const t = resolveCopyPack(uiLocale);
   const isZh = uiLocale === "zh-CN" || uiLocale === "zh-TW";
   const currentLocaleMeta = UI_LOCALES.find((l) => l.code === uiLocale);
   const isRtl = Boolean(currentLocaleMeta?.rtl);
-
-  const unknownCount = tokenStatuses.filter((s) => s === 0).length;
-  const learningCount = tokenStatuses.filter((s) => s === 1).length;
-  const unknownPct = Math.round(
-    ((unknownCount + learningCount) / SPECIMEN_TOKENS.length) * 100
-  );
-
-  const handleTokenClick = (index: number) => {
-    setSelectedIdx(index);
-    setTokenStatuses((prev) => {
-      const next = [...prev];
-      next[index] = (next[index] + 1) % 3;
-      return next;
-    });
-  };
-
-  const selectedToken = SPECIMEN_TOKENS[selectedIdx];
-  const selectedStatus = tokenStatuses[selectedIdx];
 
   return (
     <div
@@ -672,14 +629,14 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               </div>
 
               <h1
-                className="text-4xl sm:text-5xl lg:text-[58px] leading-[1.13] tracking-[-0.025em] text-[#0C0A09] font-normal text-balance"
+                className="text-4xl sm:text-5xl lg:text-[46px] xl:text-[52px] leading-[1.18] tracking-[-0.02em] text-[#0C0A09] font-normal"
                 style={{
                   fontFamily: isZh
                     ? "var(--font-noto-serif), Georgia, serif"
                     : "var(--font-bodoni), var(--font-lora), Georgia, serif",
                 }}
               >
-                {t.heroLine1}
+                <span className={isZh ? "lg:whitespace-nowrap" : ""}>{t.heroLine1}</span>
                 <br />
                 {t.heroLine2}
               </h1>
@@ -707,248 +664,9 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               </div>
             </div>
 
-            {/* RIGHT 7 COLS (55%): Lush, Tightly Layered, Steeply Tilted Overlapping Media Wall */}
+            {/* RIGHT 7 COLS (55%): Kinfolk-Grade Fully Interactive Media Wall */}
             <div className="lg:col-span-7 relative">
-              {/* Desktop Rich Layered Composition */}
-              <div className="hidden lg:block relative h-[600px] xl:h-[640px] w-[112%] -mr-[12%]">
-                {/* 1. Large Classic Book — Upper Center-Left (-15deg) */}
-                <div className="absolute top-6 left-4 w-48 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_24px_54px_rgba(12,10,9,0.20)] -rotate-[15deg] transition-transform duration-500 hover:-rotate-[11deg] hover:-translate-y-1.5 z-20 bg-stone-200">
-                  <img
-                    src="/covers/book-64317.jpg"
-                    alt="The Great Gatsby"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-
-                {/* 2. Tall Literary Volume — Overlapping Center (+12deg) */}
-                <div className="absolute top-16 left-40 w-44 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_26px_58px_rgba(12,10,9,0.22)] rotate-[12deg] transition-transform duration-500 hover:rotate-[8deg] hover:-translate-y-1.5 z-30 bg-stone-200">
-                  <img
-                    src="/covers/book-2000.jpg"
-                    alt="Don Quixote"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-
-                {/* 3. Atmospheric 16:9 Street Cinema Still — Upper Right (+10deg, bleeding right) */}
-                <div className="absolute top-2 right-2 w-72 aspect-video rounded-[4px] overflow-hidden border border-stone-900/70 shadow-[0_28px_60px_rgba(12,10,9,0.25)] rotate-[10deg] transition-transform duration-500 hover:rotate-[6deg] z-20 bg-[#141210]">
-                  <img
-                    src="/covers/topic-wv-es-culture-barcelona.jpg"
-                    alt="Barcelona street cinema"
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/10" />
-                  <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between text-[9.5px] font-mono text-white/85">
-                    <span className="bg-black/50 px-1.5 py-0.5 rounded-[2px]">16:9</span>
-                    <span className="bg-black/50 px-1.5 py-0.5 rounded-[2px]">04:18</span>
-                  </div>
-                  <div className="absolute bottom-3 left-3 right-3 text-center">
-                    <div className="text-xs text-white font-medium tracking-wide drop-shadow">
-                      {t.heroFilmCaption}
-                    </div>
-                    <div className="text-[10px] text-stone-300 mt-0.5 drop-shadow">
-                      {t.heroFilmSub}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 4. Deep Olive/Dark Hardcover Book — Tucked Mid-Center (+19deg) */}
-                <div className="absolute top-52 left-56 w-44 aspect-[2/3] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_22px_48px_rgba(12,10,9,0.20)] rotate-[19deg] transition-transform duration-500 hover:rotate-[15deg] z-10 bg-stone-200">
-                  <img
-                    src="/covers/book-1342.jpg"
-                    alt="Pride and Prejudice"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-
-                {/* 5. 3:4 Kyoto Editorial Visual Story — Mid Right (+14deg, bleeding right) */}
-                <div className="absolute top-44 -right-2 w-40 aspect-[3/4] rounded-[3px] overflow-hidden border border-stone-300 shadow-[0_20px_44px_rgba(12,10,9,0.18)] rotate-[14deg] bg-white p-1.5 z-20 transition-transform duration-500 hover:rotate-[9deg]">
-                  <img
-                    src="/covers/topic-wv-en-culture-kyoto.jpg"
-                    alt="Kyoto visual story"
-                    className="w-full h-[82%] object-cover rounded-[1px]"
-                  />
-                  <div className="pt-1 text-[8.5px] font-mono tracking-wider text-stone-500 truncate">
-                    {t.heroVisualTag}
-                  </div>
-                </div>
-
-                {/* 6. Interactive Podcast Audio Card — Lower Left (-9deg) */}
-                <div className="absolute bottom-8 left-6 w-64 bg-white border border-stone-200/95 rounded-[4px] p-4 shadow-[0_24px_54px_rgba(12,10,9,0.14)] -rotate-[9deg] transition-transform duration-500 hover:-rotate-[3deg] z-30">
-                  <div className="flex items-center gap-3 mb-3">
-                    <img
-                      src="/covers/topic-wv-en-blog-coffee.jpg"
-                      alt="Podcast cover"
-                      className="w-14 h-14 rounded-[3px] object-cover border border-stone-200 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-mono text-stone-400 inline-flex items-center gap-1">
-                        <Headphones className="w-3 h-3" />
-                        {t.heroAudioLabel}
-                      </div>
-                      <div className="text-xs font-medium text-[#0C0A09] mt-0.5 truncate">
-                        Morning Espresso · 1.0×
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setAudioPlaying((v) => !v)}
-                      aria-label="Toggle audio preview"
-                      className="w-7 h-7 rounded-full bg-[#0C0A09] text-white flex items-center justify-center shrink-0 hover:bg-stone-800 transition-colors cursor-pointer"
-                    >
-                      {audioPlaying ? (
-                        <Pause className="w-3 h-3" />
-                      ) : (
-                        <Play className="w-3 h-3 ml-0.5" />
-                      )}
-                    </button>
-                    <div className="flex items-center gap-[3px] flex-1 h-5">
-                      {[38, 72, 52, 92, 65, 84, 44, 96, 58, 76, 36, 62, 48, 30, 50].map(
-                        (h, idx) => (
-                          <span
-                            key={idx}
-                            className={`w-[2.5px] rounded-full transition-all duration-300 ${
-                              idx < 8
-                                ? audioPlaying
-                                  ? "bg-[#D97706] animate-pulse"
-                                  : "bg-[#0C0A09]"
-                                : "bg-stone-300"
-                            }`}
-                            style={{ height: `${Math.round((h / 100) * 18)}px` }}
-                          />
-                        )
-                      )}
-                    </div>
-                    <span className="text-[10px] font-mono text-stone-400">12:04</span>
-                  </div>
-                </div>
-
-                {/* 7. Interactive Reading Specimen Card — Lower Right (+11deg, tactile & clickable) */}
-                <div className="absolute bottom-2 right-6 w-[290px] bg-white border border-stone-200/95 rounded-[4px] p-4 shadow-[0_28px_60px_rgba(12,10,9,0.16)] rotate-[8deg] transition-transform duration-500 hover:rotate-0 z-40">
-                  <div className="flex items-center justify-between border-b border-stone-100 pb-2 mb-2.5">
-                    <span className="text-[10px] font-mono tracking-wider text-stone-400">
-                      {t.specimenTitle}
-                    </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-[2px] bg-[#0C0A09] text-white">
-                      {unknownPct}%
-                    </span>
-                  </div>
-                  <p
-                    className="text-[15px] leading-[1.9] text-[#0C0A09]"
-                    style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
-                  >
-                    {SPECIMEN_TOKENS.map((tok, i) => {
-                      const st = tokenStatuses[i];
-                      const cls =
-                        st === 0
-                          ? "bg-[#DBEAFE] text-[#1E3A8A] px-1 py-0.5 rounded-[3px]"
-                          : st === 1
-                          ? "bg-[#FEF08A] text-[#713F12] px-1 py-0.5 rounded-[3px]"
-                          : "text-[#0C0A09] hover:bg-stone-100 px-0.5 rounded-[3px]";
-                      return (
-                        <span key={i}>
-                          <button
-                            type="button"
-                            onClick={() => handleTokenClick(i)}
-                            className={`${cls} transition-colors cursor-pointer ${
-                              selectedIdx === i ? "ring-1 ring-[#0C0A09]/40" : ""
-                            }`}
-                          >
-                            {tok.text}
-                          </button>{" "}
-                        </span>
-                      );
-                    })}
-                  </p>
-                  <div className="mt-2.5 pt-2 border-t border-stone-100 flex items-center justify-between gap-2 text-xs">
-                    <div className="truncate">
-                      <span className="font-semibold text-[#0C0A09]">
-                        {selectedToken.text.replace(/[.,]/g, "")}
-                      </span>
-                      <span className="text-stone-400 mx-1.5">·</span>
-                      <span className="text-stone-600">
-                        {isZh ? selectedToken.glossZh : selectedToken.glossEn}
-                      </span>
-                    </div>
-                    <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] border border-stone-200 text-stone-500">
-                      {t.specimenStatus[selectedStatus]}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 text-[10px] text-stone-400">{t.specimenHint}</div>
-                </div>
-              </div>
-
-              {/* Mobile / Tablet Compact Visual + Interactive Preview */}
-              <div className="lg:hidden space-y-5">
-                <div className="flex items-center justify-center -space-x-4 py-3">
-                  <img
-                    src="/covers/book-64317.jpg"
-                    alt="Book cover"
-                    className="w-24 aspect-[2/3] object-cover rounded-[3px] border border-stone-300 shadow-md -rotate-[14deg]"
-                  />
-                  <img
-                    src="/covers/book-2000.jpg"
-                    alt="Book cover"
-                    className="w-28 aspect-[2/3] object-cover rounded-[3px] border border-stone-300 shadow-lg z-10 rotate-[5deg]"
-                  />
-                  <img
-                    src="/covers/topic-wv-es-culture-barcelona.jpg"
-                    alt="Cinema frame"
-                    className="w-32 aspect-video object-cover rounded-[3px] border border-stone-300 shadow-md rotate-[12deg]"
-                  />
-                </div>
-
-                <div className="bg-white border border-stone-200/90 rounded-[4px] p-4 shadow-sm">
-                  <div className="flex items-center justify-between border-b border-stone-100 pb-2 mb-3">
-                    <span className="text-[10px] font-mono tracking-wider text-stone-400">
-                      {t.specimenTitle}
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] bg-[#0C0A09] text-white">
-                      {unknownPct}%
-                    </span>
-                  </div>
-                  <p
-                    className="text-[15px] leading-[1.9] text-[#0C0A09]"
-                    style={{ fontFamily: "var(--font-lora), Georgia, serif" }}
-                  >
-                    {SPECIMEN_TOKENS.map((tok, i) => {
-                      const st = tokenStatuses[i];
-                      const cls =
-                        st === 0
-                          ? "bg-[#DBEAFE] text-[#1E3A8A] px-1 py-0.5 rounded-[3px]"
-                          : st === 1
-                          ? "bg-[#FEF08A] text-[#713F12] px-1 py-0.5 rounded-[3px]"
-                          : "text-[#0C0A09] px-0.5 rounded-[3px]";
-                      return (
-                        <span key={i}>
-                          <button
-                            type="button"
-                            onClick={() => handleTokenClick(i)}
-                            className={`${cls} transition-colors cursor-pointer`}
-                          >
-                            {tok.text}
-                          </button>{" "}
-                        </span>
-                      );
-                    })}
-                  </p>
-                  <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between text-xs">
-                    <div>
-                      <span className="font-semibold">
-                        {selectedToken.text.replace(/[.,]/g, "")}
-                      </span>
-                      <span className="text-stone-400 mx-1.5">·</span>
-                      <span className="text-stone-600">
-                        {isZh ? selectedToken.glossZh : selectedToken.glossEn}
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] border border-stone-200 text-stone-500">
-                      {t.specimenStatus[selectedStatus]}
-                    </span>
-                  </div>
-                </div>
-              </div>
+              <LandingHeroCollage isZh={isZh} />
             </div>
           </div>
         </div>
