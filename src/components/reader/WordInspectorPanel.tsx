@@ -24,6 +24,7 @@ import {
 import { CountryFlag } from "@/components/CountryFlag";
 import { parseFrameworkNote } from "@/lib/aiLookupConfig";
 import { UIStrings } from "@/lib/i18n";
+import { getReaderStrings } from "@/lib/i18n-reader";
 import { UI_LOCALES } from "@/lib/languages";
 import { WordToken } from "@/lib/tokenizer";
 import { DictionaryCandidate, UILocale, VocabItem, VocabStatus } from "@/lib/types";
@@ -143,6 +144,7 @@ export function WordInspectorPanel({
   onSelectFromList,
   onQuickStatusCycle,
 }: WordInspectorPanelProps) {
+  const r = getReaderStrings(uiLocale, isZh);
   const [vocabSearch, setVocabSearch] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("importance");
   const [scopeFilter, setScopeFilter] = useState<"page" | "lingqs">("lingqs");
@@ -285,7 +287,7 @@ export function WordInspectorPanel({
                     onTabChange("list");
                   }
                 }}
-                title={isZh ? "关闭" : "Close"}
+                title={r.panelClose}
                 className="p-1.5 rounded-full hover:bg-black/[0.05] hover:text-slate-950 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -301,13 +303,13 @@ export function WordInspectorPanel({
                   type="button"
                   onClick={() => setMeaningsExpanded(false)}
                   className="w-7 h-7 rounded-full bg-[#f3f3f1] hover:bg-[#e7e7e4] flex items-center justify-center text-slate-700 transition cursor-pointer"
-                  title={isZh ? "返回" : "Back"}
+                  title={r.panelBack}
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                   <AlignLeft className="w-3.5 h-3.5" />
-                  {isZh ? "释义" : "Meanings"}
+                  {r.panelMeanings}
                 </span>
                 <span className="w-7" />
               </div>
@@ -326,7 +328,7 @@ export function WordInspectorPanel({
                   <button
                     type="button"
                     onClick={() => setFlagMenuOpen((v) => !v)}
-                    title={isZh ? "切换释义语言" : "Switch meaning language"}
+                    title={r.panelSwitchMeaningLang}
                     className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg hover:bg-black/[0.06] transition cursor-pointer"
                   >
                     <CountryFlag langCode={uiLocaleToFlagCode(uiLocale)} size={16} />
@@ -381,7 +383,7 @@ export function WordInspectorPanel({
               {/* Multi-Source Free Dictionaries + Custom AI Trigger */}
               <div className="pt-2.5 border-t border-black/[0.06] space-y-3">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
-                  <span>{isZh ? "免费多词典释义" : "Free Dictionaries"}</span>
+                  <span>{r.panelFreeDicts}</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -389,7 +391,7 @@ export function WordInspectorPanel({
                       disabled={lookupLoading}
                       className="text-[11px] text-slate-500 hover:text-slate-900 cursor-pointer"
                     >
-                      {fastLoading ? (isZh ? "查询中..." : "Loading...") : isZh ? "刷新词典" : "Refresh"}
+                      {fastLoading ? r.panelLoading : r.panelRefreshDict}
                     </button>
                     <button
                       type="button"
@@ -404,13 +406,7 @@ export function WordInspectorPanel({
                       ) : (
                         <Sparkles className="w-3 h-3" />
                       )}
-                      {hasCustomAi
-                        ? isZh
-                          ? "AI 解释当前句"
-                          : "AI Explain"
-                        : isZh
-                          ? "配置 AI API"
-                          : "Setup AI API"}
+                      {hasCustomAi ? r.panelAiExplainSentence : r.panelSetupAiApi}
                     </button>
                   </div>
                 </div>
@@ -448,7 +444,7 @@ export function WordInspectorPanel({
                   </div>
                 ) : suggestedMeanings.length === 0 ? (
                   <div className="text-xs text-slate-400 py-4 text-center">
-                    {isZh ? "点击上方刷新词典获取多词典释义" : "Click Refresh to fetch dictionary meanings"}
+                    {r.panelClickRefreshDict}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -477,7 +473,7 @@ export function WordInspectorPanel({
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                     <AlignLeft className="w-3.5 h-3.5 text-slate-500" />
-                    {isZh ? "释义" : "Meanings"}
+                    {r.panelMeanings}
                   </span>
                   <div className="flex items-center gap-1.5">
                     {/* Default path is fast (dictionary/cache); AI explanation is one click + auto-saved */}
@@ -487,11 +483,7 @@ export function WordInspectorPanel({
                       onClick={() =>
                         hasCustomAi ? onRunLookup(uiLocale, true) : onOpenAiSettings?.()
                       }
-                      title={
-                        isZh
-                          ? "AI 解释当前句 + 大框架（自动保存为黄词）"
-                          : "AI contextual explanation + framework (auto-saved)"
-                      }
+                      title={r.panelAiTooltip}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
                     >
                       {aiLoading ? (
@@ -499,12 +491,12 @@ export function WordInspectorPanel({
                       ) : (
                         <Sparkles className="w-3 h-3" />
                       )}
-                      <span>{hasCustomAi ? (isZh ? "AI 解释" : "AI") : isZh ? "配 API" : "AI API"}</span>
+                      <span>{hasCustomAi ? r.panelAiShort : r.panelApiShort}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setMeaningsExpanded(true)}
-                      title={isZh ? "更多免费词典与切换语言" : "More Free Dictionaries"}
+                      title={r.panelMoreDicts}
                       className="w-6 h-6 rounded-full hover:bg-black/[0.05] text-slate-500 flex items-center justify-center transition cursor-pointer"
                     >
                       <ChevronRight className="w-4 h-4" />
@@ -518,7 +510,7 @@ export function WordInspectorPanel({
                     rows={2}
                     value={meaningInput}
                     onChange={(e) => onMeaningChange(e.target.value)}
-                    placeholder={lookupLoading ? (isZh ? "正在查词..." : "Looking up...") : t.meaningPlaceholder}
+                    placeholder={lookupLoading ? r.panelLookingUp : t.meaningPlaceholder}
                     className="flex-1 bg-transparent text-[13.5px] font-medium text-slate-900 leading-relaxed resize-none overflow-hidden focus:outline-none"
                   />
 
@@ -527,7 +519,7 @@ export function WordInspectorPanel({
                     <button
                       type="button"
                       onClick={() => setFlagMenuOpen((v) => !v)}
-                      title={isZh ? "切换查词释义语言" : "Switch dictionary language"}
+                      title={r.panelSwitchDictLang}
                       className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg hover:bg-black/[0.06] transition cursor-pointer"
                     >
                       <CountryFlag langCode={uiLocaleToFlagCode(uiLocale)} size={16} />
@@ -589,7 +581,7 @@ export function WordInspectorPanel({
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                     <FileText className="w-3.5 h-3.5 text-slate-500" />
-                    {isZh ? "例句" : "Sentence"}
+                    {r.panelSentence}
                   </span>
                   <ChevronRight className="w-4 h-4 text-slate-400" />
                 </div>
@@ -619,7 +611,7 @@ export function WordInspectorPanel({
                         setCopied(true);
                         setTimeout(() => setCopied(false), 1500);
                       }}
-                      title={isZh ? "复制例句" : "Copy sentence"}
+                      title={r.panelCopySentence}
                       className="p-1 rounded hover:bg-black/[0.06] hover:text-slate-900 transition cursor-pointer"
                     >
                       {copied ? (
@@ -637,17 +629,13 @@ export function WordInspectorPanel({
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                     <FileText className="w-3.5 h-3.5 text-slate-500" />
-                    {isZh ? "笔记" : "Notes"}
+                    {r.panelNotes}
                   </span>
                   <button
                     type="button"
                     onClick={() => onRunLookup(uiLocale, true)}
                     disabled={lookupLoading}
-                    title={
-                      isZh
-                        ? "AI 生成当前句释义 + 大框架并自动保存"
-                        : "AI contextual meaning + framework (auto-saved)"
-                    }
+                    title={r.panelAiNoteTooltip}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8] text-xs font-semibold transition cursor-pointer"
                   >
                     {aiLoading ? (
@@ -655,7 +643,7 @@ export function WordInspectorPanel({
                     ) : (
                       <Sparkles className="w-3 h-3" />
                     )}
-                    {isZh ? "✨ AI 解释" : "✨ AI Explain"}
+                    {r.panelAiExplainBtn}
                   </button>
                 </div>
 
@@ -667,7 +655,7 @@ export function WordInspectorPanel({
                         {parsed.coreFramework && (
                           <div className="rounded-xl bg-amber-50/85 border border-amber-200/70 px-3.5 py-2.5">
                             <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 mb-1">
-                              {isZh ? "大框架 · Core Concept" : "Core Concept"}
+                              {r.panelCoreImageLabel}
                             </div>
                             <p className="text-[13px] leading-relaxed font-medium text-slate-900">
                               {parsed.coreFramework}
@@ -711,9 +699,7 @@ export function WordInspectorPanel({
 
                 {isAiResult && !grammarNote.trim() && (
                   <div className="text-[11px] text-slate-400 leading-relaxed">
-                    {isZh
-                      ? "AI 已解释并保存：当前句含义直接，无延伸分支。"
-                      : "AI explained & saved — no extra branches for this context."}
+                    {r.panelAiNoBranches}
                   </div>
                 )}
 
@@ -722,7 +708,7 @@ export function WordInspectorPanel({
                   rows={2}
                   value={grammarNote}
                   onChange={(e) => onNoteChange(e.target.value)}
-                  placeholder={isZh ? "添加或微调你的笔记..." : "Add your note here ..."}
+                  placeholder={r.panelNotePlaceholder}
                   className="w-full rounded-xl bg-[#f5f5f3] px-3.5 py-2.5 text-[12.5px] text-slate-700 placeholder:text-slate-400 leading-relaxed resize-none overflow-hidden focus:outline-none focus:ring-1 focus:ring-black/15"
                 />
               </div>
@@ -802,7 +788,7 @@ export function WordInspectorPanel({
             <button
               type="button"
               onClick={() => onTabChange("list")}
-              title={isZh ? "本页词汇" : "Page Vocabulary"}
+              title={r.panelPageVocab}
               className={`p-1.5 rounded-md transition cursor-pointer ${
                 activeTab === "list"
                   ? "bg-white text-slate-950 shadow-2xs"
@@ -814,7 +800,7 @@ export function WordInspectorPanel({
             <button
               type="button"
               onClick={() => onTabChange("detail")}
-              title={isZh ? "单词详情" : "Word Detail"}
+              title={r.panelWordDetail}
               className={`p-1.5 rounded-md transition cursor-pointer ${
                 activeTab === "detail"
                   ? "bg-white text-slate-950 shadow-2xs"
@@ -830,7 +816,7 @@ export function WordInspectorPanel({
               <button
                 type="button"
                 onClick={onClosePanel}
-                title={isZh ? "关闭" : "Close"}
+                title={r.panelClose}
                 className="lg:hidden p-1.5 rounded-full hover:bg-black/[0.05] text-slate-500 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -850,27 +836,17 @@ export function WordInspectorPanel({
                     <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     <span className="truncate">
                       {preprocessState.running
-                        ? isZh
-                          ? `AI 查词并保存中 ${preprocessState.done}/${preprocessState.total}`
-                          : `AI Filling ${preprocessState.done}/${preprocessState.total}`
+                        ? r.panelPreprocessRunning(preprocessState.done, preprocessState.total)
                         : preprocessState.pendingBlue + preprocessState.pendingYellow > 0
-                          ? isZh
-                            ? `待查：${preprocessState.pendingBlue} 蓝词 · ${preprocessState.pendingYellow} 黄词`
-                            : `Pending: ${preprocessState.pendingBlue} blue · ${preprocessState.pendingYellow} yellow`
-                          : isZh
-                            ? "本课生词已全部查完保存"
-                            : "All words filled & saved"}
+                          ? r.panelPreprocessPending(preprocessState.pendingBlue, preprocessState.pendingYellow)
+                          : r.panelPreprocessAllDone}
                     </span>
                   </div>
                   {preprocessState.running && preprocessState.currentTerm && (
                     <div className="text-[10.5px] text-slate-500 truncate mt-0.5">
-                      {isZh ? "当前词：" : "Now: "}
+                      {r.panelPreprocessNow}
                       <span className="font-semibold text-slate-700">{preprocessState.currentTerm}</span>
-                      {preprocessState.skipped > 0
-                        ? isZh
-                          ? ` · 已跳过 ${preprocessState.skipped} 纯人名/地名`
-                          : ` · skipped ${preprocessState.skipped}`
-                        : ""}
+                      {preprocessState.skipped > 0 ? r.panelPreprocessSkipped(preprocessState.skipped) : ""}
                     </div>
                   )}
                 </div>
@@ -881,7 +857,7 @@ export function WordInspectorPanel({
                     onClick={onStopPreprocess}
                     className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-semibold shrink-0 cursor-pointer"
                   >
-                    {isZh ? "停止" : "Stop"}
+                    {r.panelStop}
                   </button>
                 ) : (
                   <button
@@ -890,12 +866,8 @@ export function WordInspectorPanel({
                     className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11.5px] font-semibold shrink-0 cursor-pointer transition"
                   >
                     {preprocessState.pendingBlue + preprocessState.pendingYellow > 0
-                      ? isZh
-                        ? "一键 AI 查词"
-                        : "Auto-Fill AI"
-                      : isZh
-                        ? "一键重查全部"
-                        : "Re-fill All"}
+                      ? r.panelAutoFillAi
+                      : r.panelRefillAll}
                   </button>
                 )}
               </div>
@@ -919,7 +891,7 @@ export function WordInspectorPanel({
                 type="text"
                 value={vocabSearch}
                 onChange={(e) => setVocabSearch(e.target.value)}
-                placeholder={isZh ? "搜索本课词汇..." : "Search vocabulary"}
+                placeholder={r.panelSearchVocab}
                 className="w-full h-9 pl-3 pr-8 rounded-xl border border-black/[0.09] bg-[#f8f8f6] focus:bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-slate-400 transition"
               />
               <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 pointer-events-none" />
@@ -936,7 +908,7 @@ export function WordInspectorPanel({
                       : "text-slate-500 hover:bg-black/[0.04]"
                   }`}
                 >
-                  {isZh ? "学习中" : "LingQs"}
+                  {r.panelFilterLingqs}
                 </button>
                 <button
                   type="button"
@@ -947,7 +919,7 @@ export function WordInspectorPanel({
                       : "text-slate-500 hover:bg-black/[0.04]"
                   }`}
                 >
-                  {isZh ? "含新词" : "+ New"}
+                  {r.panelFilterPlusNew}
                 </button>
               </div>
               <div className="flex items-center gap-2 text-slate-500">
@@ -963,13 +935,9 @@ export function WordInspectorPanel({
                   <ArrowUpDown className="w-3 h-3" />
                   <span>
                     {sortMode === "importance"
-                      ? isZh
-                        ? "默认"
-                        : "Default"
+                      ? r.panelSortDefault
                       : sortMode === "status"
-                        ? isZh
-                          ? "状态"
-                          : "Status"
+                        ? r.panelSortStatus
                         : "A–Z"}
                   </span>
                 </button>
@@ -998,7 +966,7 @@ export function WordInspectorPanel({
                         e.stopPropagation();
                         onQuickStatusCycle(item);
                       }}
-                      title={isZh ? "点击升级熟悉度" : "Click to level up"}
+                      title={r.panelClickLevelUp}
                       className={`mt-0.5 w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center shrink-0 transition cursor-pointer ${
                         item.status === 0
                           ? "bg-[#dceeff] text-[#163a5f]"
@@ -1019,11 +987,7 @@ export function WordInspectorPanel({
                       <div className="text-xs text-slate-500 line-clamp-1 mt-0.5">
                         {item.meaning ||
                           item.phonetic ||
-                          (item.status === 0
-                            ? isZh
-                              ? "新词 · 点击查词"
-                              : "New word — click to look up"
-                            : "—")}
+                          (item.status === 0 ? r.panelNewWordClickLookup : "—")}
                       </div>
                     </div>
                   </div>

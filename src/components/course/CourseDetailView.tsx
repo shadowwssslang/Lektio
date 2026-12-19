@@ -24,6 +24,7 @@ import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper"
 import { getBuiltInCourseBySlug, getGradedCoursesForLang } from "@/lib/gradedCourses";
 import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
+import { getReaderStrings } from "@/lib/i18n-reader";
 import { getLanguageConfig } from "@/lib/languages";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
@@ -49,7 +50,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
   const router = useRouter();
   const langConfig = getLanguageConfig(langCode);
   const t = getUIStrings(profile.ui_locale);
-  const isZh = profile.ui_locale === "zh-CN";
+  const r = getReaderStrings(profile.ui_locale);
 
   const [course, setCourse] = useState<CourseRecord | null>(null);
   const [directoryCourses, setDirectoryCourses] = useState<(CourseRecord & { isCircle?: boolean })[]>([]);
@@ -206,7 +207,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
       }
 
       if (active) {
-        setCourseError(isZh ? "未找到该课程。" : "Course not found.");
+        setCourseError(r.courseNotFound);
         setLoadingCourse(false);
       }
     }
@@ -214,7 +215,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
     return () => {
       active = false;
     };
-  }, [profile.id, langCode, courseKey, isZh]);
+  }, [profile.id, langCode, courseKey, r.courseNotFound]);
 
   const chapters = useMemo(() => course?.chapters || [], [course]);
 
@@ -343,7 +344,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
     return (
       <div className="min-h-screen bg-[#fafaf9] flex flex-col items-center justify-center gap-2.5 text-sm text-stone-500">
         <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
-        <span>{isZh ? "正在加载课程..." : "Loading courses..."}</span>
+        <span>{r.courseLoading}</span>
       </div>
     );
   }
@@ -373,12 +374,8 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
             </button>
             <div className="font-serif text-sm font-bold text-stone-900 truncate">
               {courseKey === "guided"
-                ? isZh
-                  ? `${langConfig.nativeName} 分级精读课程`
-                  : `${langConfig.nativeName} Guided Courses`
-                : isZh
-                  ? `${langConfig.nativeName} 全部课程合集`
-                  : `${langConfig.nativeName} All Courses`}
+                ? r.courseGuidedTitle(langConfig.nativeName)
+                : r.courseAllTitle(langConfig.nativeName)}
             </div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-100 border border-stone-200/80 text-xs font-semibold text-stone-700 shrink-0">
               <CountryFlag langCode={langCode} size={15} />
@@ -394,9 +391,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                 {courseKey === "guided" ? t.guidedCourses : t.allCoursesTitle}
               </h1>
               <p className="text-xs text-stone-500 mt-1">
-                {isZh
-                  ? `共 ${visibleCourses.length} 套课程，按书社现代分级读物与简单有趣程度优先排序。`
-                  : `${visibleCourses.length} courses available, prioritizing fun & approachable graded series.`}
+                {r.courseCountHint(visibleCourses.length)}
               </p>
             </div>
             <div className="relative w-full sm:w-64">
@@ -405,7 +400,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={isZh ? "搜索课程名称..." : "Search courses..."}
+                placeholder={r.courseSearchPlaceholder}
                 className="w-full h-9 pl-8 pr-3 rounded-xl border border-stone-200/90 bg-white text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
               />
             </div>
@@ -437,7 +432,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                       }
                     />
                     <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
-                      {item.isCircle ? (isZh ? "书社" : "Club") : item.shortLevel || "Int 1"}
+                      {item.isCircle ? r.courseClubBadge : item.shortLevel || "Int 1"}
                     </span>
                     <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/90 text-stone-900 text-[10px] font-semibold tabular-nums">
                       {item.chapters.length} {t.chaptersUnit}
@@ -455,7 +450,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                     </div>
                     <div className="flex items-center justify-between gap-1 pt-2 border-t border-stone-100 text-[11px]">
                       {st ? (
-                        <VocabRateBadge stats={st} isZh={isZh} />
+                        <VocabRateBadge stats={st} uiLocale={profile.ui_locale} />
                       ) : (
                         <span className="text-stone-400">{item.shortLevel}</span>
                       )}
@@ -477,7 +472,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
   if (!course || courseError) {
     return (
       <div className="min-h-screen bg-[#fafaf9] flex flex-col items-center justify-center gap-3 text-sm text-stone-500">
-        <p>{courseError || (isZh ? "未找到该课程。" : "Course not found.")}</p>
+        <p>{courseError || r.courseNotFound}</p>
         <button
           type="button"
           onClick={() => router.push("/")}
@@ -559,7 +554,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-white/85 tabular-nums">
                   <span>
-                    {chapters.length} {isZh ? "章" : "Chapters"}
+                    {chapters.length} {r.courseChaptersUnit}
                   </span>
                   <span className="opacity-40">•</span>
                   <span className="inline-flex items-center gap-1">
@@ -575,9 +570,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                     <>
                       <span className="opacity-40">•</span>
                       <span className="text-emerald-300 font-semibold">
-                        {isZh
-                          ? `已读 ${addedChapterNums.size}/${chapters.length} 章`
-                          : `${addedChapterNums.size}/${chapters.length} started`}
+                        {r.courseStartedRatio(addedChapterNums.size, chapters.length)}
                       </span>
                     </>
                   )}
@@ -592,12 +585,8 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                 <Play className="w-4 h-4 fill-current" />
                 <span>
                   {addedChapterNums.size > 0
-                    ? isZh
-                      ? `继续阅读 · 第 ${resumeChapter?.num} 章`
-                      : `Continue · Ch.${resumeChapter?.num}`
-                    : isZh
-                      ? "开始阅读第 1 章"
-                      : "Start Chapter 1"}
+                    ? r.courseContinueChapter(resumeChapter?.num ?? 1)
+                    : r.courseStartChapter1}
                 </span>
               </button>
             </div>
@@ -615,7 +604,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
               <div className="text-[11px] font-semibold text-stone-500">
-                {isZh ? "总词数" : "Total words"}
+                {r.courseStatTotalWords}
               </div>
               <div className="text-xl font-black text-stone-950 mt-0.5 tabular-nums">
                 {courseStats.totalWords.toLocaleString()}
@@ -623,7 +612,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
             </div>
             <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
               <div className="text-[11px] font-semibold text-stone-500">
-                {isZh ? "不重复词" : "Unique words"}
+                {r.courseStatUniqueWords}
               </div>
               <div className="text-xl font-black text-stone-950 mt-0.5 tabular-nums">
                 {courseStats.uniqueWords.toLocaleString()}
@@ -631,7 +620,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
             </div>
             <div className="rounded-xl bg-sky-50/70 border border-sky-200/60 px-4 py-3">
               <div className="text-[11px] font-semibold text-sky-700">
-                {isZh ? "蓝词（新词）" : "New words"}
+                {r.courseStatNewWords}
               </div>
               <div className="text-xl font-black text-sky-900 mt-0.5 tabular-nums">
                 {courseStats.newWords.toLocaleString()}
@@ -642,7 +631,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
             </div>
             <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/60 px-4 py-3">
               <div className="text-[11px] font-semibold text-emerald-700">
-                {isZh ? "总生词率（蓝+黄）" : "Total unknown"}
+                {r.courseStatTotalUnknown}
               </div>
               <div className="text-xl font-black text-emerald-950 mt-0.5 tabular-nums">
                 Σ {courseStats.unknownTotalPct}%
@@ -660,21 +649,21 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
               <div className="flex flex-wrap items-center gap-4">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
-                  {isZh ? "新词" : "New"}:{" "}
+                  {r.courseLegendNew}:{" "}
                   <strong className="text-stone-900">
                     {courseStats.newWords} ({courseStats.newPct}%)
                   </strong>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  {isZh ? "学习中" : "Learning"}:{" "}
+                  {r.courseLegendLearning}:{" "}
                   <strong className="text-stone-900">
                     {courseStats.lingqs} ({courseStats.lingqPct}%)
                   </strong>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-stone-300" />
-                  {isZh ? "已掌握" : "Known"}:{" "}
+                  {r.courseLegendKnown}:{" "}
                   <strong className="text-stone-900">
                     {courseStats.knownWords} ({courseStats.knownPct}%)
                   </strong>
@@ -683,7 +672,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
 
               {isSweetSpot && (
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
-                  {isZh ? "★ 理想微挑战区" : "★ Sweet-spot difficulty"}
+                  {r.courseSweetSpot}
                 </span>
               )}
             </div>
@@ -714,7 +703,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <h2 className="font-serif text-lg font-bold text-stone-950">
-                {isZh ? "课程章节" : "Chapters & Lessons"}
+                {r.courseChaptersHeading}
               </h2>
               <span className="px-2 py-0.5 rounded-full bg-stone-200/70 text-stone-600 text-[11px] font-bold tabular-nums">
                 {filteredChapters.length}
@@ -732,7 +721,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                       : "text-stone-500 hover:text-stone-800"
                   }`}
                 >
-                  {isZh ? "全部" : "All"}
+                  {r.courseFilterAll}
                 </button>
                 <button
                   type="button"
@@ -743,7 +732,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                       : "text-stone-500 hover:text-stone-800"
                   }`}
                 >
-                  {isZh ? `已加入 (${addedChapterNums.size})` : `Started (${addedChapterNums.size})`}
+                  {r.courseFilterStarted(addedChapterNums.size)}
                 </button>
               </div>
 
@@ -753,7 +742,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={isZh ? "搜索章节标题或正文..." : "Search chapters..."}
+                  placeholder={r.courseChapterSearchPlaceholder}
                   className="w-full h-9 ps-8 pe-3 rounded-xl border border-stone-200 bg-white text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
                 />
               </div>
@@ -762,7 +751,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
 
           {filteredChapters.length === 0 ? (
             <div className="bg-white border border-dashed border-stone-300 rounded-2xl p-10 text-center text-xs text-stone-500">
-              {isZh ? "没有匹配的章节。" : "No matching chapters found."}
+              {r.courseNoMatchingChapters}
             </div>
           ) : (
             <div className="bg-white divide-y divide-stone-100 border border-stone-200/85 rounded-2xl overflow-hidden shadow-2xs">
@@ -798,7 +787,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                           </span>
                           {ch.audioUrl && (
                             <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/80 text-emerald-800 font-semibold text-[10px]">
-                              {isZh ? "真人有声 MP3" : "Human MP3"}
+                              {r.courseHumanMp3}
                             </span>
                           )}
                           <span className="text-stone-300">·</span>
@@ -831,15 +820,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
 
                     <div className="flex items-center gap-2 shrink-0">
                       <span
-                        title={
-                          alreadyAdded
-                            ? isZh
-                              ? "继续阅读"
-                              : "Resume reading"
-                            : isZh
-                              ? "开始阅读"
-                              : "Start reading"
-                        }
+                        title={alreadyAdded ? r.courseResumeReading : r.courseStartReading}
                         className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
                           alreadyAdded
                             ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"

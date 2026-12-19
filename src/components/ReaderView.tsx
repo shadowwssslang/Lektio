@@ -83,6 +83,7 @@ import {
 import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
 import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
+import { getReaderStrings } from "@/lib/i18n-reader";
 import { getLanguageConfig, TARGET_LANGUAGES } from "@/lib/languages";
 import { getEffectiveTranslationLocale } from "@/lib/preferences";
 import {
@@ -116,6 +117,7 @@ interface ReaderViewProps {
 export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const router = useRouter();
   const t = getUIStrings(profile.ui_locale);
+  const r = getReaderStrings(profile.ui_locale);
   const langConfig = getLanguageConfig(lesson.language_code);
   const cover = getEditorialCover(lesson.id + lesson.title);
 
@@ -753,7 +755,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const ctrl = new AbortController();
     audioGenCtrlRef.current = ctrl;
     setGeneratingAudio(true);
-    setGenerateProgress(isZhUI ? "准备生成..." : "Preparing...");
+    setGenerateProgress(r.readerAudioPreparing);
     try {
       const blob = await generateFullLessonAudio({
         lessonId: lesson.id,
@@ -763,9 +765,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         signal: ctrl.signal,
         onProgress: (done, total) => {
           if (ctrl.signal.aborted) return;
-          setGenerateProgress(
-            isZhUI ? `生成中 ${done}/${total}...` : `Generating ${done}/${total}...`
-          );
+          setGenerateProgress(r.readerAudioGenerating(done, total));
         },
       });
       if (ctrl.signal.aborted) return;
@@ -774,11 +774,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         if (prev) URL.revokeObjectURL(prev);
         return url;
       });
-      showToast(
-        isZhUI
-          ? "整篇真人级有声书 MP3 已生成，点击播放即可边听边读！"
-          : "Full Neural MP3 audio ready!"
-      );
+      showToast(r.readerAudioReady);
       setTimeout(() => {
         if (chapterAudioRef.current) {
           chapterAudioRef.current.playbackRate = playbackRate;
@@ -787,7 +783,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       }, 150);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
-      showToast(isZhUI ? "音频生成失败，请稍后重试。" : "Audio generation failed. Please try again.");
+      showToast(r.readerAudioFailed);
     } finally {
       if (audioGenCtrlRef.current === ctrl) {
         audioGenCtrlRef.current = null;
@@ -958,7 +954,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     setCustomAiCfg(cfg);
     if (preprocessAbortRef.current) return;
 
-    const isZhToast = profile.ui_locale.startsWith("zh");
     let snapshot = [...pendingPreprocessQueue];
     // If queue is empty (all previously marked upgraded), allow manual re-fill of all blue + learning words in this lesson
     if (snapshot.length === 0) {
@@ -989,7 +984,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       }
     }
     if (snapshot.length === 0) {
-      showToast(isZhToast ? "本课没有需要查词的生词啦！" : "No new or learning words left in this lesson!");
+      showToast(r.readerPreprocessEmpty);
       return;
     }
 
@@ -1083,11 +1078,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       }
 
       if (!ctrl.signal.aborted) {
-        showToast(
-          isZhToast
-            ? `V2.0 预处理完成：已处理 ${done - skipped} 词${skipped > 0 ? `，跳过 ${skipped} 个纯人名/地名` : ""}！`
-            : `V2.0 complete: ${done - skipped} terms updated${skipped > 0 ? `, ${skipped} proper nouns skipped` : ""}!`
-        );
+        showToast(r.readerPreprocessDone(done - skipped, skipped));
       }
     } finally {
       if (preprocessAbortRef.current === ctrl) {
@@ -1608,7 +1599,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (!selectedToken) return;
       const { token, sentenceText, isPhrase } = selectedToken;
       const prevStatus: VocabStatus = vocabMap[token.normalized]?.status ?? 0;
-      const isZh = profile.ui_locale.startsWith("zh");
 
       if (status === -1) {
         const saved = await upsertVocabItem(profile.id, {
@@ -1624,7 +1614,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
         setInlineAnchor(null);
         setSelectedToken(null);
-        showToast(isZh ? "已忽略该词 ✓" : "Ignored ✓");
+        showToast(r.readerToastIgnored);
         return;
       }
 
@@ -1650,7 +1640,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         setActivity(awardCoins(profile.id, lesson.language_code, coinsEarned));
         showToast(`+${coinsEarned} 🪙`);
       } else if (status === 5) {
-        showToast(isZh ? "已标为已知 ✓" : "Marked Known ✓");
+        showToast(r.readerToastKnown);
       } else {
         showToast(`${t.saveWord} ✓`);
       }
@@ -2208,7 +2198,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               </span>
               <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
                 +{Math.floor(activity.todayCoins / 5)}
-                <span className="text-[10px] opacity-70">{isZhUI ? "今日" : "Today"}</span>
+                <span className="text-[10px] opacity-70">{r.readerTodayLabel}</span>
               </span>
               <ChevronDown className="w-3.5 h-3.5 opacity-50" />
             </button>
@@ -2390,15 +2380,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                       ? "bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 border border-emerald-600/30"
                       : "hover:bg-black/[0.06] opacity-70 hover:opacity-100"
                   }`}
-                  title={
-                    rubyLang === "zh"
-                      ? isZhUI
-                        ? "显示/隐藏中文拼音标注"
-                        : "Toggle Chinese Pinyin"
-                      : isZhUI
-                        ? "显示/隐藏日语假名注音 (振り仮名)"
-                        : "Toggle Japanese Furigana"
-                  }
+                  title={rubyLang === "zh" ? r.readerTogglePinyin : r.readerToggleFurigana}
                 >
                   {rubyLang === "ja" && jaFuriganaLoading ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2418,7 +2400,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 className={`h-9 px-3 rounded-lg text-[15px] font-serif font-bold transition cursor-pointer ${
                   aaOpen ? "bg-black/10" : "hover:bg-black/[0.06]"
                 }`}
-                title={isZhUI ? "阅读器外观 (Aa)" : "Reader Appearance (Aa)"}
+                title={r.readerAppearanceTitle}
               >
                 Aa
               </button>
@@ -2438,7 +2420,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                     setProgressOpen(false);
                     setLangMenuOpen(false);
                   }}
-                  title={isZhUI ? "更多选项" : "Reader Options"}
+                  title={r.readerOptionsTitle}
                   className={`h-8 w-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
                     moreMenuOpen ? "bg-black/10" : "hover:bg-black/[0.06]"
                   }`}
@@ -2450,7 +2432,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   open={moreMenuOpen}
                   lesson={lesson}
                   langConfig={langConfig}
-                  isZh={isZhUI}
+                  uiLocale={profile.ui_locale}
                   courseSlug={courseContext?.slug}
                   hasPrevChapter={Boolean(prevChapter)}
                   hasNextChapter={Boolean(nextChapter)}
@@ -2490,7 +2472,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   setInlineAnchor(null);
                   setPanelOpen((v) => !v);
                 }}
-                title={isZhUI ? "展开/收起右侧词卡栏" : "Toggle Vocabulary Panel"}
+                title={r.readerToggleVocabPanel}
                 className={`h-8 w-8 rounded-full flex items-center justify-center transition cursor-pointer ${
                   panelOpen
                     ? "bg-[#e3eaf5] text-[#2563eb]"
@@ -2584,8 +2566,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               <button
                 type="button"
                 onClick={() => goToPage(pageIdx - 1)}
-                title={isZhUI ? "上一页" : "Previous Page"}
-                aria-label={isZhUI ? "上一页" : "Previous Page"}
+                title={r.readerPrevPage}
+                aria-label={r.readerPrevPage}
                 className="hidden sm:flex items-center justify-center absolute left-2.5 top-2 bottom-2 w-10 z-10 rounded-2xl border border-transparent hover:border-black/35 hover:bg-black/[0.02] text-stone-700 transition cursor-pointer"
               >
                 <ChevronLeft className="w-5 h-5 stroke-[1.75]" />
@@ -2595,8 +2577,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               <button
                 type="button"
                 onClick={() => goToPage(pageIdx + 1)}
-                title={isZhUI ? "下一页" : "Next Page"}
-                aria-label={isZhUI ? "下一页" : "Next Page"}
+                title={r.readerNextPage}
+                aria-label={r.readerNextPage}
                 className="hidden sm:flex items-center justify-center absolute right-2.5 top-2 bottom-2 w-10 z-10 rounded-2xl border border-transparent hover:border-black/35 hover:bg-black/[0.02] text-stone-700 transition cursor-pointer"
               >
                 <ChevronRight className="w-5 h-5 stroke-[1.75]" />
@@ -2880,7 +2862,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                     className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-black/15 bg-white/80 text-xs font-semibold text-slate-800 disabled:opacity-35 cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
-                    {isZhUI ? "上一页" : "Prev"}
+                    {r.readerPrevShort}
                   </button>
                   <span className="text-xs font-semibold text-slate-600 tabular-nums">
                     {pageIdx + 1} / {totalPages}
@@ -2891,7 +2873,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                     onClick={() => goToPage(pageIdx + 1)}
                     className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-black/15 bg-white/80 text-xs font-semibold text-slate-800 disabled:opacity-35 cursor-pointer"
                   >
-                    {isZhUI ? "下一页" : "Next"}
+                    {r.readerNextShort}
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -2905,18 +2887,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   onClick={async () => {
                     await handleMarkRemainingKnown();
                     if (nextChapter) {
-                      showToast(
-                        isZhUI
-                          ? "本课已完成！正在打开下一章..."
-                          : "Lesson finished! Opening next chapter..."
-                      );
+                      showToast(r.readerLessonFinishedOpeningNext);
                       await handleGoToChapter(nextChapter.num);
                     }
                   }}
                   className="w-full py-3 rounded-lg border border-emerald-500/45 bg-emerald-50/45 hover:bg-emerald-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-700" />
-                  <span>{isZhUI ? "完成本课（结算剩余蓝词为已知）" : "Finish Lesson"}</span>
+                  <span>{r.readerFinishLessonBtn}</span>
                 </button>
 
                 {courseContext && (prevChapter || nextChapter) && (
@@ -3172,7 +3150,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   </div>
                   <div className="p-4 rounded-xl bg-amber-50">
                     <div className="text-xs text-emerald-700 font-semibold">
-                      {isZhUI ? "今日新增已知词" : "Today Known"}
+                      {r.readerTodayKnown}
                     </div>
                     <div className="text-2xl font-black text-emerald-900">
                       +{Math.floor(activity.todayCoins / 5)}
@@ -3232,7 +3210,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           >
             <div className="flex items-center justify-between">
               <h3 className="font-serif text-lg font-bold">
-                {isZhUI ? "阅读器快捷键（LingQ 风格）" : "Reader Shortcuts (LingQ-Style)"}
+                {r.readerShortcutsTitle}
               </h3>
               <button
                 type="button"
@@ -3245,17 +3223,17 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             <div className="grid grid-cols-1 gap-2 text-xs">
               {(
                 [
-                  ["Space / P", isZhUI ? "播放 / 暂停主音频" : "Play / Pause Audio"],
-                  ["J / ←", isZhUI ? "音频快退 5 秒（或上一句）" : "Rewind 5s (or Prev Sentence)"],
-                  ["L / →", isZhUI ? "音频快进 5 秒（或下一句）" : "Forward 5s (or Next Sentence)"],
-                  ["[ / ]", isZhUI ? "调慢 / 调快语速" : "Decrease / Increase Speed"],
-                  ["A", isZhUI ? "朗读当前选中单词 / 当前句" : "Speak Selected Word / Sentence"],
-                  ["1 – 4", isZhUI ? "标记选中词熟悉度 1–4" : "Set Word Status 1–4"],
-                  ["K / Enter", isZhUI ? "标记选中词为已知 (Known)" : "Mark Word as Known"],
-                  ["X / Delete", isZhUI ? "忽略选中词 (Ignore)" : "Ignore Word"],
-                  ["T / R", isZhUI ? "切换整句翻译 / 单句循环" : "Toggle Translation / Loop"],
-                  ["H / S", isZhUI ? "纯净阅读模式 / 右侧词卡栏" : "Pure Reading / Vocab Panel"],
-                  ["? / Esc", isZhUI ? "快捷键帮助 / 关闭浮窗" : "Shortcuts Help / Close Popup"],
+                  ["Space / P", r.readerShortcutPlay],
+                  ["J / ←", r.readerShortcutRewind],
+                  ["L / →", r.readerShortcutForward],
+                  ["[ / ]", r.readerShortcutSpeed],
+                  ["A", r.readerShortcutSpeak],
+                  ["1 – 4", r.readerShortcutStatus],
+                  ["K / Enter", r.readerShortcutKnown],
+                  ["X / Delete", r.readerShortcutIgnore],
+                  ["T / R", r.readerShortcutTransLoop],
+                  ["H / S", r.readerShortcutPurePanel],
+                  ["? / Esc", r.readerShortcutHelpClose],
                 ] as const
               ).map(([keys, desc]) => (
                 <div

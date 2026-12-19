@@ -73,6 +73,7 @@ import { CircleCourseRecord, PrivateCircle, countCircleBooks, publishCourseToCir
 import { getBuiltInCoursesForLang } from "@/lib/gradedCourses";
 import { usePreloadedCatalogVersion } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
+import { getReaderStrings } from "@/lib/i18n-reader";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import {
   DifficultyZoneId,
@@ -627,11 +628,7 @@ export default function LibraryView({
 
   async function handleShareCourseToCircle(course: CourseRecord) {
     if (!activeCircle) {
-      window.alert(
-        isZh
-          ? "请先在上方「私密好友书社」创建一个书社或输入邀请码加入，然后再一键分享书籍！"
-          : "Please create or join a Private Reading Circle above first, then click Share!"
-      );
+      window.alert(r.libNeedCircleFirst);
       return;
     }
     setSharingCourseSlug(course.slug);
@@ -655,27 +652,17 @@ export default function LibraryView({
 
   async function handleShareAllCoursesToCircle(coursesToShare: CourseRecord[]) {
     if (!activeCircle) {
-      window.alert(
-        isZh
-          ? "请先在上方「私密好友书社」创建一个书社或输入邀请码加入，然后再一键批量分享！"
-          : "Please create or join a Private Reading Circle above first!"
-      );
+      window.alert(r.libNeedCircleBulkFirst);
       return;
     }
     const pending = coursesToShare.filter(
       (c) => !sharedCircleTitles.has(c.title.trim().toLowerCase())
     );
     if (pending.length === 0) {
-      window.alert(
-        isZh ? "这些书籍都已经全部共享到书社里啦！" : "All of these courses are already in your circle!"
-      );
+      window.alert(r.libAllCoursesShared);
       return;
     }
-    const ok = window.confirm(
-      isZh
-        ? `确定将这 ${pending.length} 套导入的书籍一键共享到「${activeCircle.name}」书社吗？`
-        : `Share ${pending.length} imported books to "${activeCircle.name}"?`
-    );
+    const ok = window.confirm(r.libConfirmBulkShare(pending.length, activeCircle.name));
     if (!ok) return;
 
     setBulkSharingCircle(true);
@@ -694,11 +681,7 @@ export default function LibraryView({
         }
       }
       setCircleRefreshTick((n) => n + 1);
-      window.alert(
-        isZh
-          ? `成功将 ${successCount} 套书籍共享到「${activeCircle.name}」，好友刷新就能一起精读！`
-          : `Shared ${successCount} books to "${activeCircle.name}"!`
-      );
+      window.alert(r.libBulkShareSuccess(successCount, activeCircle.name));
     } finally {
       setBulkSharingCircle(false);
     }
@@ -707,11 +690,7 @@ export default function LibraryView({
   function handleDeleteCourse(e: React.MouseEvent, slug: string, title: string) {
     e.preventDefault();
     e.stopPropagation();
-    const ok = window.confirm(
-      isZh
-        ? `确定要从「我的导入课程」中移除《${title}》吗？`
-        : `Remove course "${title}" from My Imported Courses?`
-    );
+    const ok = window.confirm(r.libConfirmRemoveCourse(title));
     if (!ok) return;
     deleteUserCourse(profile.id, profile.active_target_lang, slug);
     setSavedCourses((prev) => prev.filter((c) => c.slug !== slug));
@@ -736,11 +715,7 @@ export default function LibraryView({
     e.preventDefault();
     e.stopPropagation();
     const target = lessons.find((l) => l.id === id);
-    const ok = window.confirm(
-      isZh
-        ? `确定要删除课文「${target?.title || ""}」吗？此操作无法撤销。`
-        : `Delete lesson "${target?.title || ""}"? This cannot be undone.`
-    );
+    const ok = window.confirm(r.libConfirmDeleteLesson(target?.title || ""));
     if (!ok) return;
     try {
       await deleteLesson(id);
@@ -750,13 +725,7 @@ export default function LibraryView({
         return next;
       });
     } catch (err) {
-      window.alert(
-        err instanceof Error
-          ? err.message
-          : isZh
-            ? "删除失败，请稍后重试。"
-            : "Failed to delete lesson."
-      );
+      window.alert(err instanceof Error ? err.message : r.libDeleteFailed);
     }
   }
 
@@ -815,12 +784,13 @@ export default function LibraryView({
   }
 
   const isZh = effectiveUiLocale.startsWith("zh");
+  const r = getReaderStrings(effectiveUiLocale);
   const sourceChips = [
     { id: "all", label: t.chipAll },
     { id: "foryou", label: t.forYou },
-    { id: "podcasts", label: isZh ? "播客 Podcasts" : "Podcasts" },
-    { id: "live", label: isZh ? "今日外刊" : "Live Press" },
-    { id: "youtube", label: isZh ? "YouTube 频道" : "YouTube" },
+    { id: "podcasts", label: r.libChipPodcasts },
+    { id: "live", label: r.libChipLivePress },
+    { id: "youtube", label: r.libChipYouTube },
     { id: "courses", label: t.chipCourses },
     { id: "books", label: t.chipBooks },
     { id: "news", label: t.chipNews },
