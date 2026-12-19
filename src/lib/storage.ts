@@ -357,6 +357,24 @@ export async function completeOnboarding(
   }
 }
 
+const LESSON_OPENED_KEY_PREFIX = "lektio_lesson_opened_at_v1_";
+
+export function getLastOpenedMap(userId: string): Record<string, number> {
+  if (typeof window === "undefined" || !userId) return {};
+  return readJson<Record<string, number>>(`${LESSON_OPENED_KEY_PREFIX}${userId}`, {});
+}
+
+export function recordLessonOpened(userId: string, lessonId: string): void {
+  if (typeof window === "undefined" || !userId || !lessonId) return;
+  try {
+    const map = getLastOpenedMap(userId);
+    map[lessonId] = Date.now();
+    writeJson(`${LESSON_OPENED_KEY_PREFIX}${userId}`, map);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export async function listLessons(userId: string, languageCode: string): Promise<Lesson[]> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;

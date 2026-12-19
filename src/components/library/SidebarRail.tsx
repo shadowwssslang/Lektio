@@ -72,8 +72,9 @@ export function SidebarRail({
   ];
 
   return (
+    <>
     <aside
-      className={`sticky top-0 h-screen shrink-0 border-r border-stone-200/80 bg-[#fafaf9] flex flex-col justify-between py-4 transition-all duration-200 z-30 ${
+      className={`hidden md:flex sticky top-0 h-[100dvh] shrink-0 border-r border-stone-200/80 bg-[#fafaf9] flex-col justify-between py-4 transition-all duration-200 z-30 ${
         expanded ? "w-[232px] px-3.5" : "w-[64px] items-center"
       }`}
     >
@@ -309,5 +310,15 @@ export function SidebarRail({
         </div>
       </div>
     </aside>
+
+    {/* Mobile Fixed Bottom Navigation Bar (prevents left-rail squeeze & iOS scroll cutoff) */}
+    <nav aria-label="Mobile navigation" className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-stone-200/90 bg-[#fafaf9]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
+      <div className="h-14 px-2 flex items-center justify-around">
+        {navItems.slice(0, 2).map((item) => { const Icon = item.icon; const isActive = activeNav === item.id; return (<button key={item.id} type="button" onClick={() => onSelectNav(item.id)} className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-[10px] font-semibold transition cursor-pointer ${isActive ? "text-stone-950" : "text-stone-500"}`}><Icon className={`w-[18px] h-[18px] ${isActive ? "stroke-[2.25]" : ""}`} /><span className="truncate max-w-[60px]">{item.label}</span></button>); })}
+        <button type="button" onClick={() => onOpenImport("wizard")} title={t.create} aria-label={t.create} className="w-10 h-10 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm flex items-center justify-center shrink-0 cursor-pointer"><Plus className="w-5 h-5 stroke-[2.25]" /></button>
+        {navItems.slice(2).map((item) => { const Icon = item.icon; const isActive = activeNav === item.id; return (<button key={item.id} type="button" onClick={() => onSelectNav(item.id)} className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-[10px] font-semibold transition cursor-pointer ${isActive ? "text-stone-950" : "text-stone-500"}`}><Icon className={`w-[18px] h-[18px] ${isActive ? "stroke-[2.25]" : ""}`} /><span className="truncate max-w-[60px]">{item.label}</span></button>); })}
+      </div>
+    </nav>
+    </>
   );
 }

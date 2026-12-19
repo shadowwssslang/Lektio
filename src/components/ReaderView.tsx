@@ -95,6 +95,7 @@ import {
   openOrCreateCourseChapter,
   parseCourseSourceUrl,
   readLibrarySnapshot,
+  recordLessonOpened,
   updateUserPreferences,
   upsertVocabItem,
 } from "@/lib/storage";
@@ -607,7 +608,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   useEffect(() => {
     setAudioSyncCal(loadAudioSyncCalibration(lesson.id));
     setSentenceTimestamps(null);
-  }, [lesson.id]);
+    recordLessonOpened(profile.id, lesson.id);
+  }, [profile.id, lesson.id]);
   const [voiceId, setVoiceId] = useState(
     lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural"
   );

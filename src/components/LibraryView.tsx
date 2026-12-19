@@ -90,6 +90,7 @@ import {
   deleteLesson,
   deleteUserCourse,
   ensureStarterLibrarySeeded,
+  getLastOpenedMap,
   getVocabMap,
   hydrateSavedCoursesFromLessons,
   listLessons,
@@ -435,9 +436,25 @@ export default function LibraryView({
     return map;
   }, [lessons, vocabMap, activeLang.bcp47]);
 
+  const [lastOpenedMap, setLastOpenedMap] = useState<Record<string, number>>({});
+  useEffect(() => {
+    const refreshOpened = () => setLastOpenedMap(getLastOpenedMap(profile.id));
+    refreshOpened();
+    if (typeof window === "undefined") return;
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshOpened();
+    };
+    window.addEventListener("focus", refreshOpened);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", refreshOpened);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [profile.id, lessons]);
+
   const filteredLessons = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return lessons.filter((l) => {
+    const list = lessons.filter((l) => {
       if (q && !l.title.toLowerCase().includes(q) && !l.content.toLowerCase().includes(q)) {
         return false;
       }
@@ -446,7 +463,13 @@ export default function LibraryView({
       const levelStr = meta.shortLevel || (m ? estimateLevel(m.unknownTotalPct) : "Beg 1");
       return isWithinLevelRange(levelStr, levelRange);
     });
-  }, [lessons, searchQuery, lessonMetrics, levelRange]);
+    return [...list].sort((a, b) => {
+      const aOpened = lastOpenedMap[a.id] ?? 0;
+      const bOpened = lastOpenedMap[b.id] ?? 0;
+      if (bOpened !== aOpened) return bOpened - aOpened;
+      return (b.created_at || "").localeCompare(a.created_at || "");
+    });
+  }, [lessons, searchQuery, lessonMetrics, levelRange, lastOpenedMap]);
 
   async function handleSelectOrAddTargetLang(nextLang: string) {
     const nextTargets = profile.target_languages.includes(nextLang)
@@ -815,7 +838,7 @@ export default function LibraryView({
         profile={profile}
         t={t}
         activeNav={activeNav}
-        recentLessons={lessons}
+        recentLessons={filteredLessons}
         onSelectNav={(nav) => {
           setActiveNav(nav);
           if (nav === "library") {
@@ -846,7 +869,7 @@ export default function LibraryView({
           onSelectOrAddLang={handleSelectOrAddTargetLang}
         />
 
-        <main className="flex-1 px-6 lg:px-10 pb-16 pt-5 w-full max-w-[1440px] mx-auto">
+        <main className="flex-1 px-4 md:px-6 lg:px-10 pb-24 md:pb-16 pt-4 md:pt-5 w-full max-w-[1440px] mx-auto">
           {isAutoImmersed && (
             <div className="mb-5 px-4 py-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
               <span className="text-emerald-950 font-medium">
