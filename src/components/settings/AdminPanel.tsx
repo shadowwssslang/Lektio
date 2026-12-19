@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, KeyRound, Plus, RefreshCw, Shield, Users } from "lucide-react";
+import { Check, Copy, KeyRound, Link2, Plus, RefreshCw, Shield, Users } from "lucide-react";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { UserProfile } from "@/lib/types";
 
@@ -48,6 +48,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
   const [newNote, setNewNote] = useState("");
   const [creating, setCreating] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!isSupabaseConfigured()) {
@@ -148,6 +149,14 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
     navigator.clipboard.writeText(code).catch(() => {});
     setCopiedCode(code);
     setTimeout(() => setCopiedCode(null), 1500);
+  }
+
+  function handleCopyLink(code: string) {
+    if (typeof window === "undefined" || typeof navigator === "undefined" || !navigator.clipboard) return;
+    const url = `${window.location.origin}/?invite=${encodeURIComponent(code)}`;
+    navigator.clipboard.writeText(url).catch(() => {});
+    setCopiedLink(code);
+    setTimeout(() => setCopiedLink(null), 1800);
   }
 
   if (profile.role !== "admin") {
@@ -315,6 +324,23 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
+                        onClick={() => handleCopyLink(row.code)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition cursor-pointer"
+                      >
+                        {copiedLink === row.code ? (
+                          <>
+                            <Check className="w-3 h-3" />
+                            {isZh ? "已复制链接" : "Link Copied"}
+                          </>
+                        ) : (
+                          <>
+                            <Link2 className="w-3 h-3" />
+                            {isZh ? "复制邀请链接" : "Copy Invite Link"}
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleCopy(row.code)}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 text-xs font-medium text-stone-700 hover:bg-stone-100 transition cursor-pointer"
                       >
@@ -326,7 +352,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
                         ) : (
                           <>
                             <Copy className="w-3 h-3" />
-                            {isZh ? "复制" : "Copy"}
+                            {isZh ? "复制码" : "Copy Code"}
                           </>
                         )}
                       </button>

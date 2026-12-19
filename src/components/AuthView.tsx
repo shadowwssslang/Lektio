@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookOpen, Globe, Headphones, Sparkles } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { getUIStrings } from "@/lib/i18n";
@@ -19,10 +19,21 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
   const [firstTargetLang, setFirstTargetLang] = useState<string>("en");
   const [displayName, setDisplayName] = useState("");
   const [inviteCode, setInviteCode] = useState("");
+  const [inviteFromUrl, setInviteFromUrl] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const code = new URLSearchParams(window.location.search).get("invite");
+    if (code && code.trim()) {
+      setInviteCode(code.trim().toUpperCase());
+      setInviteFromUrl(true);
+      setMode("signup");
+    }
+  }, []);
 
   const t = getUIStrings(uiLocale);
   const isZh = uiLocale === "zh-CN" || uiLocale === "zh-TW";
@@ -257,7 +268,21 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === "signup" && (
                 <>
-                  {!isDemo && (
+                  {!isDemo && inviteFromUrl ? (
+                    <div className="rounded-xl bg-emerald-50/90 border border-emerald-200/80 px-3.5 py-2 text-xs text-emerald-900 flex items-center justify-between gap-2">
+                      <span>
+                        {isZh ? "已自动填入邀请码：" : "Invite code applied: "}
+                        <strong className="font-mono">{inviteCode}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setInviteFromUrl(false)}
+                        className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer shrink-0"
+                      >
+                        {isZh ? "修改" : "Edit"}
+                      </button>
+                    </div>
+                  ) : !isDemo ? (
                     <div>
                       <label className="block text-xs font-semibold text-stone-700 mb-1.5">
                         {isZh ? "邀请码" : "Invite Code"}
@@ -276,7 +301,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
                           : "Join with an invite code to access the shared library with private vocab & progress."}
                       </p>
                     </div>
-                  )}
+                  ) : null}
                   <div>
                     <label className="block text-xs font-semibold text-stone-700 mb-1.5">
                       {t.displayName}
