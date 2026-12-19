@@ -114,6 +114,33 @@ def download_audio(url: str, dest_path: Path) -> None:
             out.write(chunk)
 
 
+def decode_audio_16k_mono(local_audio: str):
+    """Decode any MP3/M4A/WAV to a 16kHz mono float32 numpy array via PyAV without metadata_errors."""
+    import av
+    import numpy as np
+
+    resampler = av.audio.resampler.AudioResampler(format="fltp", layout="mono", rate=16000)
+    chunks: list[np.ndarray] = []
+
+    with av.open(local_audio, mode="r") as container:
+        audio_streams = [s for s in container.streams if s.type == "audio"]
+        if not audio_streams:
+            raise RuntimeError("No audio stream found in file")
+        stream = audio_streams[0]
+        for frame in container.decode(stream):
+            for resampled in resampler.resample(frame):
+                arr = resampled.to_ndarray()
+                chunks.append(arr.reshape(-1).astype(np.float32, copy=False))
+        for resampled in resampler.resample(None):
+            arr = resampled.to_ndarray()
+            chunks.append(arr.reshape(-1).astype(np.float32, copy=False))
+
+    if not chunks:
+        return np.zeros(0, dtype=np.float32), 0.0
+    audio = np.concatenate(chunks, axis=0)
+    return audio, float(audio.shape[0]) / 16000.0
+
+
 def transcribe_words(
     local_audio: str,
     whisper_lang: str | None,
@@ -127,6 +154,7 @@ def transcribe_words(
     from faster_whisper import WhisperModel
 
     register_nvidia_dll_dirs()
+    audio_array, decoded_duration = decode_audio_16k_mono(local_audio)
     forced_device = os.environ.get("LEKTIO_WHISPER_DEVICE", "").strip().lower()
 
     attempts: list[tuple[str, str, str]] = []
@@ -147,7 +175,7 @@ def transcribe_words(
                     os.environ["HF_ENDPOINT"] = hf_endpoint
                 model = WhisperModel(model_size, device=device, compute_type=compute_type)
                 segments, info = model.transcribe(
-                    local_audio,
+                    audio_array,
                     language=whisper_lang,
                     word_timestamps=True,
                     vad_filter=True,
@@ -170,7 +198,7 @@ def transcribe_words(
                         for tok in tokenize_text(w.word or ""):
                             hyp_words.append((tok, w_start, w_end))
 
-                duration = float(getattr(info, "duration", 0.0) or max_end or 0.0)
+                duration = float(decoded_duration or getattr(info, "duration", 0.0) or max_end or 0.0)
                 detected_lang = str(whisper_lang or getattr(info, "language", "en") or "en")
                 return hyp_words, duration, device, model_size, detected_lang
             except Exception as exc:
