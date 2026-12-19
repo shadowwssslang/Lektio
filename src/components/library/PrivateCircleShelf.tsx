@@ -38,6 +38,7 @@ import {
 import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { parseEpubToCourse } from "@/lib/epubParser";
 import { UIStrings } from "@/lib/i18n";
+import { getSettingsStrings } from "@/lib/i18n-settings";
 import { LanguageConfig } from "@/lib/languages";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
 import { sortCircleCoursesFunFirst } from "@/lib/recommendRanker";
@@ -49,7 +50,7 @@ interface PrivateCircleShelfProps {
   vocabMap: Record<string, VocabItem>;
   savedCourses: CourseRecord[];
   t: UIStrings;
-  isZh: boolean;
+  isZh?: boolean;
   levelRange?: LevelRange;
   refreshTick?: number;
   /** When true, renders NO inline banner on the main page; opens as a clean modal when `open` is true. */
@@ -113,6 +114,8 @@ export function PrivateCircleShelf({
   onClose,
   onCircleStateChange,
 }: PrivateCircleShelfProps) {
+  const s = getSettingsStrings(profile.ui_locale, isZh);
+  const useZhLabels = profile.ui_locale.startsWith("zh");
   const [circles, setCircles] = useState<PrivateCircle[]>([]);
   const [activeCircleId, setActiveCircleId] = useState<string>("");
   const [courses, setCourses] = useState<CircleCourseRecord[]>([]);
@@ -280,7 +283,7 @@ export function PrivateCircleShelf({
     e.target.value = "";
     if (!file || !activeCircle) return;
     setUploading(true);
-    setUploadMsg(isZh ? `正在解析《${file.name}》并同步到书社云端...` : `Parsing ${file.name}...`);
+    setUploadMsg(s.circleParsingEpub(file.name));
     try {
       const parsed = await parseEpubToCourse(file, activeLang.code);
       const lvlObj = LEVEL_CHOICES.find((l) => l.level === uploadLevel) ?? LEVEL_CHOICES[2];
@@ -300,11 +303,7 @@ export function PrivateCircleShelf({
         return;
       }
       setCourses((prev) => [res.course!, ...prev]);
-      setUploadMsg(
-        isZh
-          ? `已上传《${res.course.title}》（${res.course.chapters.length} 章），圈内好友刷新即可一起精读！`
-          : `Published "${res.course.title}" (${res.course.chapters.length} chapters) to your circle!`
-      );
+      setUploadMsg(s.circlePublishedEpub(res.course.title, res.course.chapters.length));
       setTimeout(() => setUploadMsg(""), 5000);
     } catch (err) {
       setUploadMsg(err instanceof Error ? err.message : "Failed to parse EPUB");
@@ -330,11 +329,7 @@ export function PrivateCircleShelf({
       }
       setCourses((prev) => [res.course!, ...prev]);
       setModalMode("none");
-      setUploadMsg(
-        isZh
-          ? `已将《${res.course.title}》同步到私密书社！`
-          : `Shared "${res.course.title}" to your Private Circle!`
-      );
+      setUploadMsg(s.circleSharedLocal(res.course.title));
       setTimeout(() => setUploadMsg(""), 4000);
     } finally {
       setSubmitting(false);
@@ -360,11 +355,7 @@ export function PrivateCircleShelf({
   async function handleDeleteCourse(e: React.MouseEvent, course: CircleCourseRecord) {
     e.preventDefault();
     e.stopPropagation();
-    const ok = window.confirm(
-      isZh
-        ? `确定从书社中移除《${course.title}》吗？所有成员将不再看到本书。`
-        : `Remove "${course.title}" from this circle for all members?`
-    );
+    const ok = window.confirm(s.circleConfirmRemove(course.title));
     if (!ok) return;
     await deleteCircleCourse(course.id);
     setCourses((prev) => prev.filter((c) => c.id !== course.id));
@@ -403,31 +394,23 @@ export function PrivateCircleShelf({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
-              {activeCircle
-                ? activeCircle.name
-                : isZh
-                  ? "私密好友书社 · Private Circle"
-                  : "Private Reading Circle"}
+              {activeCircle ? activeCircle.name : s.circleDefaultTitle}
             </h2>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[10px] font-semibold">
               <Lock className="w-3 h-3" />
-              {isZh ? "仅受邀成员可见" : "Invite-Only"}
+              {s.circleInviteOnly}
             </span>
             {activeCircle && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold">
                 <Users className="w-3 h-3" />
-                {activeCircle.memberCount || 1} {isZh ? "位成员" : "members"}
+                {activeCircle.memberCount || 1} {s.circleMembersUnit}
               </span>
             )}
           </div>
           <p className="text-xs text-stone-500 mt-1">
             {activeCircle
-              ? isZh
-                ? `圈内共享 ${activeLang.nativeName} 书单（共 ${courses.length} 套）已自动融入下方对应书架，各自生词进度独立；点击右侧可展开管理。`
-                : `Shared ${activeLang.nativeName} books (${courses.length}) are seamlessly merged into your library shelves below. Expand anytime to manage.`
-              : isZh
-                ? "创建属于你和好友的私密书社（或输入邀请码加入），共享现代畅销书 EPUB、牛津书虫与课程包，非圈内成员完全看不到。"
-                : "Create or join an invite-only circle with friends to share EPUBs & modern book shelves privately. Invisible to non-members."}
+              ? s.circleActiveSubtitle(activeLang.nativeName, courses.length)
+              : s.circleEmptySubtitle}
           </p>
         </div>
 
@@ -445,20 +428,14 @@ export function PrivateCircleShelf({
                   }`}
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  {shelfExpanded
-                    ? isZh
-                      ? "收起书社"
-                      : "Hide Circle"
-                    : isZh
-                      ? `查看书社 (${courses.length})`
-                      : `Open Circle (${courses.length})`}
+                  {shelfExpanded ? s.circleHideBtn : s.circleOpenBtn(courses.length)}
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => copyInviteCode(activeCircle.invite_code)}
-                title={isZh ? "点击复制邀请码发给好友" : "Copy invite code for friends"}
+                title={s.circleCopyInviteTip}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-mono font-semibold text-stone-800 transition cursor-pointer"
               >
                 {copiedCode ? (
@@ -479,7 +456,7 @@ export function PrivateCircleShelf({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5" />
-                  {isZh ? "共享我的书" : "Share My Book"}
+                  {s.circleShareMyBook}
                 </button>
               )}
 
@@ -494,7 +471,7 @@ export function PrivateCircleShelf({
                 ) : (
                   <Upload className="w-3.5 h-3.5" />
                 )}
-                {isZh ? "上传 EPUB 到书社" : "Upload EPUB"}
+                {s.circleUploadEpub}
               </button>
             </>
           )}
@@ -509,7 +486,7 @@ export function PrivateCircleShelf({
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-semibold transition cursor-pointer"
             >
               <KeyRound className="w-3.5 h-3.5" />
-              {isZh ? "输入邀请码" : "Join Code"}
+              {s.circleJoinCodeBtn}
             </button>
           )}
         </div>
@@ -537,9 +514,7 @@ export function PrivateCircleShelf({
 
       {schemaMissing && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 leading-relaxed">
-          {isZh
-            ? "提示：云端私密书社数据表尚未初始化。请将项目内的 supabase/circles.sql 复制到 Supabase SQL Editor 执行一次，即可开启多人跨设备云端共享书架。"
-            : "Supabase private circle tables are not initialized yet. Run supabase/circles.sql once in your Supabase SQL Editor to enable cloud circle shelves."}
+          {s.circleSchemaMissing}
         </div>
       )}
 
@@ -555,12 +530,10 @@ export function PrivateCircleShelf({
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
               <BookOpen className="w-4 h-4" />
-              {isZh ? "打造你和朋友的专属现代分级书库" : "Build Your Private Modern Reading Club"}
+              {s.circlePromoTitle}
             </div>
             <p className="text-xs text-stone-600 max-w-2xl leading-relaxed">
-              {isZh
-                ? "建好书社后把邀请码发给女朋友或朋友，你们可以上传自己的《哈利·波特》、牛津书虫、现代小说 EPUB 与精美封面；只有受邀成员能看到，公开访客完全看不到。"
-                : "Share your invite code with close friends to read modern novels, graded readers, and EPUBs together privately with full cloud sync."}
+              {s.circlePromoDesc}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -572,7 +545,7 @@ export function PrivateCircleShelf({
               }}
               className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition cursor-pointer"
             >
-              {isZh ? "+ 创建私密书社" : "+ Create Circle"}
+              {s.circleCreateBtn}
             </button>
             <button
               type="button"
@@ -582,19 +555,17 @@ export function PrivateCircleShelf({
               }}
               className="px-4 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 text-xs font-semibold transition cursor-pointer"
             >
-              {isZh ? "我有邀请码" : "Enter Code"}
+              {s.circleEnterCodeBtn}
             </button>
           </div>
         </div>
       ) : !isExpandedContent ? null : courses.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-stone-300/80 bg-stone-50/60 p-7 text-center space-y-3">
           <p className="text-xs text-stone-600">
-            {isZh
-              ? `「${activeCircle.name}」在 ${activeLang.nativeName} 下还没有书。点上方「上传 EPUB 到书社」或「共享我的书」，传一次全圈同步！`
-              : `"${activeCircle.name}" has no ${activeLang.nativeName} books yet. Upload an EPUB or share one of your imported books above!`}
+            {s.circleNoBooksYet(activeCircle.name, activeLang.nativeName)}
           </p>
           <div className="flex items-center justify-center gap-2 text-xs">
-            <span className="text-stone-500">{isZh ? "上传默认难度：" : "Upload level:"}</span>
+            <span className="text-stone-500">{s.circleUploadLevelLabel}</span>
             <select
               value={uploadLevel}
               onChange={(e) => setUploadLevel(e.target.value as LevelName)}
@@ -622,9 +593,7 @@ export function PrivateCircleShelf({
                     : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
                 }`}
               >
-                {isZh
-                  ? `全部分类 (${levelFilteredCourses.length})`
-                  : `All Categories (${levelFilteredCourses.length})`}
+                {s.circleAllCategories(levelFilteredCourses.length)}
               </button>
               {groupedByCategory.map((group) => (
                 <button
@@ -637,7 +606,7 @@ export function PrivateCircleShelf({
                       : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
                   }`}
                 >
-                  {isZh ? group.labelZh : group.label} ({group.items.length})
+                  {useZhLabels ? group.labelZh : group.label} ({group.items.length})
                 </button>
               ))}
             </div>
@@ -645,9 +614,7 @@ export function PrivateCircleShelf({
 
           {visibleGroups.length === 0 ? (
             <div className="py-6 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
-              {isZh
-                ? "当前难度滑块范围内暂无匹配的书社书籍，可放宽顶部难度区间查看。"
-                : "No circle books match the current level range filter."}
+              {s.circleNoMatchLevel}
             </div>
           ) : (
             <div className="space-y-6">
@@ -656,7 +623,7 @@ export function PrivateCircleShelf({
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-stone-800 flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                      <span>{isZh ? group.labelZh : group.label}</span>
+                      <span>{useZhLabels ? group.labelZh : group.label}</span>
                       <span className="text-[11px] font-medium text-stone-400 tabular-nums">
                         ({group.items.length})
                       </span>
@@ -700,7 +667,7 @@ export function PrivateCircleShelf({
                                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
                                   <button
                                     type="button"
-                                    title={isZh ? "更换封面图" : "Change cover"}
+                                    title={s.circleChangeCover}
                                     onClick={(e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
@@ -739,7 +706,7 @@ export function PrivateCircleShelf({
                             </div>
                             <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-stone-100">
                               {st ? (
-                                <VocabRateBadge stats={st} isZh={isZh} />
+                                <VocabRateBadge stats={st} uiLocale={profile.ui_locale} />
                               ) : (
                                 <span className="text-[11px] text-stone-400">{course.shortLevel}</span>
                               )}
@@ -770,16 +737,10 @@ export function PrivateCircleShelf({
             <div className="flex items-center justify-between">
               <h3 className="font-serif text-lg font-bold text-stone-950">
                 {modalMode === "create"
-                  ? isZh
-                    ? "创建私密好友书社"
-                    : "Create Private Circle"
+                  ? s.circleModalCreateTitle
                   : modalMode === "join"
-                    ? isZh
-                      ? "输入邀请码加入书社"
-                      : "Join with Invite Code"
-                    : isZh
-                      ? "一键共享我的本地书到书社"
-                      : "Share My Imported Books to Circle"}
+                    ? s.circleModalJoinTitle
+                    : s.circleModalShareTitle}
               </h3>
               <button
                 type="button"
@@ -800,26 +761,26 @@ export function PrivateCircleShelf({
               <form onSubmit={handleCreateCircle} className="space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    {isZh ? "书社名称" : "Circle Name"}
+                    {s.circleNameLabel}
                   </label>
                   <input
                     type="text"
                     required
                     value={circleName}
                     onChange={(e) => setCircleName(e.target.value)}
-                    placeholder={isZh ? "例如：我们的双人英语读书会" : "e.g. Our Cozy Reading Club"}
+                    placeholder={s.circleNamePlaceholder}
                     className="w-full h-10 px-3 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-emerald-600"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    {isZh ? "简介（可选）" : "Description (optional)"}
+                    {s.circleDescLabel}
                   </label>
                   <input
                     type="text"
                     value={circleDesc}
                     onChange={(e) => setCircleDesc(e.target.value)}
-                    placeholder={isZh ? "哈利波特、牛津书虫、现代小说共享" : "Modern novels & graded series"}
+                    placeholder={s.circleDescPlaceholder}
                     className="w-full h-10 px-3 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-emerald-600"
                   />
                 </div>
@@ -828,13 +789,7 @@ export function PrivateCircleShelf({
                   disabled={submitting}
                   className="w-full h-10 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer"
                 >
-                  {submitting
-                    ? isZh
-                      ? "创建中..."
-                      : "Creating..."
-                    : isZh
-                      ? "创建并生成专属邀请码"
-                      : "Create & Generate Invite Code"}
+                  {submitting ? s.circleCreating : s.circleCreateSubmit}
                 </button>
               </form>
             )}
@@ -843,7 +798,7 @@ export function PrivateCircleShelf({
               <form onSubmit={handleJoinCircle} className="space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    {isZh ? "好友分享的邀请码" : "Invite Code"}
+                    {s.circleInviteCodeLabel}
                   </label>
                   <input
                     type="text"
@@ -859,13 +814,7 @@ export function PrivateCircleShelf({
                   disabled={submitting}
                   className="w-full h-10 rounded-xl bg-stone-950 hover:bg-stone-800 disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer"
                 >
-                  {submitting
-                    ? isZh
-                      ? "验证中..."
-                      : "Joining..."
-                    : isZh
-                      ? "立即加入私密书社"
-                      : "Join Private Circle"}
+                  {submitting ? s.circleJoining : s.circleJoinSubmit}
                 </button>
               </form>
             )}
@@ -873,9 +822,7 @@ export function PrivateCircleShelf({
             {modalMode === "shareLocal" && (
               <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
                 <p className="text-xs text-stone-500">
-                  {isZh
-                    ? "点击任意已导入课程，即可同步到当前书社云端，圈内所有好友立即可见："
-                    : "Click any of your imported courses to sync it to this circle's private cloud shelf:"}
+                  {s.circleShareHint}
                 </p>
                 {savedCourses.map((c) => (
                   <div
@@ -894,7 +841,7 @@ export function PrivateCircleShelf({
                       onClick={() => handleShareLocalCourse(c)}
                       className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-semibold shrink-0 cursor-pointer"
                     >
-                      {isZh ? "共享" : "Share"}
+                      {s.circleShareAction}
                     </button>
                   </div>
                 ))}

@@ -38,6 +38,7 @@ import {
   UserActivityStats,
 } from "@/lib/gamification";
 import { UIStrings } from "@/lib/i18n";
+import { getSettingsStrings } from "@/lib/i18n-settings";
 import { getLanguageConfig, TARGET_LANGUAGES, UI_LOCALES } from "@/lib/languages";
 import {
   AUTO_IMMERSE_THRESHOLDS,
@@ -154,7 +155,8 @@ export function SettingsView({
     profile.active_target_lang,
     knownCount
   );
-  const isZh = effectiveLocale.startsWith("zh");
+  const s = getSettingsStrings(effectiveLocale);
+  const useZhLabels = effectiveLocale.startsWith("zh");
   const selectedTopics = getActivePreferredTopics(profile);
   const autoImmerseEnabled = profile.auto_immerse_ui ?? false;
   const rawThreshold = profile.auto_immerse_threshold ?? 6000;
@@ -246,14 +248,14 @@ export function SettingsView({
         <nav className="md:col-span-3 space-y-5">
           <div className="space-y-1">
             <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {isZh ? "应用设置" : "App settings"}
+              {s.settingsAppSection}
             </div>
             {(
               [
-                { id: "general", label: isZh ? "常规与偏好话题" : "General" },
-                { id: "languages", label: isZh ? "语言与翻译映射" : "Languages & Translation" },
-                { id: "ai", label: isZh ? "✨ AI 翻译 API 与模板" : "✨ Custom AI & Prompt" },
-                { id: "reader", label: isZh ? "阅读器外观" : "Reader" },
+                { id: "general", label: s.settingsTabGeneral },
+                { id: "languages", label: s.settingsTabLanguages },
+                { id: "ai", label: s.settingsTabAi },
+                { id: "reader", label: s.settingsTabReader },
               ] as const
             ).map((item) => (
               <button
@@ -275,12 +277,12 @@ export function SettingsView({
 
           <div className="space-y-1">
             <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {isZh ? "账号" : "Account"}
+              {s.settingsAccountSection}
             </div>
             {([
-              { id: "account" as const, label: isZh ? "账号信息" : "Account" },
+              { id: "account" as const, label: s.settingsTabAccount },
               ...(profile.role === "admin"
-                ? [{ id: "admin" as const, label: isZh ? "邀请码与站点管理" : "Invite & Admin" }]
+                ? [{ id: "admin" as const, label: s.settingsTabAdmin }]
                 : []),
             ]).map((item) => (
               <button
@@ -306,12 +308,12 @@ export function SettingsView({
               {/* Base Language & Daily Goal */}
               <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-5">
                 <h2 className="font-serif text-xl font-semibold text-stone-950">
-                  {isZh ? "常规设置" : "General"}
+                  {s.settingsGeneralHeading}
                 </h2>
 
                 <div className="max-w-md">
                   <label className="block text-xs font-semibold text-stone-600 mb-1.5">
-                    {isZh ? "基础界面语言（母语）" : "Base Interface Language"}
+                    {s.settingsBaseUiLang}
                   </label>
                   <select
                     value={profile.ui_locale}
@@ -332,12 +334,10 @@ export function SettingsView({
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5 text-sm font-semibold text-stone-950">
                         <Sparkles className="w-4 h-4 text-emerald-700" />
-                        {isZh ? "水平达标自动开启沉浸式目标语界面" : "Auto-Immersion UI by Proficiency"}
+                        {s.settingsAutoImmerseTitle}
                       </div>
                       <p className="text-xs text-stone-500 leading-relaxed">
-                        {isZh
-                          ? "当某门学习语言的已知词达到指定水平时，学习该语言期间自动将界面切换为该目标语言；你随时可在顶部提示条一键切回母语界面。"
-                          : "Automatically switch the interface to your target language once your Known Words pass the threshold. You can switch back in one click anytime."}
+                        {s.settingsAutoImmerseDesc}
                       </p>
                     </div>
                     <input
@@ -371,7 +371,7 @@ export function SettingsView({
                       >
                         {AUTO_IMMERSE_THRESHOLDS.map((item) => (
                           <option key={item.words} value={item.words}>
-                            {isZh ? item.labelZh : item.label}
+                            {useZhLabels ? item.labelZh : item.label}
                           </option>
                         ))}
                       </select>
@@ -382,9 +382,7 @@ export function SettingsView({
                           onClick={() => onPatchProfile?.({ immerse_opted_out_langs: [] })}
                           className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer"
                         >
-                          {isZh
-                            ? `重置已手动切回的语言 (${optedOutLangs.length})`
-                            : `Reset opted-out languages (${optedOutLangs.length})`}
+                          {s.settingsResetOptedOut(optedOutLangs.length)}
                         </button>
                       )}
                     </div>
@@ -405,7 +403,7 @@ export function SettingsView({
                     ) : (
                       <ChevronDown className="w-4 h-4 text-stone-500" />
                     )}
-                    {isZh ? "偏好话题（定制书库推荐）" : "Preferred Topics"}
+                    {s.settingsPreferredTopics}
                   </button>
 
                   <div className="flex items-center gap-3 text-xs">
@@ -425,12 +423,8 @@ export function SettingsView({
                       className="font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer"
                     >
                       {selectedTopics.size === PREFERRED_TOPICS.length
-                        ? isZh
-                          ? "全不选"
-                          : "Clear all"
-                        : isZh
-                          ? "全选"
-                          : "Select all"}
+                        ? s.settingsClearAll
+                        : s.settingsSelectAll}
                     </button>
                   </div>
                 </div>
@@ -450,7 +444,7 @@ export function SettingsView({
                             onChange={() => toggleTopic(topic.id)}
                             className="w-4 h-4 rounded accent-stone-900 cursor-pointer"
                           />
-                          <span>{isZh ? topic.labelZh : topic.label}</span>
+                          <span>{useZhLabels ? topic.labelZh : topic.label}</span>
                         </label>
                       );
                     })}
@@ -464,12 +458,10 @@ export function SettingsView({
             <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-5">
               <div>
                 <h2 className="font-serif text-xl font-semibold text-stone-950">
-                  {isZh ? "我的学习语言与独立翻译语言" : "My Languages & Translation Mapping"}
+                  {s.settingsLanguagesHeading}
                 </h2>
                 <p className="text-xs text-stone-500 mt-1 leading-relaxed">
-                  {isZh
-                    ? "可以为每门学习语言单独指定查词和句译语言——例如学英语时看「简体中文」释义，学西班牙语或意大利语时看「English」释义。"
-                    : "Set a dedicated dictionary & translation language for each language you study (e.g. English → Chinese, Spanish → English)."}
+                  {s.settingsLanguagesDesc}
                 </p>
               </div>
 
@@ -492,7 +484,7 @@ export function SettingsView({
 
                       <div className="flex items-center gap-2.5 flex-wrap">
                         <label className="text-[11px] font-medium text-stone-500">
-                          {isZh ? "查词/翻译语言" : "Translate to"}
+                          {s.settingsTranslateTo}
                         </label>
                         <select
                           value={customTransLocale}
@@ -500,9 +492,7 @@ export function SettingsView({
                           className="h-9 px-2.5 rounded-xl border border-stone-200 bg-stone-50/70 text-xs font-medium text-stone-800 focus:outline-none focus:border-stone-400"
                         >
                           <option value="">
-                            {isZh
-                              ? `跟随界面语言 (${defaultUiLabel})`
-                              : `Follow UI (${defaultUiLabel})`}
+                            {s.settingsFollowUi(defaultUiLabel)}
                           </option>
                           {UI_LOCALES.map((loc) => (
                             <option key={loc.code} value={loc.code}>
@@ -561,20 +551,14 @@ export function SettingsView({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-serif text-xl font-semibold text-stone-950">
-                  {isZh ? "阅读器外观与交互" : "Reader"}
+                  {s.settingsReaderHeading}
                 </h2>
                 <button
                   type="button"
                   onClick={toggleAllSections}
                   className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer"
                 >
-                  {allExpanded
-                    ? isZh
-                      ? "全部折叠"
-                      : "Collapse all"
-                    : isZh
-                      ? "全部展开"
-                      : "Expand all"}
+                  {allExpanded ? s.settingsCollapseAll : s.settingsExpandAll}
                 </button>
               </div>
 
@@ -587,7 +571,7 @@ export function SettingsView({
                   }
                   className="w-full px-5 py-4 flex items-center justify-between text-sm font-semibold text-stone-950 hover:bg-stone-50 cursor-pointer"
                 >
-                  <span>{isZh ? "排版与纸张主题" : "Text and Appearance"}</span>
+                  <span>{s.settingsTextAndAppearance}</span>
                   {openSections.appearance ? (
                     <ChevronUp className="w-4 h-4 text-stone-500" />
                   ) : (
@@ -621,7 +605,7 @@ export function SettingsView({
 
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="text-xs font-semibold text-stone-700">
-                        {isZh ? "纸张背景" : "Background Color"}
+                        {s.settingsBgColor}
                       </span>
                       <div className="flex items-center gap-2">
                         {(["white", "dark", "cream", "mint", "navy", "auto"] as PaperTheme[]).map(
@@ -658,7 +642,7 @@ export function SettingsView({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="flex items-center justify-between border border-stone-200 rounded-xl px-3.5 py-2.5">
                         <span className="text-xs font-semibold text-stone-700">
-                          {isZh ? "字号" : "Text Size"}
+                          {s.settingsTextSize}
                         </span>
                         <div className="flex items-center gap-2">
                           <button
@@ -687,7 +671,7 @@ export function SettingsView({
 
                       <div className="flex items-center justify-between border border-stone-200 rounded-xl px-3.5 py-2.5">
                         <span className="text-xs font-semibold text-stone-700">
-                          {isZh ? "行距" : "Line Spacing"}
+                          {s.settingsLineSpacing}
                         </span>
                         <div className="flex items-center gap-2">
                           <button
@@ -722,7 +706,7 @@ export function SettingsView({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                          {isZh ? "正文字体" : "Font Style"}
+                          {s.settingsFontStyle}
                         </label>
                         <select
                           value={appearance.fontId}
@@ -739,7 +723,7 @@ export function SettingsView({
 
                       <div>
                         <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                          {isZh ? "生词高亮色系" : "Highlighting Colour"}
+                          {s.settingsHighlightColor}
                         </label>
                         <div className="grid grid-cols-2 gap-2">
                           {(["yellow", "green"] as const).map((c) => (
@@ -753,7 +737,7 @@ export function SettingsView({
                                   : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
                               }`}
                             >
-                              {c === "yellow" ? (isZh ? "经典黄" : "Yellow") : isZh ? "护眼绿" : "Green"}
+                              {c === "yellow" ? s.settingsHighlightYellow : s.settingsHighlightGreen}
                             </button>
                           ))}
                         </div>
@@ -770,7 +754,7 @@ export function SettingsView({
                   onClick={() => setOpenSections((s) => ({ ...s, audio: !s.audio }))}
                   className="w-full px-5 py-4 flex items-center justify-between text-sm font-semibold text-stone-950 hover:bg-stone-50 cursor-pointer"
                 >
-                  <span>{isZh ? "音频与逐句模式" : "Audio & Sentence Mode"}</span>
+                  <span>{s.settingsAudioSentenceMode}</span>
                   {openSections.audio ? (
                     <ChevronUp className="w-4 h-4 text-stone-500" />
                   ) : (
@@ -783,19 +767,19 @@ export function SettingsView({
                       [
                         {
                           key: "autoPlayWordOnClick",
-                          label: isZh ? "点击生词时自动发音" : "Play audio for selected words",
+                          label: s.settingsAutoPlayWord,
                         },
                         {
                           key: "pauseAudioOnWordClick",
-                          label: isZh ? "查词时暂停课文朗读" : "Pause lesson audio when selecting words",
+                          label: s.settingsPauseOnWordClick,
                         },
                         {
                           key: "autoAdvance",
-                          label: isZh ? "朗读完自动跳到下一句" : "Auto-advance to next sentence while listening",
+                          label: s.settingsAutoAdvance,
                         },
                         {
                           key: "showTranslationByDefault",
-                          label: isZh ? "默认展开整句翻译" : "Show sentence translations by default",
+                          label: s.settingsShowTransDefault,
                         },
                       ] as const
                     ).map((row) => (
@@ -825,7 +809,7 @@ export function SettingsView({
                   }
                   className="w-full px-5 py-4 flex items-center justify-between text-sm font-semibold text-stone-950 hover:bg-stone-50 cursor-pointer"
                 >
-                  <span>{isZh ? "翻页与已知词结算" : "Accumulator (Paging & Known Words)"}</span>
+                  <span>{s.settingsAccumulator}</span>
                   {openSections.accumulator ? (
                     <ChevronUp className="w-4 h-4 text-stone-500" />
                   ) : (
@@ -835,11 +819,7 @@ export function SettingsView({
                 {openSections.accumulator && (
                   <div className="px-5 pb-5 border-t border-stone-100 pt-4 text-sm text-stone-700">
                     <label className="flex items-center justify-between cursor-pointer">
-                      <span>
-                        {isZh
-                          ? "翻页时自动将本页剩余蓝词标为已知词"
-                          : "Move remaining blue terms to Known automatically on page turn"}
-                      </span>
+                      <span>{s.settingsAutoMoveBlue}</span>
                       <input
                         type="checkbox"
                         checked={behavior.autoMoveBlueOnPageTurn}
@@ -858,11 +838,11 @@ export function SettingsView({
           {tab === "review" && (
             <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-4">
               <h2 className="font-serif text-xl font-semibold text-stone-950">
-                {isZh ? "SRS 间隔复习" : "Review (SRS)"}
+                {s.settingsReviewHeading}
               </h2>
               <div className="flex items-center justify-between border border-stone-200 rounded-xl px-4 py-3">
                 <span className="text-sm font-medium text-stone-700">
-                  {isZh ? "每组复习词卡数" : "Cards per session"}
+                  {s.settingsCardsPerSession}
                 </span>
                 <select
                   value={behavior.cardsPerSession}
@@ -884,17 +864,15 @@ export function SettingsView({
                 <div>
                   <h2 className="font-serif text-xl font-semibold text-stone-950 flex items-center gap-2">
                     <Sparkles className="w-5 h-5 text-emerald-600" />
-                    {isZh ? "自定义 AI 查词 API 与 V2.0 模板" : "Custom AI Lookup API & Prompt"}
+                    {s.settingsAiHeading}
                   </h2>
                   <p className="text-xs text-stone-500 mt-1 leading-relaxed">
-                    {isZh
-                      ? "填入你自己的 Gemini / DeepSeek / OpenAI 兼容 Key（仅安全保存在本机浏览器，绝不上传公库）。配置后可在阅读器一键单查，或进课自动按 V2.0 规范批量把本课蓝词与旧黄词全部填好。"
-                      : "Bring your own Gemini / DeepSeek / OpenAI-compatible API Key (stored strictly in your local browser). Powers one-click custom AI lookup and automatic V2.0 lesson vocab preprocessing."}
+                    {s.settingsAiDesc}
                   </p>
                 </div>
                 {aiSavedHint && (
                   <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold shrink-0">
-                    {isZh ? "已自动保存 ✓" : "Saved ✓"}
+                    {s.settingsSavedHint}
                   </span>
                 )}
               </div>
@@ -903,12 +881,10 @@ export function SettingsView({
               <label className="flex items-center justify-between p-4 rounded-xl bg-[#fafaf9] border border-stone-200/80 cursor-pointer">
                 <div>
                   <div className="text-sm font-semibold text-stone-900">
-                    {isZh ? "启用自定义 AI 查词与预处理" : "Enable Custom AI API"}
+                    {s.settingsEnableAiTitle}
                   </div>
                   <div className="text-xs text-stone-500 mt-0.5">
-                    {isZh
-                      ? "关闭时全站继续使用免费多词典（有道 / Google 多义 / Free Dictionary / Wiktionary / Jisho）。"
-                      : "When off, Lektio uses free multi-source dictionaries (Youdao, Google, Free Dictionary, Wiktionary, Jisho)."}
+                    {s.settingsEnableAiDesc}
                   </div>
                 </div>
                 <input
@@ -922,7 +898,7 @@ export function SettingsView({
               {/* Provider Presets */}
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-stone-700">
-                  {isZh ? "服务商预设（一键填充接口地址）" : "Provider Preset"}
+                  {s.settingsProviderPreset}
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(["gemini", "deepseek", "openai", "custom"] as CustomAiProvider[]).map((prov) => (
@@ -950,14 +926,12 @@ export function SettingsView({
                           ? "DeepSeek"
                           : prov === "openai"
                             ? "OpenAI"
-                            : isZh
-                              ? "自定义中转"
-                              : "Custom"}
+                            : s.settingsProviderCustom}
                     </button>
                   ))}
                 </div>
                 <p className="text-[11px] text-stone-500">
-                  {isZh
+                  {useZhLabels
                     ? AI_PROVIDER_PRESETS[aiCfg.provider].hintZh
                     : AI_PROVIDER_PRESETS[aiCfg.provider].hintEn}
                 </p>
@@ -991,7 +965,7 @@ export function SettingsView({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    {isZh ? "模型选择（带推荐星级）" : "Model (Recommended ★)"}
+                    {s.settingsModelLabel}
                   </label>
                   {AI_MODEL_OPTIONS[aiCfg.provider].length > 0 ? (
                     <div className="space-y-1.5">
@@ -1010,11 +984,11 @@ export function SettingsView({
                       >
                         {AI_MODEL_OPTIONS[aiCfg.provider].map((m) => (
                           <option key={m.id} value={m.id}>
-                            {`${m.label}  ${m.stars}${m.recommended ? (isZh ? " 推荐" : " Recommended") : ""}`}
+                            {`${m.label}  ${m.stars}${m.recommended ? s.settingsRecommendedTag : ""}`}
                           </option>
                         ))}
                         <option value="__custom__">
-                          {isZh ? "自定义模型名..." : "Custom model ID..."}
+                          {s.settingsCustomModelOption}
                         </option>
                       </select>
                       {!AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model) && (
@@ -1030,7 +1004,7 @@ export function SettingsView({
                         const sel = AI_MODEL_OPTIONS[aiCfg.provider].find((m) => m.id === aiCfg.model);
                         return sel ? (
                           <p className="text-[11px] text-emerald-700/90">
-                            {sel.stars} {isZh ? sel.noteZh : sel.noteEn}
+                            {sel.stars} {useZhLabels ? sel.noteZh : sel.noteEn}
                           </p>
                         ) : null;
                       })()}
@@ -1052,14 +1026,10 @@ export function SettingsView({
                 <label className="flex items-center justify-between gap-4 cursor-pointer">
                   <div>
                     <div className="text-xs font-semibold text-stone-800">
-                      {isZh
-                        ? "进入课文时自动运行 V2.0 课前生词预处理"
-                        : "Auto-run V2.0 lesson preprocessing on open"}
+                      {s.settingsAutoPreprocessTitle}
                     </div>
                     <div className="text-[11px] text-stone-500">
-                      {isZh
-                        ? "自动跳过纯人名/地名，其余蓝词直接建为 1 级黄词并写入 V2.0 释义与分块 Notes，旧黄词同步升级。"
-                        : "Automatically skips proper nouns, creates Status 1 cards with V2.0 meanings & Notes, and upgrades older yellow words."}
+                      {s.settingsAutoPreprocessDesc}
                     </div>
                   </div>
                   <input
@@ -1072,9 +1042,7 @@ export function SettingsView({
 
                 <div className="flex items-center justify-between gap-4">
                   <div className="text-xs font-medium text-stone-700">
-                    {isZh
-                      ? "单课自动开跑上限（超过此词数时显示手动按钮防误耗额度）"
-                      : "Auto-run max pending words per lesson"}
+                    {s.settingsAutoPreprocessLimit}
                   </div>
                   <select
                     value={aiCfg.autoPreprocessLimit}
@@ -1091,9 +1059,7 @@ export function SettingsView({
                 <label className="flex items-center justify-between gap-4 cursor-pointer">
                   <div>
                     <div className="text-xs font-semibold text-stone-800">
-                      {isZh
-                        ? "单点无释义新词时自动调用自定义 AI（关闭则先走免费多词典，点 ✨AI 再调用）"
-                        : "Auto-call custom AI when clicking an unknown word"}
+                      {s.settingsAutoLookupNewWord}
                     </div>
                   </div>
                   <input
@@ -1108,7 +1074,7 @@ export function SettingsView({
               {/* Prompt Preset & Custom Editor */}
               <div className="space-y-2.5 pt-2 border-t border-stone-200/70">
                 <label className="block text-xs font-semibold text-stone-700">
-                  {isZh ? "翻译规范模板（Prompt）" : "Translation Prompt Template"}
+                  {s.settingsPromptTemplate}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {(["core_framework", "custom"] as PromptPresetId[]).map((pid) => {
@@ -1131,21 +1097,17 @@ export function SettingsView({
                       >
                         <div className="text-xs font-bold text-stone-900">
                           {meta
-                            ? isZh
+                            ? useZhLabels
                               ? meta.labelZh
                               : meta.labelEn
-                            : isZh
-                              ? "完全自定义 Prompt"
-                              : "Fully Custom Prompt"}
+                            : s.settingsCustomPromptTitle}
                         </div>
                         <div className="text-[11px] text-stone-500 mt-0.5 line-clamp-2">
                           {meta
-                            ? isZh
+                            ? useZhLabels
                               ? meta.descZh
                               : meta.descEn
-                            : isZh
-                              ? "自由编写自己的查词要求，支持 {{word}}、{{sentence}}、{{targetLang}}、{{meaningLang}} 变量。"
-                              : "Write your own rules using {{word}}, {{sentence}}, {{targetLang}}, {{meaningLang}}."}
+                            : s.settingsCustomPromptDesc}
                         </div>
                       </button>
                     );
@@ -1171,7 +1133,7 @@ export function SettingsView({
           {tab === "account" && (
             <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-5">
               <h2 className="font-serif text-xl font-semibold text-stone-950">
-                {isZh ? "账号信息" : "Account"}
+                {s.settingsAccountHeading}
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                 <div className="p-3.5 rounded-xl bg-[#fafaf9] border border-stone-200/70">
@@ -1209,15 +1171,11 @@ export function SettingsView({
                         }
                       }
                     }
-                    window.alert(
-                      isZh
-                        ? "已清空本地离线音频缓存与书库快照，下次打开将重新同步最新云端数据。"
-                        : "Cleared local offline audio cache and library snapshots."
-                    );
+                    window.alert(s.settingsClearedCacheAlert);
                   }}
                   className="px-4 py-2 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-xs font-semibold text-stone-700 transition cursor-pointer"
                 >
-                  {isZh ? "清理本地缓存与离线音频" : "Clear Local Cache & Offline Audio"}
+                  {s.settingsClearCacheBtn}
                 </button>
               </div>
             </div>
@@ -1226,19 +1184,19 @@ export function SettingsView({
           {tab === "points" && (
             <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-4">
               <h2 className="font-serif text-xl font-semibold text-stone-950">
-                {isZh ? "金币与词重规则" : "Coins & Word Weights"}
+                {s.settingsCoinsHeading}
               </h2>
               <div className="text-sm text-stone-600 space-y-2 leading-relaxed">
-                <p>• {isZh ? "新建生词卡（蓝词 → 1–4 级）：" : "Create a Vocab Card (Blue → Status 1–4): "}<strong>+10 Coins</strong></p>
-                <p>• {isZh ? "提升生词熟悉度（1→2、2→3、3→4）：" : "Level up a Vocab Card (1→2, 2→3, 3→4): "}<strong>+5 Coins</strong></p>
-                <p>• {isZh ? "标记已知词（含翻页自动结算）：" : "Mark a word Known (or Turn-Page Auto-Known): "}<strong>+5 Coins / word</strong></p>
-                <p>• {isZh ? "词重权重：1 级 = 1，2 级 = 2，3 级 = 3，4 级 = 4，已知词 = 5" : "Word Weights: Status 1 = 1, Status 2 = 2, Status 3 = 3, Status 4 = 4, Known = 5"}</p>
+                <p>• {s.settingsCoinsRuleCreate}<strong>+10 Coins</strong></p>
+                <p>• {s.settingsCoinsRuleLevelUp}<strong>+5 Coins</strong></p>
+                <p>• {s.settingsCoinsRuleKnown}<strong>+5 Coins / word</strong></p>
+                <p>• {s.settingsCoinsRuleWeights}</p>
               </div>
             </div>
           )}
 
           {tab === "admin" && profile.role === "admin" && (
-            <AdminPanel profile={profile} isZh={isZh} />
+            <AdminPanel profile={profile} uiLocale={effectiveLocale} />
           )}
         </div>
       </div>

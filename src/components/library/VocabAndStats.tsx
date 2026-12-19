@@ -27,6 +27,7 @@ import {
 } from "@/lib/gamification";
 import { getLanguageLevelInfo, PROFICIENCY_PROFILES } from "@/lib/proficiency";
 import { UIStrings } from "@/lib/i18n";
+import { getSettingsStrings } from "@/lib/i18n-settings";
 import {
   isCustomAiReady,
   loadCustomAiConfig,
@@ -132,7 +133,8 @@ export function VocabListView({
   onBulkUpdateStatus: (items: VocabItem[], mode: "plus" | "minus" | "known") => Promise<void>;
   onVocabImported?: () => Promise<void>;
 }) {
-  const isZh = uiLocale === "zh-CN" || uiLocale === "zh-TW";
+  const s = getSettingsStrings(uiLocale);
+  const useZhLabels = uiLocale === "zh-CN" || uiLocale === "zh-TW";
   const [subTab, setSubTab] = useState<VocabSubTab>("all");
   const [query, setQuery] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -177,7 +179,7 @@ export function VocabListView({
           running: false,
           done: 0,
           total: 0,
-          error: isZh ? "未在文件中识别到有效词条。" : "No valid terms found in file.",
+          error: s.vocabNoValidTerms,
         });
         return;
       }
@@ -196,9 +198,7 @@ export function VocabListView({
         running: false,
         done: res.imported,
         total: res.imported,
-        message: isZh
-          ? `导入完成！已同步 ${res.imported.toLocaleString()} 条 LingQ 词汇到当前云端账号。`
-          : `Imported ${res.imported.toLocaleString()} LingQ terms into your account!`,
+        message: s.vocabImportDone(res.imported),
         error: res.failedBatches > 0 ? res.lastError : undefined,
       });
     } catch (err) {
@@ -410,11 +410,7 @@ export function VocabListView({
 
     const cfg = loadCustomAiConfig();
     if (!isCustomAiReady(cfg)) {
-      window.alert(
-        isZh
-          ? "请先前往「设置 → ✨ AI 翻译 API 与模板」填入你的 API Key 并启用自定义 AI。"
-          : "Please configure your API Key in Settings -> Custom AI & Prompt first."
-      );
+      window.alert(s.vocabNeedAiKeyAlert);
       return;
     }
 
@@ -427,19 +423,11 @@ export function VocabListView({
             .slice(0, 30);
 
     if (candidates.length === 0) {
-      window.alert(
-        isZh
-          ? "当前没有待升级的 Status 1–3 黄词（或请勾选想重新生成的词条）。"
-          : "No pending Status 1–3 words to upgrade (or select specific words first)."
-      );
+      window.alert(s.vocabNoPendingUpgradeAlert);
       return;
     }
 
-    const ok = window.confirm(
-      isZh
-        ? `即将按你的 V2.0 模板批量升级 ${candidates.length} 个词条的释义与 Notes，是否开始？`
-        : `Upgrade ${candidates.length} terms using your V2.0 AI prompt template?`
-    );
+    const ok = window.confirm(s.vocabConfirmUpgrade(candidates.length));
     if (!ok) return;
 
     const ctrl = new AbortController();
@@ -519,9 +507,7 @@ export function VocabListView({
         running: false,
         done,
         total: candidates.length,
-        message: isZh
-          ? `已完成 ${done} 个词条的 V2.0 模板升级！`
-          : `Upgraded ${done} terms with your V2.0 template!`,
+        message: s.vocabUpgradeDone(done),
       });
     } finally {
       if (v2AbortRef.current === ctrl) {
@@ -542,9 +528,7 @@ export function VocabListView({
               {t.navVocab} · {activeLang.nativeName}
             </h1>
             <p className="text-xs text-stone-500 mt-0.5 tabular-nums">
-              {isZh
-                ? `共 ${vocabList.length} 条记录 · 学习中 ${learningList.length} · 已掌握 ${knownList.length}`
-                : `${vocabList.length} terms · ${learningList.length} learning · ${knownList.length} known`}
+              {s.vocabHeaderSummary(vocabList.length, learningList.length, knownList.length)}
             </p>
           </div>
         </div>
@@ -571,12 +555,8 @@ export function VocabListView({
                   <Upload className="w-3.5 h-3.5" />
                 )}
                 {importingState.running
-                  ? isZh
-                    ? `导入中 ${importingState.done}/${importingState.total || "..."}`
-                    : `Importing ${importingState.done}/${importingState.total || "..."}`
-                  : isZh
-                    ? "导入 LingQ 词库"
-                    : "Import LingQ"}
+                  ? s.vocabImporting(importingState.done, importingState.total || "...")
+                  : s.vocabImportLingq}
               </button>
             </>
           )}
@@ -595,16 +575,10 @@ export function VocabListView({
               <Sparkles className="w-3.5 h-3.5" />
             )}
             {v2BatchState.running
-              ? isZh
-                ? `停止升级 (${v2BatchState.done}/${v2BatchState.total})`
-                : `Stop Upgrade (${v2BatchState.done}/${v2BatchState.total})`
-              : isZh
-                ? selectedItems.length > 0
-                  ? `语境解析升级选中 (${selectedItems.length})`
-                  : "语境解析批量升级"
-                : selectedItems.length > 0
-                  ? `Context Analysis Upgrade (${selectedItems.length})`
-                  : "Context Analysis Batch Upgrade"}
+              ? s.vocabStopUpgrade(v2BatchState.done, v2BatchState.total)
+              : selectedItems.length > 0
+                ? s.vocabUpgradeSelected(selectedItems.length)
+                : s.vocabUpgradeBatch}
           </button>
           <button
             type="button"
@@ -612,7 +586,7 @@ export function VocabListView({
             className="h-9 px-3.5 rounded-xl border border-stone-200/90 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 inline-flex items-center gap-1.5 transition cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            {isZh ? "导出 Anki" : "Export Anki"}
+            {s.vocabExportAnki}
           </button>
           <button
             type="button"
@@ -620,7 +594,7 @@ export function VocabListView({
             className="h-9 px-3.5 rounded-xl border border-stone-200/90 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 inline-flex items-center gap-1.5 transition cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            {isZh ? "备份 JSON" : "Backup JSON"}
+            {s.vocabBackupJson}
           </button>
         </div>
       </div>
@@ -633,18 +607,12 @@ export function VocabListView({
               {levelInfo.current.level}
             </span>
             <span className="font-semibold text-stone-800 tabular-nums">
-              {isZh
-                ? `当前已掌握 ${knownList.length.toLocaleString()} 词`
-                : `${knownList.length.toLocaleString()} known words`}
+              {s.vocabCurrentKnown(knownList.length)}
             </span>
             <span className="text-stone-500 tabular-nums">
               {levelInfo.current.next !== null
-                ? isZh
-                  ? `· 距下一级（${levelInfo.current.next.toLocaleString()} 词）还差 ${levelInfo.remaining.toLocaleString()} 词`
-                  : `· ${levelInfo.remaining.toLocaleString()} words to next level (${levelInfo.current.next.toLocaleString()})`
-                : isZh
-                  ? "· 已达最高等级"
-                  : "· Top mastery tier"}
+                ? s.vocabToNextLevel(levelInfo.current.next, levelInfo.remaining)
+                : s.vocabTopMastery}
             </span>
           </div>
           <button
@@ -652,13 +620,7 @@ export function VocabListView({
             onClick={() => setShowLevelTable((v) => !v)}
             className="text-xs font-semibold text-emerald-800 hover:underline inline-flex items-center gap-1 cursor-pointer"
           >
-            {showLevelTable
-              ? isZh
-                ? "收起各语种等级标准"
-                : "Hide Level Chart"
-              : isZh
-                ? "查看各语种词汇量等级标准"
-                : "View All-Language Level Chart"}
+            {showLevelTable ? s.vocabHideLevelChart : s.vocabViewLevelChart}
             <ChevronDown
               className={`w-3.5 h-3.5 transition-transform ${showLevelTable ? "rotate-180" : ""}`}
             />
@@ -697,15 +659,13 @@ export function VocabListView({
         {showLevelTable && (
           <div className="pt-2 border-t border-stone-200/80 space-y-2">
             <p className="text-[11px] text-stone-500">
-              {isZh
-                ? "计数口径：按表层词形统计（与 LingQ 词库标准一致），不同语种因动词变位与词形膨胀差异采用独立门槛。"
-                : "Counting method: surface word forms (compatible with LingQ), calibrated per language family for inflection density."}
+              {s.vocabCountingMethod}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[11px] border-collapse tabular-nums">
                 <thead>
                   <tr className="border-b border-stone-200 text-stone-500">
-                    <th className="py-1.5 pe-3 font-semibold">{isZh ? "语种分组" : "Language Group"}</th>
+                    <th className="py-1.5 pe-3 font-semibold">{s.vocabLangGroupCol}</th>
                     <th className="py-1.5 px-2 font-semibold text-right">Beg 1</th>
                     <th className="py-1.5 px-2 font-semibold text-right">Beg 2</th>
                     <th className="py-1.5 px-2 font-semibold text-right">Int 1</th>
@@ -725,9 +685,9 @@ export function VocabListView({
                         }`}
                       >
                         <td className="py-1.5 pe-3">
-                          <div>{isZh ? prof.labelZh : prof.labelEn}</div>
+                          <div>{useZhLabels ? prof.labelZh : prof.labelEn}</div>
                           <div className="text-[10px] font-normal text-stone-400">
-                            {isZh ? prof.morphologyNoteZh : prof.morphologyNoteEn}
+                            {useZhLabels ? prof.morphologyNoteZh : prof.morphologyNoteEn}
                           </div>
                         </td>
                         {prof.thresholds.map((num, idx) => (
@@ -757,9 +717,7 @@ export function VocabListView({
           <div className="flex items-center justify-between gap-2 font-semibold">
             <span>
               {importingState.running
-                ? isZh
-                  ? `正在同步 LingQ 词库到云端（${importingState.done.toLocaleString()} / ${importingState.total.toLocaleString()}）...`
-                  : `Syncing LingQ vocabulary (${importingState.done.toLocaleString()} / ${importingState.total.toLocaleString()})...`
+                ? s.vocabSyncingBanner(importingState.done, importingState.total)
                 : importingState.error || importingState.message}
             </span>
             {!importingState.running && (
@@ -790,17 +748,9 @@ export function VocabListView({
         <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100/90">
           {(
             [
-              { id: "all", label: isZh ? `全部 (${vocabList.length})` : `All (${vocabList.length})` },
-              {
-                id: "phrases",
-                label: isZh ? `短语 (${phrasesList.length})` : `Phrases (${phrasesList.length})`,
-              },
-              {
-                id: "srs",
-                label: isZh
-                  ? `半熟词 (${learningList.length})`
-                  : `Learning (${learningList.length})`,
-              },
+              { id: "all", label: s.vocabTabAll(vocabList.length) },
+              { id: "phrases", label: s.vocabTabPhrases(phrasesList.length) },
+              { id: "srs", label: s.vocabTabLearning(learningList.length) },
             ] as const
           ).map((tab) => (
             <button
@@ -825,7 +775,7 @@ export function VocabListView({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={isZh ? "搜索词条、释义或例句..." : "Search terms..."}
+              placeholder={s.vocabSearchPlaceholder}
               className="h-9 w-48 sm:w-56 ps-8 pe-3 rounded-xl border border-stone-200 bg-white text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
             />
           </div>
@@ -843,7 +793,7 @@ export function VocabListView({
             }`}
           >
             <Filter className="w-3.5 h-3.5" />
-            {isZh ? "筛选" : "Filters"}
+            {s.vocabFiltersBtn}
           </button>
 
           <button
@@ -854,7 +804,7 @@ export function VocabListView({
             }}
             className="h-9 px-3 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 inline-flex items-center gap-1 transition cursor-pointer"
           >
-            {isZh ? "批量操作" : "More Actions"}
+            {s.vocabMoreActionsBtn}
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
 
@@ -863,7 +813,7 @@ export function VocabListView({
             <div className="absolute end-0 top-11 w-72 bg-white border border-stone-200/90 rounded-2xl shadow-xl p-4 z-40 space-y-3.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-stone-900">
-                  {isZh ? "词汇筛选与排序" : "Vocabulary Filters"}
+                  {s.vocabFiltersHeading}
                 </span>
                 <button
                   type="button"
@@ -876,48 +826,48 @@ export function VocabListView({
 
               <div>
                 <label className="block text-[11px] font-semibold text-stone-500 mb-1">
-                  {isZh ? "排序方式" : "Sort By"}
+                  {s.vocabSortByLabel}
                 </label>
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as "recent" | "alpha" | "status")}
                   className="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-xs text-stone-800 focus:outline-none focus:border-stone-400"
                 >
-                  <option value="recent">{isZh ? "最近添加" : "Recent"}</option>
-                  <option value="alpha">{isZh ? "字母顺序 A–Z" : "A–Z"}</option>
-                  <option value="status">{isZh ? "熟悉度 (1→5)" : "Status (1→5)"}</option>
+                  <option value="recent">{s.vocabSortRecent}</option>
+                  <option value="alpha">{s.vocabSortAlpha}</option>
+                  <option value="status">{s.vocabSortStatus}</option>
                 </select>
               </div>
 
               <div className="space-y-1.5">
                 <span className="block text-[11px] font-semibold text-stone-500">
-                  {isZh ? "熟悉度状态" : "Status"}
+                  {s.vocabStatusFilterLabel}
                 </span>
                 {(
                   [
-                    { val: 1, label: isZh ? "1 - 初见生词" : "1 - New" },
-                    { val: 2, label: isZh ? "2 - 印象模糊" : "2 - Can't Remember" },
-                    { val: 3, label: isZh ? "3 - 基本认识" : "3 - Not Sure" },
-                    { val: 4, label: isZh ? "4 - 接近掌握" : "4 - Learned" },
-                    { val: 5, label: isZh ? "✓ - 已掌握熟词" : "✓ - Known words" },
-                    { val: -1, label: isZh ? "✕ - 已忽略词汇" : "✕ - Ignored words" },
+                    { val: 1, label: s.vocabStatus1 },
+                    { val: 2, label: s.vocabStatus2 },
+                    { val: 3, label: s.vocabStatus3 },
+                    { val: 4, label: s.vocabStatus4 },
+                    { val: 5, label: s.vocabStatus5 },
+                    { val: -1, label: s.vocabStatusIgnored },
                   ] as const
-                ).map((s) => (
+                ).map((st) => (
                   <label
-                    key={s.val}
+                    key={st.val}
                     className="flex items-center gap-2 text-xs text-stone-700 cursor-pointer"
                   >
                     <input
                       type="checkbox"
-                      checked={statusFilter.includes(s.val)}
+                      checked={statusFilter.includes(st.val)}
                       onChange={(e) =>
                         setStatusFilter((prev) =>
-                          e.target.checked ? [...prev, s.val] : prev.filter((x) => x !== s.val)
+                          e.target.checked ? [...prev, st.val] : prev.filter((x) => x !== st.val)
                         )
                       }
                       className="accent-stone-900"
                     />
-                    <span>{s.label}</span>
+                    <span>{st.label}</span>
                   </label>
                 ))}
               </div>
@@ -936,9 +886,7 @@ export function VocabListView({
                 }}
                 className="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-50 disabled:opacity-40 cursor-pointer"
               >
-                {isZh
-                  ? `熟悉度 +1（已选 ${selectedItems.length}）`
-                  : `Status +1 (${selectedItems.length})`}
+                {s.vocabBulkPlus(selectedItems.length)}
               </button>
               <button
                 type="button"
@@ -949,9 +897,7 @@ export function VocabListView({
                 }}
                 className="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-50 disabled:opacity-40 cursor-pointer"
               >
-                {isZh
-                  ? `熟悉度 -1（已选 ${selectedItems.length}）`
-                  : `Status -1 (${selectedItems.length})`}
+                {s.vocabBulkMinus(selectedItems.length)}
               </button>
               <button
                 type="button"
@@ -962,9 +908,7 @@ export function VocabListView({
                 }}
                 className="w-full text-left px-3 py-2 rounded-xl hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-40 cursor-pointer"
               >
-                {isZh
-                  ? `批量设为已掌握（${selectedItems.length}）`
-                  : `Make Known (${selectedItems.length})`}
+                {s.vocabBulkKnown(selectedItems.length)}
               </button>
               <div className="my-1 h-px bg-stone-100" />
               <button
@@ -972,9 +916,7 @@ export function VocabListView({
                 onClick={exportAnkiTsv}
                 className="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-50 cursor-pointer"
               >
-                {isZh
-                  ? `导出所选至 Anki（${selectedItems.length || filtered.length}）`
-                  : `Export Selected for Anki (${selectedItems.length || filtered.length})`}
+                {s.vocabBulkExportAnki(selectedItems.length || filtered.length)}
               </button>
             </div>
           )}
@@ -986,9 +928,7 @@ export function VocabListView({
         <div className="bg-[#fafaf9] border border-dashed border-stone-300/90 rounded-2xl p-12 text-center space-y-2">
           <p className="text-sm font-medium text-stone-600">{t.clickWordHint}</p>
           <p className="text-xs text-stone-400">
-            {isZh
-              ? "在阅读器中点击任意蓝词并保存释义后，词条将自动汇总到这里。"
-              : "Click any blue word in the Reader to save its meaning and track mastery here."}
+            {s.vocabEmptyHint}
           </p>
         </div>
       ) : (
@@ -1002,11 +942,11 @@ export function VocabListView({
                 onChange={toggleAll}
                 className="accent-stone-900 cursor-pointer"
               />
-              <span>{isZh ? "词条" : "TERM"}</span>
+              <span>{s.vocabColTerm}</span>
             </div>
-            <div className="col-span-3">{isZh ? "释义" : "MEANING"}</div>
-            <div className="col-span-3">{isZh ? "原句语境" : "SOURCE TEXT"}</div>
-            <div className="col-span-3 text-right">{isZh ? "熟悉度" : "STATUS"}</div>
+            <div className="col-span-3">{s.vocabColMeaning}</div>
+            <div className="col-span-3">{s.vocabColSource}</div>
+            <div className="col-span-3 text-right">{s.vocabColStatus}</div>
           </div>
 
           {pagedItems.map((item) => {
@@ -1036,7 +976,7 @@ export function VocabListView({
                       <button
                         type="button"
                         onClick={() => speakWord(item.term)}
-                        aria-label={isZh ? "朗读" : "Speak"}
+                        aria-label={s.vocabSpeakAria}
                         className="p-1 rounded-full text-stone-400 hover:text-stone-900 hover:bg-stone-100 transition cursor-pointer shrink-0"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
@@ -1045,7 +985,7 @@ export function VocabListView({
                     <div className="flex flex-wrap gap-1 mt-1">
                       {item.is_phrase && (
                         <span className="px-2 py-0.5 rounded-md bg-stone-100 text-[10px] font-semibold text-stone-600">
-                          {isZh ? "短语" : "Phrase"}
+                          {s.vocabPhraseBadge}
                         </span>
                       )}
                       {item.phonetic && (
@@ -1075,7 +1015,7 @@ export function VocabListView({
                   <button
                     type="button"
                     onClick={() => onUpdateStatus(item, -1)}
-                    title={isZh ? "忽略" : "Ignore"}
+                    title={s.vocabIgnoreTitle}
                     className={`w-7 h-7 rounded-full flex items-center justify-center border transition cursor-pointer ${
                       item.status === -1
                         ? "bg-stone-900 text-white border-stone-900"
@@ -1101,7 +1041,7 @@ export function VocabListView({
                   <button
                     type="button"
                     onClick={() => onUpdateStatus(item, 5)}
-                    title={isZh ? "已掌握" : "Known"}
+                    title={s.vocabKnownTitle}
                     className={`w-7 h-7 rounded-full flex items-center justify-center border transition cursor-pointer ${
                       item.status === 5
                         ? "bg-emerald-600 text-white border-emerald-600"
@@ -1118,15 +1058,12 @@ export function VocabListView({
           {totalPages > 1 && (
             <div className="flex items-center justify-between pt-3 px-1 text-xs text-stone-600">
               <span>
-                {isZh
-                  ? `第 ${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(
-                      safePage * PAGE_SIZE,
-                      filtered.length
-                    )} 条，共 ${filtered.length.toLocaleString()} 条（每页 ${PAGE_SIZE} 条）`
-                  : `Showing ${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(
-                      safePage * PAGE_SIZE,
-                      filtered.length
-                    )} of ${filtered.length.toLocaleString()}`}
+                {s.vocabPagingInfo(
+                  (safePage - 1) * PAGE_SIZE + 1,
+                  Math.min(safePage * PAGE_SIZE, filtered.length),
+                  filtered.length,
+                  PAGE_SIZE
+                )}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -1135,7 +1072,7 @@ export function VocabListView({
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 disabled:opacity-40 font-semibold cursor-pointer"
                 >
-                  {isZh ? "上一页" : "Prev"}
+                  {s.vocabPrevPage}
                 </button>
                 <span className="font-semibold tabular-nums">
                   {safePage} / {totalPages}
@@ -1146,7 +1083,7 @@ export function VocabListView({
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 disabled:opacity-40 font-semibold cursor-pointer"
                 >
-                  {isZh ? "下一页" : "Next"}
+                  {s.vocabNextPage}
                 </button>
               </div>
             </div>
@@ -1188,7 +1125,7 @@ export function StatsView({
   uiLocale?: UILocale;
   onHistoryImported?: () => void;
 }) {
-  const isZh = uiLocale === "zh-CN" || uiLocale === "zh-TW";
+  const s = getSettingsStrings(uiLocale);
   const [archive, setArchive] = useState<LingqLangHistoryArchive | null>(() =>
     userId ? getLingqHistoryArchive(userId, activeLang.code) : null
   );
@@ -1213,13 +1150,16 @@ export function StatsView({
       setArchive(getLingqHistoryArchive(userId, activeLang.code));
       onHistoryImported?.();
       setImportNotice({
-        msg: isZh
-          ? `导入成功！已同步 ${res.importedLangs.length} 个语种（${res.importedLangs.join(", ")}）全历史学习档案：共 ${res.totalStudyHours} 小时 · ${res.totalReadWords.toLocaleString()} 阅读词数。`
-          : `Imported ${res.importedLangs.length} languages (${res.importedLangs.join(", ")}): ${res.totalStudyHours}h · ${res.totalReadWords.toLocaleString()} words read.`,
+        msg: s.statsHistoryImported(
+          res.importedLangs.length,
+          res.importedLangs.join(", "),
+          res.totalStudyHours,
+          res.totalReadWords
+        ),
       });
     } catch (err) {
       setImportNotice({
-        err: err instanceof Error ? err.message : isZh ? "解析学习历史文件失败" : "Failed to parse file",
+        err: err instanceof Error ? err.message : s.statsHistoryParseFailed,
       });
     }
   }
@@ -1237,25 +1177,25 @@ export function StatsView({
 
   const metricMeta = {
     reading: {
-      label: isZh ? "阅读词数" : "Words Read",
+      label: s.statsMetricReading,
       color: "#10b981",
-      format: (v: number) => `${Math.round(v).toLocaleString()} ${isZh ? "词" : "words"}`,
+      format: (v: number) => `${Math.round(v).toLocaleString()} ${s.statsWordsUnit}`,
       get: (m: LingqLangHistoryArchive["monthly"][number]) => m.readingWords,
     },
     listening: {
-      label: isZh ? "听力时长" : "Listening",
+      label: s.statsMetricListening,
       color: "#0284c7",
       format: (v: number) => `${v.toFixed(1)}h`,
       get: (m: LingqLangHistoryArchive["monthly"][number]) => m.listeningHours,
     },
     known: {
-      label: isZh ? "新增熟词" : "Known Added",
+      label: s.statsMetricKnown,
       color: "#16a34a",
       format: (v: number) => `+${Math.round(v).toLocaleString()}`,
       get: (m: LingqLangHistoryArchive["monthly"][number]) => m.knownAdded,
     },
     coins: {
-      label: isZh ? "获得金币" : "Coins",
+      label: s.statsMetricCoins,
       color: "#d97706",
       format: (v: number) => `${Math.round(v).toLocaleString()}`,
       get: (m: LingqLangHistoryArchive["monthly"][number]) => m.coinsEarned,
@@ -1282,12 +1222,10 @@ export function StatsView({
           <CountryFlag langCode={activeLang.code} size={26} />
           <div>
             <h1 className="font-serif text-2xl font-bold text-stone-950 tracking-tight">
-              {activeLang.nativeName} · {isZh ? "学习统计与金币" : "Activity & Coins"}
+              {activeLang.nativeName} · {s.statsHeadingSuffix}
             </h1>
             <p className="text-xs text-stone-500 mt-0.5">
-              {isZh
-                ? "记录每日精读投入、连胜天数、词汇权重与 LingQ 全历史档案"
-                : "Track daily reading coins, streak momentum, vocabulary weights & LingQ history"}
+              {s.statsSubtitle}
             </p>
           </div>
         </div>
@@ -1307,7 +1245,7 @@ export function StatsView({
               className="h-9 px-3.5 rounded-xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100/80 text-xs font-semibold text-emerald-900 inline-flex items-center gap-1.5 transition cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
-              {isZh ? "导入 LingQ 学习数据" : "Import LingQ History"}
+              {s.statsImportHistoryBtn}
             </button>
           </>
         )}
@@ -1335,7 +1273,7 @@ export function StatsView({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
         <div className="bg-white border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs">
           <div className="text-xs font-medium text-stone-500">
-            {isZh ? "今日金币" : "Today Coins"}
+            {s.statsTodayCoins}
           </div>
           <div className="text-2xl font-black text-amber-600 tabular-nums">
             {activity.todayCoins}
@@ -1353,14 +1291,14 @@ export function StatsView({
 
         <div className="bg-white border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs">
           <div className="text-xs font-medium text-stone-500">
-            {isZh ? "连续学习" : "Streak"}
+            {s.statsStreak}
           </div>
           <div className="text-2xl font-black text-stone-950 flex items-center gap-1.5 tabular-nums">
             <Flame className="w-5 h-5 text-orange-500 fill-orange-500" />
             <span>
               {activity.streakDays}
               <span className="text-xs font-semibold text-stone-500 ml-0.5">
-                {isZh ? "天" : "d"}
+                {s.statsDaysUnit}
               </span>
             </span>
           </div>
@@ -1375,7 +1313,7 @@ export function StatsView({
 
         <div className="bg-white border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs">
           <div className="text-xs font-medium text-stone-500">
-            {isZh ? "词汇权重分" : "Vocab Weight"}
+            {s.statsVocabWeight}
           </div>
           <div className="text-2xl font-black text-sky-700 tabular-nums">
             {weightScore.toLocaleString()}
@@ -1389,12 +1327,10 @@ export function StatsView({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-serif text-lg font-bold text-stone-950">
-                {isZh ? "LingQ 全历史累计档案" : "LingQ All-Time Archive"}
+                {s.statsArchiveTitle}
               </h2>
               <p className="text-[11px] text-stone-400">
-                {isZh
-                  ? `数据快照：${formatYM(archive.exportedAt.slice(0, 7))}`
-                  : `Snapshot: ${formatYM(archive.exportedAt.slice(0, 7))}`}
+                {s.statsArchiveSnapshot(formatYM(archive.exportedAt.slice(0, 7)))}
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[11px] font-semibold tabular-nums">
@@ -1405,21 +1341,19 @@ export function StatsView({
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
               <div className="text-[11px] font-semibold text-stone-500">
-                {isZh ? "总学习时长" : "Total Study Time"}
+                {s.statsTotalStudyTime}
               </div>
               <div className="text-xl font-black text-stone-950 mt-0.5 tabular-nums">
                 {archive.studyHours.toLocaleString()}h
               </div>
               <div className="text-[10px] text-stone-400 mt-0.5 tabular-nums">
-                {isZh
-                  ? `阅读 ${archive.readingHours}h · 听力 ${archive.listeningHours}h`
-                  : `Read ${archive.readingHours}h · Listen ${archive.listeningHours}h`}
+                {s.statsReadListenSplit(archive.readingHours, archive.listeningHours)}
               </div>
             </div>
 
             <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
               <div className="text-[11px] font-semibold text-stone-500">
-                {isZh ? "累计阅读词数" : "Total Words Read"}
+                {s.statsTotalWordsRead}
               </div>
               <div className="text-xl font-black text-emerald-700 mt-0.5 tabular-nums">
                 {archive.readWords.toLocaleString()}
@@ -1428,7 +1362,7 @@ export function StatsView({
 
             <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
               <div className="text-[11px] font-semibold text-stone-500">
-                {isZh ? "累计听力时长" : "Total Listening"}
+                {s.statsTotalListening}
               </div>
               <div className="text-xl font-black text-sky-700 mt-0.5 tabular-nums">
                 {archive.listeningHours.toLocaleString()}h
@@ -1437,7 +1371,7 @@ export function StatsView({
 
             <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
               <div className="text-[11px] font-semibold text-stone-500">
-                {isZh ? "累计历史金币" : "Lifetime Coins"}
+                {s.statsLifetimeCoins}
               </div>
               <div className="text-xl font-black text-amber-600 mt-0.5 tabular-nums">
                 {archive.earnedCoins.toLocaleString()}
@@ -1446,7 +1380,7 @@ export function StatsView({
 
             <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
               <div className="text-[11px] font-semibold text-stone-500">
-                {isZh ? "累计创建词卡" : "LingQs Created"}
+                {s.statsLingqsCreated}
               </div>
               <div className="text-xl font-black text-stone-900 mt-0.5 tabular-nums">
                 {archive.cardsCreated.toLocaleString()}
@@ -1455,7 +1389,7 @@ export function StatsView({
 
             <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
               <div className="text-[11px] font-semibold text-stone-500">
-                {isZh ? "累计学会词卡" : "LingQs Learned"}
+                {s.statsLingqsLearned}
               </div>
               <div className="text-xl font-black text-emerald-700 mt-0.5 tabular-nums">
                 {archive.cardsLearned.toLocaleString()}
@@ -1470,10 +1404,10 @@ export function StatsView({
                 <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-xl bg-stone-100 text-[11px] font-semibold">
                   {(
                     [
-                      { id: "reading", label: isZh ? "阅读词数" : "Reading" },
-                      { id: "listening", label: isZh ? "听力时长" : "Listening" },
-                      { id: "known", label: isZh ? "新增熟词" : "Known" },
-                      { id: "coins", label: isZh ? "金币" : "Coins" },
+                      { id: "reading", label: s.statsTabReading },
+                      { id: "listening", label: s.statsTabListening },
+                      { id: "known", label: s.statsTabKnown },
+                      { id: "coins", label: s.statsTabCoins },
                     ] as const
                   ).map((item) => (
                     <button
@@ -1495,9 +1429,9 @@ export function StatsView({
                   <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-stone-100 text-[11px] font-semibold">
                     {(
                       [
-                        { id: "6m", label: isZh ? "近 6 月" : "6M" },
-                        { id: "12m", label: isZh ? "近 12 月" : "12M" },
-                        { id: "all", label: isZh ? "全部" : "All" },
+                        { id: "6m", label: s.statsRange6m },
+                        { id: "12m", label: s.statsRange12m },
+                        { id: "all", label: s.statsRangeAll },
                       ] as const
                     ).map((r) => (
                       <button
@@ -1525,7 +1459,7 @@ export function StatsView({
                           : "text-stone-500 hover:text-stone-800"
                       }`}
                     >
-                      {isZh ? "折线图" : "Line"}
+                      {s.statsChartLine}
                     </button>
                     <button
                       type="button"
@@ -1536,7 +1470,7 @@ export function StatsView({
                           : "text-stone-500 hover:text-stone-800"
                       }`}
                     >
-                      {isZh ? "柱状图" : "Bar"}
+                      {s.statsChartBar}
                     </button>
                   </div>
                 </div>
@@ -1554,13 +1488,13 @@ export function StatsView({
                     </span>
                     <span className="text-stone-300">·</span>
                     <span>
-                      {isZh ? "阅读" : "Read"} {hoveredMonth.readingWords.toLocaleString()}
+                      {s.statsReadShort} {hoveredMonth.readingWords.toLocaleString()}
                     </span>
                     <span>
-                      {isZh ? "听力" : "Listen"} {hoveredMonth.listeningHours}h
+                      {s.statsListenShort} {hoveredMonth.listeningHours}h
                     </span>
                     <span>
-                      +{hoveredMonth.knownAdded.toLocaleString()} {isZh ? "熟词" : "known"}
+                      +{hoveredMonth.knownAdded.toLocaleString()} {s.statsKnownShort}
                     </span>
                   </div>
                 </div>
@@ -1714,29 +1648,13 @@ export function StatsView({
       <div className="bg-[#faf8f0] border border-stone-200/80 rounded-2xl p-5 space-y-2.5 text-xs text-stone-600">
         <div className="font-bold text-stone-900 flex items-center gap-1.5 text-sm">
           <Sparkles className="w-4 h-4 text-emerald-600" />
-          <span>{isZh ? "金币与词汇权重规则" : "Scoring & Word Weight Rules"}</span>
+          <span>{s.statsRulesTitle}</span>
         </div>
         <ul className="space-y-1.5 leading-relaxed list-disc list-inside">
-          <li>
-            {isZh
-              ? "新建生词卡（蓝词 → 状态 1–4）：+10 金币"
-              : "Create a LingQ (Blue → Status 1–4): +10 Coins"}
-          </li>
-          <li>
-            {isZh
-              ? "提升熟悉度（1→2、2→3、3→4）：+5 金币"
-              : "Level up a LingQ (1→2, 2→3, 3→4): +5 Coins"}
-          </li>
-          <li>
-            {isZh
-              ? "标记已掌握（或翻页一键熟词）：每词 +5 金币"
-              : "Mark a word Known (or Turn-Page Auto-Known): +5 Coins / word"}
-          </li>
-          <li>
-            {isZh
-              ? "词汇权重分：状态 1 = 1 分，状态 2 = 2 分，状态 3 = 3 分，状态 4 = 4 分，已掌握 = 5 分"
-              : "Word Weights: Status 1 = 1, Status 2 = 2, Status 3 = 3, Status 4 = 4, Known = 5"}
-          </li>
+          <li>{s.statsRule1}</li>
+          <li>{s.statsRule2}</li>
+          <li>{s.statsRule3}</li>
+          <li>{s.statsRule4}</li>
         </ul>
       </div>
 

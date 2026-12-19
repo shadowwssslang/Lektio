@@ -12,8 +12,9 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import { getSettingsStrings } from "@/lib/i18n-settings";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { UserProfile } from "@/lib/types";
+import { UILocale, UserProfile } from "@/lib/types";
 
 interface InviteCodeRow {
   code: string;
@@ -41,7 +42,8 @@ interface CreatedMemberCredential {
 
 interface AdminPanelProps {
   profile: UserProfile;
-  isZh: boolean;
+  uiLocale?: UILocale;
+  isZh?: boolean;
 }
 
 function generateRandomCode(): string {
@@ -53,7 +55,8 @@ function generateRandomCode(): string {
   return `LEKTIO-${suffix}`;
 }
 
-export function AdminPanel({ profile, isZh }: AdminPanelProps) {
+export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
+  const s = getSettingsStrings(uiLocale || profile.ui_locale, isZh);
   const [codes, setCodes] = useState<InviteCodeRow[]>([]);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [sharedMemberIds, setSharedMemberIds] = useState<Set<string>>(new Set());
@@ -113,17 +116,11 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
         setSharedMemberIds(new Set<string>(sharedRes.sharedMemberIds));
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : isZh
-            ? "加载管理数据失败，请确认当前账号 role 为 admin。"
-            : "Failed to load admin data."
-      );
+      setError(err instanceof Error ? err.message : s.adminLoadFailed);
     } finally {
       setLoading(false);
     }
-  }, [isZh]);
+  }, [s.adminLoadFailed]);
 
   useEffect(() => {
     void loadData();
@@ -187,11 +184,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
     setNotice("");
     try {
       const json = await callAdminMembersApi({ action: "sync_existing" });
-      setNotice(
-        isZh
-          ? `已将全站 ${json.totalMembers ?? members.length} 位成员同步接入共享书库，他们登录即可直接看到全部共享书。`
-          : `Synced all ${json.totalMembers ?? members.length} members into the shared library.`
-      );
+      setNotice(s.adminSyncedMembers(json.totalMembers ?? members.length));
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sync failed");
@@ -221,9 +214,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
   function handleCopyCreatedCredential() {
     if (!createdCred || typeof navigator === "undefined" || !navigator.clipboard) return;
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const text = isZh
-      ? `Lektio 共享书库账号已帮你建好，直接登录即可看书：\n网址：${origin}\n邮箱：${createdCred.email}\n初始密码：${createdCred.password}`
-      : `Your Lektio shared library account is ready:\nURL: ${origin}\nEmail: ${createdCred.email}\nPassword: ${createdCred.password}`;
+    const text = s.adminCopyCredText(origin, createdCred.email, createdCred.password);
     navigator.clipboard.writeText(text).catch(() => {});
     setCopiedCred(true);
     setTimeout(() => setCopiedCred(false), 2000);
@@ -253,13 +244,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
       setNewNote("");
       await loadData();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : isZh
-            ? "创建邀请码失败（可能已存在同名邀请码）。"
-            : "Failed to create invite code."
-      );
+      setError(err instanceof Error ? err.message : s.adminCreateCodeFailed);
     } finally {
       setCreating(false);
     }
@@ -319,12 +304,10 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
             </div>
             <div>
               <h2 className="font-serif text-xl font-semibold text-stone-950">
-                {isZh ? "一键拉朋友进书库（免注册）" : "Add Friend Directly (No Signup)"}
+                {s.adminDirectAddTitle}
               </h2>
               <p className="text-xs text-stone-500">
-                {isZh
-                  ? "输入朋友邮箱直接生成已激活账号并拉入共享书库，把账号密码丢给他即可秒登。"
-                  : "Create an activated account and add them to the shared library in one click."}
+                {s.adminDirectAddDesc}
               </p>
             </div>
           </div>
@@ -335,7 +318,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition cursor-pointer shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            {isZh ? "刷新" : "Refresh"}
+            {s.adminRefresh}
           </button>
         </div>
 
@@ -354,7 +337,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
         <form onSubmit={handleDirectAddFriend} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-5">
             <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-              {isZh ? "朋友邮箱" : "Friend's Email"}
+              {s.adminFriendEmail}
             </label>
             <input
               type="email"
@@ -367,13 +350,13 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
           </div>
           <div className="sm:col-span-4">
             <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-              {isZh ? "昵称（可选）" : "Display Name (optional)"}
+              {s.adminFriendName}
             </label>
             <input
               type="text"
               value={friendName}
               onChange={(e) => setFriendName(e.target.value)}
-              placeholder={isZh ? "例如：小明" : "e.g. Alex"}
+              placeholder={s.adminFriendNamePlaceholder}
               className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3 py-2 text-xs text-stone-900 focus:outline-none focus:border-stone-400"
             />
           </div>
@@ -384,13 +367,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
               className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-stone-950 hover:bg-stone-800 disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5" />
-              {addingFriend
-                ? isZh
-                  ? "正在拉入..."
-                  : "Adding..."
-                : isZh
-                  ? "一键拉入"
-                  : "Add Now"}
+              {addingFriend ? s.adminAdding : s.adminAddNow}
             </button>
           </div>
         </form>
@@ -399,14 +376,12 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
           <div className="rounded-xl bg-emerald-50/90 border border-emerald-200 p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1 text-xs text-emerald-950">
               <p className="font-semibold">
-                {isZh
-                  ? `已为 ${createdCred.displayName} 建好账号并拉入共享书库：`
-                  : `Account ready for ${createdCred.displayName}:`}
+                {s.adminAccountReady(createdCred.displayName)}
               </p>
               <p className="font-mono text-[11px]">
-                {isZh ? "邮箱：" : "Email: "}
+                {s.adminEmailPrefix}
                 <strong>{createdCred.email}</strong> &nbsp;|&nbsp;{" "}
-                {isZh ? "初始密码：" : "Password: "}
+                {s.adminPasswordPrefix}
                 <strong>{createdCred.password}</strong>
               </p>
             </div>
@@ -418,12 +393,12 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
               {copiedCred ? (
                 <>
                   <Check className="w-3.5 h-3.5" />
-                  {isZh ? "已复制登录信息" : "Copied"}
+                  {s.adminCopiedLogin}
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  {isZh ? "一键复制发给朋友" : "Copy Login Info"}
+                  {s.adminCopyLoginBtn}
                 </>
               )}
             </button>
@@ -437,9 +412,10 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
           <div className="flex items-center gap-2 text-sm font-semibold text-stone-900">
             <Users className="w-4 h-4 text-stone-500" />
             <span>
-              {isZh
-                ? `站点成员（${members.length} · 共享书库内 ${members.filter((m) => m.role === "admin" || sharedMemberIds.has(m.id)).length}/${members.length}）`
-                : `Site Members (${members.length} · Shared Library ${members.filter((m) => m.role === "admin" || sharedMemberIds.has(m.id)).length}/${members.length})`}
+              {s.adminSiteMembersTitle(
+                members.length,
+                members.filter((m) => m.role === "admin" || sharedMemberIds.has(m.id)).length
+              )}
             </span>
           </div>
           <button
@@ -449,7 +425,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 disabled:opacity-60 text-xs font-semibold text-stone-800 transition cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncingAll ? "animate-spin" : ""}`} />
-            {isZh ? "一键全员同步共享书库" : "Sync All to Shared Library"}
+            {s.adminSyncAllBtn}
           </button>
         </div>
 
@@ -480,12 +456,10 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
                     {inShared ? (
                       <>
                         <Check className="w-3 h-3" />
-                        {isZh ? "已在共享书库" : "In Shared Library"}
+                        {s.adminInSharedLib}
                       </>
-                    ) : isZh ? (
-                      "未入书库"
                     ) : (
-                      "Not Added"
+                      s.adminNotAdded
                     )}
                   </span>
                   {!isOwner && (
@@ -499,15 +473,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
                           : "bg-stone-900 text-white hover:bg-stone-800"
                       }`}
                     >
-                      {busy
-                        ? "..."
-                        : inShared
-                          ? isZh
-                            ? "移出"
-                            : "Remove"
-                          : isZh
-                            ? "拉入书库"
-                            : "Add"}
+                      {busy ? "..." : inShared ? s.adminRemoveMember : s.adminAddMember}
                     </button>
                   )}
                   <span
@@ -534,12 +500,10 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
           </div>
           <div>
             <h3 className="text-sm font-semibold text-stone-950">
-              {isZh ? "自助注册邀请码（备用）" : "Self-Signup Invite Codes"}
+              {s.adminSelfSignupTitle}
             </h3>
             <p className="text-xs text-stone-500">
-              {isZh
-                ? "也可发邀请链接让朋友自行填写邮箱密码注册。"
-                : "Optionally share an invite link for friends to register themselves."}
+              {s.adminSelfSignupDesc}
             </p>
           </div>
         </div>
@@ -547,7 +511,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
         <form onSubmit={handleCreateCode} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-4">
             <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-              {isZh ? "新邀请码" : "Invite Code"}
+              {s.adminNewInviteCode}
             </label>
             <div className="flex gap-1.5">
               <input
@@ -561,16 +525,16 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
                 type="button"
                 onClick={() => setNewCode(generateRandomCode())}
                 className="px-2.5 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-medium text-stone-600 shrink-0 cursor-pointer"
-                title={isZh ? "随机生成" : "Randomize"}
+                title={s.adminRandomizeTip}
               >
-                {isZh ? "随机" : "Rand"}
+                {s.adminRandShort}
               </button>
             </div>
           </div>
 
           <div className="sm:col-span-2">
             <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-              {isZh ? "次数上限" : "Max Uses"}
+              {s.adminMaxUses}
             </label>
             <input
               type="number"
@@ -584,13 +548,13 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
 
           <div className="sm:col-span-4">
             <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-              {isZh ? "备注（可选）" : "Note (optional)"}
+              {s.adminNoteOptional}
             </label>
             <input
               type="text"
               value={newNote}
               onChange={(e) => setNewNote(e.target.value)}
-              placeholder={isZh ? "例如：发给朋友 / 西语小组" : "e.g. Friends batch"}
+              placeholder={s.adminNotePlaceholder}
               className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3 py-2 text-xs text-stone-900 focus:outline-none focus:border-stone-400"
             />
           </div>
@@ -602,7 +566,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
               className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-stone-950 hover:bg-stone-800 disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              {isZh ? "生成" : "Create"}
+              {s.adminCreateBtn}
             </button>
           </div>
         </form>
@@ -611,15 +575,15 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
           <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-700">
             <KeyRound className="w-3.5 h-3.5 text-stone-500" />
             <span>
-              {isZh ? `现有邀请码（${codes.length}）` : `Invite Codes (${codes.length})`}
+              {s.adminExistingCodes(codes.length)}
             </span>
           </div>
 
           {loading ? (
-            <div className="text-xs text-stone-400 py-4">{isZh ? "加载中..." : "Loading..."}</div>
+            <div className="text-xs text-stone-400 py-4">{s.adminLoading}</div>
           ) : codes.length === 0 ? (
             <div className="text-xs text-stone-400 py-4">
-              {isZh ? "暂无邀请码。" : "No invite codes yet."}
+              {s.adminNoCodes}
             </div>
           ) : (
             <div className="divide-y divide-stone-100 border border-stone-200/80 rounded-xl overflow-hidden">
@@ -646,16 +610,10 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
                         }`}
                       >
                         {row.disabled
-                          ? isZh
-                            ? "已停用"
-                            : "Disabled"
+                          ? s.adminDisabled
                           : exhausted
-                            ? isZh
-                              ? "已用完"
-                              : "Exhausted"
-                            : isZh
-                              ? "可用"
-                              : "Active"}
+                            ? s.adminExhausted
+                            : s.adminActive}
                       </span>
                       {row.note && (
                         <span className="text-xs text-stone-400 truncate max-w-[180px]">
@@ -673,12 +631,12 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
                         {copiedLink === row.code ? (
                           <>
                             <Check className="w-3 h-3" />
-                            {isZh ? "已复制链接" : "Link Copied"}
+                            {s.adminLinkCopied}
                           </>
                         ) : (
                           <>
                             <Link2 className="w-3 h-3" />
-                            {isZh ? "复制邀请链接" : "Copy Invite Link"}
+                            {s.adminCopyInviteLink}
                           </>
                         )}
                       </button>
@@ -690,12 +648,12 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
                         {copiedCode === row.code ? (
                           <>
                             <Check className="w-3 h-3 text-emerald-600" />
-                            {isZh ? "已复制" : "Copied"}
+                            {s.adminCopied}
                           </>
                         ) : (
                           <>
                             <Copy className="w-3 h-3" />
-                            {isZh ? "复制码" : "Copy Code"}
+                            {s.adminCopyCode}
                           </>
                         )}
                       </button>
@@ -704,7 +662,7 @@ export function AdminPanel({ profile, isZh }: AdminPanelProps) {
                         onClick={() => void handleToggleDisabled(row)}
                         className="px-2.5 py-1 rounded-lg border border-stone-200 text-xs font-medium text-stone-600 hover:bg-stone-100 transition cursor-pointer"
                       >
-                        {row.disabled ? (isZh ? "启用" : "Enable") : isZh ? "停用" : "Disable"}
+                        {row.disabled ? s.adminEnable : s.adminDisable}
                       </button>
                     </div>
                   </div>
