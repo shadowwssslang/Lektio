@@ -233,15 +233,20 @@ export async function POST(req: NextRequest) {
         }));
       }
 
-      const { circleIds, syncedCount } = await syncUsersIntoSharedCircles(
-        adminClient,
-        auth.userId,
-        list
-      );
+      let res;
+      try {
+        res = await syncUsersIntoSharedCircles(adminClient, auth.userId, list);
+      } catch (e) {
+        if (e instanceof Error && /permission denied/i.test(e.message)) {
+          res = await syncUsersIntoSharedCircles(auth.supabase, auth.userId, list);
+        } else {
+          throw e;
+        }
+      }
       return NextResponse.json({
         ok: true,
-        circleCount: circleIds.length,
-        syncedCount,
+        circleCount: res.circleIds.length,
+        syncedCount: res.syncedCount,
         totalMembers: list.length,
       });
     } catch (err) {
@@ -254,12 +259,18 @@ export async function POST(req: NextRequest) {
 
   if (body.action === "add_member" && body.userId) {
     try {
-      const { circleIds, syncedCount } = await syncUsersIntoSharedCircles(
-        adminClient,
-        auth.userId,
-        [{ id: body.userId, display_name: (body.displayName || "").trim() || "Member" }]
-      );
-      return NextResponse.json({ ok: true, circleCount: circleIds.length, syncedCount });
+      const target = [{ id: body.userId, display_name: (body.displayName || "").trim() || "Member" }];
+      let res;
+      try {
+        res = await syncUsersIntoSharedCircles(adminClient, auth.userId, target);
+      } catch (e) {
+        if (e instanceof Error && /permission denied/i.test(e.message)) {
+          res = await syncUsersIntoSharedCircles(auth.supabase, auth.userId, target);
+        } else {
+          throw e;
+        }
+      }
+      return NextResponse.json({ ok: true, circleCount: res.circleIds.length, syncedCount: res.syncedCount });
     } catch (err) {
       return NextResponse.json(
         { error: err instanceof Error ? err.message : "Failed to add member" },
@@ -273,9 +284,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Cannot remove admin owner" }, { status: 400 });
     }
     try {
-      const circleIds = await resolveSharedCircleIds(adminClient, auth.userId);
+      let db: SupabaseClient = adminClient;
+      let circleIds: string[];
+      try {
+        circleIds = await resolveSharedCircleIds(db, auth.userId);
+      } catch (e) {
+        if (e instanceof Error && /permission denied/i.test(e.message)) {
+          db = auth.supabase;
+          circleIds = await resolveSharedCircleIds(db, auth.userId);
+        } else {
+          throw e;
+        }
+      }
       if (circleIds.length > 0) {
-        const { error: delErr } = await adminClient
+        const { error: delErr } = await db
           .from("circle_members")
           .delete()
           .in("circle_id", circleIds)
