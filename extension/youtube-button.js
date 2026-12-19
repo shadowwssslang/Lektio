@@ -1,6 +1,6 @@
 (() => {
   const BTN_ID = "lektio-yt-import-btn";
-  const DEFAULT_SERVER = "https://lektio-7218.netlify.app";
+  const DEFAULT_SERVER = "https://lektio.top";
 
   function decodeXml(str) {
     return str

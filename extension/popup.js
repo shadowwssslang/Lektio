@@ -3,14 +3,16 @@ const serverEl = document.getElementById("serverUrl");
 const btn = document.getElementById("importBtn");
 const statusEl = document.getElementById("status");
 
-chrome.storage.sync.get({ lang: "en", serverUrl: "https://lektio-7218.netlify.app" }, (cfg) => {
+const DEFAULT_SERVER = "https://lektio.top";
+
+chrome.storage.sync.get({ lang: "en", serverUrl: DEFAULT_SERVER }, (cfg) => {
   langEl.value = cfg.lang;
-  serverEl.value = cfg.serverUrl;
+  serverEl.value = cfg.serverUrl === "https://lektio-7218.netlify.app" ? DEFAULT_SERVER : cfg.serverUrl;
 });
 
 langEl.addEventListener("change", () => chrome.storage.sync.set({ lang: langEl.value }));
 serverEl.addEventListener("change", () =>
-  chrome.storage.sync.set({ serverUrl: serverEl.value.trim() || "https://lektio-7218.netlify.app" })
+  chrome.storage.sync.set({ serverUrl: serverEl.value.trim() || DEFAULT_SERVER })
 );
 
 function extractPageInTab(preferredLang) {
@@ -109,7 +111,7 @@ btn.addEventListener("click", async () => {
       throw new Error(result?.error || "Failed to extract page.");
     }
 
-    const serverUrl = (serverEl.value.trim() || "https://lektio-7218.netlify.app").replace(/\/+$/, "");
+    const serverUrl = (serverEl.value.trim() || DEFAULT_SERVER).replace(/\/+$/, "");
     statusEl.textContent = "Opening in Lektio Reader ✓";
     const jsonBytes = new TextEncoder().encode(JSON.stringify(result));
     let bin = "";

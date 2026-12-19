@@ -99,15 +99,15 @@ export function TopHeaderBar({
   }
 
   return (
-    <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-stone-200/70 px-6 lg:px-10 py-3 flex items-center justify-between gap-4">
-      <div className="relative w-full max-w-[400px]">
+    <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-stone-200/70 px-3 sm:px-6 lg:px-10 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
+      <div className="relative w-full sm:flex-1 sm:max-w-[400px] min-w-0">
         <Search className="w-4 h-4 text-stone-400 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={t.searchLibrary}
-          className="w-full h-10 ps-10 pe-4 rounded-xl border border-stone-200/90 bg-stone-50/70 focus:bg-white text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
+          className="w-full h-9 sm:h-10 ps-10 pe-4 rounded-xl border border-stone-200/90 bg-stone-50/70 focus:bg-white text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
         />
       </div>
 
@@ -117,7 +117,7 @@ export function TopHeaderBar({
           <button
             type="button"
             onClick={onOpenCircle}
-            className="h-10 px-3 rounded-xl bg-emerald-50/90 hover:bg-emerald-100/90 border border-emerald-200/80 flex items-center gap-1.5 text-xs font-semibold text-emerald-900 transition cursor-pointer shrink-0"
+            className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-emerald-50/90 hover:bg-emerald-100/90 border border-emerald-200/80 flex items-center gap-1.5 text-xs font-semibold text-emerald-900 transition cursor-pointer shrink-0"
             title={
               profile.ui_locale.startsWith("zh")
                 ? "打开私密好友书社（管理书单、邀请码、上传 EPUB）"
@@ -125,7 +125,7 @@ export function TopHeaderBar({
             }
           >
             <Users className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-            <span className="max-w-[92px] truncate">
+            <span className="hidden sm:inline max-w-[92px] truncate">
               {circleLabel || (profile.ui_locale.startsWith("zh") ? "私密书社" : "Book Club")}
             </span>
             {circleBookCount > 0 && (
@@ -141,14 +141,14 @@ export function TopHeaderBar({
           <button
             type="button"
             onClick={() => setGoalMenuOpen((v) => !v)}
-            className="h-10 px-3.5 rounded-xl bg-stone-100/80 hover:bg-stone-200/70 border border-stone-200/60 flex items-center gap-3 text-xs font-semibold text-stone-900 transition cursor-pointer tabular-nums"
+            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-stone-100/80 hover:bg-stone-200/70 border border-stone-200/60 flex items-center gap-2 sm:gap-3 text-xs font-semibold text-stone-900 transition cursor-pointer tabular-nums"
             title={
               profile.ui_locale.startsWith("zh")
                 ? "弹性阅读动能（不断签归零；忙碌日 +5 已知词即可保底）"
                 : "Elastic reading momentum (never resets to 0; +5 Known busy-day floor)"
             }
           >
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 sm:gap-1.5">
               <Flame
                 className={`w-4 h-4 ${
                   activity.streakDays > 0
@@ -161,7 +161,7 @@ export function TopHeaderBar({
             <span className="w-px h-3.5 bg-stone-300/70" />
             <span className="inline-flex items-center gap-1 text-emerald-800">
               <span>+{Math.floor(activity.todayCoins / 5)}</span>
-              <span className="text-[10px] font-medium text-stone-500">
+              <span className="hidden sm:inline text-[10px] font-medium text-stone-500">
                 {profile.ui_locale.startsWith("zh") ? "今日已知" : "Today"}
               </span>
             </span>
@@ -190,7 +190,7 @@ export function TopHeaderBar({
               setLangMenuOpen((v) => !v);
               setAddingLang(false);
             }}
-            className="h-10 px-3.5 rounded-xl bg-stone-100/80 hover:bg-stone-200/70 border border-stone-200/60 flex items-center gap-2 text-xs font-semibold text-stone-900 transition cursor-pointer tabular-nums"
+            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-stone-100/80 hover:bg-stone-200/70 border border-stone-200/60 flex items-center gap-1.5 sm:gap-2 text-xs font-semibold text-stone-900 transition cursor-pointer tabular-nums"
           >
             <CountryFlag langCode={activeLang.code} size={20} />
             <span>{knownCount.toLocaleString()}</span>

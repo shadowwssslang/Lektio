@@ -2452,7 +2452,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         setActivePhraseSpan(null);
         setPhraseDraft(null);
       }}
-      className={`h-screen overflow-hidden flex flex-col ${theme.bg} ${theme.text} transition-colors`}
+      className={`h-[100dvh] overflow-hidden flex flex-col ${theme.bg} ${theme.text} transition-colors`}
     >
       <ZhTwAutoConvert active={profile.ui_locale === "zh-TW"} />
       {/* Exact LingQ Top Bar: Logo + Mini Cover + Title/Source + Word Dots | Warm Cream Capsules */}

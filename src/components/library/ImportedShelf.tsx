@@ -137,12 +137,12 @@ export function ImportedShelf({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-serif text-[20px] sm:text-[22px] font-semibold tracking-tight text-stone-950 whitespace-nowrap">
               {s.importedTitle}
             </h2>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold">
-              <FolderLock className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold shrink-0 whitespace-nowrap">
+              <FolderLock className="w-3 h-3 shrink-0" />
               {s.importedPrivateBadge}
             </span>
           </div>
