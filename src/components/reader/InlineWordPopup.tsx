@@ -6,9 +6,11 @@ import {
   BookmarkPlus,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   EyeOff,
   Loader2,
+  Plus,
   Sparkles,
   Volume2,
   X,
@@ -22,6 +24,7 @@ import { DictionaryCandidate, UILocale, VocabStatus } from "@/lib/types";
 interface InlineWordPopupProps {
   anchor: { x: number; y: number; bottom?: number };
   term: string;
+  isPhrase?: boolean;
   sentenceText: string;
   sentenceTranslation?: string;
   phonetic: string;
@@ -57,6 +60,7 @@ function isCurrentContextBranch(branch: string): boolean {
 export function InlineWordPopup({
   anchor,
   term,
+  isPhrase = false,
   phonetic,
   meaning,
   grammarNote,
@@ -101,22 +105,30 @@ export function InlineWordPopup({
   }
 
   // Dynamically size popup width to fit meanings horizontally without squishing
+  const isCompactPhrasePill = isPhrase && !expanded;
   const estimatedWidth = expanded
     ? Math.min(480, typeof window !== "undefined" ? window.innerWidth - 32 : 480)
-    : Math.min(
-        Math.max(280, cleanMeaning.length * 16 + 96),
-        typeof window !== "undefined" ? Math.min(440, window.innerWidth - 32) : 420
-      );
+    : isCompactPhrasePill
+      ? Math.min(
+          Math.max(176, cleanMeaning.length * 15 + 96),
+          typeof window !== "undefined" ? Math.min(380, window.innerWidth - 32) : 360
+        )
+      : Math.min(
+          Math.max(280, cleanMeaning.length * 16 + 96),
+          typeof window !== "undefined" ? Math.min(440, window.innerWidth - 32) : 420
+        );
   const leftPos =
     typeof window !== "undefined"
       ? Math.min(Math.max(16, anchor.x - estimatedWidth / 2), window.innerWidth - estimatedWidth - 16)
       : anchor.x;
   const wordBottom = anchor.bottom ?? anchor.y + 28;
   const neededBelow = expanded ? 360 : 140;
-  const placeAbove =
-    typeof window !== "undefined" &&
-    window.innerHeight - wordBottom - 76 < neededBelow &&
-    anchor.y > neededBelow + 56;
+  // LingQ-exact phrase pill floats right ABOVE the dragged phrase unless near top edge
+  const placeAbove = isCompactPhrasePill
+    ? typeof window !== "undefined" && anchor.y > 116
+    : typeof window !== "undefined" &&
+      window.innerHeight - wordBottom - 76 < neededBelow &&
+      anchor.y > neededBelow + 56;
   const posStyle: React.CSSProperties =
     typeof window !== "undefined" && placeAbove
       ? { left: leftPos, bottom: Math.max(80, window.innerHeight - anchor.y + 10) }
@@ -128,7 +140,59 @@ export function InlineWordPopup({
               : wordBottom + 10,
         };
 
-  // LAYER 1: Compact 2-row inline card (full horizontal width for meaning, never vertical)
+  // LAYER 1 (LingQ-style dragged phrase capsule): [ + ]  translation  [ > ]
+  if (isCompactPhrasePill) {
+    const isSaved = status >= 1 && status <= 5;
+    return (
+      <div
+        style={{ ...posStyle, maxWidth: estimatedWidth }}
+        onClick={(e) => e.stopPropagation()}
+        className="ling-popup-enter fixed z-50 bg-white dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_8px_28px_rgba(0,0,0,0.14)] border border-black/[0.08] dark:border-stone-700 px-3 py-2 flex items-center gap-2.5"
+      >
+        <button
+          type="button"
+          onClick={() => onSaveStatus(isSaved ? 5 : 1)}
+          title={isSaved ? t.popupMarkKnownTitle : t.popupSaveLearning}
+          className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer shrink-0 transition ${
+            isSaved
+              ? "bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-300"
+              : "bg-white hover:bg-stone-50 border-stone-300 text-stone-700 dark:bg-stone-800 dark:border-stone-600 dark:text-stone-200"
+          }`}
+        >
+          {isSaved ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={handleExpand}
+          className="min-w-0 flex-1 text-left cursor-pointer px-0.5"
+          title={x.popupExpandHint}
+        >
+          <div className="text-[14px] font-semibold leading-snug text-[#1f2937] dark:text-[#EAEAEA] whitespace-nowrap truncate">
+            {(fastLoading || aiLoading) && !cleanMeaning ? (
+              <span className="inline-flex items-center gap-1.5 text-stone-400 font-normal">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                {t.popupLookingUp}
+              </span>
+            ) : (
+              cleanMeaning || term
+            )}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleExpand}
+          title={t.popupMoreDetails}
+          className="w-6 h-6 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-stone-900 dark:text-stone-400 flex items-center justify-center cursor-pointer shrink-0 transition"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
+
+  // LAYER 1: Compact 2-row inline card for single words
   if (!expanded) {
     return (
       <div

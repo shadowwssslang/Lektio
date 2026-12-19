@@ -1443,6 +1443,39 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     setLookupLoading(true);
     try {
       const sendAi = mode === "ai";
+      const isMultiWordPhrase = term.trim().includes(" ");
+
+      // Fast path for dragged multi-word phrases: translate immediately via /api/translate (no single-word dict roundtrip)
+      if (!sendAi && isMultiWordPhrase) {
+        const trRes = await fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sentence: term.trim(),
+            targetLang: lang,
+            uiLocale: targetLookupLocale,
+          }),
+        });
+        if (lookupReqIdRef.current !== reqId) return;
+        if (trRes.ok) {
+          const trData = (await trRes.json()) as { translation?: string };
+          const translated = (trData.translation || "").trim();
+          if (translated) {
+            const phraseResult: LookupResult = {
+              term: term.trim(),
+              meaning: translated,
+              phonetic: "",
+              grammarNote: "",
+              dictionaries: [],
+              source: "dictionary",
+            };
+            applyLookupResultToUi(phraseResult);
+            if (norm) setCachedLookup(lang, norm, sentenceText, targetLookupLocale, phraseResult);
+            return;
+          }
+        }
+      }
+
       const aiReady = sendAi && isCustomAiReady(customAiCfg);
       const res = await fetch("/api/lookup", {
         method: "POST",
@@ -1468,29 +1501,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (lookupReqIdRef.current !== reqId) return;
       if (res.ok) {
         const data: LookupResult = await res.json();
-        if (lookupReqIdRef.current !== reqId) return;
-        const isMultiWordPhrase = term.trim().includes(" ");
-        if (isMultiWordPhrase && (!data.meaning || !data.meaning.trim())) {
-          try {
-            const trRes = await fetch("/api/translate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                sentence: term.trim(),
-                targetLang: lang,
-                uiLocale: targetLookupLocale,
-              }),
-            });
-            if (trRes.ok) {
-              const trData = (await trRes.json()) as { translation?: string };
-              if (trData.translation && trData.translation.trim()) {
-                data.meaning = trData.translation.trim();
-              }
-            }
-          } catch {
-            // keep lookup result as-is
-          }
-        }
         if (lookupReqIdRef.current !== reqId) return;
         applyLookupResultToUi(data);
         // Cache in memory + sessionStorage (AI entries are never downgraded by dict results)
@@ -3202,6 +3212,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           <InlineWordPopup
             anchor={inlineAnchor}
             term={selectedToken.token.text}
+            isPhrase={Boolean(selectedToken.isPhrase)}
             sentenceText={selectedToken.sentenceText}
             sentenceTranslation={translations[selectedToken.token.sentenceIndex]}
             phonetic={phoneticInput}
