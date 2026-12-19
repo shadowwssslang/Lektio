@@ -818,9 +818,6 @@ export default function LibraryView({
           }
           onOpenStats={() => setActiveNav("stats")}
           onSelectOrAddLang={handleSelectOrAddTargetLang}
-          circleLabel={activeCircle?.name ?? null}
-          circleBookCount={circleTotalCount ?? circleCourses.length}
-          onOpenCircle={() => setCircleModalOpen(true)}
         />
 
         <main className="flex-1 px-6 lg:px-10 pb-16 pt-5 w-full max-w-[1440px] mx-auto">
@@ -1617,7 +1614,7 @@ export default function LibraryView({
         levelRange={levelRange}
         refreshTick={circleRefreshTick}
         modalOnly
-        open={circleModalOpen}
+        open={false}
         onClose={() => setCircleModalOpen(false)}
         onCircleStateChange={handleCircleStateChange}
       />

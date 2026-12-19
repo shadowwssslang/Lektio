@@ -46,9 +46,10 @@ import {
   getEffectiveUILocale,
   PREFERRED_TOPICS,
 } from "@/lib/preferences";
+import { AdminPanel } from "@/components/settings/AdminPanel";
 import { UILocale, UserProfile } from "@/lib/types";
 
-type SettingsTab = "general" | "reader" | "review" | "languages" | "ai" | "account" | "points";
+type SettingsTab = "general" | "reader" | "review" | "languages" | "ai" | "account" | "points" | "admin";
 
 export interface ReaderBehaviorPrefs {
   autoPlayWordOnClick: boolean;
@@ -276,11 +277,12 @@ export function SettingsView({
             <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-stone-400">
               {isZh ? "账号" : "Account"}
             </div>
-            {(
-              [
-                { id: "account", label: isZh ? "账号信息" : "Account" },
-              ] as const
-            ).map((item) => (
+            {([
+              { id: "account" as const, label: isZh ? "账号信息" : "Account" },
+              ...(profile.role === "admin"
+                ? [{ id: "admin" as const, label: isZh ? "邀请码与站点管理" : "Invite & Admin" }]
+                : []),
+            ]).map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -1233,6 +1235,10 @@ export function SettingsView({
                 <p>• {isZh ? "词重权重：1 级 = 1，2 级 = 2，3 级 = 3，4 级 = 4，已知词 = 5" : "Word Weights: Status 1 = 1, Status 2 = 2, Status 3 = 3, Status 4 = 4, Known = 5"}</p>
               </div>
             </div>
+          )}
+
+          {tab === "admin" && profile.role === "admin" && (
+            <AdminPanel profile={profile} isZh={isZh} />
           )}
         </div>
       </div>

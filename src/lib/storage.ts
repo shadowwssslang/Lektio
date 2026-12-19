@@ -81,20 +81,31 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
     } = await supabase.auth.getUser();
     if (!user) return null;
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .single();
+    const [{ data: profile }, { data: govProfile }] = await Promise.all([
+      supabase.from("profiles").select("*").eq("id", user.id).single(),
+      supabase
+        .from("user_profiles")
+        .select("role, daily_prewarm_limit, daily_ai_lookup_limit, onboarding_done")
+        .eq("id", user.id)
+        .maybeSingle(),
+    ]);
 
     const extPrefs =
       typeof window !== "undefined"
         ? readJson<Partial<UserProfile>>(`lingflow_ext_prefs_${user.id}`, {})
         : {};
 
+    const govFields = {
+      role: (govProfile?.role === "admin" ? "admin" : "member") as "admin" | "member",
+      daily_prewarm_limit: govProfile?.daily_prewarm_limit ?? 5,
+      daily_ai_lookup_limit: govProfile?.daily_ai_lookup_limit ?? 100,
+      onboarding_done: govProfile?.onboarding_done ?? true,
+    };
+
     if (profile) {
       return {
         ...extPrefs,
+        ...govFields,
         id: user.id,
         email: user.email ?? "",
         display_name: profile.display_name || user.email?.split("@")[0] || "Learner",
@@ -106,6 +117,7 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
 
     return {
       ...extPrefs,
+      ...govFields,
       id: user.id,
       email: user.email ?? "",
       display_name: user.email?.split("@")[0] || "Learner",
@@ -131,9 +143,29 @@ export async function signUpUser(params: {
   displayName: string;
   uiLocale: UILocale;
   firstTargetLang: string;
+  inviteCode?: string;
 }): Promise<{ profile?: UserProfile; error?: string }> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
+    const isZh = params.uiLocale === "zh-CN" || params.uiLocale === "zh-TW";
+    const cleanInvite = (params.inviteCode || "").trim().toUpperCase();
+    if (!cleanInvite) {
+      return {
+        error: isZh ? "请输入有效邀请码后再注册。" : "Please enter a valid invite code to sign up.",
+      };
+    }
+
+    const { data: redeemed, error: inviteErr } = await supabase.rpc("redeem_invite_code", {
+      p_code: cleanInvite,
+    });
+    if (inviteErr || !redeemed) {
+      return {
+        error: isZh
+          ? "邀请码无效、已停用或已达到使用上限，请联系管理员获取新邀请码。"
+          : "Invalid, disabled, or exhausted invite code. Please ask an admin for a new code.",
+      };
+    }
+
     const { data, error } = await supabase.auth.signUp({
       email: params.email,
       password: params.password,
@@ -142,16 +174,16 @@ export async function signUpUser(params: {
           display_name: params.displayName,
           ui_locale: params.uiLocale,
           active_target_lang: params.firstTargetLang,
+          invited_by_code: cleanInvite,
         },
       },
     });
     if (error) return { error: error.message };
     if (!data.user || !data.session) {
       return {
-        error:
-          params.uiLocale === "zh-CN"
-            ? "注册成功！请先前往邮箱点击确认链接，再切换到「登录」进入 Lektio。"
-            : "Sign up succeeded — please confirm your email first, then sign in.",
+        error: isZh
+          ? "注册成功！请先前往邮箱点击确认链接，再切换到「登录」进入 Lektio。"
+          : "Sign up succeeded — please confirm your email first, then sign in.",
       };
     }
 
@@ -162,6 +194,7 @@ export async function signUpUser(params: {
       ui_locale: params.uiLocale,
       active_target_lang: params.firstTargetLang,
       target_languages: [params.firstTargetLang],
+      role: "member",
     };
     return { profile };
   }

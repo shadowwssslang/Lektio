@@ -14,18 +14,6 @@
 -- =====================================================================
 create extension if not exists pgcrypto;
 
-create or replace function public.is_admin(uid uuid default auth.uid())
-returns boolean
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select exists (
-    select 1 from public.user_profiles where id = uid and role = 'admin'
-  );
-$$;
-
 -- =====================================================================
 -- 1) Multi-user governance layer
 -- =====================================================================
@@ -50,6 +38,18 @@ alter table public.user_profiles add column if not exists invited_by_code text n
 alter table public.user_profiles add column if not exists preferences_json jsonb not null default '{}'::jsonb;
 
 alter table public.user_profiles enable row level security;
+
+create or replace function public.is_admin(uid uuid default auth.uid())
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.user_profiles where id = uid and role = 'admin'
+  );
+$$;
 
 drop policy if exists "user_profiles self select" on public.user_profiles;
 create policy "user_profiles self select"

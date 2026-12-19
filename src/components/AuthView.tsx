@@ -18,6 +18,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
   const [uiLocale, setUiLocale] = useState<UILocale>("zh-CN");
   const [firstTargetLang, setFirstTargetLang] = useState<string>("en");
   const [displayName, setDisplayName] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -39,12 +40,17 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
     setLoading(true);
     try {
       if (mode === "signup") {
+        if (!isDemo && !inviteCode.trim()) {
+          setError(isZh ? "请输入邀请码后再注册。" : "Please enter your invite code.");
+          return;
+        }
         const res = await signUpUser({
           email: email.trim(),
           password,
           displayName: displayName.trim() || email.split("@")[0],
           uiLocale,
           firstTargetLang,
+          inviteCode: inviteCode.trim().toUpperCase(),
         });
         if (res.error) {
           setError(res.error);
@@ -250,18 +256,40 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
 
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === "signup" && (
-                <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                    {t.displayName}
-                  </label>
-                  <input
-                    type="text"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder={isZh ? "例如：小明 / Alex" : "e.g. Alex"}
-                    className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
-                  />
-                </div>
+                <>
+                  {!isDemo && (
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                        {isZh ? "邀请码" : "Invite Code"}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={inviteCode}
+                        onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                        placeholder="LEKTIO-2026"
+                        className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3.5 py-2.5 text-sm font-mono tracking-wider text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
+                      />
+                      <p className="text-[11px] text-stone-400 mt-1">
+                        {isZh
+                          ? "凭证注册后即可使用全站共享书库，个人生词与进度完全独立。"
+                          : "Join with an invite code to access the shared library with private vocab & progress."}
+                      </p>
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                      {t.displayName}
+                    </label>
+                    <input
+                      type="text"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder={isZh ? "例如：小明 / Alex" : "e.g. Alex"}
+                      className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
+                    />
+                  </div>
+                </>
               )}
 
               <div>
