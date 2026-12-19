@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { parseFrameworkNote } from "@/lib/aiLookupConfig";
 import { UIStrings } from "@/lib/i18n";
+import { scrubInternalTerms } from "@/lib/lookup/v34Spec";
 import { DictionaryCandidate, UILocale, VocabStatus } from "@/lib/types";
 
 interface InlineWordPopupProps {
@@ -76,21 +77,20 @@ export function InlineWordPopup({
   const aiLoading = lookupLoading && lookupPhase === "ai";
   const fastLoading = lookupLoading && lookupPhase !== "ai";
 
-  const parsed = useMemo(() => parseFrameworkNote(grammarNote), [grammarNote]);
+  const parsed = useMemo(
+    () => parseFrameworkNote(scrubInternalTerms(grammarNote)),
+    [grammarNote]
+  );
   const hasFramework = Boolean(
     parsed.coreFramework || parsed.branches.length > 0 || parsed.extraNote || parsed.rawFallback
   );
 
-  // Full Layer-1 display (never truncates saved meanings)
-  const cleanMeaning = (meaning || "").trim();
+  // Full Layer-1 display (never truncates saved meanings; scrub legacy internal terms)
+  const cleanMeaning = scrubInternalTerms((meaning || "").trim());
 
-  // Expanding to the framework layer also triggers on-demand AI when we only
-  // have a plain dictionary result so far (never repeats if already AI / saved notes).
+  // Expanding to Layer 2 never auto-triggers AI — user clicks the explicit AI button on demand.
   function handleExpand() {
     setExpanded(true);
-    if (!isAiResult && !hasFramework && !aiLoading) {
-      onRunAiLookup();
-    }
   }
 
   // Dynamically size popup width to fit longer meanings cleanly while staying inside viewport
@@ -236,7 +236,7 @@ export function InlineWordPopup({
               : "text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
           }`}
         >
-          {hasFramework && <span>{isZh ? "框架" : "Core"}</span>}
+          {hasFramework && <span>{isZh ? "画面" : "Core"}</span>}
           <ChevronDown className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -329,8 +329,8 @@ export function InlineWordPopup({
             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             <span>
               {isZh
-                ? "AI 正在生成当前句释义 + 大框架 + 延伸分支（完成后自动保存）…"
-                : "AI is building the contextual explanation & framework (auto-saved)…"}
+                ? "AI 正在生成当前句释义与核心画面（完成后自动保存）…"
+                : "AI is building the contextual meaning & core image (auto-saved)…"}
             </span>
           </div>
         )}
@@ -338,7 +338,7 @@ export function InlineWordPopup({
         {parsed.coreFramework ? (
           <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3.5 py-2.5">
             <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700/90 dark:text-amber-400 mb-1">
-              {isZh ? "大框架 · Core Concept" : "Core Concept"}
+              {isZh ? "核心画面" : "Core Image"}
             </div>
             <p className="text-[13px] leading-relaxed font-medium text-[#222222] dark:text-[#EAEAEA]">
               {parsed.coreFramework}
@@ -349,7 +349,7 @@ export function InlineWordPopup({
         {parsed.branches.length > 0 ? (
           <div className="space-y-1.5">
             <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {isZh ? "自然分支" : "Natural Branches"}
+              {isZh ? "常见延伸" : "Extensions"}
             </div>
             <ul className="space-y-1">
               {parsed.branches.map((br, idx) => {
@@ -393,11 +393,11 @@ export function InlineWordPopup({
             <span className="text-[12px] text-stone-500 dark:text-stone-400">
               {isAiResult
                 ? isZh
-                  ? "AI 已解释：此词在当前句中较直接，无延伸分支。"
-                  : "AI done — direct in this context, no extra branches."
+                  ? "AI 已完成语境解析：此词在当前句直译即懂，无需展开延伸。"
+                  : "AI done — direct in this context, no extra extensions needed."
                 : isZh
-                ? "已秒出词典基础释义；点右侧让 AI 生成当前句释义 + 大框架并自动保存。"
-                : "Dictionary meaning ready. Use AI for the contextual meaning + framework (auto-saved)."}
+                ? "已秒出词典基础释义；需要语境画面解析时再点击右侧 AI 按钮。"
+                : "Dictionary meaning ready. Click AI on demand for contextual core image."}
             </span>
             <button
               type="button"
@@ -410,7 +410,7 @@ export function InlineWordPopup({
               ) : (
                 <Sparkles className="w-3 h-3" />
               )}
-              {isZh ? "AI 解释" : "AI Explain"}
+              {isZh ? "AI 语境解析" : "AI Explain"}
             </button>
           </div>
         )}
@@ -421,7 +421,7 @@ export function InlineWordPopup({
               type="button"
               onClick={() => {
                 const next = window.prompt(
-                  isZh ? "编辑笔记 / 大框架内容：" : "Edit framework note:",
+                  isZh ? "编辑笔记 / 核心画面内容：" : "Edit note / core image:",
                   grammarNote
                 );
                 if (next !== null) onNoteChange(next);

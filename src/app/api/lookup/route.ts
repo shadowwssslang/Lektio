@@ -6,6 +6,13 @@ import {
   parseFrameworkNote,
 } from "@/lib/aiLookupConfig";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
+import {
+  cleanFreeDictMeaning,
+  normalizeEntryClass,
+  sanitizeLayer1Meaning,
+  scrubInternalTerms,
+  V34_GRAMMAR_JARGON,
+} from "@/lib/lookup/v34Spec";
 import { normalizeTerm } from "@/lib/tokenizer";
 import { DictionaryCandidate, LookupResult } from "@/lib/types";
 import {
@@ -341,16 +348,18 @@ function cachedRowToAiResult(
   row: LookupCacheRow,
   mode: LookupMode
 ): LookupResult {
-  const parsed = parseFrameworkNote(row.grammar_note);
+  const cleanNote = scrubInternalTerms(row.grammar_note);
+  const cleanMeaning = scrubInternalTerms(row.meaning);
+  const parsed = parseFrameworkNote(cleanNote);
   const hasFramework = Boolean(
     parsed.coreFramework || parsed.branches.length > 0 || parsed.extraNote
   );
   return {
     term,
     phonetic: row.phonetic,
-    meaning: row.meaning,
-    grammarNote: row.grammar_note,
-    context_meaning: row.meaning,
+    meaning: cleanMeaning,
+    grammarNote: cleanNote,
+    context_meaning: cleanMeaning,
     core_framework: hasFramework ? parsed.coreFramework : undefined,
     branches: hasFramework ? parsed.branches : undefined,
     extra_note: hasFramework ? parsed.extraNote : undefined,
@@ -507,7 +516,7 @@ function fastOutcomeToResult(
   outcome: FastDictOutcome
 ): LookupResult {
   const raw = outcome.primary || "";
-  const primaryMeaning = stripPosNoise(raw) || raw;
+  const primaryMeaning = cleanFreeDictMeaning(raw) || stripPosNoise(raw) || raw;
   return {
     term,
     phonetic: outcome.phonetic,
@@ -679,20 +688,36 @@ export async function POST(req: NextRequest) {
           .replace(/^```json\s*|\s*```$/g, "")
           .trim();
         const parsed = JSON.parse(raw);
-        const contextMeaning = String(parsed.context_meaning || parsed.meaning || "").trim();
-        const coreFramework = String(parsed.core_framework || "").trim();
-        const branches = Array.isArray(parsed.branches)
-          ? (parsed.branches as unknown[])
-              .map((b) => String(b || "").trim())
-              .filter(Boolean)
-              .slice(0, 5)
-          : [];
-        const extraNoteRaw = String(parsed.extra_note || "").trim();
-        // Drop grammar-jargon notes (V3.0: zero grammar terms)
-        const extraNote = GRAMMAR_JARGON.test(extraNoteRaw) ? "" : extraNoteRaw;
+        const entryClass = normalizeEntryClass(parsed.entry_class);
+        const isSkip = Boolean(parsed.skip) || entryClass === "L";
+        const rawContextMeaning = String(parsed.context_meaning || parsed.meaning || "").trim();
+        const contextMeaning = isBeginnerTrack
+          ? scrubInternalTerms(rawContextMeaning).slice(0, 150)
+          : sanitizeLayer1Meaning(rawContextMeaning, uiLocale) || scrubInternalTerms(rawContextMeaning);
+        const isSimpleClass = entryClass === "A";
+        const coreFramework = isSimpleClass
+          ? ""
+          : scrubInternalTerms(String(parsed.core_framework || "").trim());
+        const branches = isSimpleClass
+          ? []
+          : Array.isArray(parsed.branches)
+            ? (parsed.branches as unknown[])
+                .map((b) => scrubInternalTerms(String(b || "").trim()))
+                .filter((b) => Boolean(b) && !V34_GRAMMAR_JARGON.test(b))
+                .slice(0, 4)
+            : [];
+        const extraNoteRaw = isSimpleClass
+          ? ""
+          : scrubInternalTerms(String(parsed.extra_note || "").trim());
+        // Drop grammar-jargon notes (V3.4: zero grammar terms)
+        const extraNote =
+          GRAMMAR_JARGON.test(extraNoteRaw) || V34_GRAMMAR_JARGON.test(extraNoteRaw)
+            ? ""
+            : extraNoteRaw;
         if (isBeginnerTrack) {
           return {
-            skip: Boolean(parsed.skip),
+            entry_class: entryClass ?? undefined,
+            skip: isSkip,
             phonetic: String(parsed.phonetic || ""),
             meaning: contextMeaning,
             grammarNote: "",
@@ -706,9 +731,10 @@ export async function POST(req: NextRequest) {
         const structuredNote =
           coreFramework || branches.length > 0
             ? formatFrameworkNote(coreFramework, branches, extraNote)
-            : String(parsed.grammarNote || extraNote || "").trim();
+            : scrubInternalTerms(String(parsed.grammarNote || extraNote || "").trim());
         return {
-          skip: Boolean(parsed.skip),
+          entry_class: entryClass ?? undefined,
+          skip: isSkip,
           phonetic: String(parsed.phonetic || ""),
           meaning: contextMeaning,
           grammarNote: structuredNote,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
 import { LevelName } from "@/lib/types";
@@ -46,69 +46,129 @@ interface LevelRangeSliderProps {
 
 const MAX = LEVEL_STOPS.length - 1;
 
-/** Compact, frameless dual-handle level slider (early-LingQ style) with pointer dragging */
+/** Compact, frameless dual-handle level slider with lag-free local drag & commit-on-release */
 export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState<0 | 1 | null>(null);
+  // Local draft range updated at 60fps during drag; parent onChange only fires on release/click
+  const [draft, setDraft] = useState<LevelRange>(value);
+  // Continuous visual percentage (0..100) for the active thumb so dragging feels buttery smooth
+  const [dragPct, setDragPct] = useState<number | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const [minIdx, maxIdx] = value;
+
+  const draftRef = useRef<LevelRange>(value);
+  draftRef.current = draft;
+
+  useEffect(() => {
+    if (dragging === null) {
+      setDraft(value);
+      setDragPct(null);
+    }
+  }, [value, dragging]);
+
+  const [minIdx, maxIdx] = dragging !== null ? draft : value;
   const isFull = minIdx === 0 && maxIdx === MAX;
 
-  function idxFromClientX(clientX: number): number {
+  function ratioFromClientX(clientX: number): number {
     const el = trackRef.current;
     if (!el) return 0;
     const rect = el.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    return Math.round(ratio * MAX);
+    if (rect.width <= 0) return 0;
+    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
   }
 
-  function applyHandle(handle: 0 | 1, idx: number) {
+  function updateDraftFromRatio(handle: 0 | 1, ratio: number) {
+    const idx = Math.round(ratio * MAX);
+    const [curMin, curMax] = draftRef.current;
     if (handle === 0) {
-      const next = Math.min(idx, maxIdx);
-      if (next !== minIdx) onChange([next, maxIdx]);
+      const clampedRatio = Math.min(ratio, curMax / MAX);
+      setDragPct(clampedRatio * 100);
+      const next = Math.min(idx, curMax);
+      if (next !== curMin) {
+        const nextRange: LevelRange = [next, curMax];
+        draftRef.current = nextRange;
+        setDraft(nextRange);
+      }
     } else {
-      const next = Math.max(idx, minIdx);
-      if (next !== maxIdx) onChange([minIdx, next]);
+      const clampedRatio = Math.max(ratio, curMin / MAX);
+      setDragPct(clampedRatio * 100);
+      const next = Math.max(idx, curMin);
+      if (next !== curMax) {
+        const nextRange: LevelRange = [curMin, next];
+        draftRef.current = nextRange;
+        setDraft(nextRange);
+      }
+    }
+  }
+
+  function commitRange(nextRange: LevelRange) {
+    if (nextRange[0] !== value[0] || nextRange[1] !== value[1]) {
+      onChange(nextRange);
     }
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     e.preventDefault();
-    const idx = idxFromClientX(e.clientX);
-    // Pick the nearest handle; on a tie, move the one that makes sense directionally
+    const ratio = ratioFromClientX(e.clientX);
+    const idx = Math.round(ratio * MAX);
+    const [curMin, curMax] = value;
     let handle: 0 | 1;
-    if (minIdx === maxIdx) handle = idx < minIdx ? 0 : 1;
-    else handle = Math.abs(idx - minIdx) <= Math.abs(idx - maxIdx) ? 0 : 1;
+    if (curMin === curMax) handle = idx < curMin ? 0 : 1;
+    else handle = Math.abs(idx - curMin) <= Math.abs(idx - curMax) ? 0 : 1;
+
+    draftRef.current = value;
+    setDraft(value);
     setDragging(handle);
     e.currentTarget.setPointerCapture(e.pointerId);
-    applyHandle(handle, idx);
+    updateDraftFromRatio(handle, ratio);
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    const idx = idxFromClientX(e.clientX);
-    setHoverIdx(idx);
-    if (dragging !== null) applyHandle(dragging, idx);
+    const ratio = ratioFromClientX(e.clientX);
+    if (dragging !== null) {
+      updateDraftFromRatio(dragging, ratio);
+    } else {
+      const idx = Math.round(ratio * MAX);
+      if (idx !== hoverIdx) setHoverIdx(idx);
+    }
   }
 
   function endDrag(e: React.PointerEvent<HTMLDivElement>) {
-    if (dragging !== null && e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
+    if (dragging !== null) {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      const finalRange = draftRef.current;
+      setDragging(null);
+      setDragPct(null);
+      commitRange(finalRange);
     }
-    setDragging(null);
   }
 
   function handleKey(handle: 0 | 1, e: React.KeyboardEvent<HTMLButtonElement>) {
     const cur = handle === 0 ? minIdx : maxIdx;
     if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
       e.preventDefault();
-      applyHandle(handle, Math.max(0, cur - 1));
+      const nextVal = Math.max(0, cur - 1);
+      const nextRange: LevelRange =
+        handle === 0 ? [Math.min(nextVal, maxIdx), maxIdx] : [minIdx, Math.max(nextVal, minIdx)];
+      setDraft(nextRange);
+      commitRange(nextRange);
     } else if (e.key === "ArrowRight" || e.key === "ArrowUp") {
       e.preventDefault();
-      applyHandle(handle, Math.min(MAX, cur + 1));
+      const nextVal = Math.min(MAX, cur + 1);
+      const nextRange: LevelRange =
+        handle === 0 ? [Math.min(nextVal, maxIdx), maxIdx] : [minIdx, Math.max(nextVal, minIdx)];
+      setDraft(nextRange);
+      commitRange(nextRange);
     }
   }
 
   const pct = (i: number) => (i / MAX) * 100;
+  const leftPct = dragging === 0 && dragPct !== null ? dragPct : pct(minIdx);
+  const rightPct = dragging === 1 && dragPct !== null ? dragPct : pct(maxIdx);
+  const isDragging = dragging !== null;
+
   const rangeLabel =
     minIdx === maxIdx
       ? localizeLevel(LEVEL_STOPS[minIdx], t)
@@ -132,16 +192,18 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onPointerLeave={() => setHoverIdx(null)}
-          className={`relative h-6 touch-none select-none ${
-            dragging !== null ? "cursor-grabbing" : "cursor-pointer"
+          className={`relative h-7 touch-none select-none ${
+            isDragging ? "cursor-grabbing" : "cursor-pointer"
           }`}
         >
           {/* Base line */}
           <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] rounded-full bg-stone-200" />
-          {/* Active segment */}
+          {/* Active segment — zero transition during drag for instant 60fps tracking */}
           <div
-            className="absolute top-1/2 -translate-y-1/2 h-[3px] rounded-full bg-stone-900 transition-[left,width] duration-100"
-            style={{ left: `${pct(minIdx)}%`, width: `${pct(maxIdx) - pct(minIdx)}%` }}
+            className={`absolute top-1/2 -translate-y-1/2 h-[3px] rounded-full bg-stone-900 ${
+              isDragging ? "" : "transition-[left,width] duration-150 ease-out"
+            }`}
+            style={{ left: `${leftPct}%`, width: `${Math.max(0, rightPct - leftPct)}%` }}
           />
           {/* Ticks */}
           {LEVEL_STOPS.map((stop, i) => {
@@ -151,7 +213,7 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
                 key={stop}
                 className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[5px] h-[5px] rounded-full ${
                   active ? "bg-stone-900" : "bg-stone-300"
-                } ${hoverIdx === i && dragging === null ? "scale-150" : ""} transition-transform`}
+                } ${hoverIdx === i && !isDragging ? "scale-150" : ""} transition-transform duration-100`}
                 style={{ left: `${pct(i)}%` }}
               />
             );
@@ -159,6 +221,7 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
           {/* Thumbs */}
           {([0, 1] as const).map((handle) => {
             const idx = handle === 0 ? minIdx : maxIdx;
+            const thumbPct = handle === 0 ? leftPct : rightPct;
             const isActive = dragging === handle;
             return (
               <button
@@ -171,16 +234,24 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
                 aria-valuetext={localizeLevel(LEVEL_STOPS[idx], t)}
                 onKeyDown={(e) => handleKey(handle, e)}
                 onPointerDown={(e) => {
-                  // Let the track own the drag but force this handle
                   e.stopPropagation();
                   e.preventDefault();
+                  draftRef.current = value;
+                  setDraft(value);
                   setDragging(handle);
+                  setDragPct(pct(handle === 0 ? value[0] : value[1]));
                   trackRef.current?.setPointerCapture(e.pointerId);
                 }}
-                className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-stone-900 outline-none transition-[left,transform,box-shadow] duration-100 focus-visible:ring-4 focus-visible:ring-stone-900/15 ${
-                  isActive ? "scale-125 shadow-[0_0_0_5px_rgba(28,25,23,0.10)]" : "hover:scale-110"
+                className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-2 border-stone-900 outline-none focus-visible:ring-4 focus-visible:ring-stone-900/15 ${
+                  isDragging
+                    ? "transition-transform duration-75"
+                    : "transition-[left,transform,box-shadow] duration-150 ease-out"
+                } ${
+                  isActive
+                    ? "scale-125 shadow-[0_0_0_5px_rgba(28,25,23,0.12)]"
+                    : "hover:scale-110"
                 }`}
-                style={{ left: `${pct(idx)}%`, zIndex: handle === 0 && minIdx === MAX ? 2 : 1 }}
+                style={{ left: `${thumbPct}%`, zIndex: isActive ? 3 : handle === 0 && minIdx === MAX ? 2 : 1 }}
               >
                 {isActive && (
                   <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-1.5 py-0.5 rounded bg-stone-900 text-white text-[10px] font-semibold whitespace-nowrap">
@@ -192,7 +263,7 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
           })}
         </div>
 
-        {/* End labels only — keeps it narrow like early LingQ */}
+        {/* End labels only */}
         <div className="flex justify-between text-[10px] text-stone-400 mt-0.5 px-0.5">
           <span>{localizeLevel(LEVEL_STOPS[0], t)}</span>
           <span>{localizeLevel(LEVEL_STOPS[MAX], t)}</span>
@@ -204,7 +275,11 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
       {!isFull && (
         <button
           type="button"
-          onClick={() => onChange([0, MAX])}
+          onClick={() => {
+            const full: LevelRange = [0, MAX];
+            setDraft(full);
+            onChange(full);
+          }}
           className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-400 hover:text-stone-900 transition cursor-pointer"
         >
           <RotateCcw className="w-3 h-3" />

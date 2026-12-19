@@ -122,31 +122,34 @@ export const AI_PROVIDER_PRESETS: Record<
   },
 };
 
-export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio 两层大框架查词规范】的外语习得教练。
+export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 两层语境查词规范】的外语习得教练。
 目标语言：{{targetLang}}
 用户母语/释义语言：{{meaningLang}}
 当前词/短语："{{word}}"
 所在原句："{{sentence}}"
 
+【V3.4 词条分类 entry_class（必填）】
+- A：单义/具体直译词（如 apple / addicted / analytical）→ 只写极简第一层，第二层 core_framework/branches/extra_note 全部留空。
+- B：高频多义核心词（如 run / charge / make）→ 写第一层 + 第二层核心画面与延伸。
+- C：隐喻/抽象动作/带画面感词（如 anticipating / spill / anchor）→ 写第一层 + 第二层核心画面与延伸。
+- D：形近易混词或跨语种假朋友 → 写第一层 + 在 extra_note 给 "≠ 易混词" 提醒。
+- E：固定短语或习语搭配 → 写第一层整体意思 + 可选核心画面。
+- F：微妙语气/态度词 → 写第一层 + 第二层手感差异。
+- L：纯人名/地名/品牌/无普通实义噪音 → "skip": true，其余字段留空。
+
 【绝对零噪点铁律】
-1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（名词、动词、虚拟式、分词、从句等）。
-2. 严禁使用 "/" 或 "｜" 堆砌同义词，严禁 "he or she" 或 "(from ...)" 括号补丁。
-3. 纯人名/地名/他语碎片（在目标语里无普通实义）返回 "skip": true，其余字段留空；若本身有常见普通实义则 skip: false，只写普通实义。
-4. 全部字段（含 extra_note）严禁出现语法术语，如：冠词、人称变位、时态名称、虚拟式、分词、不定式、阴阳性、词性。
-5. 若目标语言为西班牙语(es)或意大利语(it)（入门轨）：context_meaning 一律写成秒懂的极简英文（≤150 英文字符），动词变位必须带上英文主语与自然时态（如 hablan → "they speak"），一对多词加 2 词场景括号，假朋友末尾加 "[≠ 易混英文]"；不得使用中文；core_framework/branches/extra_note 全部留空。
-6. 自洽铁律：branches 中标“（当前语境）”的那一条，意思必须与 context_meaning 完全一致；若无法保证一致，宁可把 core_framework 与 branches 留空。
+1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（冠词、人称变位、时态、虚拟式、分词、不定式、阴阳性、词性、从句等）。
+2. 第一层 context_meaning 若为中文：严格 2–8 个汉字（硬上限 12 字），只给当前句最精准直白的 1 个意思；严禁出现 、 / | ； ; () 括号、音标或省略号。
+3. 若目标语言为西班牙语(es)或意大利语(it)（入门轨）：context_meaning 一律写成秒懂的极简英文（≤120 英文字符），动词变位必须带英文主语与自然时态（如 hablan → "they speak"），假朋友末尾加 "[≠ 易混英文]"；不得使用中文；core_framework/branches/extra_note 全部留空。
+4. 自洽铁律：branches 中标“（当前语境）”的那一条必须与 context_meaning 意思一致；否则宁可把 core_framework 与 branches 留空。
 
-【第一层：context_meaning（0.5 秒极简秒扫，必填）】
-- 严格使用用户当前选择的释义语言 {{meaningLang}}，只给当前句子里最精准直白的 1 个意思（不解释、不堆同义词、不打断阅读心流）。
-
-【第二层：core_framework + branches（仅多义词/核心抽象词/易混词填写；单义具体简单词一律留空 "" 和 []）】
-- 全部内容严格使用用户选择的释义语言 {{meaningLang}} 书写：
-- core_framework：1 句话直接点破这个词最底层的核心动作或画面（例：charge = "往里面灌满能量，或往对方身上压上重量/负担"）。
-- branches：2–4 条顺着大框架自然长出的常见延伸义，格式为 "画面延伸 → 意思"，并在当前句子用到的那一条末尾加 "（当前语境）"（例："压罪名 → 指控（当前语境）"）。
-- extra_note：可选，仅在有高频固定搭配或极易踩坑假朋友时补 1 句，绝不硬凑，否则留空 ""。
+【第二层：core_framework + branches（仅 B/C/D/E/F 类填写；A/L 类一律留空）】
+- core_framework：1 句话点破底层动作或生活画面（严禁使用“大框架”等内部术语）。
+- branches：2–4 条常见延伸，格式为 "画面延伸 → 意思"，当前句对应那条末尾加 "（当前语境）"。
+- extra_note：仅在有高频固定搭配或形近/假朋友避坑（用 "≠ " 开头）时补 1 句，绝不硬凑。
 
 严格仅输出合法 JSON（不要 Markdown 代码块）：
-{"skip": false, "phonetic": "准确音标或读音", "context_meaning": "当前句1个直白意思", "core_framework": "1句话核心大框架或留空", "branches": ["延伸1", "延伸2（当前语境）"], "extra_note": "可选极简搭配/假朋友提醒或留空"}`;
+{"entry_class": "A", "skip": false, "phonetic": "准确音标或读音", "context_meaning": "当前句2-8字直白意思", "core_framework": "", "branches": [], "extra_note": ""}`;
 
 export const V2_SPEC_PROMPT_TEMPLATE = `你是一位严格遵守【V2.0 查词规范】的外语精读词卡专家。
 目标语言：{{targetLang}}
@@ -203,10 +206,10 @@ export const PROMPT_PRESETS: Record<
   { labelZh: string; labelEn: string; descZh: string; descEn: string; template: string }
 > = {
   core_framework: {
-    labelZh: "两层大框架精读规范（最新推荐）",
-    labelEn: "Two-Tier Core Framework Spec (Recommended)",
-    descZh: "第一层 0.5 秒极简语境义（零词性/零同义词堆砌）；第二层仅多义词展开 1 句核心大框架 + 2–4 条自然分支高亮当前语境。",
-    descEn: "Layer 1 instant contextual meaning (zero POS/jargon); Layer 2 core mental framework + 2-4 natural sense branches.",
+    labelZh: "V3.4 两层语境精读规范（最新推荐）",
+    labelEn: "V3.4 Two-Tier Immersion Spec (Recommended)",
+    descZh: "第一层 2–8 字极简语境义（零词性/零标点堆砌）；第二层仅对多义/画面词展开核心画面 + 常见延伸 + 搭配/≠避坑。",
+    descEn: "Layer 1 ultra-short contextual gloss (zero POS/jargon); Layer 2 core image + natural extensions for polysemous words only.",
     template: CORE_FRAMEWORK_PROMPT_TEMPLATE,
   },
   v2_spec: {
@@ -264,13 +267,13 @@ export function formatFrameworkNote(
   const cf = (coreFramework || "").trim();
   const br = (branches || []).map((b) => b.trim()).filter(Boolean);
   const ex = (extraNote || "").trim();
-  if (cf) parts.push(`【大框架】${cf}`);
+  if (cf) parts.push(`【核心画面】${cf}`);
   if (br.length > 0) parts.push(br.map((b) => `• ${b}`).join("\n"));
   if (ex) parts.push(`【补充】${ex}`);
   return parts.join("\n");
 }
 
-/** Parse serialized framework note back into structured Layer-2 UI fields */
+/** Parse serialized framework note (V3.4 + legacy) back into structured Layer-2 UI fields */
 export function parseFrameworkNote(raw?: string): ParsedFrameworkNote {
   const text = (raw || "").trim();
   if (!text) return { coreFramework: "", branches: [], extraNote: "", rawFallback: "" };
@@ -279,8 +282,11 @@ export function parseFrameworkNote(raw?: string): ParsedFrameworkNote {
   const branches: string[] = [];
   const extras: string[] = [];
   for (const line of lines) {
-    if (line.startsWith("【大框架】")) {
-      coreFramework = line.replace(/^【大框架】\s*/, "").trim();
+    if (line.startsWith("【核心画面】") || line.startsWith("【大框架】")) {
+      coreFramework = line.replace(/^【(?:核心画面|大框架)】\s*/, "").trim();
+    } else if (line.startsWith("▌ 核心画面")) {
+      const inline = line.replace(/^▌\s*核心画面[:：]?\s*/, "").trim();
+      if (inline) coreFramework = inline;
     } else if (line.startsWith("• ") || line.startsWith("- ")) {
       branches.push(line.replace(/^[•-]\s*/, "").trim());
     } else if (line.startsWith("【补充】")) {
