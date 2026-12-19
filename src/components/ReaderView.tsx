@@ -329,6 +329,29 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const nodes: React.ReactNode[] = [];
     let i = 0;
     while (i < s.tokens.length) {
+      if (
+        activePhraseSpan &&
+        activePhraseSpan.sentenceIndex === s.index &&
+        i === activePhraseSpan.startTokenIdx
+      ) {
+        const spanEnd = Math.min(s.tokens.length - 1, activePhraseSpan.endTokenIdx);
+        const sliceTokens = s.tokens.slice(i, spanEnd + 1);
+        nodes.push(
+          <span
+            key={`drag-ph-${i}-${spanEnd}`}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#dce8ff] text-slate-900 rounded-[5px] px-1 -mx-0.5 ring-[1.5px] ring-[#3b82f6] shadow-[0_1px_3px_rgba(59,130,246,0.18)]"
+          >
+            {sliceTokens.map((tItem, offset) => (
+              <span key={i + offset} data-token-idx={i + offset} className={tItem.isWordLike ? "ling-word" : undefined}>
+                {tItem.isWordLike ? renderTokenText(tItem, s.index) : tItem.text}
+              </span>
+            ))}
+          </span>
+        );
+        i = spanEnd + 1;
+        continue;
+      }
       const phrase = phraseMap?.get(i);
       if (phrase) {
         const isPhraseSelected =
@@ -451,6 +474,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         nodes.push(
           <span
             key={idx}
+            data-token-idx={idx}
             onClick={(e) => {
               e.stopPropagation();
               const r = e.currentTarget.getBoundingClientRect();
@@ -488,6 +512,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [langQuery, setLangQuery] = useState("");
   const [knownByLang, setKnownByLang] = useState<Record<string, number>>({});
   const [inlineAnchor, setInlineAnchor] = useState<{ x: number; y: number; bottom?: number } | null>(null);
+  const [activePhraseSpan, setActivePhraseSpan] = useState<{
+    sentenceIndex: number;
+    startTokenIdx: number;
+    endTokenIdx: number;
+  } | null>(null);
   const aaRef = useRef<HTMLDivElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef<HTMLDivElement | null>(null);
@@ -1580,6 +1609,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     }
     lookupReqIdRef.current += 1;
     setPhraseDraft(null);
+    if (!isPhrase) setActivePhraseSpan(null);
     setSelectedToken({ token, sentenceText, isPhrase, tokenIdx });
     setActiveSentenceIdx(token.sentenceIndex);
 
@@ -2076,15 +2106,22 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   }, [activeSentenceIdx, handleSaveStatus, playNativeTTS, seekPrimaryAudio, selectedToken, sentences, showToast, togglePrimaryAudio]);
 
   // Auto-snap partial drag selections (e.g. "here was silenc ") cleanly to full word elements ("there was silence")
-  function snapSelectionToWordBoundaries(selection: Selection, scopeEl?: HTMLElement | null): string {
-    if (selection.rangeCount === 0) return "";
+  function snapSelectionToWordBoundaries(
+    selection: Selection,
+    scopeEl?: HTMLElement | null
+  ): { text: string; startTokenIdx?: number; endTokenIdx?: number } {
+    if (selection.rangeCount === 0) return { text: "" };
     const raw = selection.toString();
-    if (!raw.trim()) return "";
+    if (!raw.trim()) return { text: "" };
+    let startTokenIdx: number | undefined;
+    let endTokenIdx: number | undefined;
     try {
       const range = selection.getRangeAt(0).cloneRange();
-      const container = scopeEl || (range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
-        ? (range.commonAncestorContainer as HTMLElement)
-        : range.commonAncestorContainer.parentElement);
+      const container =
+        scopeEl ||
+        (range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+          ? (range.commonAncestorContainer as HTMLElement)
+          : range.commonAncestorContainer.parentElement);
 
       // Preferred LingQ-exact path: snap cleanly to the first & last .ling-word elements touched by the drag
       if (container) {
@@ -2092,7 +2129,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         const touched: HTMLElement[] = [];
         for (const el of wordEls) {
           if (!range.intersectsNode(el)) continue;
-          // Exclude adjacent words merely grazed at boundary offset 0 (end) or full-length (start)
           const elRange = document.createRange();
           elRange.selectNodeContents(el);
           if (range.compareBoundaryPoints(Range.START_TO_END, elRange) <= 0) continue;
@@ -2105,11 +2141,25 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           snapped.setEndAfter(touched[touched.length - 1]);
           selection.removeAllRanges();
           selection.addRange(snapped);
-          return selection
-            .toString()
-            .replace(/\s+/g, " ")
-            .replace(/^[\s.,;:!?'"()[\]{}“”‘’«»—–-]+|[\s.,;:!?'"()[\]{}“”‘’«»—–-]+$/g, "")
-            .trim();
+          const sAttr = touched[0].getAttribute("data-token-idx");
+          const eAttr = touched[touched.length - 1].getAttribute("data-token-idx");
+          if (sAttr !== null && eAttr !== null) {
+            const sNum = Number(sAttr);
+            const eNum = Number(eAttr);
+            if (Number.isInteger(sNum) && Number.isInteger(eNum) && eNum >= sNum) {
+              startTokenIdx = sNum;
+              endTokenIdx = eNum;
+            }
+          }
+          return {
+            text: selection
+              .toString()
+              .replace(/\s+/g, " ")
+              .replace(/^[\s.,;:!?'"()[\]{}“”‘’«»—–-]+|[\s.,;:!?'"()[\]{}“”‘’«»—–-]+$/g, "")
+              .trim(),
+            startTokenIdx,
+            endTokenIdx,
+          };
         }
       }
 
@@ -2132,11 +2182,15 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     } catch {
       // Keep original selection if DOM range snap fails
     }
-    return selection
-      .toString()
-      .replace(/\s+/g, " ")
-      .replace(/^[\s.,;:!?'"()[\]{}“”‘’«»—–-]+|[\s.,;:!?'"()[\]{}“”‘’«»—–-]+$/g, "")
-      .trim();
+    return {
+      text: selection
+        .toString()
+        .replace(/\s+/g, " ")
+        .replace(/^[\s.,;:!?'"()[\]{}“”‘’«»—–-]+|[\s.,;:!?'"()[\]{}“”‘’«»—–-]+$/g, "")
+        .trim(),
+      startTokenIdx,
+      endTokenIdx,
+    };
   }
 
   // Detect drag-selection of multi-word phrase: auto-snap partial words & immediately show inline translation popup
@@ -2152,7 +2206,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       setPhraseDraft(null);
       return;
     }
-    const sel = snapSelectionToWordBoundaries(selection, scopeEl);
+    const snapped = snapSelectionToWordBoundaries(selection, scopeEl);
+    const sel = snapped.text;
     if (!sel || sel.length < 2 || sel.length > 240) {
       setPhraseDraft(null);
       return;
@@ -2174,6 +2229,21 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         }
       } catch {
         // ignore
+      }
+      if (snapped.startTokenIdx !== undefined && snapped.endTokenIdx !== undefined) {
+        setActivePhraseSpan({
+          sentenceIndex: sentenceIdx,
+          startTokenIdx: snapped.startTokenIdx,
+          endTokenIdx: snapped.endTokenIdx,
+        });
+        // Replace raw browser blue selection with crisp LingQ-style continuous blue-bordered pill
+        try {
+          selection.removeAllRanges();
+        } catch {
+          // ignore
+        }
+      } else {
+        setActivePhraseSpan(null);
       }
       setPhraseDraft(null);
       const phraseToken: WordToken = {
@@ -2358,6 +2428,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         if (typeof window !== "undefined" && window.getSelection()?.toString().trim()) return;
         setInlineAnchor(null);
         setSelectedToken(null);
+        setActivePhraseSpan(null);
         setPhraseDraft(null);
       }}
       className={`h-screen overflow-hidden flex flex-col ${theme.bg} ${theme.text} transition-colors`}
@@ -3267,6 +3338,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             onClose={() => {
               setInlineAnchor(null);
               setSelectedToken(null);
+              setActivePhraseSpan(null);
             }}
           />
         )}
