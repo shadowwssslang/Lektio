@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, Globe, Headphones, Sparkles } from "lucide-react";
+import { ArrowLeft, BookOpen, Globe, Headphones, Sparkles } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { getUIStrings } from "@/lib/i18n";
 import { getExtraStrings } from "@/lib/i18n-extra";
@@ -12,11 +12,19 @@ import { UILocale, UserProfile } from "@/lib/types";
 
 interface AuthViewProps {
   onAuthenticated: (profile: UserProfile) => void;
+  initialMode?: "signin" | "signup";
+  initialLocale?: UILocale;
+  onBackToLanding?: () => void;
 }
 
-export default function AuthView({ onAuthenticated }: AuthViewProps) {
-  const [mode, setMode] = useState<"signin" | "signup">("signup");
-  const [uiLocale, setUiLocale] = useState<UILocale>("zh-CN");
+export default function AuthView({
+  onAuthenticated,
+  initialMode = "signup",
+  initialLocale = "zh-CN",
+  onBackToLanding,
+}: AuthViewProps) {
+  const [mode, setMode] = useState<"signin" | "signup">(initialMode);
+  const [uiLocale, setUiLocale] = useState<UILocale>(initialLocale);
   const [firstTargetLang, setFirstTargetLang] = useState<string>("en");
   const [displayName, setDisplayName] = useState("");
   const [inviteCode, setInviteCode] = useState("");
@@ -89,15 +97,27 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
     >
       {/* Top Bar */}
       <header className="w-full max-w-5xl mx-auto px-5 py-5 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <BrandLogo size={36} />
-          <div className="flex flex-col">
-            <span className="font-serif text-xl font-bold tracking-tight text-stone-950 leading-none">
-              Lektio
-            </span>
-            <span className="text-[10px] font-medium text-stone-400 tracking-wide mt-0.5">
-              {t.authBrandTagline}
-            </span>
+        <div className="flex items-center gap-3">
+          {onBackToLanding && (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 hover:text-stone-950 transition-colors cursor-pointer mr-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{uiLocale.startsWith("zh") ? "返回首页" : "Home"}</span>
+            </button>
+          )}
+          <div className="flex items-center gap-2.5">
+            <BrandLogo size={36} />
+            <div className="flex flex-col">
+              <span className="font-serif text-xl font-bold tracking-tight text-stone-950 leading-none">
+                Lektio
+              </span>
+              <span className="text-[10px] font-medium text-stone-400 tracking-wide mt-0.5">
+                {t.authBrandTagline}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -134,7 +154,7 @@ export default function AuthView({ onAuthenticated }: AuthViewProps) {
             {t.authHeroBadge}
           </div>
 
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-stone-950 leading-[1.2]">
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-stone-950 leading-[1.25] text-balance">
             {t.appTagline}
           </h1>
 
