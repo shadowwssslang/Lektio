@@ -971,27 +971,7 @@ export default function LibraryView({
                 />
               )}
 
-              {/* Pinned Permanently at Top: For You (Prioritizing Circle Graded Reads & Fun Easy Content) */}
-              {sourceChip === "all" && (
-                <ForYouShelf
-                  lessons={filteredLessons}
-                  savedCourses={filteredSavedCourses}
-                  circleCourses={circleCourses}
-                  metrics={lessonMetrics}
-                  vocabMap={vocabMap}
-                  activeLang={activeLang}
-                  t={t}
-                  isZh={effectiveUiLocale.startsWith("zh")}
-                  levelRange={levelRange}
-                  difficultyZone={difficultyZone}
-                  customRange={customRange}
-                  onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
-                  onChangeCustomRange={(range) => persistFilters({ customRange: range })}
-                  onSeeAll={() => setSourceChip("foryou")}
-                />
-              )}
-
-              {/* Step 2: Today 1+2 Scientific Flow (Core Input + FSRS-6 Review + Output Pocket) */}
+              {/* 1. Today 1+2 Scientific Flow (Core Input + FSRS-6 Review + Output Pocket) */}
               {sourceChip === "all" && (
                 <TodayPlanCard
                   plan={buildTodayPlan({
@@ -1001,7 +981,7 @@ export default function LibraryView({
                     outputPocket,
                     progress: todayProgress,
                   })}
-                  isZh={isZh}
+                  uiLocale={effectiveUiLocale}
                   onStartInput={() => {
                     const topLesson = [...lessons].sort((a, b) =>
                       (b.created_at || "").localeCompare(a.created_at || "")
@@ -1291,6 +1271,26 @@ export default function LibraryView({
                     </div>
                   )}
                 </section>
+              )}
+
+              {/* 3. For You (Discovery Shelf after Today 1+2 & Continue Reading) */}
+              {sourceChip === "all" && (
+                <ForYouShelf
+                  lessons={filteredLessons}
+                  savedCourses={filteredSavedCourses}
+                  circleCourses={circleCourses}
+                  metrics={lessonMetrics}
+                  vocabMap={vocabMap}
+                  activeLang={activeLang}
+                  t={t}
+                  uiLocale={effectiveUiLocale}
+                  levelRange={levelRange}
+                  difficultyZone={difficultyZone}
+                  customRange={customRange}
+                  onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
+                  onChangeCustomRange={(range) => persistFilters({ customRange: range })}
+                  onSeeAll={() => setSourceChip("foryou")}
+                />
               )}
 
               {sourceChip === "all" ? (

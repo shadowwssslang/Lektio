@@ -100,12 +100,12 @@ export function InlineWordPopup({
     setExpanded(true);
   }
 
-  // Dynamically size popup width to fit longer meanings cleanly while staying inside viewport
+  // Dynamically size popup width to fit meanings horizontally without squishing
   const estimatedWidth = expanded
     ? Math.min(480, typeof window !== "undefined" ? window.innerWidth - 32 : 480)
     : Math.min(
-        Math.max(300, cleanMeaning.length * 14 + 160),
-        typeof window !== "undefined" ? Math.min(560, window.innerWidth - 32) : 520
+        Math.max(280, cleanMeaning.length * 16 + 96),
+        typeof window !== "undefined" ? Math.min(440, window.innerWidth - 32) : 420
       );
   const leftPos =
     typeof window !== "undefined"
@@ -128,119 +128,127 @@ export function InlineWordPopup({
               : wordBottom + 10,
         };
 
-  // LAYER 1: Compact inline card (never covers the clicked word)
+  // LAYER 1: Compact 2-row inline card (full horizontal width for meaning, never vertical)
   if (!expanded) {
     return (
       <div
         style={{ ...posStyle, maxWidth: estimatedWidth }}
         onClick={(e) => e.stopPropagation()}
-        className="ling-popup-enter fixed z-50 min-w-[260px] bg-[#FAF8F5] dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_10px_32px_rgba(0,0,0,0.16)] border border-stone-200/90 dark:border-stone-700 px-3.5 py-2.5 flex items-start gap-2.5"
+        className="ling-popup-enter fixed z-50 min-w-[272px] bg-[#FAF8F5] dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_10px_32px_rgba(0,0,0,0.16)] border border-stone-200/90 dark:border-stone-700 px-3.5 py-2.5 flex flex-col gap-2"
       >
-        <button
-          type="button"
-          onClick={() => onPlayWord(false)}
-          className="mt-0.5 w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
-          title={t.wordPronounce}
-        >
-          <Volume2 className="w-3.5 h-3.5" />
-        </button>
+        {/* Row 1: Speaker + Horizontal Meaning (never competes with action buttons) */}
+        <div className="flex items-start gap-2.5">
+          <button
+            type="button"
+            onClick={() => onPlayWord(false)}
+            className="mt-0.5 w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
+            title={t.wordPronounce}
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+          </button>
 
-        <button
-          type="button"
-          onClick={handleExpand}
-          className="min-w-0 flex-1 text-left cursor-pointer group"
-          title={x.popupExpandHint}
-        >
-          <div className="text-[13.5px] font-semibold leading-relaxed text-[#222222] dark:text-[#EAEAEA] whitespace-pre-wrap break-words group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
-            {fastLoading && !cleanMeaning ? (
-              <span className="inline-flex items-center gap-1.5 text-stone-400">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                {t.popupLookingUp}
-              </span>
-            ) : aiLoading && !cleanMeaning ? (
-              <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                {t.popupAiExplaining}
-              </span>
-            ) : (
-              cleanMeaning || term
+          <button
+            type="button"
+            onClick={handleExpand}
+            className="min-w-0 flex-1 text-left cursor-pointer group pt-0.5"
+            title={x.popupExpandHint}
+          >
+            <div className="text-[14px] font-semibold leading-snug text-[#222222] dark:text-[#EAEAEA] whitespace-pre-wrap break-words group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
+              {fastLoading && !cleanMeaning ? (
+                <span className="inline-flex items-center gap-1.5 text-stone-400">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  {t.popupLookingUp}
+                </span>
+              ) : aiLoading && !cleanMeaning ? (
+                <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  {t.popupAiExplaining}
+                </span>
+              ) : (
+                cleanMeaning || term
+              )}
+            </div>
+            {phonetic && (
+              <div className="text-[11px] font-mono text-stone-400 mt-0.5 leading-tight">
+                {phonetic}
+              </div>
+            )}
+          </button>
+        </div>
+
+        {/* Row 2: Clean Action Toolbar */}
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-200/70 dark:border-stone-700/60">
+          <div className="flex items-center gap-1.5">
+            {!isAiResult && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRunAiLookup();
+                }}
+                disabled={aiLoading}
+                title={t.popupAiContext}
+                className="px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 cursor-pointer shrink-0 transition disabled:opacity-60"
+              >
+                {aiLoading ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3 h-3" />
+                )}
+                <span>{x.popupAiShort}</span>
+              </button>
             )}
           </div>
-          {phonetic && (
-            <div className="text-[11px] font-mono text-stone-400 mt-0.5 leading-tight">
-              {phonetic}
-            </div>
-          )}
-        </button>
 
-        {/* On-demand AI explanation: default path stays fast/dictionary; AI is one click + auto-saved */}
-        {!isAiResult && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onRunAiLookup();
-            }}
-            disabled={aiLoading}
-            title={t.popupAiContext}
-            className="px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 cursor-pointer shrink-0 transition disabled:opacity-60"
-          >
-            {aiLoading ? (
-              <Loader2 className="w-3 h-3 animate-spin" />
-            ) : (
-              <Sparkles className="w-3 h-3" />
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onSaveStatus(status === 0 ? 1 : 5)}
+              title={status === 0 ? t.popupSaveLearning : t.popupMarkKnownTitle}
+              className="w-7 h-7 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center justify-center text-[11px] font-bold cursor-pointer shrink-0 transition"
+            >
+              {status === 0 ? "1" : <Check className="w-3.5 h-3.5" />}
+            </button>
+
+            {onAddToPocket && (
+              <button
+                type="button"
+                onClick={onAddToPocket}
+                title={inPocket ? x.popupPocketAdded : x.popupPocketAdd}
+                className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition ${
+                  inPocket
+                    ? "bg-emerald-600 text-white"
+                    : "bg-stone-100 hover:bg-emerald-50 text-stone-500 hover:text-emerald-700 dark:bg-stone-800 dark:text-stone-400 dark:hover:text-emerald-300"
+                }`}
+              >
+                {inPocket ? <BookmarkCheck className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
+              </button>
             )}
-            <span>{x.popupAiShort}</span>
-          </button>
-        )}
 
-        <button
-          type="button"
-          onClick={() => onSaveStatus(status === 0 ? 1 : 5)}
-          title={status === 0 ? t.popupSaveLearning : t.popupMarkKnownTitle}
-          className="w-7 h-7 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center justify-center text-[11px] font-bold cursor-pointer shrink-0 transition"
-        >
-          {status === 0 ? "1" : <Check className="w-3.5 h-3.5" />}
-        </button>
+            <button
+              type="button"
+              onClick={() => onSaveStatus(-1)}
+              title={t.popupIgnore}
+              className="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 dark:bg-stone-800 dark:text-stone-400 dark:hover:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+            </button>
 
-        {onAddToPocket && (
-          <button
-            type="button"
-            onClick={onAddToPocket}
-            title={inPocket ? x.popupPocketAdded : x.popupPocketAdd}
-            className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition ${
-              inPocket
-                ? "bg-emerald-600 text-white"
-                : "bg-stone-100 hover:bg-emerald-50 text-stone-500 hover:text-emerald-700 dark:bg-stone-800 dark:text-stone-400 dark:hover:text-emerald-300"
-            }`}
-          >
-            {inPocket ? <BookmarkCheck className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => onSaveStatus(-1)}
-          title={t.popupIgnore}
-          className="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 dark:bg-stone-800 dark:text-stone-400 dark:hover:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
-        >
-          <EyeOff className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Only emphasize expand cue when Core Image exists, or provide subtle chevron */}
-        <button
-          type="button"
-          onClick={handleExpand}
-          title={hasFramework ? t.popupMoreDetailsHint : t.popupMoreDetails}
-          className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-0.5 cursor-pointer shrink-0 transition ${
-            hasFramework
-              ? "bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300"
-              : "text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
-          }`}
-        >
-          {hasFramework && <span>{x.popupCoreShort}</span>}
-          <ChevronDown className="w-3.5 h-3.5" />
-        </button>
+            <button
+              type="button"
+              onClick={handleExpand}
+              title={hasFramework ? t.popupMoreDetailsHint : t.popupMoreDetails}
+              className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-0.5 cursor-pointer shrink-0 transition ${
+                hasFramework
+                  ? "bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300"
+                  : "text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
+              }`}
+            >
+              {hasFramework && <span>{x.popupCoreShort}</span>}
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
