@@ -535,6 +535,25 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       setPanelOpen(false);
     }
   }, []);
+  const [showReaderGuide, setShowReaderGuide] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if (!window.localStorage.getItem("lektio_reader_guide_seen_v1")) {
+        setShowReaderGuide(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+  const dismissReaderGuide = useCallback(() => {
+    setShowReaderGuide(false);
+    try {
+      window.localStorage.setItem("lektio_reader_guide_seen_v1", "1");
+    } catch {
+      // ignore
+    }
+  }, []);
   const [overlayModal, setOverlayModal] = useState<"none" | "settings" | "stats" | "help">("none");
 
   // Smart word-budget pagination for Page Mode (~220 words per page, never splitting a sentence)
@@ -2878,6 +2897,34 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           )}
 
           <div className="flex-1 min-h-0 relative flex flex-col">
+            {showReaderGuide && (
+              <div className="px-4 sm:px-12 pt-2.5 z-20 flex justify-center">
+                <div
+                  className={`w-full max-w-[780px] rounded-xl border px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                    theme.isDark
+                      ? "bg-white/[0.04] border-white/10 text-stone-300"
+                      : "bg-stone-50/90 border-stone-200/80 text-slate-600"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span>• {r.readerGuideClickWord}</span>
+                    <span>• {r.readerGuideDragPhrase}</span>
+                    <span className="hidden sm:inline">• {r.readerGuideAudioKeys}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={dismissReaderGuide}
+                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      theme.isDark
+                        ? "bg-white/10 text-stone-100 hover:bg-white/20"
+                        : "bg-slate-800 text-white hover:bg-slate-700"
+                    }`}
+                  >
+                    {r.readerGuideGotIt}
+                  </button>
+                </div>
+              </div>
+            )}
             <div
               className="pointer-events-none absolute top-0 inset-x-0 h-6 z-10"
               style={{

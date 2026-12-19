@@ -225,3 +225,16 @@ body {
   border: none;
   cursor: grab;
 }
+
+@keyframes onboardingTimer {
+  from {
+    width: 18%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.onboarding-timer {
+  animation: onboardingTimer 10s linear forwards;
+}

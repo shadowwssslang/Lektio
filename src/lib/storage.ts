@@ -99,7 +99,10 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
       role: (govProfile?.role === "admin" ? "admin" : "member") as "admin" | "member",
       daily_prewarm_limit: govProfile?.daily_prewarm_limit ?? 5,
       daily_ai_lookup_limit: govProfile?.daily_ai_lookup_limit ?? 100,
-      onboarding_done: govProfile?.onboarding_done ?? true,
+      onboarding_done:
+        typeof extPrefs.onboarding_done === "boolean"
+          ? extPrefs.onboarding_done
+          : (govProfile?.onboarding_done ?? true),
     };
 
     if (profile) {
@@ -195,6 +198,7 @@ export async function signUpUser(params: {
       active_target_lang: params.firstTargetLang,
       target_languages: [params.firstTargetLang],
       role: "member",
+      onboarding_done: false,
     };
     return { profile };
   }
@@ -212,6 +216,7 @@ export async function signUpUser(params: {
     ui_locale: params.uiLocale,
     active_target_lang: params.firstTargetLang,
     target_languages: [params.firstTargetLang],
+    onboarding_done: false,
   };
 
   accounts.push(newAccount);
@@ -299,6 +304,55 @@ export async function updateUserPreferences(
   const idx = accounts.findIndex((a) => a.id === userId);
   if (idx >= 0) {
     accounts[idx] = { ...accounts[idx], ...patch };
+    writeJson(DEMO_USERS_KEY, accounts);
+  }
+}
+
+export async function completeOnboarding(
+  userId: string,
+  choice?: {
+    active_target_lang?: string;
+    target_languages?: string[];
+    feeling?: string;
+  }
+): Promise<void> {
+  const langPatch: Partial<Pick<UserProfile, "active_target_lang" | "target_languages">> = {};
+  if (choice?.active_target_lang) langPatch.active_target_lang = choice.active_target_lang;
+  if (choice?.target_languages) langPatch.target_languages = choice.target_languages;
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    if (Object.keys(langPatch).length > 0) {
+      await supabase
+        .from("profiles")
+        .update({ ...langPatch, updated_at: new Date().toISOString() })
+        .eq("id", userId);
+    }
+    try {
+      await supabase
+        .from("user_profiles")
+        .update({ onboarding_done: true })
+        .eq("id", userId);
+    } catch {
+      // Graceful fallback if user_profiles migration has not run yet
+    }
+    if (typeof window !== "undefined") {
+      const extKey = `lingflow_ext_prefs_${userId}`;
+      const existing = readJson<Record<string, unknown>>(extKey, {});
+      writeJson(extKey, {
+        ...existing,
+        ...langPatch,
+        onboarding_done: true,
+        ...(choice?.feeling ? { onboarding_feeling: choice.feeling } : {}),
+      });
+    }
+    return;
+  }
+
+  const accounts = readJson<DemoAccount[]>(DEMO_USERS_KEY, []);
+  const idx = accounts.findIndex((a) => a.id === userId);
+  if (idx >= 0) {
+    accounts[idx] = { ...accounts[idx], ...langPatch, onboarding_done: true };
     writeJson(DEMO_USERS_KEY, accounts);
   }
 }

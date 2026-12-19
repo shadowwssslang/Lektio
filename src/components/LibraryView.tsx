@@ -43,6 +43,7 @@ import { NavTab, SidebarRail } from "@/components/library/SidebarRail";
 import { SmartRecommendView } from "@/components/library/SmartRecommendView";
 import { TodayPlanCard } from "@/components/library/TodayPlanCard";
 import { TopHeaderBar } from "@/components/library/TopHeaderBar";
+import { OnboardingCard } from "@/components/OnboardingCard";
 import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
 import { TopicsFeedShelf } from "@/components/library/TopicsFeedShelf";
 import { VocabListView, StatsView } from "@/components/library/VocabAndStats";
@@ -82,6 +83,7 @@ import {
 } from "@/lib/preferences";
 import {
   bulkImportPrivateCourses,
+  completeOnboarding,
   createLesson,
   createSampleLesson,
   deduplicateUserLessons,
@@ -1757,6 +1759,28 @@ export default function LibraryView({
         }}
         onClose={() => setPocketModalOpen(false)}
       />
+
+      {profile.onboarding_done === false && (
+        <OnboardingCard
+          profile={profile}
+          onComplete={async (choice) => {
+            await completeOnboarding(profile.id, choice);
+            onProfileChange({
+              ...profile,
+              active_target_lang: choice.active_target_lang,
+              target_languages: choice.target_languages,
+              onboarding_done: true,
+            });
+          }}
+          onSkip={async () => {
+            await completeOnboarding(profile.id);
+            onProfileChange({
+              ...profile,
+              onboarding_done: true,
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

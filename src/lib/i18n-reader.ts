@@ -124,6 +124,10 @@ export interface ReaderUIStrings {
   readerShortcutTransLoop: string;
   readerShortcutPurePanel: string;
   readerShortcutHelpClose: string;
+  readerGuideClickWord: string;
+  readerGuideDragPhrase: string;
+  readerGuideAudioKeys: string;
+  readerGuideGotIt: string;
 }
 
 const EN_READER: ReaderUIStrings = {
@@ -243,6 +247,10 @@ const EN_READER: ReaderUIStrings = {
   readerShortcutTransLoop: "Toggle Translation / Loop",
   readerShortcutPurePanel: "Pure Reading / Vocab Panel",
   readerShortcutHelpClose: "Shortcuts Help / Close Popup",
+  readerGuideClickWord: "Tap any word for instant meaning & audio",
+  readerGuideDragPhrase: "Drag across words to translate & save phrases",
+  readerGuideAudioKeys: "Space to play/pause · Aa for layout",
+  readerGuideGotIt: "Got it",
 };
 
 const ZH_CN_READER: ReaderUIStrings = {
@@ -362,6 +370,10 @@ const ZH_CN_READER: ReaderUIStrings = {
   readerShortcutTransLoop: "切换整句翻译 / 单句循环",
   readerShortcutPurePanel: "纯净阅读模式 / 右侧词卡栏",
   readerShortcutHelpClose: "快捷键帮助 / 关闭浮窗",
+  readerGuideClickWord: "点击单词即查语境释义与原声发音",
+  readerGuideDragPhrase: "鼠标拖拽划词直接翻译并保存短语",
+  readerGuideAudioKeys: "空格键播/停原声 · 右上角 Aa 调排版",
+  readerGuideGotIt: "知道了",
 };
 
 const ZH_TW_READER: ReaderUIStrings = {
@@ -467,6 +479,10 @@ const ZH_TW_READER: ReaderUIStrings = {
   readerShortcutTransLoop: "切換整句翻譯 / 單句循環",
   readerShortcutPurePanel: "純淨閱讀模式 / 右側詞卡欄",
   readerShortcutHelpClose: "快捷鍵說明 / 關閉浮窗",
+  readerGuideClickWord: "點擊單字即查語境釋義與原聲發音",
+  readerGuideDragPhrase: "滑鼠拖曳劃詞直接翻譯並儲存片語",
+  readerGuideAudioKeys: "空白鍵播/停原聲 · 右上角 Aa 調排版",
+  readerGuideGotIt: "知道了",
 };
 
 const ES_READER: ReaderUIStrings = {
@@ -512,6 +528,10 @@ const ES_READER: ReaderUIStrings = {
   readerNextPage: "Página siguiente",
   readerFinishLessonBtn: "Completar lección",
   readerTodayKnown: "Conocidas hoy",
+  readerGuideClickWord: "Toca cualquier palabra para ver su significado",
+  readerGuideDragPhrase: "Arrastra para traducir y guardar frases",
+  readerGuideAudioKeys: "Espacio para reproducir · Aa para formato",
+  readerGuideGotIt: "Entendido",
 };
 
 const IT_READER: ReaderUIStrings = {
@@ -557,6 +577,10 @@ const IT_READER: ReaderUIStrings = {
   readerNextPage: "Pagina successiva",
   readerFinishLessonBtn: "Completa lezione",
   readerTodayKnown: "Conosciute oggi",
+  readerGuideClickWord: "Tocca una parola per significato e audio",
+  readerGuideDragPhrase: "Trascina per tradurre e salvare frasi",
+  readerGuideAudioKeys: "Spazio per audio · Aa per layout",
+  readerGuideGotIt: "Ho capito",
 };
 
 const JA_READER: ReaderUIStrings = {
@@ -602,6 +626,10 @@ const JA_READER: ReaderUIStrings = {
   readerNextPage: "次のページ",
   readerFinishLessonBtn: "レッスンを完了",
   readerTodayKnown: "今日の既知語",
+  readerGuideClickWord: "単語をクリックして意味と音声を確認",
+  readerGuideDragPhrase: "ドラッグでフレーズを翻訳・保存",
+  readerGuideAudioKeys: "スペースで再生/停止 · Aaで表示設定",
+  readerGuideGotIt: "了解",
 };
 
 const READER_MAP: Partial<Record<UILocale, ReaderUIStrings>> = {
