@@ -41,6 +41,7 @@ import {
   generateFullLessonAudio,
   getCachedLessonAudio,
 } from "@/lib/audioGenerator";
+import { makePocketItemId, upsertOutputPocketItem } from "@/lib/localDb";
 import {
   containsHanzi,
   getChinesePinyin,
@@ -2935,6 +2936,28 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               playNativeTTS(selectedToken.sentenceText, `inline-sent-${activeSentenceIdx}`)
             }
             onSaveStatus={handleSaveStatus}
+            onAddToPocket={() => {
+              const norm = selectedToken.token.normalized || selectedToken.token.text.toLowerCase();
+              const uid = profile?.id || "local";
+              void upsertOutputPocketItem({
+                id: makePocketItemId(uid, lesson.language_code, norm),
+                userId: uid,
+                languageCode: lesson.language_code,
+                term: selectedToken.token.text,
+                normalizedTerm: norm,
+                meaning: meaningInput.trim(),
+                contextSentence: selectedToken.sentenceText,
+                userSentence: "",
+                practicedCount: 0,
+                createdAt: new Date().toISOString(),
+                lastPracticedAt: null,
+              });
+              setToast(
+                effectiveTranslationLocale.startsWith("zh")
+                  ? `已收进输出口袋：${selectedToken.token.text}`
+                  : `Saved to Output Pocket: ${selectedToken.token.text}`
+              );
+            }}
             onClose={() => {
               setInlineAnchor(null);
               setSelectedToken(null);

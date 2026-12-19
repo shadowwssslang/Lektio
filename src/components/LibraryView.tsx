@@ -41,13 +41,26 @@ import { PodcastsShelf } from "@/components/library/PodcastsShelf";
 import { PrivateCircleShelf } from "@/components/library/PrivateCircleShelf";
 import { NavTab, SidebarRail } from "@/components/library/SidebarRail";
 import { SmartRecommendView } from "@/components/library/SmartRecommendView";
+import { TodayPlanCard } from "@/components/library/TodayPlanCard";
 import { TopHeaderBar } from "@/components/library/TopHeaderBar";
 import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
 import { TopicsFeedShelf } from "@/components/library/TopicsFeedShelf";
 import { VocabListView, StatsView } from "@/components/library/VocabAndStats";
 import { WikiArticlesShelf } from "@/components/library/WikiArticlesShelf";
 import { YouTubeShelf } from "@/components/library/YouTubeShelf";
+import { OutputPocketModal } from "@/components/review/OutputPocketModal";
+import { SrsReviewModal } from "@/components/review/SrsReviewModal";
 import { SettingsView } from "@/components/settings/SettingsView";
+import {
+  getTodayProgress,
+  listFsrsCards,
+  listOutputPocket,
+  patchTodayProgress,
+  type OutputPocketItem,
+  type TodayProgressRecord,
+} from "@/lib/localDb";
+import type { FsrsCard } from "@/lib/srs/fsrs6";
+import { buildTodayPlan } from "@/lib/todayPlan";
 import {
   awardCoins,
   computeTransitionCoins,
@@ -110,6 +123,11 @@ export default function LibraryView({
   const [difficultyZone, setDifficultyZone] = useState<DifficultyZoneId>("sweet");
   const [customRange, setCustomRange] = useState<{ min: number; max: number }>({ min: 5, max: 8 });
   const [levelRange, setLevelRange] = useState<LevelRange>([0, 5]);
+  const [fsrsCards, setFsrsCards] = useState<Record<string, FsrsCard>>({});
+  const [outputPocket, setOutputPocket] = useState<OutputPocketItem[]>([]);
+  const [todayProgress, setTodayProgress] = useState<TodayProgressRecord | null>(null);
+  const [todayReviewOpen, setTodayReviewOpen] = useState(false);
+  const [pocketModalOpen, setPocketModalOpen] = useState(false);
 
   const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
   const pinStorageKey = `lektio_pinned_shelves_${profile.id}_${profile.active_target_lang}`;
@@ -196,6 +214,24 @@ export default function LibraryView({
       setLevelRange([0, 5]);
     }
   }, [filterStorageKey]);
+
+  // Load Step 2 local-first FSRS-6 cards, Output Pocket, and Today 1+2 progress
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      listFsrsCards(profile.id, profile.active_target_lang),
+      listOutputPocket(profile.id, profile.active_target_lang),
+      getTodayProgress(profile.id, profile.active_target_lang),
+    ]).then(([cards, pocket, progress]) => {
+      if (cancelled) return;
+      setFsrsCards(cards);
+      setOutputPocket(pocket);
+      setTodayProgress(progress);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id, profile.active_target_lang]);
 
   function persistFilters(next: {
     levelRange?: LevelRange;
@@ -955,6 +991,32 @@ export default function LibraryView({
                 />
               )}
 
+              {/* Step 2: Today 1+2 Scientific Flow (Core Input + FSRS-6 Review + Output Pocket) */}
+              {sourceChip === "all" && (
+                <TodayPlanCard
+                  plan={buildTodayPlan({
+                    lessons,
+                    vocabMap,
+                    fsrsCards,
+                    outputPocket,
+                    progress: todayProgress,
+                  })}
+                  isZh={isZh}
+                  onStartInput={() => {
+                    const topLesson = [...lessons].sort((a, b) =>
+                      (b.created_at || "").localeCompare(a.created_at || "")
+                    )[0];
+                    if (!topLesson) return;
+                    void patchTodayProgress(profile.id, profile.active_target_lang, { inputDone: true }).then(
+                      setTodayProgress
+                    );
+                    router.push(`/lessons/${topLesson.id}`);
+                  }}
+                  onStartReview={() => setTodayReviewOpen(true)}
+                  onOpenPocket={() => setPocketModalOpen(true)}
+                />
+              )}
+
               {/* Continue Studying / Courses Focal Band */}
               {!["foryou", "imported", "podcasts", "live", "youtube", "books", "wikipedia", "news", "food", "culture", "blogs"].includes(sourceChip) && (
                 <section className="space-y-4">
@@ -1658,6 +1720,72 @@ export default function LibraryView({
           setLessons(refreshed);
           return res;
         }}
+      />
+
+      <SrsReviewModal
+        open={todayReviewOpen}
+        deck={buildTodayPlan({
+          lessons,
+          vocabMap,
+          fsrsCards,
+          outputPocket,
+          progress: todayProgress,
+        }).reviewDeck}
+        allVocab={Object.values(vocabMap)}
+        uiLocale={profile.ui_locale}
+        onSpeak={(text) => {
+          if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+          try {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = activeLang.bcp47;
+            window.speechSynthesis.speak(u);
+          } catch {
+            // ignore
+          }
+        }}
+        onRate={async (item, nextStatus) => {
+          await updateVocabStatusOnly(profile.id, activeLang.code, item.normalized_term, nextStatus);
+          setVocabMap((prev) => ({
+            ...prev,
+            [item.normalized_term]: { ...item, status: nextStatus, updated_at: new Date().toISOString() },
+          }));
+          const [cards, progress] = await Promise.all([
+            listFsrsCards(profile.id, activeLang.code),
+            getTodayProgress(profile.id, activeLang.code),
+          ]);
+          setFsrsCards(cards);
+          setTodayProgress(progress);
+        }}
+        onClose={() => setTodayReviewOpen(false)}
+      />
+
+      <OutputPocketModal
+        open={pocketModalOpen}
+        userId={profile.id}
+        languageCode={activeLang.code}
+        items={outputPocket}
+        isZh={isZh}
+        onSpeak={(text) => {
+          if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+          try {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = activeLang.bcp47;
+            window.speechSynthesis.speak(u);
+          } catch {
+            // ignore
+          }
+        }}
+        onChange={setOutputPocket}
+        onPracticed={() => {
+          const nextCount = (todayProgress?.outputPracticedCount ?? 0) + 1;
+          void patchTodayProgress(profile.id, activeLang.code, {
+            outputPracticedCount: nextCount,
+            outputDone: nextCount >= 3,
+          }).then(setTodayProgress);
+        }}
+        onClose={() => setPocketModalOpen(false)}
       />
     </div>
   );

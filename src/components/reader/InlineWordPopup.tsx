@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import {
+  BookmarkCheck,
+  BookmarkPlus,
   Check,
   ChevronDown,
   ChevronUp,
@@ -42,6 +44,8 @@ interface InlineWordPopupProps {
   onPlayWord: (slow?: boolean) => void;
   onPlaySentence: () => void;
   onSaveStatus: (status: VocabStatus) => void;
+  onAddToPocket?: () => void;
+  inPocket?: boolean;
   onClose: () => void;
 }
 
@@ -68,6 +72,8 @@ export function InlineWordPopup({
   onRefreshDictionary,
   onPlayWord,
   onSaveStatus,
+  onAddToPocket,
+  inPocket = false,
   onClose,
 }: InlineWordPopupProps) {
   const [expanded, setExpanded] = useState(false);
@@ -207,6 +213,29 @@ export function InlineWordPopup({
         >
           {status === 0 ? "1" : <Check className="w-3.5 h-3.5" />}
         </button>
+
+        {onAddToPocket && (
+          <button
+            type="button"
+            onClick={onAddToPocket}
+            title={
+              inPocket
+                ? isZh
+                  ? "已在输出口袋中"
+                  : "Saved in Output Pocket"
+                : isZh
+                  ? "收进输出口袋（练表达）"
+                  : "Save to Output Pocket"
+            }
+            className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition ${
+              inPocket
+                ? "bg-emerald-600 text-white"
+                : "bg-stone-100 hover:bg-emerald-50 text-stone-500 hover:text-emerald-700 dark:bg-stone-800 dark:text-stone-400 dark:hover:text-emerald-300"
+            }`}
+          >
+            {inPocket ? <BookmarkCheck className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
+          </button>
+        )}
 
         <button
           type="button"

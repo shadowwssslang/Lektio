@@ -1,8 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Headphones, HelpCircle, Keyboard, Layers, Volume2, X } from "lucide-react";
 import { UILocale, VocabItem, VocabStatus } from "@/lib/types";
+import {
+  createCardFromVocab,
+  formatIntervalLabel,
+  previewFsrs6Intervals,
+  scheduleFsrs6,
+  type FsrsCard,
+  type FsrsRating,
+} from "@/lib/srs/fsrs6";
+import { listFsrsCards, patchTodayProgress, putFsrsCard } from "@/lib/localDb";
 
 export type SrsMode = "flashcards" | "cloze" | "choice" | "dictation";
 
@@ -67,8 +76,33 @@ export function SrsReviewModal({
   const [checkedResult, setCheckedResult] = useState<"idle" | "correct" | "wrong">("idle");
   const [pickedOption, setPickedOption] = useState<string | null>(null);
   const [correctCount, setCorrectCount] = useState(0);
+  const [fsrsMap, setFsrsMap] = useState<Record<string, FsrsCard>>({});
 
   const card = deck[idx] ?? deck[0];
+
+  useEffect(() => {
+    if (!open || !card) return;
+    let cancelled = false;
+    listFsrsCards(card.user_id || "local", card.language_code).then((loaded) => {
+      if (!cancelled) setFsrsMap(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, card?.user_id, card?.language_code]);
+
+  const activeFsrsCard = useMemo(() => {
+    if (!card) return null;
+    return (
+      fsrsMap[card.normalized_term] ??
+      createCardFromVocab(card.user_id || "local", card)
+    );
+  }, [card, fsrsMap]);
+
+  const intervalPreview = useMemo(() => {
+    if (!activeFsrsCard) return null;
+    return previewFsrs6Intervals(activeFsrsCard);
+  }, [activeFsrsCard]);
 
   const choiceOptions = useMemo(() => {
     if (!card) return [];
@@ -148,8 +182,17 @@ export function SrsReviewModal({
     }
   }
 
-  async function handleRate(status: VocabStatus) {
-    await onRate(card, status);
+  async function handleFsrsRate(rating: FsrsRating, explicitStatus?: VocabStatus) {
+    const baseCard = activeFsrsCard ?? createCardFromVocab(card.user_id || "local", card);
+    const scheduled = scheduleFsrs6(baseCard, rating);
+    const nextStatus = explicitStatus ?? scheduled.suggestedStatus;
+    setFsrsMap((prev) => ({ ...prev, [card.normalized_term]: scheduled.card }));
+    void putFsrsCard(scheduled.card);
+    void patchTodayProgress(card.user_id || "local", card.language_code, {
+      reviewedCount: ratedCount + 1,
+      reviewDone: idx + 1 >= deck.length,
+    });
+    await onRate(card, nextStatus);
     setRatedCount((n) => n + 1);
     advanceNext();
   }
@@ -451,31 +494,44 @@ export function SrsReviewModal({
           </div>
         )}
 
-        {/* Rating Row (Updates SRS Status + next_review_at + Coins!) */}
+        {/* Rating Row (FSRS-6 Scheduler + Local IndexedDB + Supabase Sync) */}
         <div className="space-y-2">
           <div className="text-[11px] font-semibold text-stone-400 text-center">
             {isZh
-              ? "选择掌握程度，自动安排下次 SRS 复习时间"
-              : "Rate mastery to schedule next SRS review"}
+              ? "FSRS-6 记忆曲线评分，自动计算下次最佳复习间隔"
+              : "FSRS-6 memory rating — auto-schedules optimal next interval"}
           </div>
-          <div className="grid grid-cols-5 gap-2">
-            {([1, 2, 3, 4] as VocabStatus[]).map((lvl) => (
+          <div className="grid grid-cols-5 gap-1.5">
+            {([
+              { rating: 1 as FsrsRating, zh: "重来", en: "Again", tone: "hover:bg-red-50 hover:border-red-300 text-red-700" },
+              { rating: 2 as FsrsRating, zh: "困难", en: "Hard", tone: "hover:bg-amber-50 hover:border-amber-300 text-amber-800" },
+              { rating: 3 as FsrsRating, zh: "良好", en: "Good", tone: "hover:bg-emerald-50 hover:border-emerald-400 text-emerald-800" },
+              { rating: 4 as FsrsRating, zh: "简单", en: "Easy", tone: "hover:bg-sky-50 hover:border-sky-300 text-sky-800" },
+            ]).map((btn) => (
               <button
-                key={lvl}
+                key={btn.rating}
                 type="button"
-                onClick={() => handleRate(lvl)}
-                className="py-2 rounded-xl border border-stone-200 bg-white hover:bg-emerald-50 hover:border-emerald-400 text-xs font-bold text-stone-700 transition cursor-pointer"
+                onClick={() => handleFsrsRate(btn.rating)}
+                className={`py-2 px-1 rounded-xl border border-stone-200 bg-white flex flex-col items-center justify-center leading-tight transition cursor-pointer ${btn.tone}`}
               >
-                {lvl}
+                <span className="text-xs font-bold">{isZh ? btn.zh : btn.en}</span>
+                {intervalPreview && (
+                  <span className="text-[10px] font-medium text-stone-400 tabular-nums mt-0.5">
+                    {formatIntervalLabel(intervalPreview[btn.rating], isZh)}
+                  </span>
+                )}
               </button>
             ))}
             <button
               type="button"
-              onClick={() => handleRate(5)}
-              className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer"
+              onClick={() => handleFsrsRate(4, 5)}
+              className="py-2 px-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex flex-col items-center justify-center leading-tight transition cursor-pointer"
             >
-              <Check className="w-3.5 h-3.5" />
-              {isZh ? "已掌握" : "Known"}
+              <span className="inline-flex items-center gap-0.5">
+                <Check className="w-3.5 h-3.5" />
+                {isZh ? "已掌握" : "Known"}
+              </span>
+              <span className="text-[10px] font-normal text-emerald-100 mt-0.5">Status 5</span>
             </button>
           </div>
         </div>
