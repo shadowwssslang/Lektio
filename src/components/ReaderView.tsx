@@ -1298,7 +1298,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               voices.find((v) => v.lang.toLowerCase() === langConfig.bcp47.toLowerCase()) ||
               voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
             if (matchedVoice) utter.voice = matchedVoice;
-            utter.rate = Math.min(1.15, Math.max(0.8, playbackRate));
+            // Word audio defaults strictly to 1.0x (0.7x only on explicit slow click)
+            utter.rate = options?.slow ? 0.7 : 1.0;
             setPlayingKey(key);
             utter.onend = () => {
               if (audioReqIdRef.current === myReqId) setPlayingKey(null);
@@ -1338,7 +1339,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
         if (audioReqIdRef.current !== myReqId) return;
         const audio = new Audio(url);
-        audio.playbackRate = options?.slow ? 1.0 : playbackRate;
+        const isWordAudio = !options?.allowLoop && typeof options?.sentenceIndex !== "number";
+        audio.playbackRate = options?.slow || isWordAudio ? 1.0 : playbackRate;
         audioRef.current = audio;
         setPlayingKey(key);
 
@@ -1387,7 +1389,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           const utter = new SpeechSynthesisUtterance(text);
           utter.lang = langConfig.bcp47;
-          utter.rate = options?.slow ? 0.7 : playbackRate;
+          const isWordAudio = !options?.allowLoop && typeof options?.sentenceIndex !== "number";
+          utter.rate = options?.slow ? 0.7 : isWordAudio ? 1.0 : playbackRate;
           window.speechSynthesis.cancel();
           window.speechSynthesis.speak(utter);
         }
@@ -3395,6 +3398,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         audioSyncAnchorCount={audioSyncCal.anchors.length}
         hasExactTimestamps={Boolean(sentenceTimestamps && sentenceTimestamps.length === sentences.length)}
         aligningAudio={aligningAudio}
+        uiLocale={profile.ui_locale}
         t={t}
         onVoiceChange={setVoiceId}
         onRateChange={setPlaybackRate}

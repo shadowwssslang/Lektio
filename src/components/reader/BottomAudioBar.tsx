@@ -28,7 +28,9 @@ import {
 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { UIStrings } from "@/lib/i18n";
+import { getAudioBarStrings } from "@/lib/i18n-audio";
 import { LanguageConfig } from "@/lib/languages";
+import type { UILocale } from "@/lib/types";
 
 export type ReaderMode = "scroll" | "page" | "sentence";
 
@@ -65,6 +67,7 @@ interface BottomAudioBarProps {
   audioSyncAnchorCount?: number;
   hasExactTimestamps?: boolean;
   aligningAudio?: boolean;
+  uiLocale?: UILocale;
   t: UIStrings;
   onVoiceChange: (voice: string) => void;
   onRateChange: (rate: number) => void;
@@ -114,6 +117,7 @@ export function BottomAudioBar({
   audioSyncAnchorCount = 0,
   hasExactTimestamps = false,
   aligningAudio = false,
+  uiLocale,
   t,
   onVoiceChange,
   onRateChange,
@@ -165,11 +169,12 @@ export function BottomAudioBar({
   }, []);
 
   const miniCover = getEditorialCover(lessonTitle + langConfig.code);
+  const a = getAudioBarStrings(uiLocale ?? (t.chipAll === "全部" ? "zh-CN" : "en"));
 
   const modeMeta: Record<ReaderMode, { label: string; icon: React.ReactNode }> = {
     page: { label: t.pageMode, icon: <BookOpen className="w-4 h-4" /> },
     sentence: { label: t.sentenceMode, icon: <Subtitles className="w-4 h-4" /> },
-    scroll: { label: t.chipAll === "全部" ? "滚动精读" : "Scroll Mode", icon: <AlignLeft className="w-4 h-4" /> },
+    scroll: { label: a.scrollMode, icon: <AlignLeft className="w-4 h-4" /> },
   };
 
   const audioProgressPct =
@@ -236,7 +241,7 @@ export function BottomAudioBar({
               type="button"
               disabled={!hasFullAudio && activeSentenceIdx <= 0}
               onClick={onPrev}
-              title={hasFullAudio ? (t.chipAll === "全部" ? "快退 5 秒 (J / ←)" : "Rewind 5s (J / ←)") : `${t.previousSentence} (←)`}
+              title={hasFullAudio ? a.rewind5s : `${t.previousSentence} (←)`}
               className={`p-2 rounded-full disabled:opacity-30 cursor-pointer ${
                 isDarkPaper ? "text-stone-200 hover:bg-white/10" : "text-stone-700 hover:bg-black/[0.06]"
               }`}
@@ -247,7 +252,7 @@ export function BottomAudioBar({
               type="button"
               disabled={!hasFullAudio && activeSentenceIdx >= totalSentences - 1}
               onClick={onNext}
-              title={hasFullAudio ? (t.chipAll === "全部" ? "快进 5 秒 (L / →)" : "Forward 5s (L / →)") : `${t.nextSentence} (→)`}
+              title={hasFullAudio ? a.forward5s : `${t.nextSentence} (→)`}
               className={`p-2 rounded-full disabled:opacity-30 cursor-pointer ${
                 isDarkPaper ? "text-stone-200 hover:bg-white/10" : "text-stone-700 hover:bg-black/[0.06]"
               }`}
@@ -270,11 +275,7 @@ export function BottomAudioBar({
                 <button
                   type="button"
                   onClick={() => setSyncMenuOpen((v) => !v)}
-                  title={
-                    t.chipAll === "全部"
-                      ? "音频句对齐校准（微调偏移或锚定当前句）"
-                      : "Calibrate audio-to-sentence sync"
-                  }
+                  title={a.syncTitle}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
                     syncMenuOpen || hasExactTimestamps || audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.1
                       ? "bg-emerald-600 text-white shadow-2xs"
@@ -286,18 +287,14 @@ export function BottomAudioBar({
                   ) : (
                     <Volume2 className="w-3.5 h-3.5" />
                   )}
-                  <span className="hidden md:inline">
-                    {t.chipAll === "全部" ? "原版音频" : "Audio"}
-                  </span>
+                  <span className="hidden md:inline">{a.audioBadge}</span>
                   {hasExactTimestamps ? (
-                    <span className="font-mono text-[10px] opacity-95">
-                      · {t.chipAll === "全部" ? "精准" : "Exact"}
-                    </span>
+                    <span className="font-mono text-[10px] opacity-95">· {a.exactBadge}</span>
                   ) : (
                     (audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.1) && (
                       <span className="font-mono text-[10px] opacity-90">
                         {audioSyncAnchorCount > 0
-                          ? `· ${audioSyncAnchorCount}${t.chipAll === "全部" ? "锚点" : "pt"}`
+                          ? `· ${audioSyncAnchorCount}${a.anchorUnit}`
                           : `· ${audioSyncOffsetSec > 0 ? "+" : ""}${audioSyncOffsetSec.toFixed(1)}s`}
                       </span>
                     )
@@ -309,7 +306,7 @@ export function BottomAudioBar({
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
                         <Crosshair className="w-3.5 h-3.5 text-emerald-600" />
-                        {t.chipAll === "全部" ? "音频与句子对齐" : "Audio-Text Sync"}
+                        {a.syncHeading}
                       </span>
                       <span className="font-mono text-[11px] text-slate-500">
                         {fmtSec(audioCurrentTime)} · #{activeSentenceIdx + 1}
@@ -334,28 +331,16 @@ export function BottomAudioBar({
                             <Sparkles className="w-3.5 h-3.5" />
                           )}
                           {aligningAudio
-                            ? t.chipAll === "全部"
-                              ? "Whisper 正在精准对齐..."
-                              : "Aligning with Whisper..."
+                            ? a.alignRunning
                             : hasExactTimestamps
-                            ? t.chipAll === "全部"
-                              ? "已逐句精准对齐（点击重算）"
-                              : "Exact Sync Active (Re-align)"
-                            : t.chipAll === "全部"
-                            ? "AI 逐句精准对齐（消除漂移）"
-                            : "AI Exact Sentence Sync"}
+                            ? a.alignExactRecompute
+                            : a.alignTriggerBtn}
                         </button>
                       </div>
                     )}
 
                     <p className="text-[11px] leading-relaxed text-slate-500">
-                      {hasExactTimestamps
-                        ? t.chipAll === "全部"
-                          ? "当前已锁定本课 Whisper 逐句真实时间戳，不会再产生连锁漂移；下方仍可微调全局偏移。"
-                          : "Exact per-sentence timestamps are active; manual offset below remains available if needed."
-                        : t.chipAll === "全部"
-                        ? "长音频默认无逐句时间戳，容易产生连锁漂移。点击上方 AI 精准对齐即可一次性永久锁定本课每一句。"
-                        : "Long audio lacks native timestamps and can drift. Click AI Exact Sync above to lock every sentence."}
+                      {hasExactTimestamps ? a.syncDescExact : a.syncDescDrift}
                     </p>
 
                     {onShiftSyncSentence && (
@@ -367,7 +352,7 @@ export function BottomAudioBar({
                           className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-black/10 font-semibold text-slate-800 disabled:opacity-40 cursor-pointer"
                         >
                           <ChevronLeft className="w-3.5 h-3.5" />
-                          {t.chipAll === "全部" ? "高亮退一句" : "Prev Sentence"}
+                          {a.prevSentenceShift}
                         </button>
                         <button
                           type="button"
@@ -375,7 +360,7 @@ export function BottomAudioBar({
                           disabled={activeSentenceIdx >= totalSentences - 1}
                           className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-black/10 font-semibold text-slate-800 disabled:opacity-40 cursor-pointer"
                         >
-                          {t.chipAll === "全部" ? "高亮进一句" : "Next Sentence"}
+                          {a.nextSentenceShift}
                           <ChevronRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -384,7 +369,7 @@ export function BottomAudioBar({
                     {onNudgeAudioOffset && (
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-[11px] text-slate-500">
-                          <span>{t.chipAll === "全部" ? "时间偏移微调" : "Time Offset"}</span>
+                          <span>{a.timeOffset}</span>
                           <span className="font-mono font-semibold text-slate-700">
                             {audioSyncOffsetSec >= 0 ? "+" : ""}
                             {audioSyncOffsetSec.toFixed(1)}s
@@ -412,7 +397,7 @@ export function BottomAudioBar({
                           onClick={onPinAudioAnchor}
                           className="flex-1 py-1.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
                         >
-                          {t.chipAll === "全部" ? "锚定当前句" : "Pin Current"}
+                          {a.pinCurrent}
                         </button>
                       )}
                       {onResetAudioSync &&
@@ -422,7 +407,7 @@ export function BottomAudioBar({
                             onClick={onResetAudioSync}
                             className="py-1.5 px-2.5 rounded-xl bg-black/[0.06] hover:bg-black/[0.1] text-slate-700 font-semibold cursor-pointer"
                           >
-                            {t.chipAll === "全部" ? "重置" : "Reset"}
+                            {a.reset}
                           </button>
                         )}
                     </div>
@@ -635,7 +620,7 @@ export function BottomAudioBar({
               <button
                 type="button"
                 onClick={onOpenShortcuts}
-                title={t.chipAll === "全部" ? "键盘快捷键 (?)" : "Keyboard Shortcuts (?)"}
+                title={a.shortcutsTitle}
                 className="p-2 rounded-lg hover:bg-black/5 text-slate-600 hover:text-slate-900 cursor-pointer"
               >
                 <Keyboard className="w-4 h-4" />
@@ -694,11 +679,7 @@ export function BottomAudioBar({
               type="button"
               disabled={generatingAudio}
               onClick={onGenerateFullAudio}
-              title={
-                t.chipAll === "全部"
-                  ? "使用微软 Edge Neural 真人级神经语音免费生成整篇有声书 MP3"
-                  : "Generate full natural Neural MP3 audiobook for free"
-              }
+              title={a.generateMp3Title}
               className="h-11 px-3.5 rounded-full bg-white hover:bg-emerald-50 text-emerald-800 shadow-[0_2px_14px_rgba(0,0,0,0.08)] border border-emerald-200/90 inline-flex items-center gap-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-75"
             >
               {generatingAudio ? (
@@ -707,11 +688,7 @@ export function BottomAudioBar({
                 <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
               )}
               <span>
-                {generatingAudio
-                  ? generateProgress || (t.chipAll === "全部" ? "生成中..." : "Generating...")
-                  : t.chipAll === "全部"
-                    ? "创建音频"
-                    : "Generate Audio"}
+                {generatingAudio ? generateProgress || a.generatingFallback : a.generateMp3Short}
               </span>
             </button>
           )}
@@ -756,7 +733,7 @@ export function BottomAudioBar({
             <button
               type="button"
               onClick={onToggleTranslation}
-              title={t.chipAll === "全部" ? "显示/隐藏句意翻译" : "Toggle Sentence Translation"}
+              title={a.toggleTranslation}
               className={`h-11 w-11 flex items-center justify-center transition cursor-pointer ${
                 showTranslation
                   ? "bg-blue-50 text-blue-700"
@@ -772,7 +749,7 @@ export function BottomAudioBar({
         <button
           type="button"
           onClick={onTogglePanel}
-          title={t.chipAll === "全部" ? "展开/收起右侧词卡" : "Toggle Vocabulary Panel"}
+          title={a.togglePanel}
           className={`pointer-events-auto w-11 h-11 rounded-full shadow-[0_2px_14px_rgba(0,0,0,0.08)] border flex items-center justify-center transition cursor-pointer ${
             panelOpen
               ? "bg-white text-slate-900 border-black/[0.12] hover:bg-slate-50"

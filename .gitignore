@@ -42,3 +42,5 @@ next-env.d.ts
 
 # server-side private hot-loaded course packs
 /data/curated-courses/
+/data/audio-timestamps/_last_error.log
+/scripts/__pycache__/
