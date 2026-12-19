@@ -33,8 +33,8 @@ export const AI_MODEL_OPTIONS: Record<CustomAiProvider, AiModelOption[]> = {
       label: "deepseek-chat (DeepSeek-V3)",
       stars: "★★★★★",
       recommended: true,
-      noteZh: "中文大框架最强、响应快、¥10 查几万词",
-      noteEn: "Best Chinese Core Framework, fast & ultra-cheap",
+      noteZh: "中文核心画面最强、响应快、¥10 查几万词",
+      noteEn: "Best Chinese nuance & imagery, fast & ultra-cheap",
     },
     {
       id: "deepseek-reasoner",

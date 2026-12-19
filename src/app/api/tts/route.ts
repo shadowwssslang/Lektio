@@ -3,6 +3,8 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { getLanguageConfig } from "@/lib/languages";
 import { rateLimit } from "@/lib/supabase/server";
 
+export const maxDuration = 30;
+
 /** Multilingual voices are occasionally cut off by the Edge endpoint for certain texts; classic voices are stable. */
 const STATIC_FALLBACKS: Record<string, string[]> = {
   "en-US-AndrewMultilingualNeural": ["en-US-GuyNeural", "en-US-AriaNeural"],
@@ -14,7 +16,7 @@ async function synthesize(voiceId: string, text: string, rate: string): Promise<
   await Promise.race([
     tts.setMetadata(voiceId, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3),
     new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("TTS metadata timeout")), 6000)
+      setTimeout(() => reject(new Error("TTS metadata timeout")), 5000)
     ),
   ]);
 
@@ -29,7 +31,7 @@ async function synthesize(voiceId: string, text: string, rate: string): Promise<
         // ignore
       }
       reject(new Error("TTS stream timeout"));
-    }, 10000);
+    }, 8000);
     audioStream.on("data", (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
     audioStream.on("end", () => {
       clearTimeout(timer);
@@ -47,6 +49,7 @@ async function synthesize(voiceId: string, text: string, rate: string): Promise<
 }
 
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
   try {
     const ip =
       req.headers.get("x-real-ip") ||
@@ -96,6 +99,7 @@ export async function POST(req: NextRequest) {
             "Content-Type": "audio/mpeg",
             "Cache-Control": "public, max-age=86400",
             "X-TTS-Voice": v,
+            "X-TTS-Duration-Ms": String(Date.now() - startedAt),
           },
         });
       } catch (err) {

@@ -12,6 +12,8 @@ function toGoogleLang(code: string): string {
   return code.split("-")[0].toLowerCase();
 }
 
+export const maxDuration = 30;
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();

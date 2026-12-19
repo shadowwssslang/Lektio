@@ -21,6 +21,8 @@ import {
   type RequestAuthContext,
 } from "@/lib/supabase/server";
 
+export const maxDuration = 30;
+
 /**
  * Lookup latency budget.
  * - "fast" (default): lookup_cache first, otherwise race only the fastest 1–2 free

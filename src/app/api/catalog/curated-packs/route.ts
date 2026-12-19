@@ -58,19 +58,36 @@ function getPacksDir(): string {
   return process.env.LEKTIO_PACKS_DIR || path.join(process.cwd(), "data", "curated-courses");
 }
 
+function hasDirtyTranscript(chapters: CourseChapter[]): boolean {
+  const sample = chapters
+    .slice(0, 3)
+    .map((ch) => ch.content || "")
+    .join(" ");
+  // Count whitespace-separated words (skip CJK/Thai/Japanese where spaces aren't word boundaries)
+  const words = sample.trim().split(/\s+/).filter(Boolean).length;
+  if (words < 80) return false;
+  const terminalPunct = (sample.match(/[.?!。？！]/g) || []).length;
+  const ratio = terminalPunct / words;
+  // Raw unpunctuated auto-captions (e.g. Luke's English Podcast ~0.0008, Gumball ~0.0018)
+  // break sentence/paragraph reading; filter them until re-transcribed via WhisperX.
+  return ratio < 0.005;
+}
+
 let cachedAt = 0;
 let cachedCourses: CourseRecord[] = [];
 
-function loadAllCuratedPacks(forceRefresh = false): CourseRecord[] {
+function loadAllCuratedPacks(forceRefresh = false, includeDirty = false): CourseRecord[] {
   const now = Date.now();
-  if (!forceRefresh && cachedCourses.length > 0 && now - cachedAt < 5000) {
+  if (!forceRefresh && !includeDirty && cachedCourses.length > 0 && now - cachedAt < 5000) {
     return cachedCourses;
   }
 
   const dir = getPacksDir();
   if (!fs.existsSync(/*turbopackIgnore: true*/ dir)) {
-    cachedCourses = [];
-    cachedAt = now;
+    if (!includeDirty) {
+      cachedCourses = [];
+      cachedAt = now;
+    }
     return [];
   }
 
@@ -113,6 +130,7 @@ function loadAllCuratedPacks(forceRefresh = false): CourseRecord[] {
           });
         }
         if (chapters.length === 0) continue;
+        if (!includeDirty && hasDirtyTranscript(chapters)) continue;
 
         const slug = makePackSlug(item.slug, item.title, lang);
         const cat = inferCircleBookCategory({
@@ -160,8 +178,9 @@ export async function GET(req: NextRequest) {
   const summaryOnly = searchParams.get("summary") === "1";
   const indexOnly = searchParams.get("index") === "1";
   const refresh = searchParams.get("refresh") === "1";
+  const includeDirty = searchParams.get("include_dirty") === "1";
 
-  const all = loadAllCuratedPacks(refresh);
+  const all = loadAllCuratedPacks(refresh, includeDirty);
 
   if (slug) {
     const found = all.find((c) => c.slug === slug);
