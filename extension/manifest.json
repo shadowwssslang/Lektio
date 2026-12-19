@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Lektio Importer — YouTube & Web to Reader",
-  "version": "1.3.0",
-  "description": "One-click import YouTube subtitles and any web article straight into Lektio Reader.",
+  "version": "1.4.0",
+  "description": "YouTube live subtitle overlay with click/drag Lektio lookup, plus one-click import of YouTube subtitles and web articles.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": [
     "https://lektio.top/*",
@@ -12,12 +12,12 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Import to Lektio"
+    "default_title": "Lektio Reader Tools"
   },
   "content_scripts": [
     {
       "matches": ["*://*.youtube.com/*"],
-      "js": ["youtube-button.js"],
+      "js": ["youtube-button.js", "youtube-subtitle-overlay.js"],
       "run_at": "document_idle"
     }
   ]

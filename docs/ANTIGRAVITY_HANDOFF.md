@@ -36,5 +36,8 @@
 - 在 Vercel 免费版导入仓库、配置环境变量（Supabase URL/Anon Key、DeepSeek/Gemini Key 等），先用 Preview URL 实测登录、查词、划词、音频对齐与 ES/IT 课文。
 - 实测无误后，再将 `lektio.top` DNS 切至 Vercel（保留 Contabo VPS 备份 `C:\Users\Lenovo\Desktop\Lektio_VPS_Backup\` 至少 7 天）。
 
-### 4. 主站稳定后的扩展任务
-- 独立极简 YouTube 字幕浏览器插件（参考 `docs/lektio_master_blueprint.md` Step 3，仅复用 Lektio 词库/短语库/弹药库，不搬运视频到主站）。
+### 4. 导入 LingQ 历史活跃与学习记录
+- 将用户在 LingQ 上的历史活跃统计、每日学习记录与已有词汇导出数据，无损导入到当前 Lektio 账户对应的统计表与词库（核对总已知词数与历史阅读词数前后一致）。
+
+### 5. 主站稳定后的扩展联调
+- 独立 YouTube 实时字幕插件（`extension/youtube-subtitle-overlay.js`）初版已写好并注册至 `manifest.json`（1.4.0）；主站切到 `https://lektio.top` 后，实测点击查词、划词翻译与 `S/C/[/]` 快捷键，并接通「加入生词队列」批量同步回 Lektio 云端词库的 API。
