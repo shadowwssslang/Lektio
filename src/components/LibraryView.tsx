@@ -245,7 +245,7 @@ export default function LibraryView({
       return;
     }
     let cancelled = false;
-    countCircleBooks(circleId)
+    countCircleBooks(circleId, profile.active_target_lang)
       .then((n) => {
         if (!cancelled) setCircleTotalCount(n);
       })
@@ -255,7 +255,7 @@ export default function LibraryView({
     return () => {
       cancelled = true;
     };
-  }, [activeCircle?.id, circleRefreshTick]);
+  }, [activeCircle?.id, profile.active_target_lang, circleRefreshTick]);
   const [sharingCourseSlug, setSharingCourseSlug] = useState<string | null>(null);
   const [bulkSharingCircle, setBulkSharingCircle] = useState(false);
   const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>({});

@@ -366,23 +366,29 @@ function normalizeCountTitle(title?: string | null): string {
  * with server-side curated packs (`data/curated-courses` / LEKTIO_PACKS_DIR), deduped
  * by id/slug and normalized title so VPS deployments include the curated 54-book shelf.
  */
-export async function countCircleBooks(circleId: string): Promise<number> {
+export async function countCircleBooks(
+  circleId: string,
+  languageCode?: string
+): Promise<number> {
   if (!circleId) return 0;
 
   let rows: Array<{ id?: string | null; slug?: string | null; title?: string | null }> = [];
   let dbCount = 0;
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
-    const [countRes, rowsRes] = await Promise.all([
-      supabase
-        .from("circle_courses")
-        .select("id", { count: "exact", head: true })
-        .eq("circle_id", circleId),
-      supabase
-        .from("circle_courses")
-        .select("id,slug,title")
-        .eq("circle_id", circleId),
-    ]);
+    let countQuery = supabase
+      .from("circle_courses")
+      .select("id", { count: "exact", head: true })
+      .eq("circle_id", circleId);
+    let rowsQuery = supabase
+      .from("circle_courses")
+      .select("id,slug,title")
+      .eq("circle_id", circleId);
+    if (languageCode) {
+      countQuery = countQuery.eq("language_code", languageCode);
+      rowsQuery = rowsQuery.eq("language_code", languageCode);
+    }
+    const [countRes, rowsRes] = await Promise.all([countQuery, rowsQuery]);
     if (!rowsRes.error && Array.isArray(rowsRes.data)) {
       rows = rowsRes.data as typeof rows;
     }
@@ -391,14 +397,17 @@ export async function countCircleBooks(circleId: string): Promise<number> {
   } else {
     const all = readLocal<CircleCourseRecord[]>(DEMO_CIRCLE_COURSES_KEY, []);
     rows = all
-      .filter((c) => c.circle_id === circleId)
+      .filter((c) => c.circle_id === circleId && (!languageCode || c.language_code === languageCode))
       .map((c) => ({ id: c.id, slug: c.slug, title: c.title }));
     dbCount = rows.length;
   }
 
   let curated: CuratedPackIndexItem[] = [];
   try {
-    const res = await fetch("/api/catalog/curated-packs?index=1", { cache: "no-store" });
+    const url = languageCode
+      ? `/api/catalog/curated-packs?index=1&lang=${encodeURIComponent(languageCode)}`
+      : "/api/catalog/curated-packs?index=1";
+    const res = await fetch(url, { cache: "no-store" });
     if (res.ok) {
       const json = (await res.json()) as { items?: CuratedPackIndexItem[] };
       if (Array.isArray(json?.items)) curated = json.items;
