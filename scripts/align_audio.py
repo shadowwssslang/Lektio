@@ -14,6 +14,7 @@ import difflib
 import json
 import os
 import re
+import site
 import sys
 import tempfile
 import urllib.request
@@ -21,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 
-CJK_CHAR_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 TOKEN_RE = re.compile(
     r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|[a-z0-9\u00c0-\u024f]+(?:'[a-z0-9\u00c0-\u024f]+)?",
     re.IGNORECASE,
@@ -43,6 +43,54 @@ LANG_MAP = {
 }
 
 
+def register_nvidia_dll_dirs() -> None:
+    """On Windows, add pip-installed nvidia/*/bin folders to DLL search path if present."""
+    if os.name != "nt":
+        return
+    roots: list[Path] = []
+    try:
+        for sp in site.getsitepackages():
+            roots.append(Path(sp) / "nvidia")
+    except Exception:
+        pass
+    try:
+        usp = site.getusersitepackages()
+        if usp:
+            roots.append(Path(usp) / "nvidia")
+    except Exception:
+        pass
+
+    added: list[str] = []
+    for nv_root in roots:
+        if not nv_root.is_dir():
+            continue
+        for bin_dir in nv_root.glob("*/bin"):
+            if bin_dir.is_dir():
+                s = str(bin_dir)
+                added.append(s)
+                try:
+                    os.add_dll_directory(s)
+                except Exception:
+                    pass
+    if added:
+        os.environ["PATH"] = os.pathsep.join(added) + os.pathsep + os.environ.get("PATH", "")
+
+
+def has_windows_cuda_runtime() -> bool:
+    """Fast pre-check so we skip CUDA cleanly if cublas64_12.dll is missing on Windows."""
+    if os.name != "nt":
+        return True
+    import ctypes
+
+    for lib in ("cublas64_12.dll", "cublas64_11.dll"):
+        try:
+            ctypes.WinDLL(lib)
+            return True
+        except OSError:
+            continue
+    return False
+
+
 def tokenize_text(text: str) -> list[str]:
     """Normalize text into comparable word/CJK tokens."""
     if not text:
@@ -58,7 +106,7 @@ def download_audio(url: str, dest_path: Path) -> None:
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) LektioAudioAligner/1.0",
         },
     )
-    with urllib.request.urlopen(req, timeout=60) as resp, open(dest_path, "wb") as out:
+    with urllib.request.urlopen(req, timeout=90) as resp, open(dest_path, "wb") as out:
         while True:
             chunk = resp.read(65536)
             if not chunk:
@@ -66,20 +114,67 @@ def download_audio(url: str, dest_path: Path) -> None:
             out.write(chunk)
 
 
-def load_whisper_model(model_size: str):
+def transcribe_words(
+    local_audio: str,
+    whisper_lang: str | None,
+    requested_model: str | None,
+) -> tuple[list[tuple[str, float, float]], float, str, str, str]:
+    """
+    Transcribe audio into word-level timestamps.
+    Tries CUDA first when cublas is available, and transparently falls back to CPU int8
+    if CUDA fails at init OR during segment iteration.
+    """
     from faster_whisper import WhisperModel
 
-    # Prefer CUDA GPU (float16) for ~2-5s alignment; gracefully fall back to CPU int8
+    register_nvidia_dll_dirs()
     forced_device = os.environ.get("LEKTIO_WHISPER_DEVICE", "").strip().lower()
-    if forced_device == "cpu":
-        return WhisperModel(model_size, device="cpu", compute_type="int8"), "cpu"
 
-    try:
-        model = WhisperModel(model_size, device="cuda", compute_type="float16")
-        return model, "cuda"
-    except Exception:
-        model = WhisperModel(model_size, device="cpu", compute_type="int8")
-        return model, "cpu"
+    attempts: list[tuple[str, str, str]] = []
+    if forced_device == "cpu":
+        attempts.append(("cpu", "int8", requested_model or "tiny"))
+    elif forced_device == "cuda":
+        attempts.append(("cuda", "float16", requested_model or "base"))
+    else:
+        if has_windows_cuda_runtime():
+            attempts.append(("cuda", "float16", requested_model or "base"))
+        attempts.append(("cpu", "int8", requested_model or "tiny"))
+
+    last_err: Exception | None = None
+    for device, compute_type, model_size in attempts:
+        try:
+            model = WhisperModel(model_size, device=device, compute_type=compute_type)
+            segments, info = model.transcribe(
+                local_audio,
+                language=whisper_lang,
+                word_timestamps=True,
+                vad_filter=True,
+                condition_on_previous_text=False,
+                beam_size=1 if device == "cpu" else 3,
+            )
+
+            hyp_words: list[tuple[str, float, float]] = []
+            max_end = 0.0
+            for seg in segments:
+                if seg.end and seg.end > max_end:
+                    max_end = float(seg.end)
+                if not seg.words:
+                    continue
+                for w in seg.words:
+                    w_start = float(w.start) if w.start is not None else float(seg.start or 0.0)
+                    w_end = float(w.end) if w.end is not None else w_start
+                    if w_end > max_end:
+                        max_end = w_end
+                    for tok in tokenize_text(w.word or ""):
+                        hyp_words.append((tok, w_start, w_end))
+
+            duration = float(getattr(info, "duration", 0.0) or max_end or 0.0)
+            detected_lang = str(whisper_lang or getattr(info, "language", "en") or "en")
+            return hyp_words, duration, device, model_size, detected_lang
+        except Exception as exc:
+            last_err = exc
+            continue
+
+    raise RuntimeError(f"Whisper transcription failed: {last_err}")
 
 
 def align_sentences_to_words(
@@ -95,7 +190,6 @@ def align_sentences_to_words(
     if n_sent == 0:
         return [], 0
 
-    # Build flat reference token list with (sentence_idx, pos_in_sentence, sent_len)
     ref_tokens: list[str] = []
     ref_meta: list[tuple[int, int, int]] = []
     sent_token_counts: list[int] = []
@@ -109,7 +203,6 @@ def align_sentences_to_words(
 
     hyp_tokens = [w[0] for w in hyp_words]
 
-    # For each sentence, track earliest and latest matched word (pos_in_sent, start, end)
     sent_first: list[tuple[int, float, float] | None] = [None] * n_sent
     sent_last: list[tuple[int, float, float] | None] = [None] * n_sent
 
@@ -128,7 +221,6 @@ def align_sentences_to_words(
                 if sent_last[s_idx] is None or pos > sent_last[s_idx][0]:
                     sent_last[s_idx] = (pos, w_start, w_end)
 
-    # Estimate raw start/end for matched sentences
     raw_starts: list[float | None] = [None] * n_sent
     raw_ends: list[float | None] = [None] * n_sent
     matched_count = 0
@@ -140,7 +232,6 @@ def align_sentences_to_words(
             matched_count += 1
             lead_unmatched = first[0]
             tail_unmatched = max(0, sent_token_counts[i] - 1 - last[0])
-            # Small bounded compensation if the first/last 1-3 words were misheard
             est_start = max(0.0, first[1] - min(1.2, lead_unmatched * 0.24))
             est_end = min(duration, last[2] + min(1.2, tail_unmatched * 0.24))
             if est_end < est_start:
@@ -148,13 +239,11 @@ def align_sentences_to_words(
             raw_starts[i] = est_start
             raw_ends[i] = est_end
 
-    # Interpolate unmatched sentences strictly monotonically between matched anchors
     matched_indices = [i for i in range(n_sent) if raw_starts[i] is not None]
     final_starts: list[float] = [0.0] * n_sent
     final_ends: list[float] = [0.0] * n_sent
 
     if not matched_indices:
-        # Extreme fallback: uniform proportional distribution
         step = duration / max(1, n_sent)
         for i in range(n_sent):
             final_starts[i] = round(i * step, 3)
@@ -166,7 +255,6 @@ def align_sentences_to_words(
             final_starts[i] = raw_starts[i]
             final_ends[i] = raw_ends[i]
         else:
-            # Find nearest matched left and right
             left = None
             right = None
             for m in matched_indices:
@@ -177,11 +265,9 @@ def align_sentences_to_words(
                     break
 
             if left is None and right is not None:
-                # Leading unmatched sentence (e.g. unspoken LingQ metadata header)
                 final_starts[i] = 0.0
                 final_ends[i] = max(0.0, raw_starts[right] or 0.0)
             elif left is not None and right is None:
-                # Trailing unmatched sentences
                 t0 = raw_ends[left] if raw_ends[left] is not None else (raw_starts[left] or 0.0)
                 span = max(0.0, duration - t0)
                 rem = n_sent - 1 - left
@@ -198,7 +284,6 @@ def align_sentences_to_words(
                 final_starts[i] = t0 + (t1 - t0) * (pos / max(1, gap_count))
                 final_ends[i] = t0 + (t1 - t0) * ((pos + 1) / max(1, gap_count))
 
-    # Enforce strict monotonicity so binary search in resolveSentenceAtTime is always exact
     prev_start = 0.0
     for i in range(n_sent):
         s = max(prev_start, min(duration, final_starts[i]))
@@ -215,7 +300,7 @@ def align_audio(
     audio_source: str,
     sentences: list[str],
     language: str = "en",
-    model_size: str = "base",
+    model_size: str | None = None,
 ) -> dict[str, Any]:
     whisper_lang = LANG_MAP.get((language or "en").lower(), None)
     tmp_audio_path: Path | None = None
@@ -230,38 +315,18 @@ def align_audio(
         else:
             local_audio = audio_source
 
-        model, device_used = load_whisper_model(model_size)
-        segments, info = model.transcribe(
+        hyp_words, duration, device_used, model_used, detected_lang = transcribe_words(
             local_audio,
-            language=whisper_lang,
-            word_timestamps=True,
-            vad_filter=True,
-            condition_on_previous_text=False,
+            whisper_lang=whisper_lang,
+            requested_model=model_size,
         )
-
-        hyp_words: list[tuple[str, float, float]] = []
-        max_end = 0.0
-        for seg in segments:
-            if seg.end and seg.end > max_end:
-                max_end = float(seg.end)
-            if not seg.words:
-                continue
-            for w in seg.words:
-                w_start = float(w.start) if w.start is not None else float(seg.start or 0.0)
-                w_end = float(w.end) if w.end is not None else w_start
-                if w_end > max_end:
-                    max_end = w_end
-                for tok in tokenize_text(w.word or ""):
-                    hyp_words.append((tok, w_start, w_end))
-
-        duration = float(getattr(info, "duration", 0.0) or max_end or 0.0)
         timestamps, matched_count = align_sentences_to_words(sentences, hyp_words, duration)
 
         return {
             "version": 1,
-            "model": model_size,
+            "model": model_used,
             "device": device_used,
-            "language": whisper_lang or getattr(info, "language", language),
+            "language": detected_lang,
             "duration": round(duration, 3),
             "sentenceCount": len(sentences),
             "matchedSentences": matched_count,
@@ -284,7 +349,8 @@ def main() -> int:
     audio_url = str(payload["audioUrl"])
     sentences = [str(s) for s in payload["sentences"]]
     language = str(payload.get("language") or "en")
-    model_size = str(payload.get("model") or os.environ.get("LEKTIO_WHISPER_MODEL", "base"))
+    env_model = os.environ.get("LEKTIO_WHISPER_MODEL", "").strip()
+    model_size = str(payload.get("model") or env_model) or None
     output_path = payload.get("outputPath")
 
     result = align_audio(audio_url, sentences, language=language, model_size=model_size)

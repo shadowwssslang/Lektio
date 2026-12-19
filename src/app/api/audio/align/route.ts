@@ -158,7 +158,7 @@ export async function POST(request: NextRequest) {
 
     const pythonBin = process.env.LEKTIO_PYTHON_BIN || "python";
     await execFileAsync(pythonBin, [scriptPath, "--input", tmpInputPath], {
-      timeout: 180_000,
+      timeout: 300_000,
       maxBuffer: 4 * 1024 * 1024,
       windowsHide: true,
     });
@@ -181,11 +181,18 @@ export async function POST(request: NextRequest) {
       timestamps: generated.timestamps,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Alignment failed";
+    const execErr = err as { stderr?: string; message?: string };
+    const stderrTail = (execErr?.stderr || "")
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .slice(-3)
+      .join(" | ");
+    const message = stderrTail || execErr?.message || "Alignment failed";
     return NextResponse.json(
       {
         status: "unavailable",
-        error: message.slice(0, 240),
+        error: message.slice(-240),
       },
       { status: 501 }
     );
