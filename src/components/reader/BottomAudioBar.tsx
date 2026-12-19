@@ -5,7 +5,10 @@ import {
   AlignLeft,
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ChevronsUpDown,
+  Crosshair,
   Keyboard,
   Languages,
   Loader2,
@@ -58,6 +61,8 @@ interface BottomAudioBarProps {
   panelOpen: boolean;
   paperBgClass?: string;
   isDarkPaper?: boolean;
+  audioSyncOffsetSec?: number;
+  audioSyncAnchorCount?: number;
   t: UIStrings;
   onVoiceChange: (voice: string) => void;
   onRateChange: (rate: number) => void;
@@ -69,6 +74,10 @@ interface BottomAudioBarProps {
   onNext: () => void;
   onTogglePlay: () => void;
   onSeek?: (sec: number) => void;
+  onNudgeAudioOffset?: (deltaSec: number) => void;
+  onShiftSyncSentence?: (deltaSentences: number) => void;
+  onPinAudioAnchor?: () => void;
+  onResetAudioSync?: () => void;
   onGenerateFullAudio?: () => void;
   onMarkAllKnown: () => void;
   onTogglePanel: () => void;
@@ -98,6 +107,8 @@ export function BottomAudioBar({
   panelOpen,
   paperBgClass = "bg-[#fbf9f1]",
   isDarkPaper = false,
+  audioSyncOffsetSec = 0,
+  audioSyncAnchorCount = 0,
   t,
   onVoiceChange,
   onRateChange,
@@ -109,6 +120,10 @@ export function BottomAudioBar({
   onNext,
   onTogglePlay,
   onSeek,
+  onNudgeAudioOffset,
+  onShiftSyncSentence,
+  onPinAudioAnchor,
+  onResetAudioSync,
   onGenerateFullAudio,
   onMarkAllKnown,
   onTogglePanel,
@@ -117,9 +132,11 @@ export function BottomAudioBar({
 }: BottomAudioBarProps) {
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [audioMenuOpen, setAudioMenuOpen] = useState(false);
+  const [syncMenuOpen, setSyncMenuOpen] = useState(false);
   const [playerExpanded, setPlayerExpanded] = useState(hasFullAudio);
   const modeRef = useRef<HTMLDivElement | null>(null);
   const audioMenuRef = useRef<HTMLDivElement | null>(null);
+  const syncMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (isPlaying || hasFullAudio) setPlayerExpanded(true);
@@ -132,6 +149,9 @@ export function BottomAudioBar({
       }
       if (audioMenuRef.current && !audioMenuRef.current.contains(e.target as Node)) {
         setAudioMenuOpen(false);
+      }
+      if (syncMenuRef.current && !syncMenuRef.current.contains(e.target as Node)) {
+        setSyncMenuOpen(false);
       }
     }
     document.addEventListener("mousedown", handleOutside);
@@ -240,10 +260,123 @@ export function BottomAudioBar({
             </span>
 
             {hasFullAudio && (
-              <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/10 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold">
-                <Volume2 className="w-3.5 h-3.5" />
-                {t.chipAll === "全部" ? "原版音频" : "Audio"}
-              </span>
+              <div className="relative" ref={syncMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setSyncMenuOpen((v) => !v)}
+                  title={
+                    t.chipAll === "全部"
+                      ? "音频句对齐校准（微调偏移或锚定当前句）"
+                      : "Calibrate audio-to-sentence sync"
+                  }
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+                    syncMenuOpen || audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.1
+                      ? "bg-emerald-600 text-white shadow-2xs"
+                      : "bg-emerald-600/10 text-emerald-800 hover:bg-emerald-600/20"
+                  }`}
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">
+                    {t.chipAll === "全部" ? "原版音频" : "Audio"}
+                  </span>
+                  {(audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.1) && (
+                    <span className="font-mono text-[10px] opacity-90">
+                      {audioSyncAnchorCount > 0
+                        ? `· ${audioSyncAnchorCount}${t.chipAll === "全部" ? "锚点" : "pt"}`
+                        : `· ${audioSyncOffsetSec > 0 ? "+" : ""}${audioSyncOffsetSec.toFixed(1)}s`}
+                    </span>
+                  )}
+                </button>
+
+                {syncMenuOpen && (
+                  <div className="absolute bottom-12 left-0 w-72 bg-[#faf8f0] text-slate-800 rounded-2xl shadow-[0_14px_45px_rgba(0,0,0,0.18)] border border-black/10 p-3 z-50 text-xs space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
+                        <Crosshair className="w-3.5 h-3.5 text-emerald-600" />
+                        {t.chipAll === "全部" ? "音频与句子对齐" : "Audio-Text Sync"}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-500">
+                        {fmtSec(audioCurrentTime)} · #{activeSentenceIdx + 1}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] leading-relaxed text-slate-500">
+                      {t.chipAll === "全部"
+                        ? "长音频无逐句时间戳时，听到的句子偏前或偏后可直接点退/进一句，系统会自动锚定并记住本课节奏。"
+                        : "Shift the highlight to match what you hear; pins are saved automatically for this lesson."}
+                    </p>
+
+                    {onShiftSyncSentence && (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onShiftSyncSentence(-1)}
+                          disabled={activeSentenceIdx <= 0}
+                          className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-black/10 font-semibold text-slate-800 disabled:opacity-40 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                          {t.chipAll === "全部" ? "高亮退一句" : "Prev Sentence"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onShiftSyncSentence(1)}
+                          disabled={activeSentenceIdx >= totalSentences - 1}
+                          className="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-black/10 font-semibold text-slate-800 disabled:opacity-40 cursor-pointer"
+                        >
+                          {t.chipAll === "全部" ? "高亮进一句" : "Next Sentence"}
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+
+                    {onNudgeAudioOffset && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] text-slate-500">
+                          <span>{t.chipAll === "全部" ? "时间偏移微调" : "Time Offset"}</span>
+                          <span className="font-mono font-semibold text-slate-700">
+                            {audioSyncOffsetSec >= 0 ? "+" : ""}
+                            {audioSyncOffsetSec.toFixed(1)}s
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-4 gap-1">
+                          {[-2, -0.5, 0.5, 2].map((delta) => (
+                            <button
+                              key={delta}
+                              type="button"
+                              onClick={() => onNudgeAudioOffset(delta)}
+                              className="py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-black/10 font-mono text-[11px] font-semibold text-slate-700 cursor-pointer"
+                            >
+                              {delta > 0 ? `+${delta}s` : `${delta}s`}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-black/[0.08]">
+                      {onPinAudioAnchor && (
+                        <button
+                          type="button"
+                          onClick={onPinAudioAnchor}
+                          className="flex-1 py-1.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+                        >
+                          {t.chipAll === "全部" ? "锚定当前句" : "Pin Current"}
+                        </button>
+                      )}
+                      {onResetAudioSync &&
+                        (audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.05) && (
+                          <button
+                            type="button"
+                            onClick={onResetAudioSync}
+                            className="py-1.5 px-2.5 rounded-xl bg-black/[0.06] hover:bg-black/[0.1] text-slate-700 font-semibold cursor-pointer"
+                          >
+                            {t.chipAll === "全部" ? "重置" : "Reset"}
+                          </button>
+                        )}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
