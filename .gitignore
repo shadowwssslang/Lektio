@@ -40,5 +40,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# server-side private hot-loaded course packs
-/data/curated-courses/
+# server-side private hot-loaded course packs (keep public curated packs tracked)
+/data/curated-courses/*private*.json
