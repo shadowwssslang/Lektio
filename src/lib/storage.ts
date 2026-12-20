@@ -273,13 +273,23 @@ export async function updateUserPreferences(
 export async function listLessons(userId: string, languageCode: string): Promise<Lesson[]> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
-    const { data } = await supabase
-      .from("lessons")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("language_code", languageCode)
-      .order("created_at", { ascending: false });
-    return (data as Lesson[]) ?? [];
+    const PAGE = 1000;
+    const all: Lesson[] = [];
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabase
+        .from("lessons")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("language_code", languageCode)
+        .order("created_at", { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (error || !data || data.length === 0) break;
+      all.push(...(data as Lesson[]));
+      if (data.length < PAGE) break;
+      from += PAGE;
+    }
+    return all;
   }
 
   const all = readJson<Lesson[]>(DEMO_LESSONS_KEY, []);
