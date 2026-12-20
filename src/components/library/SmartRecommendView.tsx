@@ -8,7 +8,7 @@ import { estimateDuration } from "@/components/library/LessonCards";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { CircleCourseRecord } from "@/lib/circles";
 import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
-import { getAllOriginalChaptersForLang } from "@/lib/gradedCourses";
+import { getGradedCoursesForLang } from "@/lib/gradedCourses";
 import { UIStrings } from "@/lib/i18n";
 import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
@@ -35,6 +35,7 @@ interface CandidateItem {
   coverUrl: string;
   shortLevel: string;
   sourceUrl: string;
+  courseHref?: string;
   audioUrl?: string | null;
   existingLessonId?: string;
   isCircle?: boolean;
@@ -146,31 +147,91 @@ export function SmartRecommendView({
       });
     }
 
-    // 2. Built-in Graded Series Chapters
-    for (const ch of getAllOriginalChaptersForLang(activeLang.code)) {
-      if (seenTitles.has(ch.title)) continue;
-      seenTitles.add(ch.title);
-      const stats = scoreText(ch.content, activeLang.bcp47, vocabMap);
+    // 0. Private Circle exclusive courses (Course-level, never split into raw lessons)
+    for (const cc of circleCourses) {
+      const ch = cc.chapters[0];
+      if (!ch || !ch.content) continue;
+      const title = cc.title.trim();
+      const normKey = title.toLowerCase();
+      if (seenTitles.has(normKey)) continue;
+      seenTitles.add(normKey);
+      const sample = cc.chapters.slice(0, 3).map((c) => c.content).join("\n").slice(0, 4000);
+      const stats = scoreText(sample, activeLang.bcp47, vocabMap);
       items.push({
-        id: `ch-${ch.courseSlug}-${ch.num}`,
-        title: ch.title,
-        subtitle: ch.courseTitle,
+        id: `circle-${cc.slug}`,
+        title,
+        subtitle: `${cc.chapters.length} ${t.chaptersUnit} · ${cc.uploader_name || cc.author}`,
         kind: "stories",
-        kindLabel: t.chipCourses,
+        kindLabel: s.smartCircleExclusive,
+        isCircle: true,
+        tags: cc.tags,
         content: ch.content,
-        coverUrl: getDistinctCoverImage(`rec-ch-${ch.courseSlug}-${ch.num}`),
-        shortLevel: ch.shortLevel || "Beg 1",
-        sourceUrl: buildCourseSourceUrl(ch.courseSlug, ch.num),
+        coverUrl: cc.coverImageUrl || getDistinctCoverImage(`rec-circle-${cc.slug}`),
+        shortLevel: cc.shortLevel || ch.shortLevel || "Int 1",
+        sourceUrl: buildCourseSourceUrl(cc.slug, ch.num),
+        courseHref: `/courses/${cc.slug}?lang=${activeLang.code}`,
         ...stats,
       });
     }
 
-    // 3. Preloaded Wikipedia Full Articles (preserve zh-TW instead of truncating to zh)
+    // 2. Built-in Graded Courses (Course-level)
+    for (const bc of getGradedCoursesForLang(activeLang.code)) {
+      const ch = bc.chapters[0];
+      if (!ch || !ch.content) continue;
+      const title = bc.title.trim();
+      const normKey = title.toLowerCase();
+      if (seenTitles.has(normKey)) continue;
+      seenTitles.add(normKey);
+      const sample = bc.chapters.slice(0, 3).map((c) => c.content).join("\n").slice(0, 4000);
+      const stats = scoreText(sample, activeLang.bcp47, vocabMap);
+      items.push({
+        id: `course-${bc.slug}`,
+        title,
+        subtitle: `${bc.chapters.length} ${t.chaptersUnit} · ${bc.author || activeLang.nativeName}`,
+        kind: "stories",
+        kindLabel: t.chipCourses,
+        tags: bc.tags,
+        content: ch.content,
+        coverUrl: bc.coverImageUrl || getDistinctCoverImage(`rec-course-${bc.slug}`),
+        shortLevel: bc.shortLevel || "Beg 1",
+        sourceUrl: buildCourseSourceUrl(bc.slug, ch.num),
+        courseHref: `/courses/${bc.slug}?lang=${activeLang.code}`,
+        ...stats,
+      });
+    }
+
+    // 3b. User's private imported courses (Course-level, skip raw pack-slug duplicates)
+    for (const sc of savedCourses) {
+      const ch = sc.chapters[0];
+      if (!ch || !ch.content) continue;
+      const title = sc.title.trim();
+      const normKey = title.toLowerCase();
+      if (/^pack[\s_-]+[a-z]{2}[\s_-]+private\b/i.test(normKey)) continue;
+      if (seenTitles.has(normKey)) continue;
+      seenTitles.add(normKey);
+      const stats = scoreText(ch.content, activeLang.bcp47, vocabMap);
+      items.push({
+        id: `saved-course-${sc.slug}`,
+        title,
+        subtitle: `${sc.chapters.length} ${t.chaptersUnit} · ${sc.author || activeLang.nativeName}`,
+        kind: "stories",
+        kindLabel: t.chipImported,
+        tags: sc.tags,
+        content: ch.content,
+        coverUrl: sc.coverImageUrl || getDistinctCoverImage(`rec-saved-${sc.slug}`),
+        shortLevel: sc.shortLevel || (stats.unknownTotalPct <= 8 ? "Int 1" : "Int 2"),
+        sourceUrl: buildCourseSourceUrl(sc.slug, ch.num),
+        courseHref: `/courses/${sc.slug}?lang=${activeLang.code}`,
+        ...stats,
+      });
+    }
+
+    // 3. Preloaded Wikipedia Full Articles (only for Wiki filter / supplemental)
     const shortLang =
       activeLang.code.toLowerCase() === "zh-tw" ? "zh-TW" : activeLang.code.split("-")[0];
     for (const art of getPreloadedArticlesForLang(shortLang)) {
-      if (!art.content || seenTitles.has(art.title)) continue;
-      seenTitles.add(art.title);
+      if (!art.content || seenTitles.has(art.title.toLowerCase())) continue;
+      seenTitles.add(art.title.toLowerCase());
       const stats = scoreText(art.content, activeLang.bcp47, vocabMap);
       items.push({
         id: `wiki-${art.id}`,
@@ -186,73 +247,28 @@ export function SmartRecommendView({
       });
     }
 
-    // 0. Private Circle exclusive courses (ONLY visible to members of the circle!)
-    for (const cc of circleCourses) {
-      for (const ch of cc.chapters.slice(0, 4)) {
-        const title = `${cc.title} — ${ch.title}`;
-        if (seenTitles.has(title) || !ch.content) continue;
-        seenTitles.add(title);
-        const stats = scoreText(ch.content, activeLang.bcp47, vocabMap);
+    // 4. Only fall back to standalone lessons if no courses are available
+    const courseCount = items.filter((it) => Boolean(it.courseHref)).length;
+    if (courseCount < 4) {
+      for (const l of lessons) {
+        const normKey = l.title.trim().toLowerCase();
+        if (seenTitles.has(normKey)) continue;
+        seenTitles.add(normKey);
+        const stats = scoreText(l.content, activeLang.bcp47, vocabMap);
         items.push({
-          id: `circle-${cc.slug}-${ch.num}`,
-          title,
-          subtitle: cc.uploader_name || cc.author,
+          id: `lesson-${l.id}`,
+          title: l.title,
+          subtitle: activeLang.nativeName,
           kind: "stories",
-          kindLabel: s.smartCircleExclusive,
-          isCircle: true,
-          tags: cc.tags,
-          content: ch.content,
-          coverUrl: cc.coverImageUrl || getDistinctCoverImage(`rec-circle-${cc.slug}-${ch.num}`),
-          shortLevel: ch.shortLevel || cc.shortLevel || "Int 1",
-          sourceUrl: buildCourseSourceUrl(cc.slug, ch.num),
+          kindLabel: t.chipImported,
+          content: l.content,
+          coverUrl: getDistinctCoverImage(l.id + l.title),
+          shortLevel: stats.unknownTotalPct <= 8 ? "Int 1" : "Int 2",
+          sourceUrl: l.source_url || "",
+          existingLessonId: l.id,
           ...stats,
         });
       }
-    }
-
-    // 3b. User's private imported courses (all visible courses in My Imported Courses)
-    for (const sc of savedCourses) {
-      const ch = sc.chapters[0];
-      if (!ch || !ch.content) continue;
-      const title = sc.title.trim();
-      const normKey = title.toLowerCase();
-      if (seenTitles.has(title) || seenTitles.has(normKey)) continue;
-      seenTitles.add(title);
-      seenTitles.add(normKey);
-      const stats = scoreText(ch.content, activeLang.bcp47, vocabMap);
-      items.push({
-        id: `saved-course-${sc.slug}`,
-        title,
-        subtitle: `${sc.chapters.length} ${t.chaptersUnit} · ${sc.author || activeLang.nativeName}`,
-        kind: "stories",
-        kindLabel: t.chipImported,
-        tags: sc.tags,
-        content: ch.content,
-        coverUrl: sc.coverImageUrl || getDistinctCoverImage(`rec-saved-${sc.slug}`),
-        shortLevel: sc.shortLevel || (stats.unknownTotalPct <= 8 ? "Int 1" : "Int 2"),
-        sourceUrl: buildCourseSourceUrl(sc.slug, ch.num),
-        ...stats,
-      });
-    }
-
-    // 4. User's own imported lessons not already represented
-    for (const l of lessons) {
-      if (seenTitles.has(l.title)) continue;
-      seenTitles.add(l.title);
-      const stats = scoreText(l.content, activeLang.bcp47, vocabMap);
-      items.push({
-        id: `lesson-${l.id}`,
-        title: l.title,
-        subtitle: activeLang.nativeName,
-        kind: "stories",
-        kindLabel: t.chipImported,
-        content: l.content,
-        coverUrl: getDistinctCoverImage(l.id + l.title),
-        shortLevel: stats.unknownTotalPct <= 8 ? "Int 1" : "Int 2",
-        sourceUrl: l.source_url || "",
-        existingLessonId: l.id,
-        ...stats,
-      });
     }
 
     return items;
@@ -295,6 +311,10 @@ export function SmartRecommendView({
   }, [candidates, kindFilter, levelRange, minPct, maxPct]);
 
   async function handleOpenCandidate(item: CandidateItem) {
+    if (item.courseHref) {
+      router.push(item.courseHref);
+      return;
+    }
     if (item.existingLessonId) {
       router.push(`/lessons/${item.existingLessonId}`);
       return;
