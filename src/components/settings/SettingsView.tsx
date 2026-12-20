@@ -608,7 +608,7 @@ export function SettingsView({
                         {s.settingsBgColor}
                       </span>
                       <div className="flex items-center gap-2">
-                        {(["white", "dark", "cream", "mint", "navy", "auto"] as PaperTheme[]).map(
+                        {(["book", "stone", "sage", "dark"] as PaperTheme[]).map(
                           (themeId) => {
                             const meta = PAPER_THEME_META[themeId];
                             const selected = appearance.paperTheme === themeId;
@@ -623,12 +623,10 @@ export function SettingsView({
                                     : "border-black/15"
                                 }`}
                               >
-                                {themeId === "auto" ? (
-                                  <Contrast className="w-4 h-4 text-stone-800" />
-                                ) : selected ? (
+                                {selected ? (
                                   <Check
                                     className={`w-4 h-4 ${
-                                      meta.isDark ? "text-white" : "text-stone-900"
+                                      meta.isDark ? "text-[#E2DDD3]" : "text-[#1C1917]"
                                     }`}
                                   />
                                 ) : null}

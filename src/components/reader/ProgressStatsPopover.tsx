@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Flame, HelpCircle } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { DAILY_GOAL_PRESETS, UserActivityStats } from "@/lib/gamification";
 import { getLanguageLevelInfo } from "@/lib/proficiency";
@@ -69,6 +69,7 @@ export function ProgressStatsPopover({
       (!isToday && offset <= activity.streakDays);
     return { label: dayNames[dow], isToday, active };
   });
+  const activeDaysThisWeek = last7Days.filter((d) => d.active).length;
 
   // Remaining hours today
   const now = new Date();
@@ -145,51 +146,51 @@ export function ProgressStatsPopover({
         </div>
       )}
 
-      {/* Today's Progress + 7-Day Streak Row (Exact match to video 00:01-00:08) */}
-      <div className="rounded-xl bg-white border border-black/[0.06] p-3.5 space-y-3">
+      {/* Reading Log + 7-Day Activity Record */}
+      <div className="rounded-xl bg-[#FAFAF9] dark:bg-[#1C1B19] border border-stone-200 dark:border-stone-800 p-3.5 space-y-3">
         <div className="flex items-center justify-between text-xs font-bold">
-          <span className="text-slate-700">Today&apos;s Progress</span>
-          <span className="text-amber-600 font-extrabold">
-            {activity.todayCoins}/{activity.dailyGoal} Coins 🪙
+          <span className="text-stone-700 dark:text-stone-300">Today&apos;s Reading</span>
+          <span className="text-[#0C0A09] dark:text-[#E2DDD3] font-extrabold tabular-nums">
+            {activity.todayCoins}/{activity.dailyGoal}
           </span>
         </div>
 
-        <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+        <div className="h-1.5 w-full rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
           <div
-            className="h-full bg-amber-400 rounded-full transition-all"
+            className="h-full bg-[#0C0A09] dark:bg-[#E2DDD3] rounded-full transition-all"
             style={{ width: `${pct}%` }}
           />
         </div>
 
-        <p className="text-[11px] text-slate-500">
-          You have <strong className="text-slate-800">{remH} hours {remM} minutes</strong> to reach
-          your goal
+        <p className="text-[11px] text-stone-500 dark:text-stone-400">
+          {remH}h {remM}m left in today&apos;s reading window
         </p>
 
         <div className="pt-1 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold">
-            <span className="inline-flex items-center gap-1 text-slate-800">
-              <Flame className="w-3.5 h-3.5 text-orange-500 fill-orange-500" />
-              {activity.streakDays} Days Streak
+          <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
+            <span className="text-[#0C0A09] dark:text-[#E2DDD3]">
+              {activity.streakDays} Reading Days
             </span>
-            <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+            <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400">
+              {activeDaysThisWeek}/7 this week
+            </span>
           </div>
 
           <div className="grid grid-cols-7 gap-1.5">
             {last7Days.map((d) => (
               <div
                 key={d.label}
-                className={`rounded-lg py-2 flex flex-col items-center gap-1 border text-[10px] font-bold ${
+                className={`rounded-lg py-2 flex flex-col items-center gap-1.5 border text-[10px] font-semibold ${
                   d.isToday
-                    ? "border-amber-400 bg-amber-50/70 text-slate-900"
-                    : "border-transparent bg-slate-50 text-slate-500"
+                    ? "border-[#0C0A09] dark:border-[#E2DDD3] bg-stone-100 dark:bg-stone-800 text-[#0C0A09] dark:text-[#E2DDD3]"
+                    : "border-transparent bg-stone-100/70 dark:bg-stone-800/50 text-stone-500 dark:text-stone-400"
                 }`}
               >
-                <Flame
-                  className={`w-4 h-4 ${
+                <span
+                  className={`w-2.5 h-2.5 rounded-full ${
                     d.active
-                      ? "text-orange-500 fill-orange-500"
-                      : "text-slate-300 fill-slate-200"
+                      ? "bg-[#0C0A09] dark:bg-[#E2DDD3]"
+                      : "bg-stone-300 dark:bg-stone-700"
                   }`}
                 />
                 <span>{d.label}</span>

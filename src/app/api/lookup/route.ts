@@ -685,9 +685,9 @@ export async function POST(req: NextRequest) {
       const isBeginnerTrack = shortLang === "es" || shortLang === "it";
       const hardRules = isExplicitEnEn
         ? ""
-        : ` HARD RULES (override the template if it conflicts): (1) Never use grammar jargon in any field (e.g. 冠词, 人称变位, 时态, 虚拟式, 分词, 词性, article, conjugation, subjunctive, part of speech). (2) If you output branches, the branch marked （当前语境） MUST mean exactly the same as context_meaning; if unsure, leave core_framework and branches empty.${
+        : ` HARD RULES (override the template if it conflicts): (1) Never use grammar jargon in any field (e.g. 冠词, 人称变位, 时态, 虚拟式, 分词, 词性, article, conjugation, subjunctive, part of speech). (2) If you output branches, the branch marked （当前语境） MUST mean exactly the same as context_meaning; if unsure, leave core_framework and branches empty. (3) STRICT TERM BOUNDARY: Translate ONLY the exact selected term/phrase itself as used in the sentence — NEVER merge, absorb, or append unselected neighboring words from the surrounding sentence into context_meaning (e.g., if term is "Great Fire" in "The Great Fire of London.", return "大火", NOT "伦敦大火").${
             isBeginnerTrack
-              ? ` (3) The target language is Spanish/Italian (beginner track): return BOTH "en_bridge" (ultra-simple natural English <=120 chars, including subject/object for verbs & enclitics like hablan -> "they speak", dármelo -> "give it to me", dimmelo -> "tell me it", plus "[≠ false_friend]" when applicable) AND "context_meaning" (concise ${uiLangName} fallback, 2-8 Han chars if Chinese, also keeping "[≠ false_friend]" when applicable). Leave core_framework, branches and extra_note empty.`
+              ? ` (4) The target language is Spanish/Italian (beginner track): return BOTH "en_bridge" (ultra-simple natural English <=120 chars, including subject/object for verbs & enclitics like hablan -> "they speak", dármelo -> "give it to me", dimmelo -> "tell me it", plus "[≠ false_friend]" when applicable) AND "context_meaning" (concise ${uiLangName} fallback, 2-8 Han chars if Chinese, also keeping "[≠ false_friend]" when applicable). Leave core_framework, branches and extra_note empty.`
               : ""
           }`;
       const systemRule =

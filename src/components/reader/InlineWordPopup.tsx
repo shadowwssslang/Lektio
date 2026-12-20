@@ -1,12 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookmarkCheck,
   BookmarkPlus,
   Check,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   EyeOff,
   Loader2,
@@ -15,55 +14,76 @@ import {
   Volume2,
   X,
 } from "lucide-react";
+import { SchemaDiagram, isValidSchemaIcon } from "@/components/reader/SchemaDiagram";
 import { parseFrameworkNote } from "@/lib/aiLookupConfig";
 import { UIStrings } from "@/lib/i18n";
 import { getExtraStrings } from "@/lib/i18n-extra";
-import { scrubInternalTerms } from "@/lib/lookup/v34Spec";
-import { DictionaryCandidate, UILocale, VocabStatus } from "@/lib/types";
+import { cleanFreeDictMeaning, scrubInternalTerms } from "@/lib/lookup/v34Spec";
+import { DictionaryCandidate, LookupResult, UILocale, VocabStatus } from "@/lib/types";
 
 interface InlineWordPopupProps {
   anchor: { x: number; y: number; bottom?: number };
   term: string;
   isPhrase?: boolean;
-  sentenceText: string;
-  sentenceTranslation?: string;
+  canMergeNext?: boolean;
+  nextWordPreview?: string;
+  onMergeNextWord?: () => void;
   phonetic: string;
   meaning: string;
   grammarNote: string;
+  lookupMeta?: LookupResult | null;
   dictionaries?: DictionaryCandidate[];
   status: VocabStatus;
   uiLocale: UILocale;
   lookupLoading: boolean;
-  /** "fast" = dictionary lookup in flight, "ai" = on-demand AI in flight, "idle" = none */
   lookupPhase?: "idle" | "fast" | "ai";
-  /** True when the currently displayed explanation came from AI (already saved) */
   isAiResult?: boolean;
   t: UIStrings;
   onMeaningChange: (v: string) => void;
   onNoteChange: (v: string) => void;
-  /** On-demand AI explanation (mode: "ai") — result is auto-saved as a yellow word */
   onRunAiLookup: () => void;
-  /** Re-run the fast free-dictionary lookup */
   onRefreshDictionary?: () => void;
   onPlayWord: (slow?: boolean) => void;
-  onPlaySentence: () => void;
   onSaveStatus: (status: VocabStatus) => void;
   onAddToPocket?: () => void;
   inPocket?: boolean;
   onClose: () => void;
 }
 
+const CIRCLED_NUMS = ["①", "②", "③", "④", "⑤"];
+
 function isCurrentContextBranch(branch: string): boolean {
   return /当前语境|current\s*context|this\s*context|本句/i.test(branch);
+}
+
+function stripContextBadge(branch: string): string {
+  return branch
+    .replace(/[（(]\s*(?:当前语境|current\s*context|this\s*context|本句)\s*[）)]/gi, "")
+    .trim();
+}
+
+/** Strip any stray POS abbreviations so Layer 1 & Layer 2 stay 100% jargon-free */
+function stripStrayPos(text: string): string {
+  return scrubInternalTerms(text)
+    .replace(
+      /(^|[\s(（])(?:abbr|n|v|vt|vi|adj|adv|pron|prep|conj|art|num|aux|interj|pl)\.\s*/gi,
+      "$1"
+    )
+    .replace(/^(?:noun|verb|adjective|adverb|preposition|conjunction)\s*[:：]\s*/i, "")
+    .trim();
 }
 
 export function InlineWordPopup({
   anchor,
   term,
   isPhrase = false,
+  canMergeNext = false,
+  nextWordPreview,
+  onMergeNextWord,
   phonetic,
   meaning,
   grammarNote,
+  lookupMeta = null,
   dictionaries = [],
   status,
   uiLocale,
@@ -83,7 +103,23 @@ export function InlineWordPopup({
 }: InlineWordPopupProps) {
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [showDicts, setShowDicts] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const x = getExtraStrings(uiLocale);
+  const isZh = uiLocale.toLowerCase().startsWith("zh");
+
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 640);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
+
+  // Reset expand/edit when switching to a different word
+  useEffect(() => {
+    setEditing(false);
+    setShowDicts(false);
+  }, [term]);
 
   const aiLoading = lookupLoading && lookupPhase === "ai";
   const fastLoading = lookupLoading && lookupPhase !== "ai";
@@ -92,120 +128,185 @@ export function InlineWordPopup({
     () => parseFrameworkNote(scrubInternalTerms(grammarNote)),
     [grammarNote]
   );
-  const hasFramework = Boolean(
-    parsed.coreFramework || parsed.branches.length > 0 || parsed.extraNote || parsed.rawFallback
+
+  // Resolve V3.5 entry class and structured fields
+  const entryClass = lookupMeta?.entry_class;
+  const schemaIcon = isValidSchemaIcon(lookupMeta?.schema_icon) ? lookupMeta.schema_icon : null;
+  const coreFramework = stripStrayPos(lookupMeta?.core_framework || parsed.coreFramework || "");
+  const branches = useMemo(() => {
+    const src =
+      lookupMeta?.branches && lookupMeta.branches.length > 0
+        ? lookupMeta.branches
+        : parsed.branches;
+    return src.map((b) => stripStrayPos(b)).filter(Boolean);
+  }, [lookupMeta?.branches, parsed.branches]);
+
+  const collocations = useMemo(() => {
+    if (lookupMeta?.collocations && lookupMeta.collocations.length > 0) {
+      return lookupMeta.collocations.map((c) => stripStrayPos(c)).filter(Boolean);
+    }
+    return [];
+  }, [lookupMeta?.collocations]);
+
+  const extraNote = stripStrayPos(lookupMeta?.extra_note || parsed.extraNote || "");
+  const rawFallback = stripStrayPos(parsed.rawFallback || "");
+  const otherHomonyms = lookupMeta?.other_homonyms ?? [];
+  const pronunciationNote = lookupMeta?.pronunciation_note
+    ? stripStrayPos(lookupMeta.pronunciation_note)
+    : "";
+  const autoAntonym = lookupMeta?.auto_antonym ? stripStrayPos(lookupMeta.auto_antonym) : "";
+  const falseFriendAlert = lookupMeta?.false_friend_alert
+    ? stripStrayPos(lookupMeta.false_friend_alert)
+    : "";
+
+  // Single-line Layer 1 gloss: zero POS, zero multi-line clutter
+  const cleanMeaning = useMemo(() => {
+    const raw = (meaning || lookupMeta?.context_meaning || "").trim();
+    if (!raw) return "";
+    return stripStrayPos(raw).split(/[\r\n]+/)[0].trim();
+  }, [meaning, lookupMeta?.context_meaning]);
+
+  // Class A leaves Notes intentionally empty without wasting vertical height
+  const isClassA = entryClass === "A";
+  const isClassD =
+    entryClass === "D" ||
+    otherHomonyms.length > 0 ||
+    Boolean(pronunciationNote || autoAntonym || falseFriendAlert);
+  const isClassC = entryClass === "C" || (!entryClass && (Boolean(coreFramework) || branches.length > 0));
+  const isSinglePlainNoteClass =
+    entryClass === "B" || entryClass === "E" || entryClass === "F" || entryClass === "L";
+  const showSchemaDiagram = (entryClass === "F" || entryClass === "L") && schemaIcon !== null;
+
+  const singlePlainNote = useMemo(() => {
+    const parts = [coreFramework, extraNote, rawFallback].filter(Boolean);
+    return parts.join(" ");
+  }, [coreFramework, extraNote, rawFallback]);
+
+  const hasLayer2Content = Boolean(
+    !isClassA &&
+      (showSchemaDiagram ||
+        coreFramework ||
+        branches.length > 0 ||
+        collocations.length > 0 ||
+        extraNote ||
+        rawFallback ||
+        otherHomonyms.length > 0 ||
+        pronunciationNote ||
+        autoAntonym ||
+        falseFriendAlert)
   );
 
-  // Full Layer-1 display (never truncates saved meanings; scrub legacy internal terms)
-  const cleanMeaning = scrubInternalTerms((meaning || "").trim());
+  // Desktop smart positioning (never covers current sentence line)
+  const desktopStyle: React.CSSProperties = useMemo(() => {
+    if (typeof window === "undefined" || isMobile) return {};
+    const width = expanded
+      ? Math.min(436, window.innerWidth - 32)
+      : Math.min(Math.max(324, cleanMeaning.length * 14 + 150), Math.min(420, window.innerWidth - 32));
+    const left = Math.min(Math.max(16, anchor.x - width / 2), window.innerWidth - width - 16);
+    const wordBottom = anchor.bottom ?? anchor.y + 26;
+    const neededBelow = expanded ? 340 : 108;
+    const spaceBelow = window.innerHeight - wordBottom - 84;
+    const placeAbove = spaceBelow < neededBelow && anchor.y > neededBelow + 48;
 
-  // Expanding to Layer 2 never auto-triggers AI — user clicks the explicit AI button on demand.
-  function handleExpand() {
-    setExpanded(true);
-  }
+    if (placeAbove) {
+      return {
+        left,
+        width: expanded ? width : undefined,
+        maxWidth: width,
+        bottom: Math.max(84, window.innerHeight - anchor.y + 10),
+      };
+    }
+    return {
+      left,
+      width: expanded ? width : undefined,
+      maxWidth: width,
+      top: Math.min(Math.max(64, wordBottom + 10), window.innerHeight - (expanded ? 360 : 124)),
+    };
+  }, [anchor.bottom, anchor.x, anchor.y, cleanMeaning.length, expanded, isMobile]);
 
-  // Dynamically size popup width to fit meanings horizontally without squishing
-  const isCompactPhrasePill = isPhrase && !expanded;
-  const estimatedWidth = expanded
-    ? Math.min(480, typeof window !== "undefined" ? window.innerWidth - 32 : 480)
-    : isCompactPhrasePill
-      ? Math.min(
-          Math.max(176, cleanMeaning.length * 15 + 96),
-          typeof window !== "undefined" ? Math.min(380, window.innerWidth - 32) : 360
-        )
-      : Math.min(
-          Math.max(280, cleanMeaning.length * 16 + 96),
-          typeof window !== "undefined" ? Math.min(440, window.innerWidth - 32) : 420
-        );
-  const leftPos =
-    typeof window !== "undefined"
-      ? Math.min(Math.max(16, anchor.x - estimatedWidth / 2), window.innerWidth - estimatedWidth - 16)
-      : anchor.x;
-  const wordBottom = anchor.bottom ?? anchor.y + 28;
-  const neededBelow = expanded ? 360 : 140;
-  // LingQ-exact phrase pill floats right ABOVE the dragged phrase unless near top edge
-  const placeAbove = isCompactPhrasePill
-    ? typeof window !== "undefined" && anchor.y > 116
-    : typeof window !== "undefined" &&
-      window.innerHeight - wordBottom - 76 < neededBelow &&
-      anchor.y > neededBelow + 56;
-  const posStyle: React.CSSProperties =
-    typeof window !== "undefined" && placeAbove
-      ? { left: leftPos, bottom: Math.max(80, window.innerHeight - anchor.y + 10) }
-      : {
-          left: leftPos,
-          top:
-            typeof window !== "undefined"
-              ? Math.min(Math.max(68, wordBottom + 10), window.innerHeight - (expanded ? 380 : 150))
-              : wordBottom + 10,
-        };
-
-  // LAYER 1 (LingQ-style dragged phrase capsule): [ + ]  translation / 2-bar skeleton  [ > ]
-  if (isCompactPhrasePill) {
-    const isSaved = status >= 1 && status <= 5;
-    return (
-      <div
-        style={{ ...posStyle, maxWidth: estimatedWidth }}
-        onClick={(e) => e.stopPropagation()}
-        className="ling-popup-enter fixed z-50 min-w-[208px] bg-white dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-xl shadow-[0_8px_28px_rgba(0,0,0,0.13)] border border-stone-200/90 dark:border-stone-700 px-3 py-2.5 flex items-center gap-3"
+  const statusButtons = (compact = false) => (
+    <div className="flex items-center justify-between gap-1">
+      <button
+        type="button"
+        onClick={() => onSaveStatus(-1)}
+        title={`${t.popupIgnore} (X)`}
+        className={`${
+          compact ? "w-7 h-7" : "w-8 h-8"
+        } rounded-full flex items-center justify-center cursor-pointer transition ${
+          status === -1
+            ? "bg-[var(--reader-ink)] text-[var(--reader-surface)]"
+            : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)]"
+        }`}
       >
-        <button
-          type="button"
-          onClick={() => onSaveStatus(isSaved ? 5 : 1)}
-          title={isSaved ? t.popupMarkKnownTitle : t.popupSaveLearning}
-          className={`w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer shrink-0 transition ${
-            isSaved
-              ? "bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-300"
-              : "bg-white hover:bg-stone-50 border-stone-300 text-slate-700 dark:bg-stone-800 dark:border-stone-600 dark:text-stone-200"
-          }`}
-        >
-          {isSaved ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-        </button>
+        <EyeOff className="w-3.5 h-3.5" />
+      </button>
 
-        <button
-          type="button"
-          onClick={handleExpand}
-          className="min-w-0 flex-1 text-left cursor-pointer"
-          title={x.popupExpandHint}
-        >
-          {(fastLoading || aiLoading) && !cleanMeaning ? (
-            <div className="flex flex-col gap-1.5 py-0.5">
-              <div className="h-2.5 w-24 rounded-full bg-stone-200/90 dark:bg-stone-700 animate-pulse" />
-              <div className="h-2 w-14 rounded-full bg-stone-200/70 dark:bg-stone-700/70 animate-pulse" />
-            </div>
-          ) : (
-            <div className="text-[14px] font-semibold leading-snug text-[#1f2937] dark:text-[#EAEAEA] whitespace-nowrap truncate">
-              {cleanMeaning || term}
-            </div>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleExpand}
-          title={t.popupMoreDetails}
-          className="w-6 h-6 rounded-full hover:bg-stone-100 dark:hover:bg-stone-800 text-slate-500 hover:text-slate-900 dark:text-stone-400 flex items-center justify-center cursor-pointer shrink-0 transition"
-        >
-          <ChevronRight className="w-4 h-4" />
-        </button>
+      <div className="flex items-center gap-1">
+        {([1, 2, 3, 4] as VocabStatus[]).map((lvl) => {
+          const active = status === lvl;
+          return (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => onSaveStatus(lvl)}
+              title={`${lvl}`}
+              className={`${
+                compact ? "w-7 h-7 text-[11px]" : "w-8 h-8 text-xs"
+              } rounded-full font-semibold tabular-nums cursor-pointer transition border ${
+                active
+                  ? "bg-[var(--reader-accent-soft)] border-[var(--reader-accent)] text-[var(--reader-ink)] font-bold"
+                  : "border-transparent text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)]"
+              }`}
+            >
+              {lvl}
+            </button>
+          );
+        })}
       </div>
-    );
-  }
 
-  // LAYER 1: Compact 2-row inline card for single words
+      <button
+        type="button"
+        onClick={() => onSaveStatus(5)}
+        title={`${t.popupMarkKnown} (K)`}
+        className={`${
+          compact ? "w-7 h-7" : "w-8 h-8"
+        } rounded-full flex items-center justify-center cursor-pointer transition ${
+          status === 5
+            ? "bg-[var(--reader-accent)] text-white"
+            : "text-[var(--reader-muted)] hover:bg-[var(--reader-accent-soft)] hover:text-[var(--reader-accent)]"
+        }`}
+      >
+        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+      </button>
+    </div>
+  );
+
+  // ============================================================================
+  // LAYER 1: Single-line capsule (zero sentence occlusion, MWE "+ 合并下词", no POS)
+  // ============================================================================
   if (!expanded) {
+    const mobileSheetClass = isMobile
+      ? "ling-sheet-enter fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 rounded-2xl border px-3.5 py-3 space-y-2.5"
+      : "ling-popup-enter fixed z-50 rounded-2xl border px-3 py-2 space-y-2";
+
     return (
       <div
-        style={{ ...posStyle, maxWidth: estimatedWidth }}
+        style={{
+          ...(isMobile ? {} : desktopStyle),
+          backgroundColor: "var(--reader-surface)",
+          color: "var(--reader-ink)",
+          borderColor: "var(--reader-border)",
+          boxShadow: "var(--reader-shadow)",
+        }}
         onClick={(e) => e.stopPropagation()}
-        className="ling-popup-enter fixed z-50 min-w-[272px] bg-[#FAF8F5] dark:bg-[#262626] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_10px_32px_rgba(0,0,0,0.16)] border border-stone-200/90 dark:border-stone-700 px-3.5 py-2.5 flex flex-col gap-2"
+        className={mobileSheetClass}
       >
-        {/* Row 1: Speaker + Horizontal Meaning (never competes with action buttons) */}
-        <div className="flex items-start gap-2.5">
+        {/* Row 1: Speaker + Single-line Short Meaning + Expand */}
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => onPlayWord(false)}
-            className="mt-0.5 w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
+            className="w-7 h-7 rounded-full bg-[var(--reader-surface-2)] hover:opacity-85 text-[var(--reader-ink)] flex items-center justify-center cursor-pointer shrink-0 transition"
             title={t.wordPronounce}
           >
             <Volume2 className="w-3.5 h-3.5" />
@@ -213,18 +314,18 @@ export function InlineWordPopup({
 
           <button
             type="button"
-            onClick={handleExpand}
-            className="min-w-0 flex-1 text-left cursor-pointer group pt-0.5"
+            onClick={() => setExpanded(true)}
+            className="min-w-0 flex-1 text-left cursor-pointer group"
             title={x.popupExpandHint}
           >
-            <div className="text-[14px] font-semibold leading-snug text-[#222222] dark:text-[#EAEAEA] whitespace-pre-wrap break-words group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
+            <div className="text-[14px] font-semibold leading-snug truncate group-hover:text-[var(--reader-accent)] transition">
               {fastLoading && !cleanMeaning ? (
-                <span className="inline-flex items-center gap-1.5 text-stone-400">
+                <span className="inline-flex items-center gap-1.5 text-[var(--reader-muted)] font-normal text-xs">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   {t.popupLookingUp}
                 </span>
               ) : aiLoading && !cleanMeaning ? (
-                <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                <span className="inline-flex items-center gap-1.5 text-[var(--reader-accent)] font-normal text-xs">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   {t.popupAiExplaining}
                 </span>
@@ -232,17 +333,40 @@ export function InlineWordPopup({
                 cleanMeaning || term
               )}
             </div>
-            {phonetic && (
-              <div className="text-[11px] font-mono text-stone-400 mt-0.5 leading-tight">
-                {phonetic}
-              </div>
-            )}
+          </button>
+
+          {canMergeNext && onMergeNextWord && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onMergeNextWord();
+              }}
+              title={
+                isZh
+                  ? `合并下词「${nextWordPreview || ""}」（也可 Shift+点击）`
+                  : `Merge next word "${nextWordPreview || ""}" (or Shift+Click)`
+              }
+              className="h-7 px-2 rounded-full border border-[var(--reader-border-strong)] hover:bg-[var(--reader-surface-2)] text-[11px] font-medium text-[var(--reader-muted)] hover:text-[var(--reader-ink)] inline-flex items-center gap-0.5 cursor-pointer shrink-0 transition"
+            >
+              <Plus className="w-3 h-3" />
+              <span>{isZh ? "合并下词" : "Merge"}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            title={t.popupMoreDetails}
+            className="w-7 h-7 rounded-full hover:bg-[var(--reader-surface-2)] text-[var(--reader-muted)] hover:text-[var(--reader-ink)] flex items-center justify-center cursor-pointer shrink-0 transition"
+          >
+            <ChevronDown className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Row 2: Clean Action Toolbar */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-200/70 dark:border-stone-700/60">
-          <div className="flex items-center gap-1.5">
+        {/* Row 2: Compact 1-4 / Known Familiarity Strip + AI trigger */}
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--reader-border)]">
+          <div className="flex items-center gap-1">
             {!isAiResult && (
               <button
                 type="button"
@@ -252,7 +376,7 @@ export function InlineWordPopup({
                 }}
                 disabled={aiLoading}
                 title={t.popupAiContext}
-                className="px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 cursor-pointer shrink-0 transition disabled:opacity-60"
+                className="h-7 px-2 rounded-full text-[11px] font-medium flex items-center gap-1 bg-[var(--reader-accent-soft)] text-[var(--reader-accent)] hover:opacity-85 cursor-pointer shrink-0 transition disabled:opacity-50"
               >
                 {aiLoading ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -262,18 +386,6 @@ export function InlineWordPopup({
                 <span>{x.popupAiShort}</span>
               </button>
             )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onSaveStatus(status === 0 ? 1 : 5)}
-              title={status === 0 ? t.popupSaveLearning : t.popupMarkKnownTitle}
-              className="w-7 h-7 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center justify-center text-[11px] font-bold cursor-pointer shrink-0 transition"
-            >
-              {status === 0 ? "1" : <Check className="w-3.5 h-3.5" />}
-            </button>
-
             {onAddToPocket && (
               <button
                 type="button"
@@ -281,339 +393,450 @@ export function InlineWordPopup({
                 title={inPocket ? x.popupPocketAdded : x.popupPocketAdd}
                 className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition ${
                   inPocket
-                    ? "bg-emerald-600 text-white"
-                    : "bg-stone-100 hover:bg-emerald-50 text-stone-500 hover:text-emerald-700 dark:bg-stone-800 dark:text-stone-400 dark:hover:text-emerald-300"
+                    ? "bg-[var(--reader-accent)] text-white"
+                    : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)]"
                 }`}
               >
-                {inPocket ? <BookmarkCheck className="w-3.5 h-3.5" /> : <BookmarkPlus className="w-3.5 h-3.5" />}
+                {inPocket ? (
+                  <BookmarkCheck className="w-3.5 h-3.5" />
+                ) : (
+                  <BookmarkPlus className="w-3.5 h-3.5" />
+                )}
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => onSaveStatus(-1)}
-              title={t.popupIgnore}
-              className="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 dark:bg-stone-800 dark:text-stone-400 dark:hover:text-stone-200 flex items-center justify-center cursor-pointer shrink-0 transition"
-            >
-              <EyeOff className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExpand}
-              title={hasFramework ? t.popupMoreDetailsHint : t.popupMoreDetails}
-              className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-0.5 cursor-pointer shrink-0 transition ${
-                hasFramework
-                  ? "bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300"
-                  : "text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800"
-              }`}
-            >
-              {hasFramework && <span>{x.popupCoreShort}</span>}
-              <ChevronDown className="w-3.5 h-3.5" />
-            </button>
           </div>
+
+          <div className="flex-1 max-w-[216px]">{statusButtons(true)}</div>
         </div>
       </div>
     );
   }
 
-  // LAYER 2: Core Concept Framework + Natural Branches + Fast Dictionaries
+  // ============================================================================
+  // LAYER 2: V3.5 8-Class Expandable Card (A / B / C / D / E / F / L)
+  // ============================================================================
+  const layer2ContainerClass = isMobile
+    ? "ling-sheet-enter fixed inset-x-0 bottom-0 z-50 max-h-[76dvh] rounded-t-3xl border-t pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden"
+    : "ling-popup-enter fixed z-50 max-h-[68dvh] rounded-2xl border flex flex-col overflow-hidden";
+
   return (
-    <div
-      style={{ ...posStyle, width: estimatedWidth }}
-      onClick={(e) => e.stopPropagation()}
-      className="fixed z-50 max-h-[68vh] bg-[#FAF8F5] dark:bg-[#242424] text-[#222222] dark:text-[#E5E5E5] rounded-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)] border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden"
-    >
-      {/* Header: Term + Layer 1 meaning + Pronunciation */}
-      <div className="px-4 py-3 border-b border-stone-200/70 dark:border-stone-700/70 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-2">
-            <span className="font-bold text-[15px] text-[#222222] dark:text-[#F0F0F0] truncate">
-              {term}
-            </span>
-            {phonetic && (
-              <span className="text-[11px] font-mono text-stone-400 truncate">{phonetic}</span>
-            )}
-          </div>
-          {!editing ? (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="mt-0.5 text-left text-[13px] font-semibold text-emerald-800 dark:text-emerald-300 hover:underline cursor-pointer"
-              title={t.popupClickEdit}
-            >
-              {cleanMeaning || t.popupAddMeaning}
-            </button>
-          ) : (
-            <input
-              type="text"
-              autoFocus
-              value={meaning}
-              onChange={(e) => onMeaningChange(e.target.value)}
-              onBlur={() => setEditing(false)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") setEditing(false);
-              }}
-              placeholder={t.meaningPlaceholder}
-              className="mt-1 w-full rounded-lg bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 px-2 py-1 text-xs font-semibold text-[#222222] dark:text-[#EAEAEA] focus:outline-none focus:border-emerald-500"
-            />
-          )}
-        </div>
-
-        <div className="flex items-center gap-1 text-stone-500 shrink-0">
-          <button
-            type="button"
-            onClick={() => onPlayWord(false)}
-            className="p-1.5 rounded-full hover:bg-stone-200/70 dark:hover:bg-stone-700 cursor-pointer"
-            title={t.wordPronounce}
-          >
-            <Volume2 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onPlayWord(true)}
-            className="px-1.5 py-0.5 rounded-md bg-stone-200/70 dark:bg-stone-800 text-[10px] font-bold cursor-pointer"
-            title={x.popupSlowAudio}
-          >
-            0.7x
-          </button>
-          <button
-            type="button"
-            onClick={() => setExpanded(false)}
-            className="p-1 rounded-full hover:bg-stone-200/70 dark:hover:bg-stone-700 cursor-pointer"
-            title={t.popupCollapse}
-          >
-            <ChevronUp className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-full hover:bg-stone-200/70 dark:hover:bg-stone-700 cursor-pointer"
-            title={t.popupClose}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Body: AI Layer-2 Framework + Fast Dictionaries */}
-      <div className="flex-1 overflow-y-auto ling-scroll p-4 space-y-3">
-        {aiLoading && !hasFramework && (
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/40 px-3.5 py-3 text-[12px] font-medium text-emerald-800 dark:text-emerald-300">
-            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-            <span>{t.popupAiWorking}</span>
+    <>
+      {isMobile && (
+        <div
+          onClick={onClose}
+          className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px]"
+        />
+      )}
+      <div
+        style={{
+          ...(isMobile ? {} : desktopStyle),
+          backgroundColor: "var(--reader-surface)",
+          color: "var(--reader-ink)",
+          borderColor: "var(--reader-border)",
+          boxShadow: "var(--reader-shadow)",
+        }}
+        onClick={(e) => e.stopPropagation()}
+        className={layer2ContainerClass}
+      >
+        {isMobile && (
+          <div className="flex justify-center pt-2 pb-0.5 shrink-0">
+            <span className="w-9 h-1 rounded-full bg-[var(--reader-border-strong)]" />
           </div>
         )}
 
-        {parsed.coreFramework ? (
-          <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3.5 py-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700/90 dark:text-amber-400 mb-1">
-              {x.popupCoreTitle}
-            </div>
-            <p className="text-[13px] leading-relaxed font-medium text-[#222222] dark:text-[#EAEAEA]">
-              {parsed.coreFramework}
-            </p>
-          </div>
-        ) : null}
-
-        {parsed.branches.length > 0 ? (
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {x.popupExtensionsTitle}
-            </div>
-            <ul className="space-y-1">
-              {parsed.branches.map((br, idx) => {
-                const active = isCurrentContextBranch(br);
-                return (
-                  <li
-                    key={idx}
-                    className={`rounded-lg px-2.5 py-1.5 text-[12.5px] leading-snug flex items-start gap-2 ${
-                      active
-                        ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-semibold border border-emerald-200/80 dark:border-emerald-800/50"
-                        : "text-stone-700 dark:text-stone-300"
-                    }`}
-                  >
-                    <span
-                      className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
-                        active ? "bg-emerald-600 dark:bg-emerald-400" : "bg-stone-300 dark:bg-stone-600"
-                      }`}
-                    />
-                    <span>{br}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : null}
-
-        {parsed.extraNote ? (
-          <div className="rounded-lg bg-stone-100/80 dark:bg-stone-800/60 px-3 py-2 text-[12px] text-stone-600 dark:text-stone-300 leading-relaxed">
-            {parsed.extraNote}
-          </div>
-        ) : null}
-
-        {parsed.rawFallback ? (
-          <div className="rounded-xl bg-stone-100/80 dark:bg-stone-800/60 px-3 py-2 text-[12px] text-stone-700 dark:text-stone-300 whitespace-pre-wrap leading-relaxed">
-            {parsed.rawFallback}
-          </div>
-        ) : null}
-
-        {!hasFramework && !aiLoading && (
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-stone-100/70 dark:bg-stone-800/50 px-3 py-2.5">
-            <span className="text-[12px] text-stone-500 dark:text-stone-400">
-              {isAiResult ? t.popupAiDoneDirect : t.popupDictReadyHint}
-            </span>
-            <button
-              type="button"
-              onClick={onRunAiLookup}
-              disabled={aiLoading}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold cursor-pointer shrink-0 transition disabled:opacity-60"
-            >
-              {aiLoading ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <Sparkles className="w-3 h-3" />
+        {/* Header: Term + Phonetic + Single-line Meaning + Controls */}
+        <div className="px-4 py-3 border-b border-[var(--reader-border)] flex items-start justify-between gap-2 shrink-0">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <span className="font-bold text-[16px] tracking-tight break-words">{term}</span>
+              {phonetic && (
+                <span className="text-[11.5px] font-mono text-[var(--reader-muted)]">
+                  {phonetic}
+                </span>
               )}
-              {t.aiExplain}
-            </button>
-          </div>
-        )}
-
-        {hasFramework && (
-          <div className="flex items-center justify-between pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                const next = window.prompt(t.popupEditNotePrompt, grammarNote);
-                if (next !== null) onNoteChange(next);
-              }}
-              className="text-[11px] text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
-            >
-              {t.popupEditNote}
-            </button>
-            <button
-              type="button"
-              onClick={onRunAiLookup}
-              disabled={aiLoading}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer disabled:opacity-60"
-            >
-              {aiLoading ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <Sparkles className="w-3 h-3" />
+              {isPhrase && (
+                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-[var(--reader-surface-2)] text-[var(--reader-muted)]">
+                  {isZh ? "短语" : "Phrase"}
+                </span>
               )}
-              {t.popupRefreshAi}
-            </button>
-          </div>
-        )}
+            </div>
 
-        {/* Fast free-dictionary entries (default fast path) */}
-        <div className="pt-2.5 border-t border-stone-200/70 dark:border-stone-700/60 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {t.popupBaseDictionary}
-            </span>
-            {onRefreshDictionary && (
+            {!editing ? (
               <button
                 type="button"
-                onClick={onRefreshDictionary}
-                disabled={lookupLoading}
-                className="text-[11px] text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer disabled:opacity-50"
+                onClick={() => setEditing(true)}
+                className="mt-1 text-left text-[13.5px] font-semibold text-[var(--reader-accent)] hover:underline cursor-pointer"
+                title={t.popupClickEdit}
               >
-                {fastLoading ? t.popupSearching : t.popupRefreshDictionary}
+                {cleanMeaning || t.popupAddMeaning}
               </button>
+            ) : (
+              <input
+                type="text"
+                autoFocus
+                value={meaning}
+                onChange={(e) => onMeaningChange(e.target.value)}
+                onBlur={() => setEditing(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") setEditing(false);
+                }}
+                placeholder={t.meaningPlaceholder}
+                className="mt-1 w-full rounded-lg bg-[var(--reader-surface-2)] border border-[var(--reader-border-strong)] px-2.5 py-1 text-xs font-medium text-[var(--reader-ink)] focus:outline-none"
+              />
             )}
           </div>
-          {dictionaries.length > 0 ? (
-            <div className="space-y-2.5">
-              {dictionaries.map((dict) => (
-                <div
-                  key={dict.source}
-                  className="rounded-xl bg-white/80 dark:bg-stone-800/70 border border-stone-200/80 dark:border-stone-700 p-2.5 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                      {dict.label}
-                    </span>
-                    {dict.phonetic && (
-                      <span className="text-[10px] font-mono text-stone-400">{dict.phonetic}</span>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    {dict.entries.slice(0, 4).map((entry, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => onMeaningChange(entry)}
-                        title={t.popupUseDictionary}
-                        className="w-full text-left rounded-lg px-2 py-1 text-[12px] leading-snug text-stone-700 dark:text-stone-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:text-emerald-900 dark:hover:text-emerald-200 transition cursor-pointer"
-                      >
-                        {entry}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
+
+          <div className="flex items-center gap-1 text-[var(--reader-muted)] shrink-0">
+            <button
+              type="button"
+              onClick={() => onPlayWord(false)}
+              className="w-7 h-7 rounded-full hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)] flex items-center justify-center cursor-pointer transition"
+              title={t.wordPronounce}
+            >
+              <Volume2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onPlayWord(true)}
+              className="h-6 px-1.5 rounded-md bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)] text-[10px] font-mono font-semibold cursor-pointer transition"
+              title={isZh ? "0.85x 慢速发音" : "0.85x slow pronunciation"}
+            >
+              0.85x
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="w-7 h-7 rounded-full hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)] flex items-center justify-center cursor-pointer transition"
+              title={t.popupCollapse}
+            >
+              <ChevronUp className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-7 h-7 rounded-full hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)] flex items-center justify-center cursor-pointer transition"
+              title={t.popupClose}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body: Class-specific V3.5 Layer 2 Content (Class A stays cleanly empty) */}
+        <div className="flex-1 overflow-y-auto ling-scroll px-4 py-3 space-y-3">
+          {/* Quick Merge Next Word row if available */}
+          {canMergeNext && onMergeNextWord && (
+            <button
+              type="button"
+              onClick={onMergeNextWord}
+              className="w-full py-1.5 px-3 rounded-xl border border-dashed border-[var(--reader-border-strong)] hover:bg-[var(--reader-surface-2)] text-xs text-[var(--reader-muted)] hover:text-[var(--reader-ink)] flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>
+                {isZh
+                  ? `向右合并「${nextWordPreview || ""}」组成短语`
+                  : `Merge "${nextWordPreview || ""}" into phrase`}
+              </span>
+            </button>
+          )}
+
+          {aiLoading && !hasLayer2Content && (
+            <div className="flex items-center gap-2 rounded-xl bg-[var(--reader-accent-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--reader-accent)]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>{t.popupAiWorking}</span>
             </div>
-          ) : (
-            <div className="text-[11.5px] text-stone-400 dark:text-stone-500">
-              {fastLoading ? t.popupSearching : t.popupNoDictionary}
+          )}
+
+          {/* F / L Class: Spatial Image Schema SVG at top */}
+          {showSchemaDiagram && schemaIcon && (
+            <div className="rounded-xl bg-[var(--reader-surface-2)]/75 border border-[var(--reader-border)] py-3 px-4 flex flex-col items-center justify-center gap-1">
+              <SchemaDiagram
+                icon={schemaIcon}
+                className="text-[var(--reader-ink)] opacity-85"
+                label={schemaIcon}
+              />
+            </div>
+          )}
+
+          {/* Class D: Unrelated homographs split with ① / ② + heteronym / auto-antonym / false-friend alerts */}
+          {isClassD && !isClassA && (
+            <div className="space-y-2.5">
+              {otherHomonyms.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="rounded-xl bg-[var(--reader-accent-soft)] border border-[var(--reader-accent)]/25 px-3 py-2 text-[12.5px] leading-snug flex items-start gap-2">
+                    <span className="font-bold text-[var(--reader-accent)] shrink-0">①</span>
+                    <div className="min-w-0 flex-1">
+                      <span className="font-semibold">{cleanMeaning || term}</span>
+                      <span className="ml-1.5 text-[10.5px] text-[var(--reader-accent)] font-medium">
+                        {isZh ? "当前语境" : "this context"}
+                      </span>
+                    </div>
+                  </div>
+                  {otherHomonyms.slice(0, 4).map((h, idx) => (
+                    <div
+                      key={`${h.lemma}-${idx}`}
+                      className="rounded-xl bg-[var(--reader-surface-2)]/65 px-3 py-2 text-[12.5px] leading-snug flex items-start gap-2 text-[var(--reader-muted)]"
+                    >
+                      <span className="font-bold shrink-0">
+                        {CIRCLED_NUMS[idx + 1] ?? `${idx + 2}.`}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-[var(--reader-ink)] font-medium">
+                          {stripStrayPos(h.brief_meaning)}
+                        </span>
+                        {h.phonetic && (
+                          <span className="ml-1.5 font-mono text-[11px] opacity-80">
+                            {h.phonetic}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(pronunciationNote || autoAntonym || falseFriendAlert) && (
+                <div className="rounded-xl bg-[var(--reader-surface-2)]/80 border border-[var(--reader-border)] px-3 py-2 space-y-1 text-[12px] leading-relaxed">
+                  {pronunciationNote && (
+                    <p>
+                      <span className="font-semibold text-[var(--reader-ink)]">
+                        {isZh ? "异音提醒：" : "Pronunciation: "}
+                      </span>
+                      <span className="text-[var(--reader-muted)]">{pronunciationNote}</span>
+                    </p>
+                  )}
+                  {autoAntonym && (
+                    <p>
+                      <span className="font-semibold text-[var(--reader-ink)]">
+                        {isZh ? "自反义提醒：" : "Contranym: "}
+                      </span>
+                      <span className="text-[var(--reader-muted)]">{autoAntonym}</span>
+                    </p>
+                  )}
+                  {falseFriendAlert && (
+                    <p className="font-medium text-[var(--reader-ink)]">{falseFriendAlert}</p>
+                  )}
+                </div>
+              )}
+
+              {singlePlainNote && !otherHomonyms.length && (
+                <p className="text-[13px] leading-relaxed text-[var(--reader-ink)]">
+                  {singlePlainNote}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Class B / E / F / L: Single plain-language paragraph */}
+          {isSinglePlainNoteClass && !isClassD && singlePlainNote && (
+            <div className="rounded-xl bg-[var(--reader-surface-2)]/65 px-3.5 py-2.5">
+              <p className="text-[13px] leading-relaxed text-[var(--reader-ink)]">
+                {singlePlainNote}
+              </p>
+            </div>
+          )}
+
+          {/* Class C (and legacy structured notes): 3-part layout */}
+          {isClassC && !isClassD && !isSinglePlainNoteClass && !isClassA && (
+            <div className="space-y-3">
+              {/* Part 1: Core mental image */}
+              {coreFramework && (
+                <div className="rounded-xl bg-[var(--reader-surface-2)]/75 border border-[var(--reader-border)] px-3.5 py-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--reader-muted)] mb-1">
+                    {isZh ? "核心画面" : "Core Image"}
+                  </div>
+                  <p className="text-[13px] leading-relaxed font-medium text-[var(--reader-ink)]">
+                    {coreFramework}
+                  </p>
+                </div>
+              )}
+
+              {/* Part 2: 2-4 common extensions with current-context marker */}
+              {branches.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--reader-muted)]">
+                    {isZh ? "常见延伸" : "Extensions"}
+                  </div>
+                  <ul className="space-y-1">
+                    {branches.slice(0, 4).map((br, idx) => {
+                      const active = isCurrentContextBranch(br);
+                      const cleanBranch = stripContextBadge(br);
+                      return (
+                        <li
+                          key={idx}
+                          className={`rounded-xl px-2.5 py-1.5 text-[12.5px] leading-snug flex items-start gap-2 ${
+                            active
+                              ? "bg-[var(--reader-accent-soft)] text-[var(--reader-ink)] font-medium border border-[var(--reader-accent)]/25"
+                              : "text-[var(--reader-muted)]"
+                          }`}
+                        >
+                          <span
+                            className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                              active ? "bg-[var(--reader-accent)]" : "bg-[var(--reader-border-strong)]"
+                            }`}
+                          />
+                          <span className="flex-1">{cleanBranch}</span>
+                          {active && (
+                            <span className="shrink-0 text-[10px] font-semibold text-[var(--reader-accent)] mt-0.5">
+                              {isZh ? "当前" : "Here"}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              {/* Part 3: Optional common collocations */}
+              {(collocations.length > 0 || extraNote) && (
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--reader-muted)]">
+                    {isZh ? "常用连用" : "Common Pairings"}
+                  </div>
+                  {collocations.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {collocations.map((col, idx) => (
+                        <span
+                          key={idx}
+                          className="px-2.5 py-1 rounded-lg bg-[var(--reader-surface-2)] text-[12px] text-[var(--reader-ink)]"
+                        >
+                          {col}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[12px] leading-relaxed text-[var(--reader-muted)]">
+                      {extraNote}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Plain fallback for unstructured non-A notes */}
+          {!isClassA && !isClassC && !isClassD && !isSinglePlainNoteClass && rawFallback && (
+            <div className="rounded-xl bg-[var(--reader-surface-2)]/65 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[var(--reader-ink)] whitespace-pre-wrap">
+              {rawFallback}
+            </div>
+          )}
+
+          {/* On-demand AI CTA (never occupies empty space for Class A that already got AI) */}
+          {!hasLayer2Content && !aiLoading && !(isClassA && isAiResult) && (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--reader-surface-2)]/65 px-3 py-2">
+              <span className="text-[12px] text-[var(--reader-muted)]">
+                {isZh ? "需要结合语境展开说明？" : "Need a contextual breakdown?"}
+              </span>
+              <button
+                type="button"
+                onClick={onRunAiLookup}
+                disabled={aiLoading}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--reader-ink)] text-[var(--reader-surface)] text-[11px] font-semibold cursor-pointer shrink-0 transition hover:opacity-90 disabled:opacity-50"
+              >
+                <Sparkles className="w-3 h-3" />
+                {t.aiExplain}
+              </button>
+            </div>
+          )}
+
+          {/* Subtle Note Edit & Refresh AI row */}
+          {hasLayer2Content && (
+            <div className="flex items-center justify-between pt-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = window.prompt(t.popupEditNotePrompt, grammarNote);
+                  if (next !== null) onNoteChange(next);
+                }}
+                className="text-[var(--reader-muted)] hover:text-[var(--reader-ink)] cursor-pointer transition"
+              >
+                {t.popupEditNote}
+              </button>
+              <button
+                type="button"
+                onClick={onRunAiLookup}
+                disabled={aiLoading}
+                className="inline-flex items-center gap-1 font-medium text-[var(--reader-accent)] hover:underline cursor-pointer disabled:opacity-50"
+              >
+                {aiLoading ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3 h-3" />
+                )}
+                {t.popupRefreshAi}
+              </button>
+            </div>
+          )}
+
+          {/* Collapsible Base Dictionary Alternatives (POS-scrubbed) */}
+          {dictionaries.length > 0 && (
+            <div className="pt-2 border-t border-[var(--reader-border)]">
+              <button
+                type="button"
+                onClick={() => setShowDicts((v) => !v)}
+                className="w-full flex items-center justify-between text-[11px] font-medium text-[var(--reader-muted)] hover:text-[var(--reader-ink)] cursor-pointer transition"
+              >
+                <span>{t.popupBaseDictionary}</span>
+                <span className="inline-flex items-center gap-1">
+                  {onRefreshDictionary && showDicts && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRefreshDictionary();
+                      }}
+                      className="underline mr-1"
+                    >
+                      {fastLoading ? t.popupSearching : t.popupRefreshDictionary}
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${showDicts ? "rotate-180" : ""}`}
+                  />
+                </span>
+              </button>
+
+              {showDicts && (
+                <div className="mt-2 space-y-2">
+                  {dictionaries.map((dict) => (
+                    <div
+                      key={dict.source}
+                      className="rounded-xl bg-[var(--reader-surface-2)]/55 border border-[var(--reader-border)] p-2.5 space-y-1"
+                    >
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--reader-muted)]">
+                        {dict.label}
+                      </div>
+                      <div className="space-y-0.5">
+                        {dict.entries.slice(0, 4).map((entry, idx) => {
+                          const scrubbed = cleanFreeDictMeaning(entry) || stripStrayPos(entry);
+                          if (!scrubbed) return null;
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => onMeaningChange(scrubbed)}
+                              className="w-full text-left rounded-lg px-2 py-1 text-[12px] leading-snug hover:bg-[var(--reader-accent-soft)] transition cursor-pointer"
+                            >
+                              {scrubbed}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
-      </div>
 
-      {/* Footer: Status selector (Ignore / 1-4 / Known) */}
-      <div className="px-4 py-2.5 border-t border-stone-200/70 dark:border-stone-700/70 flex items-center justify-between bg-stone-50/70 dark:bg-[#1E1E1E]">
-        <button
-          type="button"
-          onClick={() => onSaveStatus(-1)}
-          title={t.popupIgnore}
-          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${
-            status === -1
-              ? "bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900"
-              : "text-stone-400 hover:bg-stone-200/70 dark:hover:bg-stone-800"
-          }`}
-        >
-          <EyeOff className="w-3.5 h-3.5" />
-        </button>
-        {([1, 2, 3, 4] as VocabStatus[]).map((lvl) => {
-          const activeClass =
-            lvl === 1
-              ? "border-2 border-[#4db372] bg-[#b6e3c6] text-[#10381e]"
-              : lvl === 2
-              ? "border-2 border-[#68be84] bg-[#d3f0dd] text-[#154526]"
-              : lvl === 3
-              ? "border-2 border-[#8fd1a5] bg-[#e8f7ed] text-[#1c4e2e]"
-              : "border-2 border-dashed border-[#68be84] bg-[#f4fbf6] text-[#1c4e2e]";
-          return (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => onSaveStatus(lvl)}
-              className={`w-8 h-8 rounded-full text-xs font-bold cursor-pointer transition ${
-                status === lvl
-                  ? activeClass
-                  : "text-stone-600 dark:text-stone-300 hover:bg-stone-200/70 dark:hover:bg-stone-800"
-              }`}
-            >
-              {lvl}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => onSaveStatus(5)}
-          title={t.popupMarkKnown}
-          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${
-            status === 5
-              ? "bg-emerald-600 text-white"
-              : "text-stone-600 dark:text-stone-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50"
-          }`}
-        >
-          <Check className="w-4 h-4 stroke-[2.5]" />
-        </button>
+        {/* Footer: 1 / 2 / 3 / 4 / ✓ Familiarity Grading */}
+        <div className="px-4 py-2.5 border-t border-[var(--reader-border)] bg-[var(--reader-surface-2)]/40 shrink-0">
+          {statusButtons(false)}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

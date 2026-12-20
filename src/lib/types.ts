@@ -69,6 +69,9 @@ export interface VocabItem {
   context_sentence: string;
   next_review_at?: string | null;
   updated_at?: string;
+  /** Anti-misclick implicit known marker (dwell >= 4000ms on page) */
+  is_implicit_known?: boolean;
+  implicit_known_at?: string | null;
 }
 
 export type LevelName =
@@ -163,7 +166,21 @@ export type WordType = "monosemous" | "polysemous" | "homonymous";
 export interface HomonymHint {
   lemma: string;
   brief_meaning: string;
+  phonetic?: string;
+  is_current?: boolean;
 }
+
+export type SchemaIconName =
+  | "to_goal"
+  | "from_source"
+  | "through_path"
+  | "over_arc"
+  | "drive_force"
+  | "inside_container"
+  | "on_surface"
+  | "under_below"
+  | "between_link"
+  | "exchange_swap";
 
 export interface LookupResult {
   term: string;
@@ -174,16 +191,24 @@ export interface LookupResult {
   context_meaning?: string;
   /** V3.0 lexical type of the term */
   word_type?: WordType;
-  /** V3.4 entry class: A plain, B technical, C polysemous, D homograph/false-friend, E phrase, F function word, L light verb */
+  /** V3.5 entry class: A plain, B technical/single-note, C polysemous, D homograph/false-friend, E phrase, F function word, L light verb */
   entry_class?: "A" | "B" | "C" | "D" | "E" | "F" | "L";
-  /** Only for homonymous words: unrelated homographs outside the current context sense */
+  /** V3.5 spatial image schema icon for F/L function words and light verbs */
+  schema_icon?: SchemaIconName | null;
+  /** Only for homonymous words (Class D): unrelated homographs outside the current context sense */
   other_homonyms?: HomonymHint[];
+  /** Heteronym pronunciation difference reminder (Class D) */
+  pronunciation_note?: string | null;
+  /** Auto-antonym / contranym reminder (Class D) */
+  auto_antonym?: string | null;
   /** Only when a cross-language false-friend risk exists: <= 8 chars hint, else null */
   false_friend_alert?: string | null;
   /** Layer 2: 1-sentence core mental image / underlying action (omitted for simple words) */
   core_framework?: string;
   /** Layer 2: 2-4 natural sense branches radiating from core_framework */
   branches?: string[];
+  /** Optional common collocations (Class C) */
+  collocations?: string[];
   /** Optional brief collocation or false-friend reminder */
   extra_note?: string;
   /** Spanish -> English lookups silently fell back to Chinese because of unknown English content words */

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { getDistinctCoverImage, handleCoverImageError, resolveLessonMeta } from "@/lib/coverHelper";
+import { detectImportedLanguageHint } from "@/lib/readingLogic";
 import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
 import { ImportLessonModal } from "@/components/library/ImportLessonModal";
 import { ImportedShelf } from "@/components/library/ImportedShelf";
@@ -132,6 +133,7 @@ export default function LibraryView({
   const [todayProgress, setTodayProgress] = useState<TodayProgressRecord | null>(null);
   const [todayReviewOpen, setTodayReviewOpen] = useState(false);
   const [pocketModalOpen, setPocketModalOpen] = useState(false);
+  const [importLangToast, setImportLangToast] = useState<string | null>(null);
 
   const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
   const pinStorageKey = `lektio_pinned_shelves_${profile.id}_${profile.active_target_lang}`;
@@ -442,16 +444,26 @@ export default function LibraryView({
 
   const [lastOpenedMap, setLastOpenedMap] = useState<Record<string, number>>({});
   useEffect(() => {
-    const refreshOpened = () => setLastOpenedMap(getLastOpenedMap(profile.id));
+    const refreshOpened = () => {
+      setLastOpenedMap(getLastOpenedMap(profile.id));
+      setContinuePage(0);
+    };
     refreshOpened();
     if (typeof window === "undefined") return;
     const onVisibility = () => {
       if (document.visibilityState === "visible") refreshOpened();
     };
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key.startsWith("lektio_lesson_opened_at_v1_")) refreshOpened();
+    };
     window.addEventListener("focus", refreshOpened);
+    window.addEventListener("pageshow", refreshOpened);
+    window.addEventListener("storage", onStorage);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("focus", refreshOpened);
+      window.removeEventListener("pageshow", refreshOpened);
+      window.removeEventListener("storage", onStorage);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [profile.id, lessons]);
@@ -545,19 +557,37 @@ export default function LibraryView({
   }
 
   async function handleCreateLesson(title: string, content: string, sourceUrl?: string) {
+    const detected = detectImportedLanguageHint(content, profile.active_target_lang);
+    const targetLang = detected || profile.active_target_lang;
+    const switched = targetLang !== profile.active_target_lang;
+    if (switched) {
+      await handleSelectOrAddTargetLang(targetLang);
+    }
     const lesson = await createLesson({
       userId: profile.id,
-      languageCode: profile.active_target_lang,
+      languageCode: targetLang,
       title,
       content,
       sourceUrl,
     });
-    setLessons((prev) => [lesson, ...prev]);
+    setLessons((prev) => (switched ? [lesson] : [lesson, ...prev]));
+    if (switched && typeof window !== "undefined") {
+      const langName = getLanguageConfig(targetLang).nativeName;
+      setImportLangToast(
+        isZh ? `已自动切换当前学习语种为 ${langName}` : `Switched active language to ${langName}`
+      );
+      window.setTimeout(() => setImportLangToast(null), 4000);
+    }
     router.push(`/lessons/${lesson.id}`);
   }
 
   async function handleEpubCourseSubmit(course: CourseRecord) {
-    const saved = saveUserCourse(profile.id, course);
+    const targetLang = course.language_code || profile.active_target_lang;
+    const switched = targetLang !== profile.active_target_lang;
+    if (switched) {
+      await handleSelectOrAddTargetLang(targetLang);
+    }
+    const saved = saveUserCourse(profile.id, { ...course, language_code: targetLang });
     setSavedCourses((prev) => [saved, ...prev.filter((c) => c.slug !== saved.slug)]);
     const ch1 = await openOrCreateCourseChapter({
       userId: profile.id,
@@ -565,21 +595,42 @@ export default function LibraryView({
       chapterNum: saved.chapters[0]?.num || "01",
     });
     setLessons((prev) => [ch1, ...prev.filter((l) => l.id !== ch1.id)]);
+    if (switched && typeof window !== "undefined") {
+      const langName = getLanguageConfig(targetLang).nativeName;
+      setImportLangToast(
+        isZh ? `已自动切换当前学习语种为 ${langName}` : `Switched active language to ${langName}`
+      );
+      window.setTimeout(() => setImportLangToast(null), 4000);
+    }
     router.push(`/lessons/${ch1.id}`);
   }
 
   async function handleBulkCreateLessons(items: { title: string; content: string }[]) {
+    const sampleText = items.map((it) => it.content.slice(0, 300)).join("\n");
+    const detected = detectImportedLanguageHint(sampleText, profile.active_target_lang);
+    const targetLang = detected || profile.active_target_lang;
+    const switched = targetLang !== profile.active_target_lang;
+    if (switched) {
+      await handleSelectOrAddTargetLang(targetLang);
+    }
     const created: Lesson[] = [];
     for (const item of items) {
       const l = await createLesson({
         userId: profile.id,
-        languageCode: profile.active_target_lang,
+        languageCode: targetLang,
         title: item.title,
         content: item.content,
       });
       created.push(l);
     }
-    setLessons((prev) => [...created.reverse(), ...prev]);
+    setLessons((prev) => (switched ? created.reverse() : [...created.reverse(), ...prev]));
+    if (switched && typeof window !== "undefined") {
+      const langName = getLanguageConfig(targetLang).nativeName;
+      setImportLangToast(
+        isZh ? `已自动切换当前学习语种为 ${langName}` : `Switched active language to ${langName}`
+      );
+      window.setTimeout(() => setImportLangToast(null), 4000);
+    }
   }
 
   async function handleAddStarterStory(title: string, content: string, sourceUrl?: string) {
@@ -830,8 +881,28 @@ export default function LibraryView({
     { id: "imported", label: t.chipImported },
   ] as const;
 
-  const featuredLesson = filteredLessons[0];
-  const secondaryAll = filteredLessons.slice(1);
+  // Continue Studying shelf: never hide actually-opened lessons behind the discovery level slider
+  const continueLessons = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const matched = lessons.filter((l) => {
+      if (q && !l.title.toLowerCase().includes(q) && !l.content.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+    const openedFirst = matched.sort((a, b) => {
+      const aOpened = lastOpenedMap[a.id] ?? 0;
+      const bOpened = lastOpenedMap[b.id] ?? 0;
+      if (bOpened !== aOpened) return bOpened - aOpened;
+      return (b.created_at || "").localeCompare(a.created_at || "");
+    });
+    // Prefer lessons that were actually opened; fall back to level-filtered discovery list
+    const hasOpened = openedFirst.some((l) => (lastOpenedMap[l.id] ?? 0) > 0);
+    return hasOpened ? openedFirst : filteredLessons;
+  }, [lessons, searchQuery, lastOpenedMap, filteredLessons]);
+
+  const featuredLesson = continueLessons[0];
+  const secondaryAll = continueLessons.slice(1);
   const secondarySlice = secondaryAll.slice(continuePage * 4, continuePage * 4 + 4);
   const maxContinuePage = Math.max(0, Math.ceil(secondaryAll.length / 4) - 1);
 
@@ -842,7 +913,7 @@ export default function LibraryView({
         profile={profile}
         t={t}
         activeNav={activeNav}
-        recentLessons={filteredLessons}
+        recentLessons={continueLessons}
         onSelectNav={(nav) => {
           setActiveNav(nav);
           if (nav === "library") {
@@ -1714,12 +1785,33 @@ export default function LibraryView({
             courses,
             onProgress,
           });
-          setSavedCourses(listSavedCourses(profile.id, profile.active_target_lang));
-          const refreshed = await listLessons(profile.id, profile.active_target_lang);
+          const importedLang = courses[0]?.language_code;
+          const targetLang =
+            importedLang && importedLang !== profile.active_target_lang
+              ? importedLang
+              : profile.active_target_lang;
+          if (targetLang !== profile.active_target_lang) {
+            await handleSelectOrAddTargetLang(targetLang);
+            if (typeof window !== "undefined") {
+              const langName = getLanguageConfig(targetLang).nativeName;
+              setImportLangToast(
+                isZh ? `已自动切换当前学习语种为 ${langName}` : `Switched active language to ${langName}`
+              );
+              window.setTimeout(() => setImportLangToast(null), 4000);
+            }
+          }
+          setSavedCourses(listSavedCourses(profile.id, targetLang));
+          const refreshed = await listLessons(profile.id, targetLang);
           setLessons(refreshed);
           return res;
         }}
       />
+
+      {importLangToast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-stone-950 text-stone-50 text-xs font-medium shadow-lg">
+          {importLangToast}
+        </div>
+      )}
 
       <SrsReviewModal
         open={todayReviewOpen}

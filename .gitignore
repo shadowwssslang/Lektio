@@ -44,3 +44,6 @@ next-env.d.ts
 /data/curated-courses/
 /data/audio-timestamps/_last_error.log
 /scripts/__pycache__/
+
+.vercel
+.env*

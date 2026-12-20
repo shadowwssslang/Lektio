@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Download,
   HelpCircle,
-  Languages,
   ListMusic,
   Pilcrow,
   RefreshCw,
@@ -80,9 +79,18 @@ export function ReaderMoreMenu({
   const cover = getEditorialCover(lesson.id + lesson.title);
 
   return (
-    <div className="absolute right-0 top-11 w-[292px] bg-white text-stone-800 rounded-2xl shadow-xl border border-stone-200/90 z-50 overflow-hidden text-[13px]">
-      {/* Top Mini Lesson Switcher Header (Exact LingQ Screenshot Match) */}
-      <div className="p-3 border-b border-black/[0.08] flex items-center justify-between gap-2">
+    <div
+      onClick={(e) => e.stopPropagation()}
+      style={{
+        backgroundColor: "var(--reader-surface)",
+        color: "var(--reader-ink)",
+        borderColor: "var(--reader-border)",
+        boxShadow: "var(--reader-shadow)",
+      }}
+      className="ling-popup-enter absolute right-0 top-11 w-[280px] rounded-2xl border z-50 overflow-hidden text-[13px]"
+    >
+      {/* Top Mini Lesson Switcher Header */}
+      <div className="p-3 border-b border-[var(--reader-border)] flex items-center justify-between gap-2">
         <button
           type="button"
           disabled={!hasPrevChapter}
@@ -90,21 +98,21 @@ export function ReaderMoreMenu({
             onClose();
             onPrevChapter?.();
           }}
-          className="p-1 rounded-md text-slate-600 hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+          className="p-1 rounded-md text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] disabled:opacity-30 cursor-pointer"
           title="Previous chapter"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
 
-        <div className="flex-1 min-w-0 flex items-center gap-2.5 bg-black/[0.06] rounded-xl px-2.5 py-2">
+        <div className="flex-1 min-w-0 flex items-center gap-2.5 bg-[var(--reader-surface-2)]/70 rounded-xl px-2.5 py-2">
           <div
             className={`w-8 h-8 rounded-md ${cover.bg} shrink-0 flex items-center justify-center text-[9px] font-bold ${cover.text}`}
           >
             {lesson.language_code.toUpperCase()}
           </div>
           <div className="min-w-0">
-            <div className="font-bold text-xs text-slate-900 truncate">{lesson.title}</div>
-            <div className="text-[10px] text-slate-500 truncate">{langConfig.nativeName}</div>
+            <div className="font-semibold text-xs truncate">{lesson.title}</div>
+            <div className="text-[10px] text-[var(--reader-muted)] truncate">{langConfig.nativeName}</div>
           </div>
         </div>
 
@@ -115,52 +123,26 @@ export function ReaderMoreMenu({
             onClose();
             onNextChapter?.();
           }}
-          className="p-1 rounded-md text-slate-600 hover:bg-black/5 disabled:opacity-30 cursor-pointer"
+          className="p-1 rounded-md text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] disabled:opacity-30 cursor-pointer"
           title="Next chapter"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Group 1: Text Layout, Translations, AI Actions */}
-      <div className="p-1.5 border-b border-black/[0.08] space-y-0.5">
+      {/* Group 1: Text Layout & AI Actions (No bilingual translation toggle) */}
+      <div className="p-1.5 border-b border-[var(--reader-border)] space-y-0.5">
         <button
           type="button"
           onClick={onToggleTextLayout}
-          className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition cursor-pointer"
+          className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition cursor-pointer"
         >
-          <span className="flex items-center gap-2.5 font-semibold text-stone-800">
-            <Pilcrow className="w-4 h-4 text-stone-500" />
+          <span className="flex items-center gap-2.5 font-medium">
+            <Pilcrow className="w-4 h-4 text-[var(--reader-muted)]" />
             {s.menuTextLayout}
           </span>
-          <span className="text-xs font-medium text-stone-500">
+          <span className="text-xs text-[var(--reader-muted)]">
             {textLayout === "paragraphs" ? s.menuByParagraphs : s.menuBySentences}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleTranslation}
-          className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition cursor-pointer"
-        >
-          <span className="flex items-start gap-2.5 text-left">
-            <Languages className="w-4 h-4 text-stone-500 mt-0.5 shrink-0" />
-            <span>
-              <span className="block font-semibold text-stone-800 leading-tight">
-                {s.menuShowTranslations}
-              </span>
-              <span className="block text-[11px] text-stone-400 mt-0.5">
-                {s.menuShowTranslationsSub}
-              </span>
-            </span>
-          </span>
-          {/* iOS-style Toggle Switch */}
-          <span
-            className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-              showTranslation ? "bg-[#38a169] justify-end" : "bg-slate-300 justify-start"
-            }`}
-          >
-            <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
           </span>
         </button>
 
@@ -170,9 +152,9 @@ export function ReaderMoreMenu({
             onClose();
             onSimplifyAI();
           }}
-          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition font-semibold text-slate-800 cursor-pointer"
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition font-medium cursor-pointer"
         >
-          <Sparkles className="w-4 h-4 text-emerald-600" />
+          <Sparkles className="w-4 h-4 text-[var(--reader-accent)]" />
           <span>{s.menuSimplifyAi}</span>
         </button>
 
@@ -182,25 +164,25 @@ export function ReaderMoreMenu({
             onClose();
             (onRegenerateAI || onSimplifyAI)();
           }}
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-black/[0.04] transition font-medium text-stone-500 cursor-pointer"
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition text-[var(--reader-muted)] hover:text-[var(--reader-ink)] cursor-pointer"
         >
-          <RefreshCw className="w-4 h-4 text-stone-400" />
+          <RefreshCw className="w-4 h-4" />
           <span>{s.menuRegenerateAi}</span>
         </button>
       </div>
 
       {/* Group 2: Course, Playlist, Download & Print */}
-      <div className="p-1.5 border-b border-black/[0.08] space-y-0.5">
+      <div className="p-1.5 border-b border-[var(--reader-border)] space-y-0.5">
         <Link
           href={`/courses/${courseSlug || "guided"}?lang=${lesson.language_code}`}
           onClick={onClose}
-          className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition font-semibold text-stone-800"
+          className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition font-medium"
         >
           <span className="flex items-center gap-2.5">
-            <BookOpen className="w-4 h-4 text-stone-500" />
+            <BookOpen className="w-4 h-4 text-[var(--reader-muted)]" />
             {s.menuCourse}
           </span>
-          <ChevronRight className="w-4 h-4 text-stone-400" />
+          <ChevronRight className="w-4 h-4 text-[var(--reader-muted)]" />
         </Link>
 
         <button
@@ -209,28 +191,28 @@ export function ReaderMoreMenu({
             onClose();
             onAddPlaylistToast();
           }}
-          className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition font-semibold text-stone-800 cursor-pointer"
+          className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition font-medium cursor-pointer"
         >
           <span className="flex items-center gap-2.5">
-            <ListMusic className="w-4 h-4 text-stone-500" />
+            <ListMusic className="w-4 h-4 text-[var(--reader-muted)]" />
             {s.menuAddPlaylist}
           </span>
-          <ChevronRight className="w-4 h-4 text-stone-400" />
+          <ChevronRight className="w-4 h-4 text-[var(--reader-muted)]" />
         </button>
 
-        <div className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-black/[0.04] transition">
-          <span className="flex items-center gap-2.5 font-semibold text-stone-800">
-            <Download className="w-4 h-4 text-stone-500" />
+        <div className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition">
+          <span className="flex items-center gap-2.5 font-medium">
+            <Download className="w-4 h-4 text-[var(--reader-muted)]" />
             {s.menuDownloadPrint}
           </span>
-          <div className="flex items-center gap-1.5 text-[11px] font-bold">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold">
             <button
               type="button"
               onClick={() => {
                 onClose();
                 onDownloadTxt();
               }}
-              className="px-2 py-0.5 rounded bg-black/[0.06] hover:bg-black/10 text-stone-700 cursor-pointer"
+              className="px-2 py-0.5 rounded bg-[var(--reader-surface-2)] hover:opacity-80 cursor-pointer"
             >
               TXT
             </button>
@@ -240,7 +222,7 @@ export function ReaderMoreMenu({
                 onClose();
                 onPrintLesson();
               }}
-              className="px-2 py-0.5 rounded bg-black/[0.06] hover:bg-black/10 text-stone-700 cursor-pointer"
+              className="px-2 py-0.5 rounded bg-[var(--reader-surface-2)] hover:opacity-80 cursor-pointer"
             >
               {s.menuPrint}
             </button>
@@ -256,9 +238,9 @@ export function ReaderMoreMenu({
             onClose();
             onOpenSettings();
           }}
-          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition font-semibold text-stone-800 cursor-pointer"
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition font-medium cursor-pointer"
         >
-          <Settings className="w-4 h-4 text-stone-500" />
+          <Settings className="w-4 h-4 text-[var(--reader-muted)]" />
           <span>{s.menuSettings}</span>
         </button>
 
@@ -268,9 +250,9 @@ export function ReaderMoreMenu({
             onClose();
             onOpenStats();
           }}
-          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition font-semibold text-stone-800 cursor-pointer"
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition font-medium cursor-pointer"
         >
-          <BarChart3 className="w-4 h-4 text-stone-500" />
+          <BarChart3 className="w-4 h-4 text-[var(--reader-muted)]" />
           <span>{s.menuStats}</span>
         </button>
 
@@ -280,13 +262,13 @@ export function ReaderMoreMenu({
             onClose();
             onOpenHelp();
           }}
-          className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-black/[0.04] transition font-semibold text-stone-800 cursor-pointer"
+          className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition font-medium cursor-pointer"
         >
           <span className="flex items-center gap-2.5">
-            <HelpCircle className="w-4 h-4 text-stone-500" />
+            <HelpCircle className="w-4 h-4 text-[var(--reader-muted)]" />
             {s.menuHelp}
           </span>
-          <ChevronRight className="w-4 h-4 text-stone-400" />
+          <ChevronRight className="w-4 h-4 text-[var(--reader-muted)]" />
         </button>
       </div>
     </div>

@@ -48,6 +48,27 @@ async function synthesize(voiceId: string, text: string, rate: string): Promise<
   return audio;
 }
 
+// In-memory LRU audio cache + in-flight request dedup for instant word/phrase playback
+const TTS_CACHE_MAX = 400;
+const ttsAudioCache = new Map<string, { buf: Buffer; voice: string }>();
+const ttsInFlight = new Map<string, Promise<{ buf: Buffer; voice: string }>>();
+
+function getCachedTts(key: string): { buf: Buffer; voice: string } | undefined {
+  const hit = ttsAudioCache.get(key);
+  if (!hit) return undefined;
+  ttsAudioCache.delete(key);
+  ttsAudioCache.set(key, hit);
+  return hit;
+}
+
+function setCachedTts(key: string, val: { buf: Buffer; voice: string }) {
+  if (ttsAudioCache.size >= TTS_CACHE_MAX) {
+    const oldestKey = ttsAudioCache.keys().next().value;
+    if (oldestKey) ttsAudioCache.delete(oldestKey);
+  }
+  ttsAudioCache.set(key, val);
+}
+
 export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   try {
@@ -55,7 +76,7 @@ export async function POST(req: NextRequest) {
       req.headers.get("x-real-ip") ||
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       "unknown";
-    if (!rateLimit(`tts-ip:${ip}`, 240, 60_000)) {
+    if (!rateLimit(`tts-ip:${ip}`, 360, 60_000)) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
@@ -79,35 +100,65 @@ export async function POST(req: NextRequest) {
 
     const langConfig = getLanguageConfig(langCode);
     const voiceId = requestedVoice || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural";
+    const cacheKey = `${voiceId}::${rate}::${text}`;
 
-    // Fallback chain: requested voice -> known stable alternatives -> other configured voices of the language.
-    const candidates: string[] = [voiceId, ...(STATIC_FALLBACKS[voiceId] || [])];
-    const sameLocale = langConfig.voices
-      .map((v) => v.id)
-      .filter((id) => id.split("-").slice(0, 2).join("-") === voiceId.split("-").slice(0, 2).join("-"));
-    for (const id of [...sameLocale, ...langConfig.voices.map((v) => v.id)]) {
-      if (!candidates.includes(id)) candidates.push(id);
+    // Fast path: serve from server LRU cache in <5ms
+    const cached = getCachedTts(cacheKey);
+    if (cached) {
+      return new NextResponse(new Uint8Array(cached.buf), {
+        status: 200,
+        headers: {
+          "Content-Type": "audio/mpeg",
+          "Cache-Control": "public, max-age=86400",
+          "X-TTS-Voice": cached.voice,
+          "X-TTS-Cache": "HIT",
+          "X-TTS-Duration-Ms": String(Date.now() - startedAt),
+        },
+      });
     }
 
-    let lastErr: unknown = null;
-    for (const v of candidates.slice(0, 3)) {
-      try {
-        const audioBuffer = await synthesize(v, text, rate);
-        return new NextResponse(new Uint8Array(audioBuffer), {
-          status: 200,
-          headers: {
-            "Content-Type": "audio/mpeg",
-            "Cache-Control": "public, max-age=86400",
-            "X-TTS-Voice": v,
-            "X-TTS-Duration-Ms": String(Date.now() - startedAt),
-          },
-        });
-      } catch (err) {
-        lastErr = err;
-        console.error(`TTS voice ${v} failed:`, err instanceof Error ? err.message : err);
+    // Deduplicate concurrent hover-prefetch + click for the exact same word
+    let pending = ttsInFlight.get(cacheKey);
+    if (!pending) {
+      const candidates: string[] = [voiceId, ...(STATIC_FALLBACKS[voiceId] || [])];
+      const sameLocale = langConfig.voices
+        .map((v) => v.id)
+        .filter((id) => id.split("-").slice(0, 2).join("-") === voiceId.split("-").slice(0, 2).join("-"));
+      for (const id of [...sameLocale, ...langConfig.voices.map((v) => v.id)]) {
+        if (!candidates.includes(id)) candidates.push(id);
       }
+
+      pending = (async () => {
+        let lastErr: unknown = null;
+        for (const v of candidates.slice(0, 3)) {
+          try {
+            const audioBuffer = await synthesize(v, text, rate);
+            const result = { buf: audioBuffer, voice: v };
+            setCachedTts(cacheKey, result);
+            return result;
+          } catch (err) {
+            lastErr = err;
+            console.error(`TTS voice ${v} failed:`, err instanceof Error ? err.message : err);
+          }
+        }
+        throw lastErr ?? new Error("TTS failed");
+      })().finally(() => {
+        ttsInFlight.delete(cacheKey);
+      });
+      ttsInFlight.set(cacheKey, pending);
     }
-    throw lastErr ?? new Error("TTS failed");
+
+    const result = await pending;
+    return new NextResponse(new Uint8Array(result.buf), {
+      status: 200,
+      headers: {
+        "Content-Type": "audio/mpeg",
+        "Cache-Control": "public, max-age=86400",
+        "X-TTS-Voice": result.voice,
+        "X-TTS-Cache": "MISS",
+        "X-TTS-Duration-Ms": String(Date.now() - startedAt),
+      },
+    });
   } catch (err) {
     console.error("TTS error:", err);
     return NextResponse.json(

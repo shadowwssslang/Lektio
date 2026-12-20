@@ -7,7 +7,6 @@ import {
   Download,
   EyeOff,
   Filter,
-  Flame,
   Layers,
   Loader2,
   Search,
@@ -38,9 +37,14 @@ import {
 import { loadReaderBehavior } from "@/components/settings/SettingsView";
 import { LanguageConfig } from "@/lib/languages";
 import { bulkImportVocabItems, BulkVocabImportEntry, upsertVocabItem } from "@/lib/storage";
+import {
+  clearImplicitKnownLocal,
+  getImplicitKnownMap,
+  revertImplicitKnownStateInSupabase,
+} from "@/lib/readingLogic";
 import { LookupResult, UILocale, VocabItem, VocabStatus } from "@/lib/types";
 
-type VocabSubTab = "all" | "phrases" | "srs";
+type VocabSubTab = "all" | "phrases" | "srs" | "implicit";
 
 function parseLingqExportFile(fileName: string, rawText: string): BulkVocabImportEntry[] {
   const entries: BulkVocabImportEntry[] = [];
@@ -222,12 +226,59 @@ export function VocabListView({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
 
-  const phrasesList = useMemo(() => vocabList.filter((v) => v.is_phrase), [vocabList]);
-  const learningList = useMemo(
-    () => vocabList.filter((v) => v.status >= 1 && v.status <= 4),
-    [vocabList]
+  const [implicitKnownTick, setImplicitKnownTick] = useState(0);
+  const implicitKnownMap = useMemo(() => {
+    void implicitKnownTick;
+    return userId ? getImplicitKnownMap(userId, activeLang.code) : {};
+  }, [userId, activeLang.code, implicitKnownTick]);
+
+  const enrichedVocabList = useMemo(
+    () =>
+      vocabList.map((v) => {
+        const localTs = implicitKnownMap[v.normalized_term];
+        if (v.is_implicit_known || (localTs && v.status === 5)) {
+          return {
+            ...v,
+            is_implicit_known: true,
+            implicit_known_at: v.implicit_known_at || localTs || v.updated_at || null,
+          };
+        }
+        return v;
+      }),
+    [vocabList, implicitKnownMap]
   );
-  const knownList = useMemo(() => vocabList.filter((v) => v.status === 5), [vocabList]);
+
+  const phrasesList = useMemo(() => enrichedVocabList.filter((v) => v.is_phrase), [enrichedVocabList]);
+  const learningList = useMemo(
+    () => enrichedVocabList.filter((v) => v.status >= 1 && v.status <= 4),
+    [enrichedVocabList]
+  );
+  const knownList = useMemo(() => enrichedVocabList.filter((v) => v.status === 5), [enrichedVocabList]);
+  const implicitKnownList = useMemo(
+    () =>
+      enrichedVocabList
+        .filter((v) => v.is_implicit_known && v.status === 5)
+        .slice()
+        .sort((a, b) =>
+          (b.implicit_known_at || b.updated_at || "").localeCompare(
+            a.implicit_known_at || a.updated_at || ""
+          )
+        ),
+    [enrichedVocabList]
+  );
+
+  async function handleRevertImplicitKnown(item: VocabItem) {
+    if (userId) {
+      clearImplicitKnownLocal(userId, activeLang.code, item.normalized_term);
+      setImplicitKnownTick((n) => n + 1);
+      void revertImplicitKnownStateInSupabase({
+        userId,
+        lang: activeLang.code,
+        normalizedTerm: item.normalized_term,
+      });
+    }
+    await onUpdateStatus({ ...item, is_implicit_known: false }, 1);
+  }
 
   const srsDueList = useMemo(() => {
     const now = Date.now();
@@ -251,10 +302,16 @@ export function VocabListView({
 
   const filtered = useMemo(() => {
     const base =
-      subTab === "phrases" ? phrasesList : subTab === "srs" ? srsDueList : vocabList;
+      subTab === "phrases"
+        ? phrasesList
+        : subTab === "srs"
+          ? srsDueList
+          : subTab === "implicit"
+            ? implicitKnownList
+            : enrichedVocabList;
     const q = query.trim().toLowerCase();
     const out = base.filter((v) => {
-      if (!statusFilter.includes(v.status)) return false;
+      if (subTab !== "implicit" && !statusFilter.includes(v.status)) return false;
       if (!q) return true;
       return (
         v.term.toLowerCase().includes(q) ||
@@ -265,7 +322,7 @@ export function VocabListView({
     if (sortBy === "alpha") out.sort((a, b) => a.term.localeCompare(b.term));
     else if (sortBy === "status") out.sort((a, b) => a.status - b.status);
     return out;
-  }, [subTab, phrasesList, srsDueList, vocabList, statusFilter, query, sortBy]);
+  }, [subTab, phrasesList, srsDueList, implicitKnownList, enrichedVocabList, statusFilter, query, sortBy]);
 
   useEffect(() => {
     setPage(1);
@@ -751,6 +808,12 @@ export function VocabListView({
               { id: "all", label: s.vocabTabAll(vocabList.length) },
               { id: "phrases", label: s.vocabTabPhrases(phrasesList.length) },
               { id: "srs", label: s.vocabTabLearning(learningList.length) },
+              {
+                id: "implicit",
+                label: useZhLabels
+                  ? `最近自动标熟 (${implicitKnownList.length})`
+                  : `Auto-known (${implicitKnownList.length})`,
+              },
             ] as const
           ).map((tab) => (
             <button
@@ -988,6 +1051,11 @@ export function VocabListView({
                           {s.vocabPhraseBadge}
                         </span>
                       )}
+                      {item.is_implicit_known && item.status === 5 && (
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[10px] font-semibold text-emerald-700">
+                          {useZhLabels ? "自动标熟" : "Auto-known"}
+                        </span>
+                      )}
                       {item.phonetic && (
                         <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[10px] font-mono text-emerald-700">
                           {item.phonetic}
@@ -1010,8 +1078,17 @@ export function VocabListView({
                   {item.context_sentence ? `“${item.context_sentence}”` : "—"}
                 </div>
 
-                {/* 6 Circular LingQ Status Controls */}
-                <div className="md:col-span-3 flex items-center md:justify-end gap-1">
+                {/* 6 Circular LingQ Status Controls + one-click revert for auto-known */}
+                <div className="md:col-span-3 flex flex-wrap items-center md:justify-end gap-1">
+                  {item.is_implicit_known && item.status === 5 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRevertImplicitKnown(item)}
+                      className="px-2 py-1 me-1 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-[11px] font-semibold text-stone-700 transition cursor-pointer"
+                    >
+                      {useZhLabels ? "改回学习中" : "To learning"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onUpdateStatus(item, -1)}
@@ -1126,6 +1203,7 @@ export function StatsView({
   onHistoryImported?: () => void;
 }) {
   const s = getSettingsStrings(uiLocale);
+  const useZhLabels = uiLocale === "zh-CN" || uiLocale === "zh-TW";
   const [archive, setArchive] = useState<LingqLangHistoryArchive | null>(() =>
     userId ? getLingqHistoryArchive(userId, activeLang.code) : null
   );
@@ -1289,15 +1367,14 @@ export function StatsView({
           </div>
         </div>
 
-        <div className="bg-white border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs">
-          <div className="text-xs font-medium text-stone-500">
-            {s.statsStreak}
+        <div className="bg-[#FAFAF9] dark:bg-[#1C1B19] border border-stone-200/85 dark:border-stone-800 rounded-2xl p-4 space-y-2 shadow-2xs">
+          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">
+            {useZhLabels ? "累计阅读天数" : "Reading Days"}
           </div>
-          <div className="text-2xl font-black text-stone-950 flex items-center gap-1.5 tabular-nums">
-            <Flame className="w-5 h-5 text-orange-500 fill-orange-500" />
+          <div className="text-2xl font-black text-[#0C0A09] dark:text-[#E2DDD3] tabular-nums">
             <span>
               {activity.streakDays}
-              <span className="text-xs font-semibold text-stone-500 ml-0.5">
+              <span className="text-xs font-semibold text-stone-500 dark:text-stone-400 ml-0.5">
                 {s.statsDaysUnit}
               </span>
             </span>

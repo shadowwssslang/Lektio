@@ -1,14 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ArrowLeft, BookOpen, Globe, Headphones, Sparkles } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
+import RequestAccessDrawer from "@/components/RequestAccessDrawer";
 import { getUIStrings } from "@/lib/i18n";
+import { getAccessStrings, LAST_REQUEST_EMAIL_KEY } from "@/lib/i18n-access";
 import { getExtraStrings } from "@/lib/i18n-extra";
 import { TARGET_LANGUAGES, UI_LOCALES } from "@/lib/languages";
 import { signInUser, signUpUser } from "@/lib/storage";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { UILocale, UserProfile } from "@/lib/types";
+
+type GateNotice =
+  | { status: "pending" }
+  | { status: "archived" }
+  | { status: "not_found"; email: string }
+  | null;
 
 interface AuthViewProps {
   onAuthenticated: (profile: UserProfile) => void;
@@ -32,42 +41,88 @@ export default function AuthView({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [gateNotice, setGateNotice] = useState<GateNotice>(null);
+  const [requestOpen, setRequestOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const code = new URLSearchParams(window.location.search).get("invite");
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("invite");
     if (code && code.trim()) {
       setInviteCode(code.trim().toUpperCase());
       setInviteFromUrl(true);
       setMode("signup");
     }
+    const emailParam = params.get("email");
+    if (emailParam && emailParam.trim()) {
+      setEmail(emailParam.trim());
+    } else {
+      try {
+        const saved = localStorage.getItem(LAST_REQUEST_EMAIL_KEY);
+        if (saved && saved.trim()) {
+          setEmail(saved.trim());
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
   }, []);
 
   const t = getUIStrings(uiLocale);
   const x = getExtraStrings(uiLocale);
+  const accessCopy = getAccessStrings(uiLocale);
   const isRtlUI = uiLocale === "ar";
   const isDemo = !isSupabaseConfigured();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (!email.trim() || !password.trim()) {
+    setGateNotice(null);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password.trim()) {
       setError(t.authErrCredentials);
       return;
     }
 
     setLoading(true);
     try {
+      // 4-state whitelist check before sign-in / sign-up (zero emails sent)
+      if (!isDemo) {
+        const statusRes = await fetch("/api/access-requests/status", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: cleanEmail }),
+        });
+        if (!statusRes.ok) {
+          setError(accessCopy.errGeneric);
+          return;
+        }
+        const statusData = await statusRes.json().catch(() => ({}));
+        const status = statusData.status as "approved" | "pending" | "archived" | "not_found";
+        if (status === "pending") {
+          setGateNotice({ status: "pending" });
+          return;
+        }
+        if (status === "archived") {
+          setGateNotice({ status: "archived" });
+          return;
+        }
+        if (status !== "approved") {
+          setGateNotice({ status: "not_found", email: cleanEmail });
+          return;
+        }
+      }
+
       if (mode === "signup") {
         if (!isDemo && !inviteCode.trim()) {
           setError(t.authErrInviteRequired);
           return;
         }
         const res = await signUpUser({
-          email: email.trim(),
+          email: cleanEmail,
           password,
-          displayName: displayName.trim() || email.split("@")[0],
+          displayName: displayName.trim() || cleanEmail.split("@")[0],
           uiLocale,
           firstTargetLang,
           inviteCode: inviteCode.trim().toUpperCase(),
@@ -78,7 +133,7 @@ export default function AuthView({
           onAuthenticated(res.profile);
         }
       } else {
-        const res = await signInUser({ email: email.trim(), password });
+        const res = await signInUser({ email: cleanEmail, password });
         if (res.error) {
           setError(res.error);
         } else if (res.profile) {
@@ -162,7 +217,7 @@ export default function AuthView({
           <div
             dir="ltr"
             data-highlight="green"
-            className="rounded-2xl bg-[#faf8f0] border border-stone-200/80 p-4 sm:p-5 space-y-3 shadow-2xs"
+            className="rounded-2xl bg-[#FAFAF9] border border-stone-200/80 p-4 sm:p-5 space-y-3 shadow-2xs"
           >
             <div className="flex items-center justify-between text-[11px] font-semibold text-stone-500">
               <span className="font-serif text-stone-800">The Morning Café · Ch.1</span>
@@ -387,6 +442,40 @@ export default function AuthView({
                 </div>
               )}
 
+              {gateNotice?.status === "pending" && (
+                <div className="rounded-[3px] border border-stone-300 bg-[#FAFAF9] px-4 py-3 text-xs leading-relaxed text-[#0C0A09] space-y-1">
+                  <div className="font-semibold">{accessCopy.statusPendingTitle}</div>
+                  <p className="text-stone-600">{accessCopy.statusPendingBody}</p>
+                </div>
+              )}
+
+              {gateNotice?.status === "archived" && (
+                <div className="rounded-[3px] border border-stone-300 bg-[#FAFAF9] px-4 py-3 text-xs leading-relaxed text-[#0C0A09] space-y-2">
+                  <div className="font-semibold">{accessCopy.statusArchivedTitle}</div>
+                  <p className="text-stone-600">{accessCopy.statusArchivedBody}</p>
+                  <Link
+                    href="/"
+                    className="inline-block font-semibold underline underline-offset-4 text-[#0C0A09] hover:opacity-80"
+                  >
+                    {accessCopy.statusBackHome}
+                  </Link>
+                </div>
+              )}
+
+              {gateNotice?.status === "not_found" && (
+                <div className="rounded-[3px] border border-stone-300 bg-[#FAFAF9] px-4 py-3 text-xs leading-relaxed text-[#0C0A09] space-y-2">
+                  <div className="font-semibold">{accessCopy.statusNotFoundTitle}</div>
+                  <p className="text-stone-600">{accessCopy.statusNotFoundBody}</p>
+                  <button
+                    type="button"
+                    onClick={() => setRequestOpen(true)}
+                    className="inline-flex items-center px-3 py-1.5 rounded-[3px] bg-[#0C0A09] text-[#FAFAF9] font-semibold hover:bg-stone-800 transition-colors cursor-pointer"
+                  >
+                    {accessCopy.statusApplyWithEmail}
+                  </button>
+                </div>
+              )}
+
               {error && (
                 <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700">
                   {error}
@@ -404,6 +493,17 @@ export default function AuthView({
           </div>
         </div>
       </main>
+
+      <RequestAccessDrawer
+        open={requestOpen}
+        onClose={() => setRequestOpen(false)}
+        locale={uiLocale}
+        initialEmail={gateNotice?.status === "not_found" ? gateNotice.email : email}
+        onSubmitted={(savedEmail) => {
+          setEmail(savedEmail);
+          setGateNotice({ status: "pending" });
+        }}
+      />
     </div>
   );
 }
