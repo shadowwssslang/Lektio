@@ -3,10 +3,10 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Headphones, Trash2 } from "lucide-react";
-import { getEditorialCover } from "@/components/CountryFlag";
+import { BookCover } from "@/components/library/BookCover";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { CircleCourseRecord } from "@/lib/circles";
-import { getDistinctCoverImage, handleCoverImageError, resolveLessonMeta } from "@/lib/coverHelper";
+import { resolveLessonMeta } from "@/lib/coverHelper";
 import { getPreloadedArticlesForLang } from "@/lib/preloadedCatalog";
 import {
   getBuiltInCoursesForLang,
@@ -64,8 +64,9 @@ interface ForYouCardItem {
   id: string;
   href: string;
   title: string;
+  author?: string;
   subtitle: string;
-  coverImage: string;
+  coverImage: string | null;
   shortLevel: string;
   seriesKey: string;
   isCircle: boolean;
@@ -163,9 +164,9 @@ export function ForYouShelf({
         id: `circle-${cc.id}`,
         href: `/courses/${cc.slug}?lang=${activeLang.code}`,
         title: cc.title,
+        author: cc.author || cc.uploader_name || "Club",
         subtitle: `${cc.chapters.length} ${t.chaptersUnit} · ${cc.shortLevel || "Int 1"}`,
-        coverImage:
-          cc.coverImageUrl || getDistinctCoverImage(`foryou-circle-${cc.slug}-${cc.title}`),
+        coverImage: cc.coverImageUrl ?? null,
         shortLevel: cc.shortLevel || "Int 1",
         seriesKey: `course:${normTitle}`,
         isCircle: true,
@@ -207,9 +208,9 @@ export function ForYouShelf({
         id: `saved-course-${sc.slug}`,
         href: `/courses/${sc.slug}?lang=${activeLang.code}`,
         title: sc.title,
+        author: sc.author || "Private",
         subtitle: `${sc.chapters.length} ${t.chaptersUnit} · ${sc.shortLevel || "Int 1"}`,
-        coverImage:
-          sc.coverImageUrl || getDistinctCoverImage(`foryou-saved-${sc.slug}-${sc.title}`),
+        coverImage: sc.coverImageUrl ?? null,
         shortLevel: sc.shortLevel || "Int 1",
         seriesKey: `course:${normTitle}`,
         isCircle: false,
@@ -250,9 +251,9 @@ export function ForYouShelf({
         id: `graded-${bc.slug}`,
         href: `/courses/${bc.slug}?lang=${activeLang.code}`,
         title: bc.title,
+        author: bc.author || activeLang.nativeName,
         subtitle: `${bc.chapters.length} ${t.chaptersUnit} · ${bc.shortLevel || "Beg 1"}`,
-        coverImage:
-          bc.coverImageUrl || getDistinctCoverImage(`foryou-graded-${bc.slug}-${bc.title}`),
+        coverImage: bc.coverImageUrl ?? null,
         shortLevel: bc.shortLevel || "Beg 1",
         seriesKey: `course:${normTitle}`,
         isCircle: false,
@@ -424,53 +425,45 @@ export function ForYouShelf({
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
         {visibleCards.map((card) => {
           const m = card.metric;
-          const cover = getEditorialCover(card.title + activeLang.code);
           const isBestMatch = m.unknownTotalPct >= minPct && m.unknownTotalPct <= maxPct;
           return (
             <Link
               key={`foryou-${card.id}`}
               href={card.href}
-              className={`group flex items-stretch bg-white border rounded-2xl overflow-hidden hover:shadow-sm transition min-h-[112px] ${
-                isBestMatch || card.isCircle
-                  ? "border-emerald-300/90 hover:border-emerald-400"
-                  : "border-stone-200/80 hover:border-stone-300"
-              }`}
+              className="group flex items-stretch bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-400 hover:shadow-[0_4px_16px_-6px_rgba(12,10,9,0.08)] transition min-h-[112px]"
             >
-              <div
-                className={`relative w-[104px] shrink-0 ${cover.bg} flex flex-col justify-between overflow-hidden`}
-              >
-                <img
+              <div className="relative w-[80px] shrink-0 flex flex-col">
+                <BookCover
                   src={card.coverImage}
-                  alt={card.title}
-                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                  loading="lazy"
-                  onError={(e) => handleCoverImageError(e, `foryou-fb-${card.id}-${card.title}`)}
+                  title={card.title}
+                  author={card.author}
+                  shortLevel={card.shortLevel}
+                  seed={`foryou-${card.id}-${card.title}`}
+                  compact
+                  className="flex-1 w-full"
                 />
-                <span className="relative z-10 self-start m-2 px-1.5 py-0.5 rounded bg-stone-950/75 backdrop-blur-xs text-[10px] font-semibold tracking-wide text-white">
-                  {card.isCircle ? s.forYouClubBadge : card.shortLevel}
-                </span>
-                <div className="relative z-10 w-full">
-                  <VocabProgressBar metric={m} />
-                </div>
+                <VocabProgressBar metric={m} />
               </div>
 
               <div className="flex-1 min-w-0 p-3 flex flex-col justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-start justify-between gap-1.5">
-                    <h3 className="font-semibold text-[13.5px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                    <h3 className="font-semibold text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                       {card.title}
                     </h3>
                     {isBestMatch && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold shrink-0">
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold shrink-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                         {s.forYouBestBadge}
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] text-stone-500 mt-1 line-clamp-1">
                     {card.subtitle}
+                    {card.isCircle ? ` · ${s.forYouClubBadge}` : ""}
                   </p>
                 </div>
 
@@ -483,13 +476,7 @@ export function ForYouShelf({
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     {m.learningPct}%
                   </span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                      isBestMatch
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-stone-100 text-stone-700"
-                    }`}
-                  >
+                  <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-700 text-[10px] font-semibold">
                     {s.badgeTotalShort(m.unknownTotalPct)}
                   </span>
                 </div>
@@ -499,6 +486,13 @@ export function ForYouShelf({
         })}
       </div>
     </section>
+  );
+}
+
+function isMiniStoryOrDialogueCourse(course: CourseRecord): boolean {
+  const hay = `${course.title} ${course.author || ""} ${course.description || ""} ${(course.tags || []).join(" ")}`.toLowerCase();
+  return /mini stor|short stor|dialogue|conversation|esl|efl|everyday|6 minute|bbc|luke|speak|listening|one story a day|englishme|podcast/.test(
+    hay
   );
 }
 
@@ -548,7 +542,11 @@ export function MiniStoriesShelf({
       combined.push({ ...c, isCircle: false });
     }
 
-    return combined.sort((a, b) => {
+    // Prioritize genuine short stories, dialogues & spoken mini-courses so this shelf never duplicates Guided Courses
+    const miniOnly = combined.filter(isMiniStoryOrDialogueCourse);
+    const pool = miniOnly.length >= 4 ? miniOnly : combined.slice(6);
+
+    return pool.sort((a, b) => {
       const sa = computeShelfEaseAndFunScore({
         title: a.title,
         summary: a.description,
@@ -579,14 +577,14 @@ export function MiniStoriesShelf({
   return (
     <section className="space-y-4">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+        <h2 className="font-serif text-[22px] font-semibold tracking-tight text-[#0C0A09]">
           {t.miniStories}
         </h2>
         {onSeeAll ? (
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-[#0C0A09] transition cursor-pointer"
           >
             {t.seeAll} ({courses.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -594,7 +592,7 @@ export function MiniStoriesShelf({
         ) : (
           <Link
             href={`/courses/mini-stories?lang=${activeLang.code}`}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-[#0C0A09] transition"
           >
             {t.seeAll} ({courses.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -608,10 +606,10 @@ export function MiniStoriesShelf({
             key={v.id}
             type="button"
             onClick={() => onSelectAccent(v.label)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
               selectedAccent === v.label
-                ? "bg-stone-900 text-white"
-                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+                ? "bg-[#0C0A09] text-[#FAFAF9]"
+                : "bg-white border border-stone-200/80 text-stone-600 hover:border-stone-400 hover:text-[#0C0A09]"
             }`}
           >
             {v.label}
@@ -619,12 +617,8 @@ export function MiniStoriesShelf({
         ))}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 gap-y-5">
         {shown.map((course, idx) => {
-          const cover = getEditorialCover(`${activeLang.code}-course-${idx}-${course.slug}`);
-          const photoUrl =
-            course.coverImageUrl ||
-            getDistinctCoverImage(`mini-course-${activeLang.code}-${idx}-${course.slug}`);
           const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
           return (
             <Link
@@ -632,28 +626,25 @@ export function MiniStoriesShelf({
               href={`/courses/${course.slug}?lang=${activeLang.code}`}
               className="group text-left flex flex-col cursor-pointer"
             >
-              <div
-                className={`relative aspect-[16/10] w-full rounded-xl ${cover.bg} border border-stone-200/70 overflow-hidden`}
-              >
-                <img
-                  src={photoUrl}
-                  alt={course.title}
-                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                  loading="lazy"
-                  onError={(e) =>
-                    handleCoverImageError(e, `mini-course-fb-${activeLang.code}-${idx}-${course.slug}`)
-                  }
+              <div className="relative">
+                <BookCover
+                  src={course.coverImageUrl}
+                  title={course.title}
+                  author={course.author}
+                  shortLevel={course.shortLevel || "Beg 1"}
+                  seed={`mini-course-${activeLang.code}-${idx}-${course.slug}`}
+                  className="aspect-[2/3] w-full rounded-xl shadow-[0_2px_8px_rgba(12,10,9,0.06)] group-hover:shadow-[0_8px_20px_-6px_rgba(12,10,9,0.14)] transition duration-300"
                 />
-                <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
+                <span className="absolute bottom-2 left-2 z-10 px-1.5 py-0.5 rounded-md bg-[#0C0A09]/75 backdrop-blur-xs text-[#FAFAF9] text-[10px] font-semibold leading-none">
                   {course.shortLevel || "Beg 1"}
                 </span>
-                <span className="absolute bottom-2 right-2 z-10 px-2 py-0.5 rounded-md bg-white/90 text-stone-900 text-[10px] font-semibold tabular-nums">
-                  {course.chapters.length} {t.chaptersUnit}
+                <span className="absolute bottom-2 right-2 z-10 px-1.5 py-0.5 rounded-md bg-white/92 text-[#0C0A09] text-[10px] font-semibold tabular-nums leading-none">
+                  {course.chapters.length}
                 </span>
               </div>
 
-              <div className="mt-2.5 space-y-1">
-                <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+              <div className="mt-2.5 space-y-1 px-0.5">
+                <h3 className="font-semibold text-[13px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                   {course.title}
                 </h3>
                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
@@ -725,7 +716,9 @@ export function GuidedCoursesShelf({
     combined.push(item);
   }
 
-  combined.sort((a, b) => {
+  // Prefer books & longer graded readers here so Guided Courses and Mini Stories stay distinct
+  const readersFirst = combined.filter((c) => !isMiniStoryOrDialogueCourse(c));
+  const sortedPool = (readersFirst.length >= 6 ? readersFirst : combined).sort((a, b) => {
     const sa = computeShelfEaseAndFunScore({
       title: a.title,
       summary: a.description || a.author,
@@ -748,19 +741,20 @@ export function GuidedCoursesShelf({
     });
     return sb - sa;
   });
-  const shown = combined.slice(0, 6);
+
+  const shown = sortedPool.slice(0, 6);
 
   return (
     <section className="space-y-4">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+        <h2 className="font-serif text-[22px] font-semibold tracking-tight text-[#0C0A09]">
           {t.guidedCourses}
         </h2>
         {onSeeAll ? (
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-[#0C0A09] transition cursor-pointer"
           >
             {t.seeAll} ({combined.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -768,7 +762,7 @@ export function GuidedCoursesShelf({
         ) : (
           <Link
             href={`/courses/guided?lang=${activeLang.code}`}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-[#0C0A09] transition"
           >
             {t.seeAll} ({combined.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -782,10 +776,10 @@ export function GuidedCoursesShelf({
             key={lvl}
             type="button"
             onClick={() => setSelectedLevel(lvl)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
               effectiveLevel === lvl
-                ? "bg-stone-900 text-white"
-                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+                ? "bg-[#0C0A09] text-[#FAFAF9]"
+                : "bg-white border border-stone-200/80 text-stone-600 hover:border-stone-400 hover:text-[#0C0A09]"
             }`}
           >
             {localizeLevel(lvl, t)}
@@ -794,16 +788,12 @@ export function GuidedCoursesShelf({
       </div>
 
       {shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
+        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 bg-white rounded-xl">
           {getShelfStrings(undefined, undefined, t.chipAll).guidedEmptyLevel(localizeLevel(effectiveLevel, t))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 gap-y-5">
           {shown.map((course, idx) => {
-            const cover = getEditorialCover(`guided-${effectiveLevel}-${idx}-${course.slug}`);
-            const distinctPhoto =
-              course.coverImageUrl ||
-              getDistinctCoverImage(`guided-photo-${course.slug}-${course.title}`);
             const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
             return (
               <Link
@@ -811,28 +801,25 @@ export function GuidedCoursesShelf({
                 href={`/courses/${course.slug}?lang=${activeLang.code}`}
                 className="group text-left flex flex-col cursor-pointer"
               >
-                <div
-                  className={`relative aspect-[16/10] w-full rounded-xl ${cover.bg} border border-stone-200/70 overflow-hidden`}
-                >
-                  <img
-                    src={distinctPhoto}
-                    alt={course.title}
-                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                    loading="lazy"
-                    onError={(e) =>
-                      handleCoverImageError(e, `guided-fb-${course.slug}-${course.title}`)
-                    }
+                <div className="relative">
+                  <BookCover
+                    src={course.coverImageUrl}
+                    title={course.title}
+                    author={course.author}
+                    shortLevel={course.shortLevel || "Beg 1"}
+                    seed={`guided-${effectiveLevel}-${idx}-${course.slug}`}
+                    className="aspect-[2/3] w-full rounded-xl shadow-[0_2px_8px_rgba(12,10,9,0.06)] group-hover:shadow-[0_8px_20px_-6px_rgba(12,10,9,0.14)] transition duration-300"
                   />
-                  <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-[10px] font-semibold text-white">
+                  <span className="absolute bottom-2 left-2 z-10 px-1.5 py-0.5 rounded-md bg-[#0C0A09]/75 backdrop-blur-xs text-[10px] font-semibold text-[#FAFAF9] leading-none">
                     {course.shortLevel || "Beg 1"}
                   </span>
-                  <span className="absolute bottom-2 right-2 z-10 px-2 py-0.5 rounded-md bg-white/90 text-stone-900 text-[10px] font-semibold tabular-nums">
-                    {course.chapters.length} {t.chaptersUnit}
+                  <span className="absolute bottom-2 right-2 z-10 px-1.5 py-0.5 rounded-md bg-white/92 text-[#0C0A09] text-[10px] font-semibold tabular-nums leading-none">
+                    {course.chapters.length}
                   </span>
                 </div>
 
-                <div className="mt-2.5 space-y-0.5">
-                  <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                <div className="mt-2.5 space-y-0.5 px-0.5">
+                  <h3 className="font-semibold text-[13px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                     {course.title}
                   </h3>
                   <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-stone-500 tabular-nums">
@@ -862,33 +849,27 @@ export function CompactLessonRow({
   t: UIStrings;
   onDelete: (e: React.MouseEvent, id: string) => void;
 }) {
-  const cover = getEditorialCover(lesson.id + lesson.title);
   const meta = resolveLessonMeta(lesson);
   return (
     <Link
       href={`/lessons/${lesson.id}`}
-      className="group flex items-center gap-3.5 p-2.5 rounded-2xl border border-stone-200/70 bg-white hover:border-stone-300 hover:bg-stone-50/60 transition"
+      className="group flex items-center gap-3 p-2.5 rounded-2xl border border-stone-200/80 bg-white hover:border-stone-400 hover:shadow-[0_4px_14px_-6px_rgba(12,10,9,0.08)] transition"
     >
-      <div
-        className={`relative w-[96px] h-[64px] shrink-0 rounded-xl ${cover.bg} overflow-hidden flex flex-col justify-end`}
-      >
-        <img
+      <div className="relative w-[52px] h-[70px] shrink-0 rounded-lg overflow-hidden flex flex-col shadow-xs">
+        <BookCover
           src={meta.coverImage}
-          alt={lesson.title}
-          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-          loading="lazy"
-          onError={(e) => handleCoverImageError(e, `compact-fb-${lesson.id}-${lesson.title}`)}
+          title={lesson.title}
+          shortLevel={meta.shortLevel || (metric ? estimateLevel(metric.unknownTotalPct) : "Int 1")}
+          seed={`compact-${lesson.id}-${lesson.title}`}
+          compact
+          className="flex-1 w-full"
         />
-        {metric && (
-          <div className="relative z-10 w-full">
-            <VocabProgressBar metric={metric} />
-          </div>
-        )}
+        {metric && <VocabProgressBar metric={metric} />}
       </div>
 
       <div className="flex-1 min-w-0 space-y-1">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-semibold text-[13.5px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-1">
+          <h3 className="font-semibold text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-1">
             {lesson.title}
           </h3>
           <button

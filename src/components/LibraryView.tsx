@@ -15,7 +15,9 @@ import {
 import { getEditorialCover } from "@/components/CountryFlag";
 import { getDistinctCoverImage, handleCoverImageError, resolveLessonMeta } from "@/lib/coverHelper";
 import { detectImportedLanguageHint } from "@/lib/readingLogic";
+import { BookCover } from "@/components/library/BookCover";
 import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
+import { CatalogBrowseShelves } from "@/components/library/CatalogBrowseShelves";
 import { ImportLessonModal } from "@/components/library/ImportLessonModal";
 import { ImportedShelf } from "@/components/library/ImportedShelf";
 import {
@@ -1060,7 +1062,7 @@ export default function LibraryView({
   const maxContinuePage = Math.max(0, Math.ceil(secondaryAll.length / CONTINUE_PAGE_SIZE) - 1);
 
   return (
-    <div dir={isRtlUI ? "rtl" : "ltr"} className="min-h-screen flex bg-white text-stone-950">
+    <div dir={isRtlUI ? "rtl" : "ltr"} className="min-h-screen flex bg-[#FAFAF9] text-[#0C0A09]">
       <ZhTwAutoConvert active={effectiveUiLocale === "zh-TW" || profile.ui_locale === "zh-TW"} />
       <SidebarRail
         profile={profile}
@@ -1101,10 +1103,10 @@ export default function LibraryView({
           onOpenCircle={() => setCircleModalOpen(true)}
         />
 
-        <main className="flex-1 px-4 md:px-6 lg:px-10 pb-24 md:pb-16 pt-4 md:pt-5 w-full max-w-[1440px] mx-auto">
+        <main className="flex-1 px-4 md:px-6 lg:px-10 pb-24 md:pb-16 pt-4 w-full max-w-[1440px] mx-auto">
           {isAutoImmersed && (
-            <div className="mb-5 px-4 py-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <span className="text-emerald-950 font-medium">
+            <div className="mb-3 px-3.5 py-2 rounded-xl bg-white border border-stone-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-600">
+              <span>
                 {profile.ui_locale.startsWith("zh")
                   ? `已检测到你的 ${activeLang.nativeName} 已知词达到 ${immerseThreshold.toLocaleString()}+，已自动开启 ${activeLang.nativeName} 沉浸式界面。`
                   : `Auto-immersion active: ${knownCount.toLocaleString()} known words in ${activeLang.nativeName} (threshold ${immerseThreshold.toLocaleString()}).`}
@@ -1112,7 +1114,7 @@ export default function LibraryView({
               <button
                 type="button"
                 onClick={handleOptOutImmersion}
-                className="px-3 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-semibold transition cursor-pointer shrink-0"
+                className="px-2.5 py-0.5 rounded-md bg-[#FAFAF9] border border-stone-200 text-[#0C0A09] hover:border-stone-400 font-semibold transition cursor-pointer shrink-0"
               >
                 {profile.ui_locale.startsWith("zh")
                   ? `切回 ${baseLocaleLabel}`
@@ -1122,62 +1124,63 @@ export default function LibraryView({
           )}
 
           {activeNav === "library" && (
-            <div className="space-y-7">
+            <div className="space-y-6">
               {sourceChip !== "all" && (
                 <button
                   type="button"
                   onClick={() => setSourceChip("all")}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-[#0C0A09] transition cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   {t.backToLibrary}
                 </button>
               )}
 
-              {/* Top Dual-Handle Level Range Slider (Beginner 1 -> Advanced 2) */}
-              <LevelRangeSlider
-                value={levelRange}
-                onChange={(next) => persistFilters({ levelRange: next })}
-                t={t}
-                isZh={effectiveUiLocale.startsWith("zh")}
-              />
+              {/* Unified Compact Filter & Category Toolbar */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5 pr-4 flex-1 min-w-0">
+                    {sourceChips.map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => setSourceChip(chip.id)}
+                        className={`h-8 px-3 rounded-full text-xs font-medium transition shrink-0 whitespace-nowrap cursor-pointer ${
+                          sourceChip === chip.id
+                            ? "bg-[#0C0A09] text-[#FAFAF9] shadow-xs"
+                            : "bg-white border border-stone-200/80 text-stone-600 hover:border-stone-400 hover:text-[#0C0A09]"
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
 
-              {/* Category Strip (placed cleanly below Level Range Slider) */}
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 ling-scroll">
-                  {sourceChips.map((chip) => (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      onClick={() => setSourceChip(chip.id)}
-                      className={`h-9 px-3.5 rounded-xl text-xs font-semibold transition shrink-0 cursor-pointer ${
-                        sourceChip === chip.id
-                          ? "bg-stone-950 text-white shadow-xs"
-                          : "bg-stone-100/80 text-stone-600 hover:bg-stone-200/70 hover:text-stone-950"
-                      }`}
+                  <div className="hidden sm:flex items-center gap-2 shrink-0">
+                    <Link
+                      href={`/courses/guided?lang=${activeLang.code}`}
+                      className="h-8 px-3 rounded-full text-xs font-medium border border-stone-200/90 bg-white hover:border-stone-400 text-stone-700 inline-flex items-center gap-1.5 transition"
                     >
-                      {chip.label}
+                      {t.allGradedLessons}
+                      <ArrowRight className="w-3.5 h-3.5 text-stone-400" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setImportModal({ open: true, mode: "wizard" })}
+                      className="h-8 px-3.5 rounded-full text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      {t.importLesson}
                     </button>
-                  ))}
+                  </div>
                 </div>
 
-                <div className="hidden sm:flex items-center gap-2 shrink-0">
-                  <Link
-                    href={`/courses/guided?lang=${activeLang.code}`}
-                    className="h-9 px-3.5 rounded-xl text-xs font-semibold border border-stone-200/90 bg-white hover:bg-stone-50 text-stone-700 inline-flex items-center gap-1.5 transition"
-                  >
-                    {t.allGradedLessons}
-                    <ArrowRight className="w-3.5 h-3.5 text-stone-400" />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setImportModal({ open: true, mode: "wizard" })}
-                    className="h-9 px-3.5 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    {t.importLesson}
-                  </button>
-                </div>
+                <LevelRangeSlider
+                  value={levelRange}
+                  onChange={(next) => persistFilters({ levelRange: next })}
+                  t={t}
+                  isZh={effectiveUiLocale.startsWith("zh")}
+                />
               </div>
 
               {/* Dedicated Smart Recommend / For You Tab */}
@@ -1355,35 +1358,33 @@ export default function LibraryView({
                         return (
                           <Link
                             href={`/lessons/${featuredLesson.id}`}
-                            className="lg:col-span-5 group flex flex-col bg-[#fafaf9] border border-stone-200/90 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition"
+                            className="lg:col-span-5 group flex flex-col bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-400 hover:shadow-[0_6px_24px_-8px_rgba(12,10,9,0.1)] transition"
                           >
-                            <div
-                              className={`relative aspect-[16/9] w-full ${cover.bg} overflow-hidden flex flex-col justify-between`}
-                            >
-                              <img
+                            <div className="relative aspect-[16/9] w-full overflow-hidden flex flex-col justify-between">
+                              <BookCover
                                 src={meta.coverImage}
-                                alt={featuredLesson.title}
-                                className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                                onError={(e) =>
-                                  handleCoverImageError(e, `featured-fb-${featuredLesson.id}-${featuredLesson.title}`)
-                                }
+                                title={featuredLesson.title}
+                                author={activeLang.nativeName}
+                                shortLevel={meta.shortLevel || cover.tag}
+                                seed={`featured-${featuredLesson.id}-${featuredLesson.title}`}
+                                className="absolute inset-0 w-full h-full"
                               />
                               <div className="relative z-10 p-3 flex items-center justify-between">
-                                <span className="px-2.5 py-1 rounded-lg bg-stone-950/75 backdrop-blur-xs text-[11px] font-semibold tracking-wide text-white">
+                                <span className="px-2.5 py-1 rounded-lg bg-[#0C0A09]/75 backdrop-blur-xs text-[11px] font-semibold tracking-wide text-[#FAFAF9]">
                                   {meta.shortLevel || cover.tag} · {activeLang.code.toUpperCase()}
                                 </span>
                                 <button
                                   type="button"
                                   onClick={(e) => handleDelete(e, featuredLesson.id)}
                                   title={t.delete}
-                                  className="p-1.5 rounded-lg bg-stone-950/50 hover:bg-red-600 text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                                  className="p-1.5 rounded-lg bg-[#0C0A09]/50 hover:bg-red-600 text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
 
                               {m && (
-                                <div className="relative z-10 h-1 w-full flex bg-black/25">
+                                <div className="relative z-10 h-1 w-full flex bg-black/20">
                                   <div
                                     className="bg-stone-100"
                                     style={{ width: `${(m.knownCount / totalVocab) * 100}%` }}
@@ -1402,7 +1403,7 @@ export default function LibraryView({
 
                             <div className="p-4 flex flex-col gap-3">
                               <div>
-                                <h2 className="font-serif text-[20px] font-semibold text-stone-950 group-hover:text-emerald-800 transition leading-snug line-clamp-2">
+                                <h2 className="font-serif text-[20px] font-semibold text-[#0C0A09] group-hover:text-emerald-800 transition leading-snug line-clamp-2">
                                   {featuredLesson.title}
                                 </h2>
                                 <p className="text-xs text-stone-500 mt-1 line-clamp-1">
@@ -1410,10 +1411,10 @@ export default function LibraryView({
                                 </p>
                               </div>
 
-                              <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-200/70">
+                              <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-stone-100">
                                 {m ? (
                                   <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium text-stone-600 tabular-nums">
-                                    <span className="inline-flex items-center gap-1 font-semibold text-stone-900">
+                                    <span className="inline-flex items-center gap-1 font-semibold text-[#0C0A09]">
                                       <span className="w-2 h-2 rounded-full bg-sky-500" />
                                       {m.newPct}% ({m.newCount})
                                     </span>
@@ -1421,7 +1422,7 @@ export default function LibraryView({
                                       <span className="w-2 h-2 rounded-full bg-emerald-500" />
                                       {m.learningPct}% ({m.learningCount})
                                     </span>
-                                    <span className="px-2 py-0.5 rounded-md bg-stone-200/80 text-stone-900 text-[11px] font-semibold">
+                                    <span className="px-2 py-0.5 rounded-md bg-stone-100 text-[#0C0A09] text-[11px] font-semibold">
                                       {effectiveUiLocale.startsWith("zh")
                                         ? `合计 ${m.unknownTotalPct}%`
                                         : `Total ${m.unknownTotalPct}%`}
@@ -1715,6 +1716,15 @@ export default function LibraryView({
                       </div>
                     );
                   })}
+                  <CatalogBrowseShelves
+                    activeLang={activeLang}
+                    circleCourses={circleCourses}
+                    savedCourses={filteredSavedCourses}
+                    levelRange={levelRange}
+                    searchQuery={searchQuery}
+                    isZh={isZh}
+                    t={t}
+                  />
                 </div>
               ) : (
                 <>

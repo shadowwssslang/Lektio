@@ -409,6 +409,69 @@ export async function listLessons(userId: string, languageCode: string): Promise
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
+/**
+ * Fast Library loader: fetches lightweight headers for ALL lessons (1000s of rows in ~200KB)
+ * and full `content` only for the top 40 recent lessons (needed for Library vocab badges).
+ * Avoids downloading 30-60MB of chapter text on every page refresh.
+ */
+export async function listLessonHeadersForLibrary(
+  userId: string,
+  languageCode: string
+): Promise<Lesson[]> {
+  if (!isSupabaseConfigured()) {
+    return listLessons(userId, languageCode);
+  }
+  const supabase = getSupabaseBrowserClient()!;
+  const PAGE = 1000;
+  const headerTask = (async () => {
+    const all: Lesson[] = [];
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabase
+        .from("lessons")
+        .select("id,user_id,language_code,title,source_url,audio_url,voice_id,word_count,created_at")
+        .eq("user_id", userId)
+        .eq("language_code", languageCode)
+        .order("created_at", { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (error) {
+        if (from > 0) {
+          console.warn(`[listLessonHeaders] pagination stopped at offset ${from}:`, error.message);
+        }
+        break;
+      }
+      if (!data || data.length === 0) break;
+      for (const row of data) {
+        all.push({ ...(row as Omit<Lesson, "content">), content: "" });
+      }
+      if (data.length < PAGE) break;
+      from += PAGE;
+    }
+    return all;
+  })();
+
+  const topContentTask = supabase
+    .from("lessons")
+    .select("id,content")
+    .eq("user_id", userId)
+    .eq("language_code", languageCode)
+    .order("created_at", { ascending: false })
+    .range(0, 39);
+
+  const [headers, topRes] = await Promise.all([headerTask, topContentTask]);
+  if (!topRes.error && Array.isArray(topRes.data)) {
+    const contentById = new Map<string, string>();
+    for (const row of topRes.data) {
+      contentById.set(row.id as string, String(row.content || ""));
+    }
+    for (const item of headers) {
+      const full = contentById.get(item.id);
+      if (full !== undefined) item.content = full;
+    }
+  }
+  return headers;
+}
+
 export async function getLessonById(lessonId: string): Promise<Lesson | null> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
@@ -629,7 +692,6 @@ export function hydrateSavedCoursesFromLessons(
       chapters,
       created_at: existingLocal?.created_at || items[0]?.lesson.created_at || new Date().toISOString(),
     };
-    saveUserCourse(userId, course);
     if (existingLocal) {
       updatedLocal.set(slug, course);
     } else {
@@ -637,7 +699,29 @@ export function hydrateSavedCoursesFromLessons(
     }
   }
 
-  return [...reconstructed, ...updatedLocal.values()];
+  // Persist ALL courses in a single compact write (strip heavy chapter bodies so localStorage NEVER blows 5MB quota!)
+  const mergedAll = [...reconstructed, ...updatedLocal.values()];
+  try {
+    const existingOtherUsers = readJson<StoredUserCourse[]>(DEMO_COURSES_KEY, []).filter(
+      (c) => !(c.user_id === userId && c.language_code === languageCode)
+    );
+    const compactCurrent: StoredUserCourse[] = mergedAll.map((c) => ({
+      ...c,
+      user_id: userId,
+      chapters: c.chapters.map((ch, idx) => ({
+        num: ch.num,
+        title: ch.title,
+        wordCount: ch.wordCount,
+        audioUrl: ch.audioUrl ?? null,
+        content: idx === 0 && ch.content ? ch.content.slice(0, 400) : "",
+      })),
+    }));
+    writeJson(DEMO_COURSES_KEY, [...compactCurrent, ...existingOtherUsers]);
+  } catch {
+    // Never truncate the in-memory returned list on storage quota errors
+  }
+
+  return mergedAll;
 }
 
 export async function openOrCreateCourseChapter(params: {
@@ -684,7 +768,7 @@ export async function deduplicateUserLessons(
   userId: string,
   languageCode: string
 ): Promise<Lesson[]> {
-  const rows = await listLessons(userId, languageCode);
+  const rows = await listLessonHeadersForLibrary(userId, languageCode);
   const seenKeys = new Set<string>();
   const kept: Lesson[] = [];
   const toDelete: string[] = [];
