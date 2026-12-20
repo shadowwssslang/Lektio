@@ -124,14 +124,10 @@ export function PodcastsShelf({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
-            <Headphones className="w-3 h-3" />
-            <span>AUDIO · MP3 SLEEVES</span>
-          </div>
-          <h2 className="font-serif text-[23px] font-medium tracking-tight text-[#0C0A09] mt-0.5">
+          <h2 className="text-[20px] font-bold tracking-tight text-slate-900">
             {s.podcastTitle(activeLang.nativeName)}
           </h2>
-          <p className="text-xs text-stone-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {s.podcastDesc(activeLang.nativeName, filtered.length)}
           </p>
         </div>
@@ -140,7 +136,7 @@ export function PodcastsShelf({
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#0C0A09] transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition cursor-pointer shrink-0"
           >
             {t.seeAll} ({filtered.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -153,10 +149,10 @@ export function PodcastsShelf({
           <button
             type="button"
             onClick={() => setSelectedShow("all")}
-            className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
               selectedShow === "all"
-                ? "bg-[#0C0A09] text-[#FAFAF9]"
-                : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
+                ? "bg-emerald-500 text-white shadow-xs"
+                : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
             }`}
           >
             {t.chipAll}
@@ -166,10 +162,10 @@ export function PodcastsShelf({
               key={show}
               type="button"
               onClick={() => setSelectedShow(show)}
-              className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                 selectedShow === show
-                  ? "bg-[#0C0A09] text-[#FAFAF9]"
-                  : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
+                  ? "bg-emerald-500 text-white shadow-xs"
+                  : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
               }`}
             >
               {show}
@@ -179,16 +175,16 @@ export function PodcastsShelf({
       )}
 
       {loading ? (
-        <div className="py-10 flex items-center justify-center gap-2 text-xs text-stone-400">
+        <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-400">
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           {t.loadingLabel}
         </div>
       ) : shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 bg-white rounded-[3px]">
+        <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 bg-slate-50/50 rounded-2xl">
           {s.podcastEmptyLevel}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-5 gap-y-7">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-5 gap-y-6">
           {shown.map((ep) => {
             const cover = getEditorialCover(`pod-${ep.id}-${ep.title}`);
             const isOpening = openingId === ep.id;
@@ -207,7 +203,7 @@ export function PodcastsShelf({
                 className="group text-left flex flex-col cursor-pointer disabled:opacity-60"
               >
                 <div
-                  className={`relative aspect-square w-full ${cover.bg} rounded-[2px] overflow-hidden ring-1 ring-inset ring-black/[0.08] shadow-[0_10px_24px_rgba(12,10,9,0.12)] group-hover:shadow-[0_16px_32px_rgba(12,10,9,0.18)] group-hover:-translate-y-0.5 transition duration-300`}
+                  className={`relative aspect-square w-full ${cover.bg} rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300`}
                 >
                   <img
                     src={ep.coverUrl || getDistinctCoverImage(`pod-fb-${ep.id}`)}
@@ -221,7 +217,7 @@ export function PodcastsShelf({
                   />
 
                   {isOpening && (
-                    <div className="absolute inset-0 z-20 bg-[#0C0A09]/75 flex items-center justify-center gap-1.5 text-[#FAFAF9] text-xs font-medium">
+                    <div className="absolute inset-0 z-20 bg-slate-900/75 flex items-center justify-center gap-1.5 text-white text-xs font-medium">
                       <Loader2 className="w-4 h-4 animate-spin" />
                       {t.loadingLabel}
                     </div>
@@ -229,17 +225,19 @@ export function PodcastsShelf({
                 </div>
 
                 <div className="mt-2.5 space-y-1">
-                  <h3 className="font-medium text-[13px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                  <h3 className="font-semibold text-[13.5px] text-slate-900 group-hover:text-emerald-600 transition line-clamp-2 leading-snug">
                     {ep.title}
                   </h3>
-                  <div className="font-mono text-[10px] text-stone-500 truncate tabular-nums">
+                  <div className="text-[11px] text-slate-500 truncate tabular-nums">
                     {ep.showName}
                     {ep.duration ? ` · ${ep.duration}` : ""}
-                    {ep.shortLevel ? ` · ${ep.shortLevel}` : ""}
                   </div>
                   {st && (
                     <div className="pt-0.5">
-                      <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10.5px] font-semibold tabular-nums">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        {Math.max(0, 100 - st.unknownTotalPct)}% known
+                      </span>
                     </div>
                   )}
                 </div>

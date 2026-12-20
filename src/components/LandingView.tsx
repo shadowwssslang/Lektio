@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUp, ChevronDown, Globe, Play, Plus, Volume2 } from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
 import { Reveal, smoothScrollToElement } from "@/components/EditorialMotion";
 import LandingHeroCollage from "@/components/LandingHeroCollage";
 import LandingExtendedSections from "@/components/LandingExtendedSections";
@@ -591,10 +592,10 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
   return (
     <div
       dir={isRtl ? "rtl" : "ltr"}
-      className="min-h-screen scroll-smooth bg-[#FAFAF9] text-[#0C0A09] selection:bg-[#0C0A09] selection:text-[#FAFAF9]"
+      className="min-h-screen scroll-smooth bg-white text-slate-900 selection:bg-emerald-500 selection:text-white"
     >
-      {/* Top Editorial Navigation Bar (Sticky across all slides) */}
-      <header className="sticky top-0 z-50 bg-[#FAFAF9]/92 backdrop-blur-md border-b border-stone-200/80 h-16">
+      {/* Top Modern Navigation Bar (Sticky across all slides) */}
+      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-100 h-16">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 h-full flex items-center justify-between gap-4">
           <a
             href="#top"
@@ -602,20 +603,15 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               e.preventDefault();
               smoothScrollToElement("top", 750);
             }}
-            className="flex items-baseline gap-2.5 group shrink-0"
+            className="flex items-center gap-2.5 group shrink-0"
           >
-            <span
-              className="text-2xl font-bold tracking-tight text-[#0C0A09]"
-              style={{ fontFamily: "var(--font-bodoni), Georgia, serif" }}
-            >
+            <BrandLogo size={32} />
+            <span className="text-[21px] font-bold tracking-tight text-slate-900">
               Lektio
-            </span>
-            <span className="hidden sm:inline-block text-[11px] font-medium tracking-[0.2em] text-stone-400 uppercase">
-              {t.edition}
             </span>
           </a>
 
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-stone-600">
+          <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-600">
             {t.nav.map((item) => (
               <a
                 key={item.id}
@@ -624,14 +620,14 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                   e.preventDefault();
                   smoothScrollToElement(item.id, 760);
                 }}
-                className="hover:text-[#0C0A09] transition-colors"
+                className="hover:text-emerald-600 transition-colors"
               >
                 {item.label}
               </a>
             ))}
             <Link
               href={lineageHref}
-              className="text-stone-500 hover:text-[#0C0A09] transition-colors font-normal"
+              className="text-slate-500 hover:text-emerald-600 transition-colors font-medium"
             >
               {lineageLabel}
             </Link>
@@ -640,12 +636,12 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
           <div className="flex items-center gap-2.5 sm:gap-3">
             {/* Full 16-locale Language Switcher */}
             <div className="relative flex items-center">
-              <Globe className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 pointer-events-none" />
+              <Globe className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
               <select
                 aria-label="Interface language"
                 value={uiLocale}
                 onChange={(e) => setUiLocale(e.target.value as UILocale)}
-                className="appearance-none bg-white border border-stone-200/90 hover:border-stone-400 rounded-[4px] pl-7 pr-6 py-1.5 text-xs font-medium text-stone-700 cursor-pointer focus:outline-none focus:border-[#0C0A09] transition-colors"
+                className="appearance-none bg-slate-50 border border-slate-200/90 hover:border-emerald-300 rounded-full pl-7 pr-6 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer focus:outline-none focus:border-emerald-500 transition-colors"
               >
                 {UI_LOCALES.map((loc) => (
                   <option key={loc.code} value={loc.code}>
@@ -653,13 +649,13 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-3 h-3 text-stone-400 absolute right-2 pointer-events-none" />
+              <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 pointer-events-none" />
             </div>
 
             {lastRequestEmail && (
               <Link
                 href={`/login?email=${encodeURIComponent(lastRequestEmail)}`}
-                className="hidden sm:inline-flex text-xs font-medium text-stone-500 hover:text-[#0C0A09] underline underline-offset-4 decoration-stone-300 hover:decoration-[#0C0A09] transition-colors px-1.5 py-1.5 whitespace-nowrap"
+                className="hidden sm:inline-flex text-xs font-semibold text-slate-500 hover:text-emerald-600 transition-colors px-1.5 py-1.5 whitespace-nowrap"
               >
                 {accessCopy.entryCheckStatus}
               </Link>
@@ -667,32 +663,32 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
             <button
               type="button"
               onClick={() => onOpenAuth("signin", uiLocale)}
-              className="text-xs sm:text-sm font-medium text-stone-600 hover:text-[#0C0A09] transition-colors px-2.5 py-1.5 cursor-pointer whitespace-nowrap"
+              className="text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition-colors px-2.5 py-1.5 cursor-pointer whitespace-nowrap"
             >
               {t.login}
             </button>
             <button
               type="button"
               onClick={() => onOpenAuth("signup", uiLocale)}
-              className="text-xs sm:text-sm font-semibold bg-[#0C0A09] text-[#FAFAF9] hover:bg-stone-800 transition-colors px-4 py-2 rounded-[3px] cursor-pointer whitespace-nowrap"
+              className="text-xs sm:text-sm font-semibold bg-emerald-500 text-white hover:bg-emerald-600 transition-colors px-4 py-2 rounded-full cursor-pointer whitespace-nowrap shadow-[0_4px_14px_rgba(16,185,129,0.28)]"
             >
               {t.join}
             </button>
           </div>
         </div>
-        {/* Editorial Scroll Progress Hairline */}
-        <div className="pointer-events-none absolute bottom-0 inset-x-0 h-[1.5px] bg-transparent overflow-hidden">
+        {/* Modern Mint Scroll Progress Hairline */}
+        <div className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px] bg-transparent overflow-hidden">
           <div
-            className="h-full bg-[#0C0A09]/70 transition-[width] duration-150 ease-out"
+            className="h-full bg-emerald-500 transition-[width] duration-150 ease-out"
             style={{ width: `${scrollProgress}%` }}
           />
         </div>
       </header>
 
-      {/* Right-Side Monochrome Keynote Slide Rail (Desktop XL) */}
+      {/* Right-Side Slide Rail (Desktop XL) */}
       <nav
         aria-label="Slide navigation"
-        className="hidden xl:flex fixed right-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-2.5 bg-[#FAFAF9]/85 backdrop-blur-md px-2 py-3 rounded-full border border-stone-200/90 shadow-sm"
+        className="hidden xl:flex fixed right-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-2.5 bg-white/90 backdrop-blur-md px-2 py-3 rounded-full border border-slate-200/90 shadow-sm"
       >
         {SLIDE_ANCHORS.map((s) => {
           const isActive = activeSlideId === s.id;
@@ -705,11 +701,11 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               aria-current={isActive ? "location" : undefined}
               className={`group relative flex items-center justify-center transition-all duration-300 cursor-pointer ${
                 isActive
-                  ? "w-1.5 h-6 rounded-full bg-[#0C0A09]"
-                  : "w-1.5 h-1.5 rounded-full bg-stone-400/70 hover:bg-[#0C0A09] hover:scale-125"
+                  ? "w-1.5 h-6 rounded-full bg-emerald-500"
+                  : "w-1.5 h-1.5 rounded-full bg-slate-300 hover:bg-emerald-500 hover:scale-125"
               }`}
             >
-              <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute right-5 whitespace-nowrap bg-[#0C0A09] text-[#FAFAF9] text-xs font-medium px-2.5 py-1 rounded-[3px] shadow-md">
+              <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute right-5 whitespace-nowrap bg-slate-900 text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-md">
                 {isZh ? s.labelZh : s.labelEn}
               </span>
             </button>
@@ -717,14 +713,14 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
         })}
       </nav>
 
-      {/* Floating Keynote Click-to-Advance Cue (Bottom-Right) */}
+      {/* Floating Click-to-Advance Cue (Bottom-Right) */}
       <button
         type="button"
         onClick={handleAdvanceSlide}
-        className={`hidden md:inline-flex fixed bottom-6 right-6 z-40 items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium shadow-[0_10px_30px_rgba(12,10,9,0.12)] backdrop-blur-md transition-all duration-300 cursor-pointer hover:-translate-y-0.5 ${
+        className={`hidden md:inline-flex fixed bottom-6 right-6 z-40 items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold shadow-[0_10px_28px_rgba(15,23,42,0.14)] backdrop-blur-md transition-all duration-300 cursor-pointer hover:-translate-y-0.5 ${
           activeSlideId === "closing"
-            ? "bg-white/12 text-[#FAFAF9] border border-white/20 hover:bg-white/20"
-            : "bg-[#0C0A09] text-[#FAFAF9] border border-[#0C0A09] hover:bg-stone-800"
+            ? "bg-white/15 text-white border border-white/25 hover:bg-white/25"
+            : "bg-emerald-500 text-white border border-emerald-500 hover:bg-emerald-600"
         }`}
       >
         <span>
@@ -744,37 +740,39 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
       </button>
 
       {/* ================================================================= */}
-      {/* SLIDE 1 (PAPER WHITE #FAFAF9): HERO — Editorial Desk Spread        */}
+      {/* SLIDE 1 (BRIGHT PURE WHITE + PALE MINT GLOW): MODERN SAAS HERO    */}
       {/* ================================================================= */}
       <section
         id="top"
-        className="scroll-mt-16 relative overflow-hidden bg-[#FAFAF9] text-[#0C0A09] border-b border-stone-200/80 py-14 sm:py-20 lg:py-0 lg:min-h-[calc(100vh-4rem)] lg:flex lg:items-center"
+        className="scroll-mt-16 relative overflow-hidden bg-[radial-gradient(ellipse_at_top_right,_#ECFDF5_0%,_#F7FEFA_38%,_#FFFFFF_72%)] text-slate-900 border-b border-slate-100 py-12 sm:py-16 lg:py-12 lg:min-h-[calc(100vh-4rem)] lg:flex lg:flex-col lg:justify-between"
       >
-        <div className="max-w-7xl w-full mx-auto px-5 sm:px-8 grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-          {/* LEFT 5 COLS: Editorial Typography & Clear CTA */}
-          <div className="lg:col-span-5">
-            <h1
-              className="text-4xl sm:text-5xl lg:text-[46px] xl:text-[54px] leading-[1.14] tracking-[-0.02em] text-[#0C0A09] font-bold"
-              style={{
-                fontFamily: isZh
-                  ? "var(--font-noto-serif-sc), var(--font-noto-serif), \"Songti SC\", Georgia, serif"
-                  : "var(--font-bodoni), var(--font-lora), Georgia, serif",
-              }}
-            >
-              <span className={isZh ? "lg:whitespace-nowrap" : ""}>{t.heroLine1}</span>
+        <div className="max-w-7xl w-full mx-auto px-5 sm:px-8 my-auto grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+          {/* LEFT 6 COLS: Fresh Modern Geometric Sans Headline & CTA */}
+          <div className="lg:col-span-6 space-y-6">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>
+                {isZh
+                  ? "可理解输入 · 原版系列书、播客与 YouTube"
+                  : "Comprehensible Input · Books, Podcasts & YouTube"}
+              </span>
+            </div>
+
+            <h1 className="text-4xl sm:text-5xl lg:text-[52px] xl:text-[58px] leading-[1.1] tracking-[-0.03em] text-slate-900 font-extrabold">
+              <span>{t.heroLine1}</span>
               <br />
-              {t.heroLine2}
+              <span className="text-emerald-600">{t.heroLine2}</span>
             </h1>
 
-            <p className="mt-6 text-base sm:text-[17px] leading-[1.78] text-stone-700 max-w-[440px]">
+            <p className="text-base sm:text-[17px] leading-[1.7] text-slate-600 max-w-[490px]">
               {t.heroSub}
             </p>
 
-            <div className="mt-9 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => onOpenAuth("signup", uiLocale)}
-                className="inline-flex items-center justify-center gap-2 bg-[#0C0A09] text-[#FAFAF9] hover:bg-stone-800 transition-colors px-7 py-3.5 rounded-[3px] text-[15px] font-semibold cursor-pointer shadow-sm"
+                className="inline-flex items-center justify-center gap-2 bg-emerald-500 text-white hover:bg-emerald-600 transition-colors px-7 py-3.5 rounded-xl text-[15px] font-semibold cursor-pointer shadow-[0_8px_20px_rgba(16,185,129,0.28)]"
               >
                 {t.heroCtaPrimary}
                 <ArrowRight className="w-4 h-4" />
@@ -782,32 +780,64 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               <button
                 type="button"
                 onClick={() => setRequestOpen(true)}
-                className="inline-flex items-center justify-center gap-2 bg-white border border-stone-400/80 text-[#0C0A09] hover:border-[#0C0A09] transition-colors px-6 py-3.5 rounded-[3px] text-[15px] font-medium cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 bg-white border border-slate-200 text-slate-700 hover:border-emerald-300 hover:text-emerald-700 transition-colors px-6 py-3.5 rounded-xl text-[15px] font-semibold cursor-pointer shadow-xs"
               >
                 {accessCopy.entryApply}
               </button>
             </div>
-            <div className="mt-5 flex items-center gap-4 text-sm text-stone-500">
-              <button
-                type="button"
-                onClick={() => onOpenAuth("signin", uiLocale)}
-                className="underline underline-offset-4 decoration-stone-300 hover:text-[#0C0A09] hover:decoration-[#0C0A09] transition-colors cursor-pointer"
-              >
-                {t.heroCtaSecondary}
-              </button>
-              <span className="text-stone-300">·</span>
-              <Link
-                href={lineageHref}
-                className="hover:text-[#0C0A09] transition-colors"
-              >
-                {lineageLabel}
-              </Link>
+
+            {/* Clean Language Chips */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {["English", "Español", "Deutsch", "Italiano", "日本語", "Français"].map((lang) => (
+                <span
+                  key={lang}
+                  className="px-3 py-1 rounded-full bg-white border border-slate-200/80 text-xs font-semibold text-slate-600 shadow-2xs"
+                >
+                  {lang}
+                </span>
+              ))}
             </div>
           </div>
 
-          {/* RIGHT 7 COLS: Full-Bleed Tactile Editorial Reading Flat-Lay */}
-          <div className="lg:col-span-7">
+          {/* RIGHT 6 COLS: Interactive Product Showcase (Lookup + Fanned Books + YouTube) */}
+          <div className="lg:col-span-6">
             <LandingHeroCollage isZh={isZh} isTw={uiLocale === "zh-TW"} isRtl={isRtl} />
+          </div>
+        </div>
+
+        {/* Bottom 3-Feature Strip (matching approved Homepage mockup) */}
+        <div className="max-w-7xl w-full mx-auto px-5 sm:px-8 pt-10 mt-6 border-t border-slate-200/60">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+              {
+                title: isZh ? "系列优先书架" : "Series-First Bookshelves",
+                desc: isZh
+                  ? "成套原版系列书按卷聚合，顺着你的词汇舒适区一口气读下去。"
+                  : "Read entire book series at your exact level with natural vocabulary progression.",
+              },
+              {
+                title: isZh ? "一键语境查词" : "One-Click Smart Lookup",
+                desc: isZh
+                  ? "轻点任何生词秒出 2–8 字核心词义与母语发音，自动沉淀复习卡。"
+                  : "Instantly translate any word in context, hear native audio, and save flashcards.",
+              },
+              {
+                title: isZh ? "播客与 YouTube 同步" : "Podcasts & YouTube Sync",
+                desc: isZh
+                  ? "直接导入母语播客和 YouTube 视频，逐句对齐字幕实时查词。"
+                  : "Import native YouTube videos and podcasts with synced interactive transcripts.",
+              },
+            ].map((feat) => (
+              <div key={feat.title} className="flex items-start gap-3.5">
+                <span className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                  <Play className="w-4 h-4 fill-emerald-500/20" />
+                </span>
+                <div>
+                  <h3 className="text-[14.5px] font-bold text-slate-900">{feat.title}</h3>
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{feat.desc}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>

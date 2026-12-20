@@ -149,9 +149,9 @@ export function TopHeaderBar({
   }
 
   return (
-    <header className="sticky top-0 z-20 bg-[#FAFAF9]/95 dark:bg-[#1C1B19]/95 backdrop-blur-md border-b border-stone-200/80 dark:border-stone-800 px-3 sm:px-6 lg:px-10 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
+    <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#1C1B19]/95 backdrop-blur-md border-b border-slate-100 dark:border-stone-800 px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
       <div className="relative w-full sm:flex-1 sm:max-w-[440px] min-w-0" ref={searchWrapRef}>
-        <Search className="w-4 h-4 text-stone-400 dark:text-stone-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search className="w-4 h-4 text-slate-400 dark:text-stone-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
           value={searchQuery}
@@ -168,25 +168,25 @@ export function TopHeaderBar({
           }}
           placeholder={
             isZhUi
-              ? "搜索全部课程（社团 / 私人导入 / 内置）..."
+              ? "搜索书籍、系列、播客、YouTube..."
               : t.searchLibrary
           }
-          className="w-full h-9 sm:h-10 ps-10 pe-9 rounded-xl border border-stone-200/90 dark:border-stone-700 bg-[#FAFAF9] dark:bg-[#1C1B19] focus:bg-white dark:focus:bg-[#252320] text-sm text-[#0C0A09] dark:text-[#E2DDD3] placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-[#0C0A09] dark:focus:border-[#E2DDD3] transition"
+          className="w-full h-9 sm:h-10 ps-10 pe-9 rounded-full border border-slate-200/80 dark:border-stone-700 bg-slate-50/80 dark:bg-[#1C1B19] focus:bg-white dark:focus:bg-[#252320] text-sm text-slate-900 dark:text-[#E2DDD3] placeholder:text-slate-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15 dark:focus:border-[#E2DDD3] transition"
         />
         {searchQuery && (
           <button
             type="button"
             onClick={() => onSearchChange("")}
             aria-label={isZhUi ? "清空搜索" : "Clear search"}
-            className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-stone-400 hover:text-[#0C0A09] dark:hover:text-[#E2DDD3] cursor-pointer transition"
+            className="absolute end-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-slate-800 dark:hover:text-[#E2DDD3] cursor-pointer transition"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         )}
 
         {showSearchDropdown && (
-          <div className="absolute start-0 end-0 mt-1.5 bg-[#FAFAF9] dark:bg-[#1C1B19] border border-stone-200/90 dark:border-stone-700 rounded-xl shadow-lg overflow-hidden z-50">
-            <div className="px-3 py-2 border-b border-stone-200/70 dark:border-stone-800 flex items-center justify-between text-[11px] font-medium text-stone-500 dark:text-stone-400">
+          <div className="absolute start-0 end-0 mt-1.5 bg-white dark:bg-[#1C1B19] border border-slate-200/90 dark:border-stone-700 rounded-2xl shadow-xl overflow-hidden z-50">
+            <div className="px-3.5 py-2 border-b border-slate-100 dark:border-stone-800 flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-stone-400">
               <span>
                 {isZhUi
                   ? `找到 ${matchedSearchItems.length} 项匹配课程`
@@ -197,41 +197,41 @@ export function TopHeaderBar({
               )}
             </div>
             {matchedSearchItems.length === 0 ? (
-              <div className="px-3.5 py-5 text-center text-xs text-stone-500 dark:text-stone-400">
+              <div className="px-3.5 py-5 text-center text-xs text-slate-500 dark:text-stone-400">
                 {isZhUi ? "未找到匹配的课程或文章" : "No matching courses or lessons"}
               </div>
             ) : (
-              <div className="max-h-80 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800/70 ling-scroll">
+              <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-stone-800/70 ling-scroll">
                 {matchedSearchItems.slice(0, 24).map((item) => (
                   <Link
                     key={item.id}
                     href={item.href}
                     onClick={() => setSearchFocused(false)}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-stone-100/80 dark:hover:bg-stone-800/70 transition"
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-emerald-50/50 dark:hover:bg-stone-800/70 transition"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-[#0C0A09] dark:text-[#E2DDD3] truncate">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-[#E2DDD3] truncate">
                         {item.title}
                       </div>
                       {item.subtitle && (
-                        <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5">
+                        <div className="text-[11px] text-slate-500 dark:text-stone-400 truncate mt-0.5">
                           {item.subtitle}
                         </div>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {item.shortLevel && (
-                        <span className="px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-stone-800 text-stone-700 dark:text-stone-300 text-[10px] font-semibold">
+                        <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-stone-800 text-slate-600 dark:text-stone-300 text-[10px] font-semibold">
                           {item.shortLevel}
                         </span>
                       )}
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
                           item.source === "circle"
-                            ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
                             : item.source === "imported"
-                              ? "bg-[#0C0A09] text-[#FAFAF9] dark:bg-[#E2DDD3] dark:text-[#1C1B19]"
-                              : "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300"
+                              ? "bg-slate-900 text-white dark:bg-[#E2DDD3] dark:text-[#1C1B19]"
+                              : "bg-slate-100 text-slate-600 dark:bg-stone-800 dark:text-stone-300"
                         }`}
                       >
                         {sourceBadgeLabel(item.source)}
@@ -251,44 +251,44 @@ export function TopHeaderBar({
           <button
             type="button"
             onClick={onOpenCircle}
-            className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-[#FAFAF9] dark:bg-[#1C1B19] hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-300 dark:border-stone-700 flex items-center gap-1.5 text-xs font-semibold text-[#0C0A09] dark:text-[#E2DDD3] transition cursor-pointer shrink-0"
+            className="h-9 sm:h-9 px-3 rounded-full bg-slate-50 dark:bg-[#1C1B19] hover:bg-slate-100 dark:hover:bg-stone-800 border border-slate-200/80 dark:border-stone-700 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-[#E2DDD3] transition cursor-pointer shrink-0"
             title={
               profile.ui_locale.startsWith("zh")
                 ? "打开私密好友书社（管理书单、邀请码、上传 EPUB）"
                 : "Open Private Reading Circle (books, invite code, upload EPUB)"
             }
           >
-            <Users className="w-3.5 h-3.5 text-[#0C0A09] dark:text-[#E2DDD3] shrink-0" />
+            <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span className="hidden sm:inline max-w-[92px] truncate">
               {circleLabel || (profile.ui_locale.startsWith("zh") ? "私密书社" : "Book Club")}
             </span>
             {circleBookCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-[#0C0A09] dark:bg-[#E2DDD3] text-[#FAFAF9] dark:text-[#1C1B19] text-[10px] font-bold tabular-nums leading-tight">
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold tabular-nums leading-none">
                 {circleBookCount}
               </span>
             )}
           </button>
         )}
 
-        {/* Capsule 1: Calm Today Reading Record */}
+        {/* Capsule 1: Fresh Mint Today Known Words */}
         <div className="relative" ref={goalMenuRef}>
           <button
             type="button"
             onClick={() => setGoalMenuOpen((v) => !v)}
-            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-[#FAFAF9] dark:bg-[#1C1B19] hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center gap-2 text-xs font-semibold text-[#0C0A09] dark:text-[#E2DDD3] transition cursor-pointer tabular-nums"
+            className="h-9 px-3 sm:px-3.5 rounded-full bg-emerald-50/90 hover:bg-emerald-100/80 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/60 flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition cursor-pointer tabular-nums"
             title={
               profile.ui_locale.startsWith("zh")
                 ? "查看阅读记录与统计"
                 : "View reading record & statistics"
             }
           >
-            <span className="inline-flex items-center gap-1 text-[#0C0A09] dark:text-[#E2DDD3]">
+            <span className="inline-flex items-center gap-1">
               <span>+{Math.floor(activity.todayCoins / 5)}</span>
-              <span className="hidden sm:inline text-[10px] font-medium text-stone-500 dark:text-stone-400">
-                {profile.ui_locale.startsWith("zh") ? "今日已知" : "Today"}
+              <span className="hidden sm:inline text-[11px] font-medium text-emerald-600/90 dark:text-emerald-400">
+                {profile.ui_locale.startsWith("zh") ? "今日" : "today"}
               </span>
             </span>
-            <ChevronDown className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
+            <ChevronDown className="w-3.5 h-3.5 text-emerald-500" />
           </button>
 
           <ProgressStatsPopover
@@ -313,11 +313,14 @@ export function TopHeaderBar({
               setLangMenuOpen((v) => !v);
               setAddingLang(false);
             }}
-            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-[#FAFAF9] dark:bg-[#1C1B19] hover:bg-stone-100 dark:hover:bg-stone-800 border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 sm:gap-2 text-xs font-semibold text-[#0C0A09] dark:text-[#E2DDD3] transition cursor-pointer tabular-nums"
+            className="h-9 px-3 sm:px-3.5 rounded-full bg-slate-50 dark:bg-[#1C1B19] hover:bg-slate-100 dark:hover:bg-stone-800 border border-slate-200/80 dark:border-stone-700 flex items-center gap-1.5 sm:gap-2 text-xs font-semibold text-slate-800 dark:text-[#E2DDD3] transition cursor-pointer tabular-nums"
           >
-            <CountryFlag langCode={activeLang.code} size={20} />
+            <CountryFlag langCode={activeLang.code} size={18} />
             <span>{knownCount.toLocaleString()}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
+            <span className="hidden md:inline text-[11px] font-normal text-slate-400">
+              {isZhUi ? "词" : "words"}
+            </span>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
           </button>
 
           {langMenuOpen && (
