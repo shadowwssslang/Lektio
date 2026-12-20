@@ -3,10 +3,10 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, FolderLock, Headphones, Layers, Loader2, Plus, Share2, Trash2 } from "lucide-react";
-import { getEditorialCover } from "@/components/CountryFlag";
+import { BookCover } from "@/components/library/BookCover";
 import { estimateDuration, LessonMetric } from "@/components/library/LessonCards";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
-import { getDistinctCoverImage, handleCoverImageError, resolveLessonMeta } from "@/lib/coverHelper";
+import { resolveLessonMeta } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
 import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
@@ -249,11 +249,81 @@ function groupCoursesIntoSeries(
     }
   }
 
+const MTH_VOLUME_ORDER: ReadonlyArray<readonly [string, number]> = [
+  ["dinosaurs before dark", 1],
+  ["knight at dawn", 2],
+  ["mummies in the morning", 3],
+  ["pirates past noon", 4],
+  ["night of the ninjas", 5],
+  ["afternoon on the amazon", 6],
+  ["adventure on the amazon", 6],
+  ["sunset of the sabertooth", 7],
+  ["midnight on the moon", 8],
+  ["dolphins at daybreak", 9],
+  ["ghost town at sundown", 10],
+  ["lions at lunchtime", 11],
+  ["polar bears past bedtime", 12],
+  ["vacation under the volcano", 13],
+  ["day of the dragon king", 14],
+  ["viking ships at sunrise", 15],
+  ["hour of the olympics", 16],
+  ["tonight on the titanic", 17],
+  ["buffalo before breakfast", 18],
+  ["tigers at twilight", 19],
+  ["dingoes at dinnertime", 20],
+  ["civil war on sunday", 21],
+  ["revolutionary war on wednesday", 22],
+  ["twister on tuesday", 23],
+  ["earthquake in the early morning", 24],
+  ["stage fright on a summer night", 25],
+  ["good morning gorillas", 26],
+  ["good morning, gorillas", 26],
+  ["thanksgiving on thursday", 27],
+  ["high tide in hawaii", 28],
+  ["christmas in camelot", 29],
+  ["haunted castle on hallows eve", 30],
+  ["summer of the sea serpent", 31],
+  ["winter of the ice wizard", 32],
+  ["carnival at candlelight", 33],
+  ["season of the sandstorms", 34],
+  ["night of the new magicians", 35],
+  ["blizzard of the blue moon", 36],
+  ["dragon of the red dawn", 37],
+  ["monday with a mad genius", 38],
+  ["dark day in the deep sea", 39],
+  ["eve of the emperor penguin", 40],
+  ["moonlight on the magic flute", 41],
+];
+
+function extractVolumeNumber(title: string): number {
+  const lower = title.toLowerCase();
+  // 1. Explicit volume/book/# marker: "#13", "Book 4", "Vol. 5", "Part 6"
+  const explicit = title.match(/(?:#|\b(?:book|vol\.?|volume|part|no\.?)\s*)(\d{1,3})\b/i);
+  if (explicit?.[1]) return Number(explicit[1]);
+
+  // 2. Leading or embedded 1-3 digit number right after series name (e.g. "Magic Tree House 02:")
+  const afterSeries = title.match(/\s(\d{1,3})(?:\s*[:—\-–]|\s|$)/);
+  if (afterSeries?.[1]) {
+    const n = Number(afterSeries[1]);
+    if (n > 0 && n < 500) return n;
+  }
+
+  // 3. Magic Tree House official book order fallback
+  for (const [needle, vol] of MTH_VOLUME_ORDER) {
+    if (lower.includes(needle)) return vol;
+  }
+
+  return Number.POSITIVE_INFINITY;
+}
+
   const groups: CourseSeriesGroup[] = [];
   for (const [key, entry] of map.entries()) {
-    const sortedItems = [...entry.items].sort((a, b) =>
-      a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" })
-    );
+    const sortedItems = [...entry.items].sort((a, b) => {
+      const va = extractVolumeNumber(a.title);
+      const vb = extractVolumeNumber(b.title);
+      if (va !== vb) return va - vb;
+      return a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
+    });
     const totalChapters = sortedItems.reduce((acc, item) => acc + item.chapters.length, 0);
     const first = sortedItems[0];
     const coverImageUrl = sortedItems.find((it) => it.coverImageUrl)?.coverImageUrl ?? null;
@@ -514,44 +584,36 @@ export function ImportedShelf({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {activeSeriesGroup.courses.map((course) => {
-              const cover = getEditorialCover(`my-course-${course.slug}`);
               const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
               return (
                 <Link
                   key={course.slug}
                   href={`/courses/${course.slug}?lang=${activeLang.code}`}
-                  className="group bg-white border border-stone-200/80 rounded-2xl p-3.5 hover:border-stone-300 hover:shadow-sm transition flex items-center gap-3.5"
+                  className="group bg-white border border-stone-200/80 rounded-2xl p-3 hover:border-stone-400 hover:shadow-[0_4px_16px_-6px_rgba(12,10,9,0.08)] transition flex items-center gap-3.5"
                 >
-                  <div
-                    className={`relative w-16 h-16 rounded-xl ${cover.bg} overflow-hidden shrink-0 flex items-center justify-center`}
-                  >
-                    <img
-                      src={
-                        course.coverImageUrl ||
-                        getDistinctCoverImage(`my-course-${course.slug}-${course.title}`)
-                      }
-                      alt={course.title}
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                      onError={(e) =>
-                        handleCoverImageError(e, `my-course-fb-${course.slug}-${course.title}`)
-                      }
-                    />
-                  </div>
+                  <BookCover
+                    src={course.coverImageUrl}
+                    title={course.title}
+                    author={course.author}
+                    shortLevel={course.shortLevel}
+                    seed={`my-course-${course.slug}-${course.title}`}
+                    compact
+                    className="w-12 h-[68px] rounded-lg shrink-0 shadow-xs"
+                  />
                   <div className="min-w-0 flex-1 space-y-1">
-                    <h3 className="font-semibold text-sm text-stone-950 group-hover:text-emerald-800 transition line-clamp-1">
+                    <h3 className="font-semibold text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                       {course.title}
                     </h3>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
                       <span>
                         {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
                       </span>
                       {st && <VocabRateBadge stats={st} uiLocale={resolvedLocale} />}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-0.5 shrink-0">
                     {onShareCourseToCircle && (() => {
                       const alreadyShared = sharedCourseTitles?.has(course.title.trim().toLowerCase());
                       const isSharingThis = sharingCourseSlug === course.slug;
@@ -565,22 +627,19 @@ export function ImportedShelf({
                             onShareCourseToCircle(course);
                           }}
                           title={alreadyShared ? s.importedAlreadySharedTitle : s.importedShareToCircleTitle}
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
                             alreadyShared
-                              ? "bg-emerald-50 text-emerald-700 cursor-default"
-                              : "border border-emerald-200/90 bg-emerald-50/70 hover:bg-emerald-700 hover:text-white text-emerald-800"
+                              ? "text-emerald-600 bg-emerald-50/70 cursor-default"
+                              : "text-stone-400 hover:text-[#0C0A09] hover:bg-stone-100"
                           }`}
                         >
                           {isSharingThis ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           ) : alreadyShared ? (
-                            <Check className="w-3 h-3" />
+                            <Check className="w-3.5 h-3.5" />
                           ) : (
-                            <Share2 className="w-3 h-3" />
+                            <Share2 className="w-3.5 h-3.5" />
                           )}
-                          <span className="hidden sm:inline">
-                            {alreadyShared ? s.importedSharedLabel : s.importedShareLabel}
-                          </span>
                         </button>
                       );
                     })()}
@@ -589,12 +648,11 @@ export function ImportedShelf({
                         type="button"
                         onClick={(e) => onDeleteCourse(e, course.slug, course.title)}
                         title={t.delete}
-                        className="p-1.5 rounded-lg text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                        className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
-                    <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-emerald-700 shrink-0" />
                   </div>
                 </Link>
               );
@@ -602,44 +660,36 @@ export function ImportedShelf({
           </div>
         </div>
       ) : shownGroups.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {shownGroups.map((group) => {
             if (group.isSeries) {
               const first = group.courses[0];
-              const cover = getEditorialCover(`my-series-${group.key}`);
               return (
                 <button
                   key={`series-${group.key}`}
                   type="button"
                   onClick={() => setOpenSeriesKey(group.key)}
-                  className="group text-left bg-[#FAFAF9] border border-stone-200/90 rounded-2xl p-3.5 hover:border-[#0C0A09] hover:shadow-sm transition flex items-center gap-3.5 cursor-pointer"
+                  className="group text-left bg-white border border-stone-200/90 rounded-2xl p-3 hover:border-[#0C0A09] hover:shadow-[0_4px_16px_-6px_rgba(12,10,9,0.1)] transition flex items-center gap-3.5 cursor-pointer"
                 >
-                  <div className="relative w-16 h-16 shrink-0">
-                    <div className="absolute -top-1 -right-1 w-full h-full rounded-xl bg-stone-200/80 border border-stone-300/60" />
-                    <div
-                      className={`relative w-16 h-16 rounded-xl ${cover.bg} overflow-hidden flex items-center justify-center border border-stone-200`}
-                    >
-                      <img
-                        src={
-                          group.coverImageUrl ||
-                          getDistinctCoverImage(`my-series-${group.key}-${first.title}`)
-                        }
-                        alt={group.title}
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                        onError={(e) =>
-                          handleCoverImageError(e, `my-series-fb-${group.key}-${first.title}`)
-                        }
-                      />
-                      <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-[#0C0A09]/85 text-[#FAFAF9] text-[10px] font-bold tabular-nums leading-none">
-                        {group.courses.length}
-                      </span>
-                    </div>
+                  <div className="relative w-12 h-[68px] shrink-0">
+                    <div className="absolute -top-1 -right-1 w-full h-full rounded-lg bg-stone-200/80 border border-stone-300/60" />
+                    <BookCover
+                      src={group.coverImageUrl}
+                      title={group.title}
+                      author={first.author}
+                      shortLevel={group.shortLevel}
+                      seed={`my-series-${group.key}-${first.title}`}
+                      compact
+                      className="relative w-12 h-[68px] rounded-lg shadow-xs"
+                    />
+                    <span className="absolute -bottom-1 -right-1 z-10 px-1.5 py-0.5 rounded-md bg-[#0C0A09] text-[#FAFAF9] text-[10px] font-bold tabular-nums leading-none shadow-xs">
+                      {group.courses.length}
+                    </span>
                   </div>
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5">
-                      <Layers className="w-3.5 h-3.5 text-stone-500 shrink-0" />
-                      <h3 className="font-semibold text-sm text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-1">
+                      <Layers className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                      <h3 className="font-semibold text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                         {group.title}
                       </h3>
                     </div>
@@ -649,53 +699,45 @@ export function ImportedShelf({
                           ? `${group.courses.length} 本合集 · ${group.totalChapters} ${t.chaptersUnit}`
                           : `${group.courses.length} books · ${group.totalChapters} ${t.chaptersUnit}`}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-stone-200/70 text-stone-700 text-[10px] font-semibold">
+                      <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-700 text-[10px] font-semibold">
                         {group.shortLevel}
                       </span>
                     </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-[#0C0A09] shrink-0" />
+                  <ArrowRight className="w-4 h-4 text-stone-300 group-hover:text-[#0C0A09] group-hover:translate-x-0.5 transition shrink-0" />
                 </button>
               );
             }
 
             const course = group.courses[0];
-            const cover = getEditorialCover(`my-course-${course.slug}`);
             const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
             return (
               <Link
                 key={course.slug}
                 href={`/courses/${course.slug}?lang=${activeLang.code}`}
-                className="group bg-white border border-stone-200/80 rounded-2xl p-3.5 hover:border-stone-300 hover:shadow-sm transition flex items-center gap-3.5"
+                className="group bg-white border border-stone-200/80 rounded-2xl p-3 hover:border-stone-400 hover:shadow-[0_4px_16px_-6px_rgba(12,10,9,0.08)] transition flex items-center gap-3.5"
               >
-                <div
-                  className={`relative w-16 h-16 rounded-xl ${cover.bg} overflow-hidden shrink-0 flex items-center justify-center`}
-                >
-                  <img
-                    src={
-                      course.coverImageUrl ||
-                      getDistinctCoverImage(`my-course-${course.slug}-${course.title}`)
-                    }
-                    alt={course.title}
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                    onError={(e) =>
-                      handleCoverImageError(e, `my-course-fb-${course.slug}-${course.title}`)
-                    }
-                  />
-                </div>
+                <BookCover
+                  src={course.coverImageUrl}
+                  title={course.title}
+                  author={course.author}
+                  shortLevel={course.shortLevel}
+                  seed={`my-course-${course.slug}-${course.title}`}
+                  compact
+                  className="w-12 h-[68px] rounded-lg shrink-0 shadow-xs"
+                />
                 <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="font-semibold text-sm text-stone-950 group-hover:text-emerald-800 transition line-clamp-1">
+                  <h3 className="font-semibold text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                     {course.title}
                   </h3>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
                     <span>
                       {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
                     </span>
                     {st && <VocabRateBadge stats={st} uiLocale={resolvedLocale} />}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-0.5 shrink-0">
                   {onShareCourseToCircle && (() => {
                     const alreadyShared = sharedCourseTitles?.has(course.title.trim().toLowerCase());
                     const isSharingThis = sharingCourseSlug === course.slug;
@@ -709,22 +751,19 @@ export function ImportedShelf({
                           onShareCourseToCircle(course);
                         }}
                         title={alreadyShared ? s.importedAlreadySharedTitle : s.importedShareToCircleTitle}
-                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                        className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
                           alreadyShared
-                            ? "bg-emerald-50 text-emerald-700 cursor-default"
-                            : "border border-emerald-200/90 bg-emerald-50/70 hover:bg-emerald-700 hover:text-white text-emerald-800"
+                            ? "text-emerald-600 bg-emerald-50/70 cursor-default"
+                            : "text-stone-400 hover:text-[#0C0A09] hover:bg-stone-100"
                         }`}
                       >
                         {isSharingThis ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : alreadyShared ? (
-                          <Check className="w-3 h-3" />
+                          <Check className="w-3.5 h-3.5" />
                         ) : (
-                          <Share2 className="w-3 h-3" />
+                          <Share2 className="w-3.5 h-3.5" />
                         )}
-                        <span className="hidden sm:inline">
-                          {alreadyShared ? s.importedSharedLabel : s.importedShareLabel}
-                        </span>
                       </button>
                     );
                   })()}
@@ -733,12 +772,11 @@ export function ImportedShelf({
                       type="button"
                       onClick={(e) => onDeleteCourse(e, course.slug, course.title)}
                       title={t.delete}
-                      className="p-1.5 rounded-lg text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                      className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
-                  <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-emerald-700 shrink-0" />
                 </div>
               </Link>
             );
@@ -747,7 +785,7 @@ export function ImportedShelf({
       )}
 
       {!activeSeriesGroup && shownLessons.length === 0 && shownGroups.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-stone-300/80 bg-stone-50/60 p-8 text-center space-y-2.5">
+        <div className="rounded-2xl border border-dashed border-stone-300/80 bg-white p-8 text-center space-y-2.5">
           <p className="text-xs text-stone-600">
             {s.importedEmpty(activeLang.nativeName)}
           </p>
@@ -756,34 +794,30 @@ export function ImportedShelf({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
           {shownLessons.map((lesson) => {
             const m = metrics[lesson.id];
-            const cover = getEditorialCover(`imp-${lesson.id}-${lesson.title}`);
             const meta = resolveLessonMeta(lesson);
             return (
               <Link
                 key={lesson.id}
                 href={`/lessons/${lesson.id}`}
-                className="group bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col"
+                className="group bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-400 hover:shadow-[0_4px_16px_-6px_rgba(12,10,9,0.08)] transition flex flex-col"
               >
-                <div
-                  className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}
-                >
-                  <img
+                <div className="relative aspect-[16/10] w-full overflow-hidden">
+                  <BookCover
                     src={meta.coverImage}
-                    alt={lesson.title}
-                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                    loading="lazy"
-                    onError={(e) =>
-                      handleCoverImageError(e, `imp-lesson-fb-${lesson.id}-${lesson.title}`)
-                    }
+                    title={lesson.title}
+                    shortLevel={lesson.audio_url ? "MP3" : `${lesson.word_count}w`}
+                    seed={`imp-lesson-${lesson.id}-${lesson.title}`}
+                    compact
+                    className="w-full h-full"
                   />
-                  <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/75 text-white text-[10px] font-semibold">
+                  <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-[#0C0A09]/75 text-[#FAFAF9] text-[10px] font-semibold">
                     {lesson.audio_url ? "MP3" : `${lesson.word_count}w`}
                   </span>
                   <button
                     type="button"
                     onClick={(e) => onDeleteLesson(e, lesson.id)}
                     title={t.delete}
-                    className="relative z-10 p-1 rounded-md bg-stone-950/55 hover:bg-red-600 text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                    className="absolute top-2 right-2 z-10 p-1 rounded-md bg-[#0C0A09]/55 hover:bg-red-600 text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
