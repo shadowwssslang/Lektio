@@ -60,19 +60,19 @@ export function PinShelfWrapper({
 
   return (
     <div className="relative group/shelf">
-      {/* Inline Pin button aligned cleanly with the shelf H2 line (below the mono kicker) */}
-      <div className="absolute left-0 top-[19px] z-10 flex items-center gap-0.5">
+      {/* Inline Pin button aligned cleanly with the modern sans-serif H2 line */}
+      <div className="absolute left-0 top-0.5 z-10 flex items-center gap-0.5">
         <button
           type="button"
           onClick={() => onTogglePin(shelfId)}
           title={isPinned ? s.pinPinnedTitle(pinnedIndex + 1) : s.pinToTopTitle}
-          className={`w-7 h-7 rounded-[2px] inline-flex items-center justify-center transition cursor-pointer ${
+          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
             isPinned
-              ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
-              : "text-stone-400 hover:text-[#0C0A09] hover:bg-stone-100"
+              ? "bg-emerald-50 text-emerald-600 border border-emerald-200 hover:bg-emerald-100"
+              : "text-slate-400 hover:text-slate-900 hover:bg-slate-100"
           }`}
         >
-          <Pin className={`w-3.5 h-3.5 ${isPinned ? "fill-emerald-600 text-emerald-700" : ""}`} />
+          <Pin className={`w-3.5 h-3.5 ${isPinned ? "fill-emerald-500 text-emerald-600" : ""}`} />
         </button>
 
         {isPinned && pinnedTotal > 1 && (
@@ -82,7 +82,7 @@ export function PinShelfWrapper({
               disabled={pinnedIndex === 0}
               onClick={() => onMovePin(shelfId, -1)}
               title={s.pinMoveUp}
-              className="p-0.5 rounded-[2px] text-stone-500 hover:text-[#0C0A09] disabled:opacity-20 cursor-pointer"
+              className="p-0.5 rounded text-slate-500 hover:text-slate-900 disabled:opacity-20 cursor-pointer"
             >
               <ArrowUp className="w-2.5 h-2.5" />
             </button>
@@ -91,7 +91,7 @@ export function PinShelfWrapper({
               disabled={pinnedIndex >= pinnedTotal - 1}
               onClick={() => onMovePin(shelfId, 1)}
               title={s.pinMoveDown}
-              className="p-0.5 rounded-[2px] text-stone-500 hover:text-[#0C0A09] disabled:opacity-20 cursor-pointer"
+              className="p-0.5 rounded text-slate-500 hover:text-slate-900 disabled:opacity-20 cursor-pointer"
             >
               <ArrowDown className="w-2.5 h-2.5" />
             </button>
@@ -100,7 +100,7 @@ export function PinShelfWrapper({
       </div>
 
       {/* Indent only the heading (h2) right beside the inline pin button */}
-      <div className={isPinned && pinnedTotal > 1 ? "[&_h2]:pl-12" : "[&_h2]:pl-8"}>
+      <div className={isPinned && pinnedTotal > 1 ? "[&_h2]:pl-12" : "[&_h2]:pl-9"}>
         {children}
       </div>
     </div>

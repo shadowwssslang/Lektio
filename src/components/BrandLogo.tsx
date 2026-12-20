@@ -9,14 +9,20 @@ export function BrandLogo({ size = 34 }: { size?: number }) {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-label="Lektio"
-      className="shrink-0 shadow-xs rounded-[25%]"
+      className="shrink-0 rounded-[26%] shadow-[0_4px_12px_rgba(16,185,129,0.28)]"
     >
-      <rect width="64" height="64" rx="16" fill="#141311" />
+      <defs>
+        <linearGradient id="lektio-mint-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#10B981" />
+          <stop offset="100%" stopColor="#059669" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="16" fill="url(#lektio-mint-bg)" />
       <path
-        d="M21 16C21 14.8954 21.8954 14 23 14H28.5C29.6046 14 30.5 14.8954 30.5 16V41.5H44C45.1046 41.5 46 42.3954 46 43.5V47.5C46 48.6046 45.1046 49.5 44 49.5H23C21.8954 49.5 21 48.6046 21 47.5V16Z"
-        fill="#FAF8F0"
+        d="M21 16.5C21 15.1193 22.1193 14 23.5 14H28.5C29.8807 14 31 15.1193 31 16.5V40.5H44.5C45.8807 40.5 47 41.6193 47 43V47.5C47 48.8807 45.8807 50 44.5 50H23.5C22.1193 50 21 48.8807 21 47.5V16.5Z"
+        fill="#FFFFFF"
       />
-      <rect x="37" y="15" width="9" height="15" rx="3" fill="#34D399" />
+      <rect x="37.5" y="15.5" width="9.5" height="14" rx="4" fill="#A7F3D0" />
     </svg>
   );
 }

@@ -1062,7 +1062,7 @@ export default function LibraryView({
   const maxContinuePage = Math.max(0, Math.ceil(secondaryAll.length / CONTINUE_PAGE_SIZE) - 1);
 
   return (
-    <div dir={isRtlUI ? "rtl" : "ltr"} className="min-h-screen flex bg-[#FAFAF9] text-[#0C0A09]">
+    <div dir={isRtlUI ? "rtl" : "ltr"} className="min-h-screen flex bg-white text-slate-900">
       <ZhTwAutoConvert active={effectiveUiLocale === "zh-TW" || profile.ui_locale === "zh-TW"} />
       <SidebarRail
         profile={profile}
@@ -1103,9 +1103,9 @@ export default function LibraryView({
           onOpenCircle={() => setCircleModalOpen(true)}
         />
 
-        <main className="flex-1 px-4 md:px-6 lg:px-10 pb-24 md:pb-16 pt-5 w-full max-w-[1440px] mx-auto">
+        <main className="flex-1 px-4 md:px-6 lg:px-8 pb-24 md:pb-16 pt-4 w-full max-w-[1440px] mx-auto">
           {isAutoImmersed && (
-            <div className="mb-4 px-3.5 py-2 rounded-[3px] bg-white border border-stone-200/90 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-600">
+            <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
               <span>
                 {profile.ui_locale.startsWith("zh")
                   ? `已检测到你的 ${activeLang.nativeName} 已知词达到 ${immerseThreshold.toLocaleString()}+，已自动开启 ${activeLang.nativeName} 沉浸式界面。`
@@ -1114,7 +1114,7 @@ export default function LibraryView({
               <button
                 type="button"
                 onClick={handleOptOutImmersion}
-                className="px-2.5 py-0.5 rounded-[2px] bg-[#FAFAF9] border border-stone-200 text-[#0C0A09] hover:border-[#0C0A09] font-medium transition cursor-pointer shrink-0"
+                className="px-3 py-1 rounded-full bg-white border border-slate-200 text-slate-700 hover:border-emerald-400 font-semibold transition cursor-pointer shrink-0"
               >
                 {profile.ui_locale.startsWith("zh")
                   ? `切回 ${baseLocaleLabel}`
@@ -1124,20 +1124,20 @@ export default function LibraryView({
           )}
 
           {activeNav === "library" && (
-            <div className="space-y-9">
+            <div className="space-y-8">
               {sourceChip !== "all" && (
                 <button
                   type="button"
                   onClick={() => setSourceChip("all")}
-                  className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.08em] uppercase text-stone-500 hover:text-[#0C0A09] transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-emerald-600 transition cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   {t.backToLibrary}
                 </button>
               )}
 
-              {/* Editorial Navigation & Level Filter Bar */}
-              <div className="space-y-3 pb-4 border-b border-stone-200/80">
+              {/* Modern Category Pills & Level Filter Bar */}
+              <div className="space-y-2.5 pb-3 border-b border-slate-100">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5 pr-4 flex-1 min-w-0">
                     {sourceChips.map((chip) => (
@@ -1145,10 +1145,10 @@ export default function LibraryView({
                         key={chip.id}
                         type="button"
                         onClick={() => setSourceChip(chip.id)}
-                        className={`h-8 px-3 rounded-[2px] text-xs font-medium transition shrink-0 whitespace-nowrap cursor-pointer ${
+                        className={`h-8 px-3.5 rounded-full text-xs font-semibold transition shrink-0 whitespace-nowrap cursor-pointer ${
                           sourceChip === chip.id
-                            ? "bg-[#0C0A09] text-[#FAFAF9]"
-                            : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
+                            ? "bg-emerald-500 text-white shadow-xs"
+                            : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
                         }`}
                       >
                         {chip.label}
@@ -1159,17 +1159,17 @@ export default function LibraryView({
                   <div className="hidden sm:flex items-center gap-2 shrink-0">
                     <Link
                       href={`/courses/guided?lang=${activeLang.code}`}
-                      className="h-8 px-3 rounded-[2px] text-xs font-medium border border-stone-200/90 bg-white hover:border-[#0C0A09]/40 text-stone-700 inline-flex items-center gap-1.5 transition"
+                      className="h-8 px-3.5 rounded-full text-xs font-semibold border border-slate-200/80 bg-white hover:border-emerald-300 text-slate-700 inline-flex items-center gap-1.5 transition"
                     >
                       {t.allGradedLessons}
-                      <ArrowRight className="w-3.5 h-3.5 text-stone-400" />
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
                     </Link>
                     <button
                       type="button"
                       onClick={() => setImportModal({ open: true, mode: "wizard" })}
-                      className="h-8 px-3.5 rounded-[2px] text-xs font-medium bg-[#0C0A09] hover:bg-stone-800 text-[#FAFAF9] inline-flex items-center gap-1.5 transition cursor-pointer"
+                      className="h-8 px-4 rounded-full text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 text-white inline-flex items-center gap-1.5 transition cursor-pointer shadow-xs"
                     >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                       {t.importLesson}
                     </button>
                   </div>
@@ -1202,324 +1202,233 @@ export default function LibraryView({
                 />
               )}
 
-              {/* 1. Today 1+2 Scientific Flow (Core Input + FSRS-6 Review + Output Pocket) */}
+              {/* TOP HERO BAND: Pale-Mint Continue Studying Card (8 cols) + Today 1+2 (4 cols) */}
               {sourceChip === "all" && (
-                <TodayPlanCard
-                  plan={buildTodayPlan({
-                    lessons,
-                    vocabMap,
-                    fsrsCards,
-                    outputPocket,
-                    progress: todayProgress,
-                  })}
-                  uiLocale={effectiveUiLocale}
-                  onStartInput={() => {
-                    const topLesson = [...lessons].sort((a, b) =>
-                      (b.created_at || "").localeCompare(a.created_at || "")
-                    )[0];
-                    if (!topLesson) return;
-                    void patchTodayProgress(profile.id, profile.active_target_lang, { inputDone: true }).then(
-                      setTodayProgress
-                    );
-                    router.push(`/lessons/${topLesson.id}`);
-                  }}
-                  onStartReview={() => setTodayReviewOpen(true)}
-                  onOpenPocket={() => setPocketModalOpen(true)}
-                />
-              )}
-
-              {/* 2. Continue Studying / Reading Desk Focal Band */}
-              {!["foryou", "imported", "podcasts", "live", "youtube", "books", "wikipedia", "news", "food", "culture", "blogs"].includes(sourceChip) && (
-                <section className="space-y-4">
-                  <div className="flex items-end justify-between gap-4">
-                    <div>
-                      <div className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
-                        {sourceChip === "courses" ? "CURATED READING" : "ON YOUR DESK"}
+                <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                  {/* Left 8 cols: Bright Mint-Gradient Continue Reading Hero */}
+                  <div className="lg:col-span-8">
+                    {loading ? (
+                      <div className="h-full min-h-[210px] rounded-2xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-center text-sm text-slate-400">
+                        {t.loadingLabel}
                       </div>
-                      <h1 className="font-serif text-[26px] font-medium text-[#0C0A09] tracking-tight mt-0.5">
-                        {sourceChip === "courses"
-                          ? t.allCoursesTitle
-                          : sourceChip === "imported"
-                            ? t.importedLessonsTitle
-                            : t.continueStudying}
-                      </h1>
-                    </div>
-
-                    {sourceChip !== "courses" && maxContinuePage > 0 && (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={continuePage <= 0}
-                          onClick={() => setContinuePage((p) => Math.max(0, p - 1))}
-                          className="w-8 h-8 rounded-[2px] border border-stone-200/90 bg-white hover:border-[#0C0A09] disabled:opacity-35 flex items-center justify-center cursor-pointer transition"
-                        >
-                          <ChevronLeft className="w-4 h-4 text-stone-700" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={continuePage >= maxContinuePage}
-                          onClick={() => setContinuePage((p) => Math.min(maxContinuePage, p + 1))}
-                          className="w-8 h-8 rounded-[2px] border border-stone-200/90 bg-white hover:border-[#0C0A09] disabled:opacity-35 flex items-center justify-center cursor-pointer transition"
-                        >
-                          <ChevronRight className="w-4 h-4 text-stone-700" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {sourceChip === "courses" ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                      {allCourses.map((course) => {
-                        return (
-                          <div
-                            key={course.slug}
-                            className="group bg-white border border-stone-200/90 rounded-[3px] p-4 hover:border-[#0C0A09]/40 transition flex gap-4"
+                    ) : !featuredLesson ? (
+                      <div className="h-full rounded-2xl border border-dashed border-emerald-200 bg-gradient-to-br from-[#ECFDF5] via-[#F4FDF9] to-white p-8 flex flex-col justify-center items-center text-center space-y-3">
+                        <p className="text-sm font-medium text-slate-700">{t.noLessonsYet}</p>
+                        <div className="flex items-center justify-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={handleLoadSample}
+                            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold cursor-pointer shadow-xs transition"
                           >
-                            <Link
-                              href={`/courses/${course.slug}?lang=${activeLang.code}`}
-                              className="w-20 shrink-0"
-                            >
-                              <BookCover
-                                src={course.coverImageUrl}
-                                title={course.title}
-                                author={course.author}
-                                shortLevel={course.shortLevel || course.level}
-                                seed={`course-card-${course.slug}-${course.title}`}
-                                compact
-                                className="aspect-[2/3] w-full rounded-[2px] shadow-[0_8px_20px_rgba(12,10,9,0.12)]"
-                              />
-                            </Link>
-                            <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
-                              <div>
-                                <div className="font-mono text-[10px] tracking-[0.12em] uppercase text-stone-400">
-                                  {course.shortLevel || course.level} · {course.chapters.length} {t.chaptersUnit}
-                                </div>
-                                <Link
-                                  href={`/courses/${course.slug}?lang=${activeLang.code}`}
-                                  className="font-serif text-[17px] font-medium text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug mt-0.5 block"
-                                >
-                                  {course.title}
-                                </Link>
-                                <p className="text-xs text-stone-500 line-clamp-2 leading-relaxed mt-1">
-                                  {course.description}
-                                </p>
-                              </div>
-                              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                                <button
-                                  type="button"
-                                  onClick={() => handleStartCourse(course)}
-                                  className="text-xs font-medium text-emerald-700 hover:text-emerald-900 cursor-pointer transition"
-                                >
-                                  {t.readCh1} →
-                                </button>
-                                <Link
-                                  href={`/courses/${course.slug}?lang=${activeLang.code}`}
-                                  className="text-xs text-stone-500 hover:text-[#0C0A09] transition"
-                                >
-                                  {t.viewChapters}
-                                </Link>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : loading ? (
-                    <div className="py-12 text-center text-sm text-stone-400">{t.loadingLabel}</div>
-                  ) : !featuredLesson ? (
-                    <div className="border border-dashed border-stone-300/80 bg-white rounded-[3px] p-10 text-center space-y-3">
-                      <p className="text-sm text-stone-600">{t.noLessonsYet}</p>
-                      <div className="flex items-center justify-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={handleLoadSample}
-                          className="px-4 py-2 rounded-[2px] bg-[#0C0A09] text-[#FAFAF9] text-xs font-medium cursor-pointer"
-                        >
-                          {t.loadSample}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setImportModal({ open: true, mode: "wizard" })}
-                          className="px-4 py-2 rounded-[2px] border border-stone-200 bg-white text-stone-700 text-xs font-medium cursor-pointer"
-                        >
-                          + {t.importLesson}
-                        </button>
+                            {t.loadSample}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setImportModal({ open: true, mode: "wizard" })}
+                            className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold cursor-pointer transition"
+                          >
+                            + {t.importLesson}
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-                      {/* Left: Homepage-style Editorial Reading Desk Card (real 2:3 book cover + excerpt) */}
-                      {(() => {
+                    ) : (
+                      (() => {
                         const m = lessonMetrics[featuredLesson.id];
                         const cover = getEditorialCover(featuredLesson.id + featuredLesson.title);
                         const meta = resolveLessonMeta(featuredLesson);
-                        const totalVocab = m ? Math.max(1, m.newCount + m.learningCount + m.knownCount) : 1;
+                        const knownPct = m ? Math.max(0, 100 - m.unknownTotalPct) : 95;
                         return (
                           <Link
                             href={`/lessons/${featuredLesson.id}`}
-                            className="lg:col-span-5 group relative flex flex-col sm:flex-row gap-5 bg-white border border-stone-200/90 rounded-[3px] p-5 hover:border-[#0C0A09]/40 transition"
+                            className="group relative h-full flex flex-col sm:flex-row items-center justify-between gap-6 rounded-2xl bg-gradient-to-br from-[#ECFDF5] via-[#F4FDF9] to-white border border-emerald-100/90 hover:border-emerald-300/80 p-5 sm:p-6 shadow-[0_2px_12px_rgba(16,185,129,0.06)] transition overflow-hidden"
                           >
-                            {/* Left: Physical 2:3 hardcover book object */}
-                            <div className="w-[116px] sm:w-[132px] shrink-0 flex flex-col gap-2 self-center sm:self-start">
+                            <div className="flex-1 min-w-0 flex flex-col justify-between gap-4 w-full">
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-emerald-600">
+                                    {t.continueStudying}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleDelete(e, featuredLesson.id)}
+                                    title={t.delete}
+                                    className="p-1.5 rounded-lg text-slate-300 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+
+                                <h1 className="text-[22px] sm:text-[25px] font-bold text-slate-900 group-hover:text-emerald-700 transition leading-tight tracking-tight line-clamp-2">
+                                  {featuredLesson.title}
+                                </h1>
+
+                                <p className="text-xs text-slate-500 line-clamp-1">
+                                  {meta.shortLevel || cover.tag} · {featuredLesson.word_count} {t.wordsUnit} · {estimateDuration(featuredLesson.word_count)}
+                                </p>
+                              </div>
+
+                              {/* Known progress bar + emerald pill */}
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                  <span className="font-semibold text-slate-700 tabular-nums">
+                                    {m
+                                      ? `${m.newCount} ${isZh ? "生词" : "new words"} · ${m.learningCount} ${isZh ? "学习中" : "learning"}`
+                                      : activeLang.nativeName}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100/80 text-emerald-700 font-bold text-[11px] tabular-nums">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                    {knownPct}% {isZh ? "已知" : "Known"}
+                                  </span>
+                                </div>
+                                <div className="h-2 w-full rounded-full bg-emerald-950/[0.07] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                                    style={{ width: `${Math.max(8, knownPct)}%` }}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-3 pt-0.5">
+                                <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 group-hover:bg-emerald-600 text-white text-xs sm:text-[13px] font-semibold shadow-[0_6px_16px_rgba(16,185,129,0.28)] transition">
+                                  {t.resumeReading}
+                                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition" />
+                                </span>
+                                {secondaryAll.length > 0 && (
+                                  <span className="text-xs text-slate-400 hidden sm:inline">
+                                    {isZh
+                                      ? `还有 ${secondaryAll.length} 篇最近阅读`
+                                      : `+${secondaryAll.length} recent`}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Right: Tilted modern book cover */}
+                            <div className="w-[110px] sm:w-[132px] shrink-0 self-center">
                               <BookCover
                                 src={meta.coverImage}
                                 title={featuredLesson.title}
                                 author={activeLang.nativeName}
                                 shortLevel={meta.shortLevel || cover.tag}
                                 seed={`featured-${featuredLesson.id}-${featuredLesson.title}`}
-                                className="aspect-[2/3] w-full rounded-[2px] shadow-[0_14px_30px_rgba(12,10,9,0.16)] group-hover:-translate-y-0.5 transition duration-300"
+                                className="aspect-[2/3] w-full rounded-xl shadow-[0_16px_34px_rgba(15,23,42,0.18)] rotate-[2deg] group-hover:rotate-0 group-hover:-translate-y-1 transition duration-300"
                               />
-                              {m && (
-                                <div className="h-[3px] w-full flex bg-stone-200/80 overflow-hidden">
-                                  <div
-                                    className="bg-stone-700"
-                                    style={{ width: `${(m.knownCount / totalVocab) * 100}%` }}
-                                  />
-                                  <div
-                                    className="bg-emerald-500"
-                                    style={{ width: `${(m.learningCount / totalVocab) * 100}%` }}
-                                  />
-                                  <div
-                                    className="bg-sky-400"
-                                    style={{ width: `${(m.newCount / totalVocab) * 100}%` }}
-                                  />
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Right: Editorial typography & reading state */}
-                            <div className="flex-1 min-w-0 flex flex-col justify-between gap-4">
-                              <div className="space-y-2">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-mono text-[10px] tracking-[0.14em] uppercase text-stone-400">
-                                    {meta.shortLevel || cover.tag} · {activeLang.code.toUpperCase()} · {featuredLesson.word_count} {t.wordsUnit}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleDelete(e, featuredLesson.id)}
-                                    title={t.delete}
-                                    className="p-1 rounded-[2px] text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-
-                                <h2 className="font-serif text-[21px] sm:text-[23px] font-medium text-[#0C0A09] group-hover:text-emerald-800 transition leading-[1.22] line-clamp-2">
-                                  {featuredLesson.title}
-                                </h2>
-
-                                <p className="text-xs text-stone-500 leading-relaxed line-clamp-3">
-                                  {featuredLesson.content}
-                                </p>
-                              </div>
-
-                              <div className="space-y-3 pt-3 border-t border-stone-100">
-                                {m && (
-                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-stone-500 tabular-nums">
-                                    <span className="inline-flex items-center gap-1 text-[#0C0A09]">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                                      {m.newPct}% ({m.newCount})
-                                    </span>
-                                    <span className="inline-flex items-center gap-1">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                      {m.learningPct}% ({m.learningCount})
-                                    </span>
-                                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-[2px] bg-[#FAFAF9] border border-stone-200 text-[#0C0A09]">
-                                      Σ {m.unknownTotalPct}%
-                                    </span>
-                                    <span className="inline-flex items-center gap-1 text-stone-400">
-                                      <Headphones className="w-3 h-3" />
-                                      {estimateDuration(featuredLesson.word_count)}
-                                    </span>
-                                  </div>
-                                )}
-
-                                <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[2px] bg-[#0C0A09] group-hover:bg-stone-800 text-[#FAFAF9] text-xs font-medium transition">
-                                  {t.resumeReading}
-                                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
-                                </span>
-                              </div>
                             </div>
                           </Link>
                         );
-                      })()}
+                      })()
+                    )}
+                  </div>
 
-                      {/* Right: Clean Recent Lessons List */}
-                      <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3 content-start">
-                        {secondarySlice.length === 0 ? (
-                          <div className="sm:col-span-2 rounded-[3px] border border-stone-200/90 bg-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div className="space-y-1">
-                              <p className="text-sm font-medium text-[#0C0A09]">
-                                {t.emptyNextTitle}
-                              </p>
-                              <p className="text-xs text-stone-500 leading-relaxed">
-                                {t.emptyNextDesc}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setImportModal({ open: true, mode: "wizard" })}
-                              className="px-4 py-2 rounded-[2px] bg-[#0C0A09] hover:bg-stone-800 text-[#FAFAF9] text-xs font-medium shrink-0 cursor-pointer transition"
-                            >
-                              + {t.importLesson}
-                            </button>
-                          </div>
-                        ) : (
-                          <>
-                            {secondarySlice.map((lesson) => (
-                              <CompactLessonRow
-                                key={lesson.id}
-                                lesson={lesson}
-                                metric={lessonMetrics[lesson.id]}
-                                t={t}
-                                onDelete={handleDelete}
-                              />
-                            ))}
-                            {secondarySlice.length === 1 && (
-                              <button
-                                type="button"
-                                onClick={() => setImportModal({ open: true, mode: "wizard" })}
-                                className="flex items-center justify-between gap-3 p-3.5 rounded-[3px] border border-dashed border-stone-300/90 bg-white hover:border-[#0C0A09] text-left transition cursor-pointer"
-                              >
-                                <div className="min-w-0">
-                                  <div className="text-xs font-medium text-[#0C0A09]">
-                                    + {t.importLesson}
-                                  </div>
-                                  <p className="text-[11px] text-stone-500 line-clamp-1 mt-0.5">
-                                    {t.emptyNextDesc}
-                                  </p>
-                                </div>
-                                <Plus className="w-4 h-4 text-stone-400 shrink-0" />
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  )}
+                  {/* Right 4 cols: Today 1+2 Goal Card */}
+                  <div className="lg:col-span-4">
+                    <TodayPlanCard
+                      plan={buildTodayPlan({
+                        lessons,
+                        vocabMap,
+                        fsrsCards,
+                        outputPocket,
+                        progress: todayProgress,
+                      })}
+                      uiLocale={effectiveUiLocale}
+                      onStartInput={() => {
+                        const topLesson = [...lessons].sort((a, b) =>
+                          (b.created_at || "").localeCompare(a.created_at || "")
+                        )[0];
+                        if (!topLesson) return;
+                        void patchTodayProgress(profile.id, profile.active_target_lang, {
+                          inputDone: true,
+                        }).then(setTodayProgress);
+                        router.push(`/lessons/${topLesson.id}`);
+                      }}
+                      onStartReview={() => setTodayReviewOpen(true)}
+                      onOpenPocket={() => setPocketModalOpen(true)}
+                    />
+                  </div>
                 </section>
               )}
 
-              {/* 3. For You (Discovery Shelf after Today 1+2 & Continue Reading) */}
+              {/* Courses Directory View when sourceChip === "courses" */}
+              {sourceChip === "courses" && (
+                <section className="space-y-4">
+                  <h1 className="text-[22px] font-bold text-slate-900 tracking-tight">
+                    {t.allCoursesTitle}
+                  </h1>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {allCourses.map((course) => (
+                      <div
+                        key={course.slug}
+                        className="group bg-white border border-slate-200/80 rounded-2xl p-4 hover:border-emerald-300 hover:shadow-md transition flex gap-4"
+                      >
+                        <Link
+                          href={`/courses/${course.slug}?lang=${activeLang.code}`}
+                          className="w-20 shrink-0"
+                        >
+                          <BookCover
+                            src={course.coverImageUrl}
+                            title={course.title}
+                            author={course.author}
+                            shortLevel={course.shortLevel || course.level}
+                            seed={`course-card-${course.slug}-${course.title}`}
+                            compact
+                            className="aspect-[2/3] w-full rounded-xl shadow-sm"
+                          />
+                        </Link>
+                        <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
+                          <div>
+                            <div className="text-[11px] font-semibold text-emerald-600">
+                              {course.shortLevel || course.level} · {course.chapters.length} {t.chaptersUnit}
+                            </div>
+                            <Link
+                              href={`/courses/${course.slug}?lang=${activeLang.code}`}
+                              className="text-[16px] font-bold text-slate-900 group-hover:text-emerald-600 transition line-clamp-2 leading-snug mt-0.5 block"
+                            >
+                              {course.title}
+                            </Link>
+                            <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed mt-1">
+                              {course.description}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                            <button
+                              type="button"
+                              onClick={() => handleStartCourse(course)}
+                              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 cursor-pointer transition"
+                            >
+                              {t.readCh1} →
+                            </button>
+                            <Link
+                              href={`/courses/${course.slug}?lang=${activeLang.code}`}
+                              className="text-xs text-slate-500 hover:text-slate-900 transition"
+                            >
+                              {t.viewChapters}
+                            </Link>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* 2. Recommended Series for You (Right under Hero + Today 1+2) */}
               {sourceChip === "all" && (
-                <div className="pt-8 border-t border-stone-200/80">
-                  <ForYouShelf
-                    lessons={filteredLessons}
-                    savedCourses={filteredSavedCourses}
-                    circleCourses={circleCourses}
-                    metrics={lessonMetrics}
-                    vocabMap={vocabMap}
-                    activeLang={activeLang}
-                    t={t}
-                    uiLocale={effectiveUiLocale}
-                    levelRange={levelRange}
-                    difficultyZone={difficultyZone}
-                    customRange={customRange}
-                    onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
-                    onChangeCustomRange={(range) => persistFilters({ customRange: range })}
-                    onSeeAll={() => setSourceChip("foryou")}
-                  />
-                </div>
+                <ForYouShelf
+                  lessons={filteredLessons}
+                  savedCourses={filteredSavedCourses}
+                  circleCourses={circleCourses}
+                  metrics={lessonMetrics}
+                  vocabMap={vocabMap}
+                  activeLang={activeLang}
+                  t={t}
+                  uiLocale={effectiveUiLocale}
+                  levelRange={levelRange}
+                  difficultyZone={difficultyZone}
+                  customRange={customRange}
+                  onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
+                  onChangeCustomRange={(range) => persistFilters({ customRange: range })}
+                  onSeeAll={() => setSourceChip("foryou")}
+                />
               )}
 
               {sourceChip === "all" ? (

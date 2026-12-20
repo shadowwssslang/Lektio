@@ -74,8 +74,8 @@ export function SidebarRail({
   return (
     <>
     <aside
-      className={`hidden md:flex sticky top-0 h-[100dvh] shrink-0 border-r border-stone-200/80 bg-[#fafaf9] flex-col justify-between py-4 transition-all duration-200 z-30 ${
-        expanded ? "w-[232px] px-3.5" : "w-[64px] items-center"
+      className={`hidden md:flex sticky top-0 h-[100dvh] shrink-0 border-r border-slate-200/80 bg-white flex-col justify-between py-4 transition-all duration-200 z-30 ${
+        expanded ? "w-[228px] px-3.5" : "w-[64px] items-center"
       }`}
     >
       {/* Top Section */}
@@ -94,7 +94,7 @@ export function SidebarRail({
           >
             <BrandLogo size={34} />
             {expanded && (
-              <span className="font-serif font-bold text-[18px] tracking-tight text-stone-950">
+              <span className="font-bold text-[18px] tracking-tight text-slate-900">
                 Lektio
               </span>
             )}
@@ -104,7 +104,7 @@ export function SidebarRail({
             type="button"
             onClick={() => setExpanded((v) => !v)}
             title={expanded ? t.collapseSidebar : t.expandSidebar}
-            className="p-1.5 rounded-lg text-stone-400 hover:bg-stone-200/60 hover:text-stone-800 transition cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
           >
             <PanelLeft className="w-4 h-4" />
           </button>
@@ -116,17 +116,17 @@ export function SidebarRail({
             type="button"
             onClick={() => setCreateOpen((v) => !v)}
             title={t.create}
-            className={`bg-emerald-700 hover:bg-emerald-800 text-white font-semibold transition cursor-pointer flex items-center justify-center gap-2 shadow-xs ${
-              expanded ? "w-full h-9 rounded-xl text-xs" : "w-9 h-9 rounded-xl"
+            className={`bg-emerald-500 hover:bg-emerald-600 text-white font-semibold transition cursor-pointer flex items-center justify-center gap-2 shadow-[0_4px_12px_rgba(16,185,129,0.28)] ${
+              expanded ? "w-full h-9 rounded-xl text-xs" : "w-9 h-9 rounded-full"
             }`}
           >
-            <Plus className="w-4 h-4 stroke-[2.25]" />
+            <Plus className="w-4 h-4 stroke-[2.5]" />
             {expanded && <span>{t.create}</span>}
           </button>
 
           {createOpen && (
-            <div className="absolute start-full top-0 ms-2.5 w-52 bg-white border border-stone-200/90 rounded-xl shadow-lg p-1.5 z-50">
-              <div className="px-2.5 py-1.5 text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+            <div className="absolute start-full top-0 ms-2.5 w-52 bg-white border border-slate-200/90 rounded-2xl shadow-xl p-1.5 z-50">
+              <div className="px-2.5 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                 {t.create}
               </div>
               <button
@@ -135,9 +135,9 @@ export function SidebarRail({
                   setCreateOpen(false);
                   onOpenImport("wizard");
                 }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer transition"
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer transition"
               >
-                <FileText className="w-4 h-4 text-emerald-700" />
+                <FileText className="w-4 h-4 text-emerald-600" />
                 {t.createLessonSingle}
               </button>
               <button
@@ -146,16 +146,16 @@ export function SidebarRail({
                   setCreateOpen(false);
                   onOpenImport("bulk");
                 }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer transition"
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer transition"
               >
-                <Upload className="w-4 h-4 text-stone-600" />
+                <Upload className="w-4 h-4 text-slate-500" />
                 {t.createLessonsBulk}
               </button>
             </div>
           )}
         </div>
 
-        <div className="w-full h-px bg-stone-200/70" />
+        <div className="w-full h-px bg-slate-100" />
 
         {/* Primary Nav Items */}
         <nav className={`flex flex-col gap-1 ${expanded ? "w-full" : "items-center"}`}>
@@ -172,8 +172,8 @@ export function SidebarRail({
                   expanded ? "w-full px-3 h-10 gap-3 text-[13px] font-semibold" : "w-10 h-10 justify-center"
                 } ${
                   isActive
-                    ? "bg-white text-stone-950 shadow-xs ring-1 ring-stone-200/80"
-                    : "text-stone-500 hover:bg-stone-200/50 hover:text-stone-900"
+                    ? "bg-emerald-50 text-emerald-600"
+                    : "text-slate-500 hover:bg-slate-100/80 hover:text-slate-900"
                 }`}
               >
                 <Icon className="w-[18px] h-[18px] shrink-0" />

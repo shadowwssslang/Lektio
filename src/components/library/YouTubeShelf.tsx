@@ -140,13 +140,10 @@ export function YouTubeShelf({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <div className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
-            VIDEO · 16:9 FRAMES
-          </div>
-          <h2 className="font-serif text-[23px] font-medium tracking-tight text-[#0C0A09] mt-0.5">
+          <h2 className="text-[20px] font-bold tracking-tight text-slate-900">
             {s.ytTitle(activeLang.nativeName)}
           </h2>
-          <p className="text-xs text-stone-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {s.ytDesc(activeLang.nativeName)}
           </p>
         </div>
@@ -155,7 +152,7 @@ export function YouTubeShelf({
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#0C0A09] transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition cursor-pointer shrink-0"
           >
             {t.seeAll} ({filtered.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -168,10 +165,10 @@ export function YouTubeShelf({
           <button
             type="button"
             onClick={() => setSelectedChannel("all")}
-            className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
               selectedChannel === "all"
-                ? "bg-[#0C0A09] text-[#FAFAF9]"
-                : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
+                ? "bg-emerald-500 text-white shadow-xs"
+                : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
             }`}
           >
             {t.chipAll}
@@ -181,10 +178,10 @@ export function YouTubeShelf({
               key={ch}
               type="button"
               onClick={() => setSelectedChannel(ch)}
-              className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                 selectedChannel === ch
-                  ? "bg-[#0C0A09] text-[#FAFAF9]"
-                  : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
+                  ? "bg-emerald-500 text-white shadow-xs"
+                  : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
               }`}
             >
               {ch}
@@ -194,14 +191,14 @@ export function YouTubeShelf({
       )}
 
       {errorMsg && (
-        <div className="px-4 py-3 rounded-[3px] bg-white border border-stone-300 flex flex-wrap items-center justify-between gap-3 text-xs text-[#0C0A09]">
+        <div className="px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-800">
           <span className="font-medium leading-relaxed">{errorMsg}</span>
           {blockedVideo && (
             <a
               href={blockedVideo.videoUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[#0C0A09] hover:bg-stone-800 text-[#FAFAF9] font-medium transition shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-semibold transition shrink-0"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               {s.ytOpenExtension}
@@ -211,16 +208,16 @@ export function YouTubeShelf({
       )}
 
       {loading ? (
-        <div className="py-10 flex items-center justify-center gap-2 text-xs text-stone-400">
+        <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-400">
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           {t.loadingLabel}
         </div>
       ) : shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 bg-white rounded-[3px]">
+        <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 bg-slate-50/50 rounded-2xl">
           {s.ytEmptyLevel}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-7">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-6">
           {shown.map((video) => {
             const isImporting = importingId === video.videoId;
             const st = computeQuickUnknownStats(video.title, vocabMap, activeLang.bcp47, 6);
@@ -232,7 +229,7 @@ export function YouTubeShelf({
                 onClick={() => handleImportVideo(video)}
                 className="group text-left flex flex-col cursor-pointer disabled:opacity-60"
               >
-                <div className="relative aspect-[16/9] w-full bg-stone-900 rounded-[2px] overflow-hidden ring-1 ring-inset ring-black/[0.08] shadow-[0_10px_24px_rgba(12,10,9,0.12)] group-hover:shadow-[0_16px_32px_rgba(12,10,9,0.18)] group-hover:-translate-y-0.5 transition duration-300">
+                <div className="relative aspect-[16/9] w-full bg-slate-900 rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300">
                   <img
                     src={video.thumbnailUrl}
                     alt={video.title}
@@ -240,13 +237,13 @@ export function YouTubeShelf({
                     loading="lazy"
                   />
                   <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="w-10 h-10 rounded-full border border-white/75 bg-black/35 backdrop-blur-xs group-hover:bg-[#0C0A09]/85 text-white flex items-center justify-center transition">
+                    <span className="w-10 h-10 rounded-full bg-slate-900/60 backdrop-blur-xs group-hover:bg-emerald-500 text-white flex items-center justify-center transition shadow-md">
                       <Play className="w-4 h-4 fill-white ml-0.5" />
                     </span>
                   </span>
 
                   {isImporting && (
-                    <div className="absolute inset-0 z-20 bg-[#0C0A09]/80 flex flex-col items-center justify-center gap-1.5 text-[#FAFAF9] text-xs font-medium px-2 text-center">
+                    <div className="absolute inset-0 z-20 bg-slate-900/80 flex flex-col items-center justify-center gap-1.5 text-white text-xs font-medium px-2 text-center">
                       <Loader2 className="w-5 h-5 animate-spin" />
                       <span>{s.ytFetchingCaptions}</span>
                     </div>
@@ -254,22 +251,16 @@ export function YouTubeShelf({
                 </div>
 
                 <div className="mt-2.5 space-y-1">
-                  <h3 className="font-medium text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                  <h3 className="font-semibold text-[13.5px] text-slate-900 group-hover:text-emerald-600 transition line-clamp-2 leading-snug">
                     {video.title}
                   </h3>
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10px] text-stone-500 tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 tabular-nums">
                     <span className="truncate">{video.channelName}</span>
-                    {video.shortLevel && (
-                      <>
-                        <span className="text-stone-300">·</span>
-                        <span>{video.shortLevel}</span>
-                      </>
-                    )}
                     {st && (
-                      <>
-                        <span className="text-stone-300">·</span>
-                        <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated />
-                      </>
+                      <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        {Math.max(0, 100 - st.unknownTotalPct)}% known
+                      </span>
                     )}
                   </div>
                 </div>
