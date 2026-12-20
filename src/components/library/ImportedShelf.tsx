@@ -63,21 +63,127 @@ interface CourseSeriesGroup {
   shortLevel: string;
 }
 
+const MAGIC_TREE_HOUSE_TITLES = new Set([
+  "dinosaurs before dark",
+  "the knight at dawn",
+  "knight at dawn",
+  "mummies in the morning",
+  "pirates past noon",
+  "night of the ninjas",
+  "afternoon on the amazon",
+  "adventure on the amazon",
+  "sunset of the sabertooth",
+  "midnight on the moon",
+  "dolphins at daybreak",
+  "ghost town at sundown",
+  "lions at lunchtime",
+  "polar bears past bedtime",
+  "vacation under the volcano",
+  "day of the dragon king",
+  "viking ships at sunrise",
+  "hour of the olympics",
+  "tonight on the titanic",
+  "buffalo before breakfast",
+  "tigers at twilight",
+  "dingoes at dinnertime",
+  "civil war on sunday",
+  "revolutionary war on wednesday",
+  "twister on tuesday",
+  "earthquake in the early morning",
+  "stage fright on a summer night",
+  "good morning gorillas",
+  "good morning, gorillas",
+  "thanksgiving on thursday",
+  "high tide in hawaii",
+  "christmas in camelot",
+  "haunted castle on hallows eve",
+  "summer of the sea serpent",
+  "winter of the ice wizard",
+  "carnival at candlelight",
+  "season of the sandstorms",
+  "night of the new magicians",
+  "blizzard of the blue moon",
+  "dragon of the red dawn",
+  "monday with a mad genius",
+  "dark day in the deep sea",
+  "eve of the emperor penguin",
+  "moonlight on the magic flute",
+]);
+
+const NARNIA_TITLES = new Set([
+  "the lion, the witch and the wardrobe",
+  "lion, the witch and the wardrobe",
+  "prince caspian",
+  "the voyage of the dawn treader",
+  "voyage of the dawn treader",
+  "the silver chair",
+  "the horse and his boy",
+  "the magician's nephew",
+  "the magicians nephew",
+  "the last battle",
+]);
+
+function isGenericAuthor(author?: string | null): boolean {
+  const a = (author || "").trim().toLowerCase();
+  return (
+    !a ||
+    a === "imported course" ||
+    a === "imported ebook" ||
+    a === "circle" ||
+    a === "circle member" ||
+    a === "unknown"
+  );
+}
+
+function isMagicTreeHouseCourse(course: CourseRecord): boolean {
+  const hay = `${course.title} ${course.author || ""} ${course.slug} ${(course.tags || []).join(" ")}`.toLowerCase();
+  if (hay.includes("magic tree house") || hay.includes("mary pope osborne")) return true;
+  const normTitle = course.title
+    .toLowerCase()
+    .replace(/\s*[:—\-–].*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (MAGIC_TREE_HOUSE_TITLES.has(normTitle)) return true;
+  for (const t of MAGIC_TREE_HOUSE_TITLES) {
+    if (normTitle.includes(t)) return true;
+  }
+  return false;
+}
+
+function isNarniaCourse(course: CourseRecord): boolean {
+  const hay = `${course.title} ${course.slug} ${(course.tags || []).join(" ")}`.toLowerCase();
+  if (hay.includes("chronicles of narnia") || hay.includes("narnia")) return true;
+  const normTitle = course.title
+    .toLowerCase()
+    .replace(/\s*[:—\-–].*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (NARNIA_TITLES.has(normTitle)) return true;
+  for (const t of NARNIA_TITLES) {
+    if (normTitle.includes(t)) return true;
+  }
+  return false;
+}
+
 /**
- * Derive a clean series name from a book/course title so multi-volume works
- * (e.g. "Magic Tree House 01: ...", "Harry Potter and the ...", "Zero to One — ...")
- * collapse into a single browseable Series Card when 2+ books share the same series.
+ * Derive a clean series name from explicit `series:` tags first (from EPUB OPF / folder name),
+ * then curated fallbacks (Magic Tree House / Narnia), then title volume/subtitle patterns.
  */
-function extractSeriesTitle(rawTitle: string): string {
-  const title = rawTitle.trim();
+function extractSeriesTitle(course: CourseRecord): string {
+  const seriesTag = (course.tags || []).find((tag) => /^series:/i.test(tag));
+  if (seriesTag) {
+    const clean = seriesTag.replace(/^series:/i, "").trim();
+    if (clean) return clean;
+  }
+
+  const title = course.title.trim();
   if (!title) return "";
 
+  if (isMagicTreeHouseCourse(course)) return "Magic Tree House";
+  if (isNarniaCourse(course)) return "The Chronicles of Narnia";
+
   const lower = title.toLowerCase();
-  if (lower.startsWith("magic tree house")) return "Magic Tree House";
   if (lower.startsWith("harry potter")) return "Harry Potter";
-  if (lower.startsWith("the chronicles of narnia") || lower.startsWith("chronicles of narnia")) {
-    return "The Chronicles of Narnia";
-  }
   if (lower.startsWith("percy jackson")) return "Percy Jackson";
   if (lower.startsWith("geronimo stilton")) return "Geronimo Stilton";
   if (lower.startsWith("judy moody")) return "Judy Moody";
@@ -105,16 +211,41 @@ function extractSeriesTitle(rawTitle: string): string {
   return title;
 }
 
-function groupCoursesIntoSeries(courses: CourseRecord[]): CourseSeriesGroup[] {
+type ImportedGroupMode = "series" | "author" | "flat";
+
+function groupCoursesIntoSeries(
+  courses: CourseRecord[],
+  mode: ImportedGroupMode
+): CourseSeriesGroup[] {
+  if (mode === "flat") {
+    return courses.map((c) => ({
+      key: c.slug,
+      title: c.title,
+      isSeries: false,
+      courses: [c],
+      totalChapters: c.chapters.length,
+      coverImageUrl: c.coverImageUrl ?? null,
+      shortLevel: c.shortLevel || "Int 1",
+    }));
+  }
+
   const map = new Map<string, { displayTitle: string; items: CourseRecord[] }>();
   for (const c of courses) {
-    const seriesTitle = extractSeriesTitle(c.title);
-    const key = seriesTitle.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, " ").trim() || c.slug;
+    const groupTitle =
+      mode === "author"
+        ? isGenericAuthor(c.author)
+          ? c.title
+          : c.author.trim()
+        : extractSeriesTitle(c);
+    const key =
+      mode === "author" && isGenericAuthor(c.author)
+        ? `solo:${c.slug}`
+        : groupTitle.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, " ").trim() || c.slug;
     const entry = map.get(key);
     if (entry) {
       entry.items.push(c);
     } else {
-      map.set(key, { displayTitle: seriesTitle || c.title, items: [c] });
+      map.set(key, { displayTitle: groupTitle || c.title, items: [c] });
     }
   }
 
@@ -215,8 +346,30 @@ export function ImportedShelf({
     });
   }, [savedCourses, vocabMap, activeLang.bcp47]);
   const isZhUi = resolvedLocale.startsWith("zh");
+  const [groupMode, setGroupMode] = useState<ImportedGroupMode>(() => {
+    if (typeof window === "undefined") return "series";
+    try {
+      const saved = window.localStorage.getItem("lektio_imported_group_mode_v1");
+      if (saved === "series" || saved === "author" || saved === "flat") return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return "series";
+  });
+  const handleChangeGroupMode = (mode: ImportedGroupMode) => {
+    setGroupMode(mode);
+    setOpenSeriesKey(null);
+    try {
+      window.localStorage.setItem("lektio_imported_group_mode_v1", mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [openSeriesKey, setOpenSeriesKey] = useState<string | null>(null);
-  const seriesGroups = useMemo(() => groupCoursesIntoSeries(sortedCourses), [sortedCourses]);
+  const seriesGroups = useMemo(
+    () => groupCoursesIntoSeries(sortedCourses, groupMode),
+    [sortedCourses, groupMode]
+  );
   const activeSeriesGroup = useMemo(
     () => (openSeriesKey ? seriesGroups.find((g) => g.key === openSeriesKey) ?? null : null),
     [openSeriesKey, seriesGroups]
@@ -261,6 +414,30 @@ export function ImportedShelf({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {savedCourses.length > 0 && (
+            <div className="inline-flex items-center rounded-lg border border-stone-200 bg-[#FAFAF9] p-0.5">
+              {(
+                [
+                  { id: "series", label: isZhUi ? "按系列" : "Series" },
+                  { id: "author", label: isZhUi ? "按作者" : "Author" },
+                  { id: "flat", label: isZhUi ? "平铺" : "Flat" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleChangeGroupMode(opt.id)}
+                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                    groupMode === opt.id
+                      ? "bg-[#0C0A09] text-[#FAFAF9]"
+                      : "text-stone-600 hover:text-[#0C0A09]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
           {onShareAllToCircle && savedCourses.length > 0 && (
             <button
               type="button"
