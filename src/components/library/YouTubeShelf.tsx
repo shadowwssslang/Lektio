@@ -132,7 +132,7 @@ export function YouTubeShelf({
     }
   }
 
-  const shown = expanded ? filtered.slice(0, 24) : filtered.slice(0, 6);
+  const shown = expanded ? filtered.slice(0, 24) : filtered.slice(0, 4);
 
   if (!loading && shown.length === 0 && !expanded) return null;
 
@@ -140,10 +140,13 @@ export function YouTubeShelf({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+          <div className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
+            VIDEO · 16:9 FRAMES
+          </div>
+          <h2 className="font-serif text-[23px] font-medium tracking-tight text-[#0C0A09] mt-0.5">
             {s.ytTitle(activeLang.nativeName)}
           </h2>
-          <p className="text-xs text-stone-500 mt-1">
+          <p className="text-xs text-stone-500 mt-0.5">
             {s.ytDesc(activeLang.nativeName)}
           </p>
         </div>
@@ -152,7 +155,7 @@ export function YouTubeShelf({
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#0C0A09] transition cursor-pointer shrink-0"
           >
             {t.seeAll} ({filtered.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -165,10 +168,10 @@ export function YouTubeShelf({
           <button
             type="button"
             onClick={() => setSelectedChannel("all")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
               selectedChannel === "all"
-                ? "bg-stone-900 text-white"
-                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+                ? "bg-[#0C0A09] text-[#FAFAF9]"
+                : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
             }`}
           >
             {t.chipAll}
@@ -178,10 +181,10 @@ export function YouTubeShelf({
               key={ch}
               type="button"
               onClick={() => setSelectedChannel(ch)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+              className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
                 selectedChannel === ch
-                  ? "bg-stone-900 text-white"
-                  : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+                  ? "bg-[#0C0A09] text-[#FAFAF9]"
+                  : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
               }`}
             >
               {ch}
@@ -191,14 +194,14 @@ export function YouTubeShelf({
       )}
 
       {errorMsg && (
-        <div className="px-4 py-3 rounded-xl bg-amber-50/90 border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
+        <div className="px-4 py-3 rounded-[3px] bg-white border border-stone-300 flex flex-wrap items-center justify-between gap-3 text-xs text-[#0C0A09]">
           <span className="font-medium leading-relaxed">{errorMsg}</span>
           {blockedVideo && (
             <a
               href={blockedVideo.videoUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold transition shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] bg-[#0C0A09] hover:bg-stone-800 text-[#FAFAF9] font-medium transition shrink-0"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               {s.ytOpenExtension}
@@ -213,64 +216,61 @@ export function YouTubeShelf({
           {t.loadingLabel}
         </div>
       ) : shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
+        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 bg-white rounded-[3px]">
           {s.ytEmptyLevel}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-7">
           {shown.map((video) => {
             const isImporting = importingId === video.videoId;
+            const st = computeQuickUnknownStats(video.title, vocabMap, activeLang.bcp47, 6);
             return (
               <button
                 key={video.videoId}
                 type="button"
                 disabled={importingId !== null}
                 onClick={() => handleImportVideo(video)}
-                className="group text-left bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col cursor-pointer disabled:opacity-60"
+                className="group text-left flex flex-col cursor-pointer disabled:opacity-60"
               >
-                <div className="relative aspect-[16/9] w-full bg-stone-900 overflow-hidden">
+                <div className="relative aspect-[16/9] w-full bg-stone-900 rounded-[2px] overflow-hidden ring-1 ring-inset ring-black/[0.08] shadow-[0_10px_24px_rgba(12,10,9,0.12)] group-hover:shadow-[0_16px_32px_rgba(12,10,9,0.18)] group-hover:-translate-y-0.5 transition duration-300">
                   <img
                     src={video.thumbnailUrl}
                     alt={video.title}
-                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
                     loading="lazy"
                   />
-                  <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
-                    {video.shortLevel}
-                  </span>
                   <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="w-9 h-9 rounded-full bg-stone-950/70 group-hover:bg-emerald-600 text-white flex items-center justify-center transition shadow-sm">
+                    <span className="w-10 h-10 rounded-full border border-white/75 bg-black/35 backdrop-blur-xs group-hover:bg-[#0C0A09]/85 text-white flex items-center justify-center transition">
                       <Play className="w-4 h-4 fill-white ml-0.5" />
                     </span>
                   </span>
 
                   {isImporting && (
-                    <div className="absolute inset-0 z-20 bg-stone-950/80 flex flex-col items-center justify-center gap-1.5 text-white text-xs font-semibold px-2 text-center">
+                    <div className="absolute inset-0 z-20 bg-[#0C0A09]/80 flex flex-col items-center justify-center gap-1.5 text-[#FAFAF9] text-xs font-medium px-2 text-center">
                       <Loader2 className="w-5 h-5 animate-spin" />
                       <span>{s.ytFetchingCaptions}</span>
                     </div>
                   )}
                 </div>
 
-                <div className="p-3 flex-1 flex flex-col justify-between gap-2">
-                  <div>
-                    <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
-                      {video.title}
-                    </h3>
-                    <p className="text-[11px] text-stone-400 truncate mt-1">{video.channelName}</p>
-                  </div>
-                  <div className="flex items-center justify-between gap-1 text-[11px] pt-1.5 border-t border-stone-100">
-                    {(() => {
-                      const st = computeQuickUnknownStats(video.title, vocabMap, activeLang.bcp47, 6);
-                      return st ? (
+                <div className="mt-2.5 space-y-1">
+                  <h3 className="font-medium text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                    {video.title}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10px] text-stone-500 tabular-nums">
+                    <span className="truncate">{video.channelName}</span>
+                    {video.shortLevel && (
+                      <>
+                        <span className="text-stone-300">·</span>
+                        <span>{video.shortLevel}</span>
+                      </>
+                    )}
+                    {st && (
+                      <>
+                        <span className="text-stone-300">·</span>
                         <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated />
-                      ) : (
-                        <span className="text-stone-500 truncate">{video.channelName}</span>
-                      );
-                    })()}
-                    <span className="font-semibold text-emerald-700 shrink-0">
-                      {s.ytImportCta}
-                    </span>
+                      </>
+                    )}
                   </div>
                 </div>
               </button>

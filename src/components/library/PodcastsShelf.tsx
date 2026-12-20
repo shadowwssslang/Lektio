@@ -124,16 +124,14 @@ export function PodcastsShelf({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
-              {s.podcastTitle(activeLang.nativeName)}
-            </h2>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-semibold">
-              <Headphones className="w-3 h-3" />
-              MP3
-            </span>
+          <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
+            <Headphones className="w-3 h-3" />
+            <span>AUDIO · MP3 SLEEVES</span>
           </div>
-          <p className="text-xs text-stone-500 mt-1">
+          <h2 className="font-serif text-[23px] font-medium tracking-tight text-[#0C0A09] mt-0.5">
+            {s.podcastTitle(activeLang.nativeName)}
+          </h2>
+          <p className="text-xs text-stone-500 mt-0.5">
             {s.podcastDesc(activeLang.nativeName, filtered.length)}
           </p>
         </div>
@@ -142,7 +140,7 @@ export function PodcastsShelf({
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#0C0A09] transition cursor-pointer shrink-0"
           >
             {t.seeAll} ({filtered.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -155,10 +153,10 @@ export function PodcastsShelf({
           <button
             type="button"
             onClick={() => setSelectedShow("all")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
               selectedShow === "all"
-                ? "bg-stone-900 text-white"
-                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+                ? "bg-[#0C0A09] text-[#FAFAF9]"
+                : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
             }`}
           >
             {t.chipAll}
@@ -168,10 +166,10 @@ export function PodcastsShelf({
               key={show}
               type="button"
               onClick={() => setSelectedShow(show)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+              className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
                 selectedShow === show
-                  ? "bg-stone-900 text-white"
-                  : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+                  ? "bg-[#0C0A09] text-[#FAFAF9]"
+                  : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
               }`}
             >
               {show}
@@ -186,83 +184,64 @@ export function PodcastsShelf({
           {t.loadingLabel}
         </div>
       ) : shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
+        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 bg-white rounded-[3px]">
           {s.podcastEmptyLevel}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-5 gap-y-7">
           {shown.map((ep) => {
             const cover = getEditorialCover(`pod-${ep.id}-${ep.title}`);
             const isOpening = openingId === ep.id;
+            const st = computeQuickUnknownStats(
+              `${ep.title} ${ep.summary || ""}`,
+              vocabMap,
+              activeLang.bcp47,
+              8
+            );
             return (
               <button
                 key={ep.id}
                 type="button"
                 disabled={openingId !== null}
                 onClick={() => handleOpenEpisode(ep)}
-                className="group text-left bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col cursor-pointer disabled:opacity-60"
+                className="group text-left flex flex-col cursor-pointer disabled:opacity-60"
               >
                 <div
-                  className={`relative aspect-square w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}
+                  className={`relative aspect-square w-full ${cover.bg} rounded-[2px] overflow-hidden ring-1 ring-inset ring-black/[0.08] shadow-[0_10px_24px_rgba(12,10,9,0.12)] group-hover:shadow-[0_16px_32px_rgba(12,10,9,0.18)] group-hover:-translate-y-0.5 transition duration-300`}
                 >
                   <img
                     src={ep.coverUrl || getDistinctCoverImage(`pod-fb-${ep.id}`)}
                     alt={ep.title}
-                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
                     loading="lazy"
                     onError={(e) => {
                       const fb = getDistinctCoverImage(`pod-fb-${ep.id}`);
                       if (!e.currentTarget.src.endsWith(fb)) e.currentTarget.src = fb;
                     }}
                   />
-                  <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
-                    {ep.shortLevel}
-                  </span>
-                  {ep.duration && (
-                    <span className="relative z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-950/75 text-white text-[10px] font-semibold tabular-nums">
-                      <Headphones className="w-2.5 h-2.5" />
-                      {ep.duration}
-                    </span>
-                  )}
 
                   {isOpening && (
-                    <div className="absolute inset-0 z-20 bg-stone-950/75 flex items-center justify-center gap-1.5 text-white text-xs font-semibold">
+                    <div className="absolute inset-0 z-20 bg-[#0C0A09]/75 flex items-center justify-center gap-1.5 text-[#FAFAF9] text-xs font-medium">
                       <Loader2 className="w-4 h-4 animate-spin" />
                       {t.loadingLabel}
                     </div>
                   )}
                 </div>
 
-                <div className="p-3 flex-1 flex flex-col justify-between gap-2">
-                  <div>
-                    <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
-                      {ep.title}
-                    </h3>
-                    <p className="text-[11px] text-stone-500 line-clamp-1 mt-1">
-                      {ep.showName}
-                    </p>
+                <div className="mt-2.5 space-y-1">
+                  <h3 className="font-medium text-[13px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                    {ep.title}
+                  </h3>
+                  <div className="font-mono text-[10px] text-stone-500 truncate tabular-nums">
+                    {ep.showName}
+                    {ep.duration ? ` · ${ep.duration}` : ""}
+                    {ep.shortLevel ? ` · ${ep.shortLevel}` : ""}
                   </div>
-                  <div className="flex items-center justify-between gap-1 text-[11px] pt-1.5 border-t border-stone-100">
-                    {(() => {
-                      const st = computeQuickUnknownStats(
-                        `${ep.title} ${ep.summary || ""}`,
-                        vocabMap,
-                        activeLang.bcp47,
-                        8
-                      );
-                      return st ? (
-                        <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated />
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
-                          <Headphones className="w-3 h-3" />
-                          {s.podcastAudioBadge}
-                        </span>
-                      );
-                    })()}
-                    <span className="font-semibold text-emerald-700 shrink-0">
-                      {s.podcastListenCta}
-                    </span>
-                  </div>
+                  {st && (
+                    <div className="pt-0.5">
+                      <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated />
+                    </div>
+                  )}
                 </div>
               </button>
             );

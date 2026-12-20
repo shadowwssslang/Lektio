@@ -29,6 +29,7 @@ interface CatalogBookItem {
 
 interface CatalogCategory {
   id: string;
+  kicker: string;
   titleZh: string;
   titleEn: string;
   descZh: string;
@@ -94,6 +95,7 @@ function classifyCategory(item: CatalogBookItem): string {
 
 const CATEGORY_DEFS: ReadonlyArray<{
   id: string;
+  kicker: string;
   titleZh: string;
   titleEn: string;
   descZh: string;
@@ -101,6 +103,7 @@ const CATEGORY_DEFS: ReadonlyArray<{
 }> = [
   {
     id: "series_kids",
+    kicker: "01 · SERIES & GRADED",
     titleZh: "系列与青少年分级读物",
     titleEn: "Series & Graded Readers",
     descZh: "适合连续追读的系列书与轻松分级读物",
@@ -108,6 +111,7 @@ const CATEGORY_DEFS: ReadonlyArray<{
   },
   {
     id: "mystery",
+    kicker: "02 · MYSTERY & CRIME",
     titleZh: "推理、悬疑与惊悚",
     titleEn: "Mystery, Crime & Thriller",
     descZh: "强剧情牵引、最容易一口气读完的侦探与悬疑作品",
@@ -115,6 +119,7 @@ const CATEGORY_DEFS: ReadonlyArray<{
   },
   {
     id: "fantasy",
+    kicker: "03 · FANTASY & SCI-FI",
     titleZh: "奇幻、冒险与科幻",
     titleEn: "Fantasy, Adventure & Sci-Fi",
     descZh: "高画面感故事，适合沉浸式泛读",
@@ -122,6 +127,7 @@ const CATEGORY_DEFS: ReadonlyArray<{
   },
   {
     id: "conversations",
+    kicker: "04 · DIALOGUES & AUDIO",
     titleZh: "日常对话与播客课程",
     titleEn: "Conversations & Podcast Series",
     descZh: "地道口语、高频表达与真实语境听力输入",
@@ -129,6 +135,7 @@ const CATEGORY_DEFS: ReadonlyArray<{
   },
   {
     id: "nonfiction",
+    kicker: "05 · NON-FICTION",
     titleZh: "非虚构、科普与思维",
     titleEn: "Non-Fiction, Science & Mindset",
     descZh: "商业、心理、历史与科学类真实输入",
@@ -136,6 +143,7 @@ const CATEGORY_DEFS: ReadonlyArray<{
   },
   {
     id: "classics",
+    kicker: "06 · CLASSICS",
     titleZh: "经典名著与文学",
     titleEn: "Classic Literature",
     descZh: "久经考验的英文经典与长篇文学",
@@ -143,9 +151,10 @@ const CATEGORY_DEFS: ReadonlyArray<{
   },
   {
     id: "more",
+    kicker: "07 · ARCHIVE",
     titleZh: "全部其他书目与课程",
     titleEn: "More Books & Courses",
-    descZh: "确保所有可见课程与书籍都能直接翻到底",
+    descZh: "所有其余可见课程与书籍",
     descEn: "Every remaining visible book and course in your library",
   },
 ];
@@ -265,21 +274,21 @@ export function CatalogBrowseShelves({
   };
 
   return (
-    <div className="pt-8 border-t border-stone-200/80 space-y-10">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <div className="pt-10 border-t border-stone-200/90 space-y-12">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-serif text-[24px] font-semibold tracking-tight text-[#0C0A09]">
+          <div className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
+            COMPLETE CATALOG · {allBooks.length} VOLUMES
+          </div>
+          <h2 className="font-serif text-[26px] font-medium tracking-tight text-[#0C0A09] mt-1">
             {isZh ? "全部书目与系列浏览" : "Browse All Books & Series"}
           </h2>
           <p className="text-xs text-stone-500 mt-1">
             {isZh
-              ? `汇总当前可见的社团、私人导入与内置课程（共 ${allBooks.length} 本），按主题排布可直接翻到底部。`
-              : `Every visible Club, Private, and Built-in course (${allBooks.length} total), organized by genre.`}
+              ? `汇总社团、私人导入与内置书目（共 ${allBooks.length} 本），按题材排布可直接翻到底部。`
+              : `Every visible Club, Private, and Built-in volume (${allBooks.length} total), arranged by shelf.`}
           </p>
         </div>
-        <span className="px-2.5 py-1 rounded-full bg-[#FAFAF9] border border-stone-200 text-xs font-semibold text-[#0C0A09] tabular-nums">
-          {allBooks.length} {isZh ? "本" : "books"}
-        </span>
       </div>
 
       {categories.map((cat) => {
@@ -288,18 +297,20 @@ export function CatalogBrowseShelves({
         const hasMore = cat.items.length > DEFAULT_ROWS_LIMIT;
 
         return (
-          <section key={cat.id} className="space-y-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="flex flex-wrap items-baseline gap-2.5">
-                <h3 className="font-serif text-[20px] font-semibold tracking-tight text-[#0C0A09]">
-                  {isZh ? cat.titleZh : cat.titleEn}
-                </h3>
-                <span className="text-xs text-stone-500">
-                  {isZh ? cat.descZh : cat.descEn}
-                </span>
-                <span className="text-[11px] font-semibold text-stone-400 tabular-nums">
-                  ({cat.items.length})
-                </span>
+          <section key={cat.id} className="space-y-5 pt-6 border-t border-stone-200/70 first:pt-0 first:border-t-0">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <div className="font-mono text-[10px] tracking-[0.16em] uppercase text-stone-400">
+                  {cat.kicker} · {cat.items.length}
+                </div>
+                <div className="flex flex-wrap items-baseline gap-2.5 mt-0.5">
+                  <h3 className="font-serif text-[21px] font-medium tracking-tight text-[#0C0A09]">
+                    {isZh ? cat.titleZh : cat.titleEn}
+                  </h3>
+                  <span className="text-xs text-stone-500">
+                    {isZh ? cat.descZh : cat.descEn}
+                  </span>
+                </div>
               </div>
               {hasMore && (
                 <button
@@ -307,7 +318,7 @@ export function CatalogBrowseShelves({
                   onClick={() =>
                     setExpandedIds((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }))
                   }
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 hover:text-[#0C0A09] transition cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-stone-200 bg-white hover:border-[#0C0A09] text-xs font-medium text-[#0C0A09] transition cursor-pointer shrink-0"
                 >
                   {isExpanded ? (
                     <>
@@ -324,32 +335,27 @@ export function CatalogBrowseShelves({
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 gap-y-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-8">
               {shown.map((book) => (
                 <Link
                   key={book.id}
                   href={book.href}
                   className="group flex flex-col gap-2.5 cursor-pointer"
                 >
-                  <div className="relative">
-                    <BookCover
-                      src={book.coverImageUrl}
-                      title={book.title}
-                      author={book.author}
-                      shortLevel={book.shortLevel}
-                      seed={`catalog-${book.slug}-${book.title}`}
-                      className="aspect-[2/3] w-full rounded-xl shadow-[0_2px_8px_rgba(12,10,9,0.06)] group-hover:shadow-[0_8px_20px_-6px_rgba(12,10,9,0.14)] transition duration-300"
-                    />
-                    <span className="absolute bottom-2 left-2 z-10 px-1.5 py-0.5 rounded-md bg-[#0C0A09]/75 backdrop-blur-xs text-[#FAFAF9] text-[10px] font-semibold leading-none">
-                      {book.shortLevel}
-                    </span>
-                  </div>
-                  <div className="min-w-0 space-y-0.5 px-0.5">
-                    <h4 className="text-[13px] font-semibold text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                  <BookCover
+                    src={book.coverImageUrl}
+                    title={book.title}
+                    author={book.author}
+                    shortLevel={book.shortLevel}
+                    seed={`catalog-${book.slug}-${book.title}`}
+                    className="aspect-[2/3] w-full rounded-[2px] shadow-[0_10px_24px_rgba(12,10,9,0.12)] group-hover:shadow-[0_16px_32px_rgba(12,10,9,0.18)] group-hover:-translate-y-0.5 transition duration-300"
+                  />
+                  <div className="min-w-0 space-y-1">
+                    <h4 className="text-[13px] font-medium text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                       {book.title}
                     </h4>
-                    <p className="text-[11px] text-stone-500 truncate tabular-nums">
-                      {book.chaptersCount} {t.chaptersUnit} · {sourceLabel(book.source)}
+                    <p className="font-mono text-[10px] tracking-[0.04em] text-stone-500 truncate tabular-nums">
+                      {book.shortLevel} · {book.chaptersCount} {t.chaptersUnit} · {sourceLabel(book.source)}
                     </p>
                   </div>
                 </Link>

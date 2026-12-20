@@ -320,27 +320,29 @@ export function ForYouShelf({
   if (rankedCards.length === 0) return null;
 
   return (
-    <section className="space-y-3.5">
-      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-2.5">
-          <h2 className="font-serif text-[24px] font-semibold tracking-tight text-stone-950">
-            {t.forYou}
-          </h2>
-          <span className="text-xs text-stone-500">
-            {circleCourses.length > 0
-              ? s.forYouCircleHint(minPct, maxPct)
-              : s.forYouDefaultHint(minPct, maxPct)}
-          </span>
-          <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[11px] font-semibold tabular-nums">
-            {rankedCards.length}
-          </span>
+    <section className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <div className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
+            CURATED FOR YOU · {rankedCards.length}
+          </div>
+          <div className="flex flex-wrap items-baseline gap-2.5 mt-0.5">
+            <h2 className="font-serif text-[24px] font-medium tracking-tight text-[#0C0A09]">
+              {t.forYou}
+            </h2>
+            <span className="text-xs text-stone-500">
+              {circleCourses.length > 0
+                ? s.forYouCircleHint(minPct, maxPct)
+                : s.forYouDefaultHint(minPct, maxPct)}
+            </span>
+          </div>
         </div>
         <div className="flex items-center gap-3 shrink-0">
           {rankedCards.length > DEFAULT_VISIBLE && (
             <button
               type="button"
               onClick={() => setExpandedAll((v) => !v)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 hover:text-stone-950 transition cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-stone-600 hover:text-[#0C0A09] transition cursor-pointer"
             >
               {expandedAll
                 ? isZhLocale
@@ -354,7 +356,7 @@ export function ForYouShelf({
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#0C0A09] transition cursor-pointer shrink-0"
           >
             {t.seeAll} ({rankedCards.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -369,10 +371,10 @@ export function ForYouShelf({
             key={preset.id}
             type="button"
             onClick={() => onChangeDifficultyZone(preset.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
               difficultyZone === preset.id
-                ? "bg-stone-900 text-white"
-                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+                ? "bg-[#0C0A09] text-[#FAFAF9]"
+                : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
             }`}
           >
             {isZhLocale ? preset.labelZh : preset.label}
@@ -382,10 +384,10 @@ export function ForYouShelf({
         <button
           type="button"
           onClick={() => onChangeDifficultyZone("custom")}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+          className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
             difficultyZone === "custom"
-              ? "bg-stone-900 text-white"
-              : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+              ? "bg-[#0C0A09] text-[#FAFAF9]"
+              : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
           }`}
         >
           {s.forYouCustomRange}
@@ -404,7 +406,7 @@ export function ForYouShelf({
                   max: customRange.max,
                 })
               }
-              className="w-14 h-7 px-2 rounded-lg border border-stone-200 bg-white text-center font-mono text-xs"
+              className="w-14 h-7 px-2 rounded-[2px] border border-stone-200 bg-white text-center font-mono text-xs"
             />
             <span>% –</span>
             <input
@@ -418,7 +420,7 @@ export function ForYouShelf({
                   max: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                 })
               }
-              className="w-14 h-7 px-2 rounded-lg border border-stone-200 bg-white text-center font-mono text-xs"
+              className="w-14 h-7 px-2 rounded-[2px] border border-stone-200 bg-white text-center font-mono text-xs"
             />
             <span>%</span>
           </div>
@@ -433,9 +435,9 @@ export function ForYouShelf({
             <Link
               key={`foryou-${card.id}`}
               href={card.href}
-              className="group flex items-stretch bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-400 hover:shadow-[0_4px_16px_-6px_rgba(12,10,9,0.08)] transition min-h-[112px]"
+              className="group flex items-stretch bg-white border border-stone-200/90 rounded-[3px] overflow-hidden hover:border-[#0C0A09]/45 transition min-h-[112px]"
             >
-              <div className="relative w-[80px] shrink-0 flex flex-col">
+              <div className="relative w-[78px] shrink-0 flex flex-col">
                 <BookCover
                   src={card.coverImage}
                   title={card.title}
@@ -451,12 +453,11 @@ export function ForYouShelf({
               <div className="flex-1 min-w-0 p-3 flex flex-col justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-start justify-between gap-1.5">
-                    <h3 className="font-semibold text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                    <h3 className="font-medium text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                       {card.title}
                     </h3>
                     {isBestMatch && (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold shrink-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-emerald-50 text-emerald-800 font-mono text-[9.5px] uppercase tracking-[0.06em] shrink-0">
                         {s.forYouBestBadge}
                       </span>
                     )}
@@ -467,7 +468,7 @@ export function ForYouShelf({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-stone-500 tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-stone-500 tabular-nums">
                   <span className="inline-flex items-center gap-1" title={s.badgeNewBlue}>
                     <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
                     {m.newPct}%
@@ -476,7 +477,7 @@ export function ForYouShelf({
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     {m.learningPct}%
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-700 text-[10px] font-semibold">
+                  <span className="font-mono px-1.5 py-0.5 rounded-[2px] bg-[#FAFAF9] border border-stone-200/80 text-stone-700 text-[10px]">
                     {s.badgeTotalShort(m.unknownTotalPct)}
                   </span>
                 </div>
@@ -576,15 +577,20 @@ export function MiniStoriesShelf({
 
   return (
     <section className="space-y-4">
-      <div className="flex items-baseline justify-between gap-4">
-        <h2 className="font-serif text-[22px] font-semibold tracking-tight text-[#0C0A09]">
-          {t.miniStories}
-        </h2>
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <div className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
+            SHORT READS & DIALOGUES
+          </div>
+          <h2 className="font-serif text-[23px] font-medium tracking-tight text-[#0C0A09] mt-0.5">
+            {t.miniStories}
+          </h2>
+        </div>
         {onSeeAll ? (
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-[#0C0A09] transition cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#0C0A09] transition cursor-pointer"
           >
             {t.seeAll} ({courses.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -592,7 +598,7 @@ export function MiniStoriesShelf({
         ) : (
           <Link
             href={`/courses/mini-stories?lang=${activeLang.code}`}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-[#0C0A09] transition"
+            className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#0C0A09] transition"
           >
             {t.seeAll} ({courses.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -606,10 +612,10 @@ export function MiniStoriesShelf({
             key={v.id}
             type="button"
             onClick={() => onSelectAccent(v.label)}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+            className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
               selectedAccent === v.label
                 ? "bg-[#0C0A09] text-[#FAFAF9]"
-                : "bg-white border border-stone-200/80 text-stone-600 hover:border-stone-400 hover:text-[#0C0A09]"
+                : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
             }`}
           >
             {v.label}
@@ -617,7 +623,7 @@ export function MiniStoriesShelf({
         ))}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 gap-y-5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
         {shown.map((course, idx) => {
           const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
           return (
@@ -626,29 +632,23 @@ export function MiniStoriesShelf({
               href={`/courses/${course.slug}?lang=${activeLang.code}`}
               className="group text-left flex flex-col cursor-pointer"
             >
-              <div className="relative">
-                <BookCover
-                  src={course.coverImageUrl}
-                  title={course.title}
-                  author={course.author}
-                  shortLevel={course.shortLevel || "Beg 1"}
-                  seed={`mini-course-${activeLang.code}-${idx}-${course.slug}`}
-                  className="aspect-[2/3] w-full rounded-xl shadow-[0_2px_8px_rgba(12,10,9,0.06)] group-hover:shadow-[0_8px_20px_-6px_rgba(12,10,9,0.14)] transition duration-300"
-                />
-                <span className="absolute bottom-2 left-2 z-10 px-1.5 py-0.5 rounded-md bg-[#0C0A09]/75 backdrop-blur-xs text-[#FAFAF9] text-[10px] font-semibold leading-none">
-                  {course.shortLevel || "Beg 1"}
-                </span>
-                <span className="absolute bottom-2 right-2 z-10 px-1.5 py-0.5 rounded-md bg-white/92 text-[#0C0A09] text-[10px] font-semibold tabular-nums leading-none">
-                  {course.chapters.length}
-                </span>
-              </div>
+              <BookCover
+                src={course.coverImageUrl}
+                title={course.title}
+                author={course.author}
+                shortLevel={course.shortLevel || "Beg 1"}
+                seed={`mini-course-${activeLang.code}-${idx}-${course.slug}`}
+                className="aspect-[2/3] w-full rounded-[2px] shadow-[0_10px_24px_rgba(12,10,9,0.12)] group-hover:shadow-[0_16px_32px_rgba(12,10,9,0.18)] group-hover:-translate-y-0.5 transition duration-300"
+              />
 
-              <div className="mt-2.5 space-y-1 px-0.5">
-                <h3 className="font-semibold text-[13px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+              <div className="mt-2.5 space-y-1">
+                <h3 className="font-medium text-[13px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                   {course.title}
                 </h3>
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
-                  <span className="truncate">{course.isCircle ? "Club" : course.author}</span>
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10px] text-stone-500 tabular-nums">
+                  <span>{course.shortLevel || "Beg 1"}</span>
+                  <span className="text-stone-300">·</span>
+                  <span>{course.chapters.length} ch</span>
                   {st && (
                     <>
                       <span className="text-stone-300">·</span>
@@ -746,15 +746,20 @@ export function GuidedCoursesShelf({
 
   return (
     <section className="space-y-4">
-      <div className="flex items-baseline justify-between gap-4">
-        <h2 className="font-serif text-[22px] font-semibold tracking-tight text-[#0C0A09]">
-          {t.guidedCourses}
-        </h2>
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <div className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
+            GRADED READERS
+          </div>
+          <h2 className="font-serif text-[23px] font-medium tracking-tight text-[#0C0A09] mt-0.5">
+            {t.guidedCourses}
+          </h2>
+        </div>
         {onSeeAll ? (
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-[#0C0A09] transition cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#0C0A09] transition cursor-pointer"
           >
             {t.seeAll} ({combined.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -762,7 +767,7 @@ export function GuidedCoursesShelf({
         ) : (
           <Link
             href={`/courses/guided?lang=${activeLang.code}`}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-[#0C0A09] transition"
+            className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#0C0A09] transition"
           >
             {t.seeAll} ({combined.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -776,10 +781,10 @@ export function GuidedCoursesShelf({
             key={lvl}
             type="button"
             onClick={() => setSelectedLevel(lvl)}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+            className={`px-3 py-1 rounded-[2px] text-xs font-medium transition cursor-pointer ${
               effectiveLevel === lvl
                 ? "bg-[#0C0A09] text-[#FAFAF9]"
-                : "bg-white border border-stone-200/80 text-stone-600 hover:border-stone-400 hover:text-[#0C0A09]"
+                : "bg-white border border-stone-200/90 text-stone-600 hover:border-[#0C0A09]/40 hover:text-[#0C0A09]"
             }`}
           >
             {localizeLevel(lvl, t)}
@@ -788,11 +793,11 @@ export function GuidedCoursesShelf({
       </div>
 
       {shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 bg-white rounded-xl">
+        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 bg-white rounded-[3px]">
           {getShelfStrings(undefined, undefined, t.chipAll).guidedEmptyLevel(localizeLevel(effectiveLevel, t))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-4 gap-y-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
           {shown.map((course, idx) => {
             const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
             return (
@@ -801,32 +806,29 @@ export function GuidedCoursesShelf({
                 href={`/courses/${course.slug}?lang=${activeLang.code}`}
                 className="group text-left flex flex-col cursor-pointer"
               >
-                <div className="relative">
-                  <BookCover
-                    src={course.coverImageUrl}
-                    title={course.title}
-                    author={course.author}
-                    shortLevel={course.shortLevel || "Beg 1"}
-                    seed={`guided-${effectiveLevel}-${idx}-${course.slug}`}
-                    className="aspect-[2/3] w-full rounded-xl shadow-[0_2px_8px_rgba(12,10,9,0.06)] group-hover:shadow-[0_8px_20px_-6px_rgba(12,10,9,0.14)] transition duration-300"
-                  />
-                  <span className="absolute bottom-2 left-2 z-10 px-1.5 py-0.5 rounded-md bg-[#0C0A09]/75 backdrop-blur-xs text-[10px] font-semibold text-[#FAFAF9] leading-none">
-                    {course.shortLevel || "Beg 1"}
-                  </span>
-                  <span className="absolute bottom-2 right-2 z-10 px-1.5 py-0.5 rounded-md bg-white/92 text-[#0C0A09] text-[10px] font-semibold tabular-nums leading-none">
-                    {course.chapters.length}
-                  </span>
-                </div>
+                <BookCover
+                  src={course.coverImageUrl}
+                  title={course.title}
+                  author={course.author}
+                  shortLevel={course.shortLevel || "Beg 1"}
+                  seed={`guided-${effectiveLevel}-${idx}-${course.slug}`}
+                  className="aspect-[2/3] w-full rounded-[2px] shadow-[0_10px_24px_rgba(12,10,9,0.12)] group-hover:shadow-[0_16px_32px_rgba(12,10,9,0.18)] group-hover:-translate-y-0.5 transition duration-300"
+                />
 
-                <div className="mt-2.5 space-y-0.5 px-0.5">
-                  <h3 className="font-semibold text-[13px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                <div className="mt-2.5 space-y-1">
+                  <h3 className="font-medium text-[13px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                     {course.title}
                   </h3>
-                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-stone-500 tabular-nums">
-                    <span className="truncate">
-                      {course.isCircle ? `Club · ${course.author}` : course.author}
-                    </span>
-                    {st && <VocabRateBadge stats={st} uiLocale={resolveShelfLocale(undefined, undefined, t.chipAll)} />}
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10px] text-stone-500 tabular-nums">
+                    <span>{course.shortLevel || "Beg 1"}</span>
+                    <span className="text-stone-300">·</span>
+                    <span>{course.chapters.length} ch</span>
+                    {st && (
+                      <>
+                        <span className="text-stone-300">·</span>
+                        <VocabRateBadge stats={st} uiLocale={resolveShelfLocale(undefined, undefined, t.chipAll)} />
+                      </>
+                    )}
                   </div>
                 </div>
               </Link>
@@ -853,9 +855,9 @@ export function CompactLessonRow({
   return (
     <Link
       href={`/lessons/${lesson.id}`}
-      className="group flex items-center gap-3 p-2.5 rounded-2xl border border-stone-200/80 bg-white hover:border-stone-400 hover:shadow-[0_4px_14px_-6px_rgba(12,10,9,0.08)] transition"
+      className="group flex items-center gap-3 p-2.5 rounded-[3px] border border-stone-200/90 bg-white hover:border-[#0C0A09]/45 transition"
     >
-      <div className="relative w-[52px] h-[70px] shrink-0 rounded-lg overflow-hidden flex flex-col shadow-xs">
+      <div className="relative w-[48px] h-[68px] shrink-0 rounded-[2px] overflow-hidden flex flex-col shadow-[0_4px_12px_rgba(12,10,9,0.12)]">
         <BookCover
           src={meta.coverImage}
           title={lesson.title}
@@ -869,22 +871,22 @@ export function CompactLessonRow({
 
       <div className="flex-1 min-w-0 space-y-1">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-semibold text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-1">
+          <h3 className="font-medium text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-1">
             {lesson.title}
           </h3>
           <button
             type="button"
             onClick={(e) => onDelete(e, lesson.id)}
             title={t.delete}
-            className="p-1 rounded-md text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer shrink-0"
+            className="p-1 rounded-[2px] text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer shrink-0"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </div>
         <p className="text-xs text-stone-500 line-clamp-1">{lesson.content}</p>
         {metric && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-stone-500 tabular-nums">
-            <span>{meta.shortLevel || estimateLevel(metric.unknownTotalPct)}</span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
+            <span className="font-mono text-[10px]">{meta.shortLevel || estimateLevel(metric.unknownTotalPct)}</span>
             <span className="text-stone-300">·</span>
             <span className="inline-flex items-center gap-1 text-stone-700">
               <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
@@ -894,11 +896,11 @@ export function CompactLessonRow({
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               {metric.learningPct}%
             </span>
-            <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-800 font-semibold text-[10px]">
+            <span className="font-mono px-1.5 py-0.5 rounded-[2px] bg-[#FAFAF9] border border-stone-200/80 text-stone-800 text-[10px]">
               Σ {metric.unknownTotalPct}%
             </span>
-            <span className="inline-flex items-center gap-1">
-              <Headphones className="w-3 h-3 text-stone-400" />
+            <span className="inline-flex items-center gap-1 text-stone-400">
+              <Headphones className="w-3 h-3" />
               {estimateDuration(lesson.word_count)}
             </span>
           </div>
