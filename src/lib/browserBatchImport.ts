@@ -188,6 +188,79 @@ function buildMarkdownChapters(rawText: string, bookTitle: string, bcp47: string
   });
 }
 
+const GENERIC_SERIES_FOLDERS = new Set([
+  "books",
+  "book",
+  "ebooks",
+  "ebook",
+  "epubs",
+  "epub",
+  "files",
+  "downloads",
+  "download",
+  "imported",
+  "library",
+  "en",
+  "es",
+  "de",
+  "it",
+  "fr",
+  "zh",
+  "ja",
+  "ko",
+  "a1",
+  "a2",
+  "b1",
+  "b2",
+  "c1",
+  "c2",
+]);
+
+function extractFolderSeries(relPath?: string): string | null {
+  if (!relPath || !relPath.includes("/")) return null;
+  const parts = relPath.split("/").map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const parent = parts[parts.length - 2];
+  if (!parent || parent.length < 3) return null;
+  if (GENERIC_SERIES_FOLDERS.has(parent.toLowerCase())) return null;
+  return parent;
+}
+
+async function extractEpubSeries(file: File): Promise<string | null> {
+  try {
+    const zip = await JSZip.loadAsync(file);
+    let opfPath = "";
+    const containerXml = await zip.file("META-INF/container.xml")?.async("string");
+    if (containerXml) {
+      const m = containerXml.match(/full-path=["']([^"']+)["']/i);
+      if (m) opfPath = m[1];
+    }
+    if (!opfPath) {
+      opfPath = Object.keys(zip.files).find((k) => /\.opf$/i.test(k)) || "";
+    }
+    if (!opfPath) return null;
+    const opfXml = await zip.file(opfPath)?.async("string");
+    if (!opfXml) return null;
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(opfXml, "application/xml");
+
+    // 1. Calibre standard: <meta name="calibre:series" content="..." />
+    const calibreMeta = doc.querySelector('meta[name="calibre:series"]');
+    const calibreSeries = calibreMeta?.getAttribute("content")?.trim();
+    if (calibreSeries) return calibreSeries;
+
+    // 2. EPUB 3 standard: <meta property="belongs-to-collection">Series Name</meta>
+    const collectionNodes = doc.querySelectorAll('meta[property="belongs-to-collection"]');
+    for (const node of Array.from(collectionNodes)) {
+      const text = node.textContent?.trim();
+      if (text) return text;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 async function extractEpubCover(
   file: File
 ): Promise<{ blob: Blob; contentType: string; ext: string } | null> {
@@ -647,13 +720,24 @@ export async function runBrowserBatchImport(params: {
       wordCount: ch.wordCount || countWords(ch.content, langCfg.bcp47),
     }));
 
+    // Detect explicit series from EPUB OPF metadata or parent folder name
+    const epubSeries = ext === ".epub" ? await extractEpubSeries(file) : null;
+    const relPath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || "";
+    const folderSeries = extractFolderSeries(relPath);
+    const detectedSeries = epubSeries || folderSeries;
+    const nextTags = [
+      ...(course.tags || []),
+      classification.level,
+      ...(detectedSeries ? [`series:${detectedSeries}`] : []),
+    ];
+
     const finalCourse: CourseRecord = {
       ...course,
       slug: stableSlug,
       level: levelInfo.level,
       shortLevel: levelInfo.shortLevel,
       coverImageUrl: coverUrl,
-      tags: Array.from(new Set([...(course.tags || []), classification.level])),
+      tags: Array.from(new Set(nextTags)),
       chapters: enrichedChapters,
     };
 
