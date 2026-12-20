@@ -469,23 +469,21 @@ export function ImportedShelf({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-serif text-[20px] sm:text-[22px] font-semibold tracking-tight text-stone-950 whitespace-nowrap">
-              {s.importedTitle}
-            </h2>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-semibold shrink-0 whitespace-nowrap">
-              <FolderLock className="w-3 h-3 shrink-0" />
-              {s.importedPrivateBadge}
-            </span>
+          <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
+            <FolderLock className="w-3 h-3 shrink-0" />
+            <span>PRIVATE LIBRARY · {s.importedPrivateBadge}</span>
           </div>
-          <p className="text-xs text-stone-500 mt-1">
+          <h2 className="font-serif text-[23px] font-medium tracking-tight text-[#0C0A09] mt-0.5 whitespace-nowrap">
+            {s.importedTitle}
+          </h2>
+          <p className="text-xs text-stone-500 mt-0.5">
             {s.importedDesc(activeLang.nativeName, displayCourseCount, displayUnitsCount)}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {savedCourses.length > 0 && (
-            <div className="inline-flex items-center rounded-lg border border-stone-200 bg-[#FAFAF9] p-0.5">
+            <div className="inline-flex items-center rounded-[2px] border border-stone-200/90 bg-white p-0.5">
               {(
                 [
                   { id: "series", label: isZhUi ? "按系列" : "Series" },
@@ -497,7 +495,7 @@ export function ImportedShelf({
                   key={opt.id}
                   type="button"
                   onClick={() => handleChangeGroupMode(opt.id)}
-                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-[2px] text-[11px] font-medium transition cursor-pointer ${
                     groupMode === opt.id
                       ? "bg-[#0C0A09] text-[#FAFAF9]"
                       : "text-stone-600 hover:text-[#0C0A09]"
@@ -513,7 +511,7 @@ export function ImportedShelf({
               type="button"
               disabled={bulkSharing || Boolean(sharingCourseSlug)}
               onClick={() => onShareAllToCircle(savedCourses)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] border border-stone-200/90 bg-white hover:border-[#0C0A09] disabled:opacity-50 text-[#0C0A09] text-xs font-medium transition cursor-pointer"
             >
               {bulkSharing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -526,7 +524,7 @@ export function ImportedShelf({
           <button
             type="button"
             onClick={onOpenImport}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[2px] bg-[#0C0A09] hover:bg-stone-800 text-[#FAFAF9] text-xs font-medium transition cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             {s.importedImportBtn}
@@ -535,7 +533,7 @@ export function ImportedShelf({
             <button
               type="button"
               onClick={onSeeAll}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 hover:text-[#0C0A09] transition cursor-pointer"
             >
               {t.seeAll} ({displaySeeAllCount})
               <ArrowRight className="w-3.5 h-3.5" />
@@ -546,21 +544,21 @@ export function ImportedShelf({
 
       {activeSeriesGroup ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FAFAF9] border border-stone-200/90 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[3px] bg-white border border-stone-200/90 px-4 py-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setOpenSeriesKey(null)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 hover:border-[#0C0A09] text-xs font-semibold text-[#0C0A09] transition cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] bg-[#FAFAF9] border border-stone-200 hover:border-[#0C0A09] text-xs font-medium text-[#0C0A09] transition cursor-pointer shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 {isZhUi ? "返回全部" : "Back"}
               </button>
               <div className="min-w-0">
-                <h3 className="font-serif text-[18px] font-semibold text-[#0C0A09] truncate">
+                <h3 className="font-serif text-[18px] font-medium text-[#0C0A09] truncate">
                   {activeSeriesGroup.title}
                 </h3>
-                <p className="text-[11px] text-stone-500 tabular-nums">
+                <p className="font-mono text-[10.5px] text-stone-500 tabular-nums">
                   {isZhUi
                     ? `共 ${activeSeriesGroup.courses.length} 本 · ${activeSeriesGroup.totalChapters} ${t.chaptersUnit} · ${activeSeriesGroup.shortLevel}`
                     : `${activeSeriesGroup.courses.length} books · ${activeSeriesGroup.totalChapters} ${t.chaptersUnit} · ${activeSeriesGroup.shortLevel}`}
@@ -572,7 +570,7 @@ export function ImportedShelf({
                 type="button"
                 disabled={bulkSharing || Boolean(sharingCourseSlug)}
                 onClick={() => onShareAllToCircle(activeSeriesGroup.courses)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-[#0C0A09] hover:text-[#FAFAF9] disabled:opacity-50 text-[#0C0A09] text-xs font-semibold transition cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] border border-stone-300 bg-white hover:bg-[#0C0A09] hover:text-[#FAFAF9] disabled:opacity-50 text-[#0C0A09] text-xs font-medium transition cursor-pointer shrink-0"
               >
                 {bulkSharing ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -591,7 +589,7 @@ export function ImportedShelf({
                 <Link
                   key={course.slug}
                   href={`/courses/${course.slug}?lang=${activeLang.code}`}
-                  className="group bg-white border border-stone-200/80 rounded-2xl p-3 hover:border-stone-400 hover:shadow-[0_4px_16px_-6px_rgba(12,10,9,0.08)] transition flex items-center gap-3.5"
+                  className="group bg-white border border-stone-200/90 rounded-[3px] p-3 hover:border-[#0C0A09]/45 transition flex items-center gap-3.5"
                 >
                   <BookCover
                     src={course.coverImageUrl}
@@ -600,13 +598,13 @@ export function ImportedShelf({
                     shortLevel={course.shortLevel}
                     seed={`my-course-${course.slug}-${course.title}`}
                     compact
-                    className="w-12 h-[68px] rounded-lg shrink-0 shadow-xs"
+                    className="w-12 h-[68px] rounded-[2px] shrink-0 shadow-[0_6px_14px_rgba(12,10,9,0.12)]"
                   />
                   <div className="min-w-0 flex-1 space-y-1">
-                    <h3 className="font-semibold text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                    <h3 className="font-medium text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                       {course.title}
                     </h3>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-stone-500 tabular-nums">
                       <span>
                         {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
                       </span>
@@ -627,9 +625,9 @@ export function ImportedShelf({
                             onShareCourseToCircle(course);
                           }}
                           title={alreadyShared ? s.importedAlreadySharedTitle : s.importedShareToCircleTitle}
-                          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+                          className={`w-7 h-7 rounded-[2px] inline-flex items-center justify-center transition cursor-pointer ${
                             alreadyShared
-                              ? "text-emerald-600 bg-emerald-50/70 cursor-default"
+                              ? "text-emerald-700 bg-emerald-50/70 cursor-default"
                               : "text-stone-400 hover:text-[#0C0A09] hover:bg-stone-100"
                           }`}
                         >
@@ -648,7 +646,7 @@ export function ImportedShelf({
                         type="button"
                         onClick={(e) => onDeleteCourse(e, course.slug, course.title)}
                         title={t.delete}
-                        className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                        className="w-7 h-7 rounded-[2px] inline-flex items-center justify-center text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -669,10 +667,10 @@ export function ImportedShelf({
                   key={`series-${group.key}`}
                   type="button"
                   onClick={() => setOpenSeriesKey(group.key)}
-                  className="group text-left bg-white border border-stone-200/90 rounded-2xl p-3 hover:border-[#0C0A09] hover:shadow-[0_4px_16px_-6px_rgba(12,10,9,0.1)] transition flex items-center gap-3.5 cursor-pointer"
+                  className="group text-left bg-white border border-stone-200/90 rounded-[3px] p-3 hover:border-[#0C0A09] transition flex items-center gap-3.5 cursor-pointer"
                 >
                   <div className="relative w-12 h-[68px] shrink-0">
-                    <div className="absolute -top-1 -right-1 w-full h-full rounded-lg bg-stone-200/80 border border-stone-300/60" />
+                    <div className="absolute -top-1 -right-1 w-full h-full rounded-[2px] bg-stone-200/80 border border-stone-300/60" />
                     <BookCover
                       src={group.coverImageUrl}
                       title={group.title}
@@ -680,26 +678,26 @@ export function ImportedShelf({
                       shortLevel={group.shortLevel}
                       seed={`my-series-${group.key}-${first.title}`}
                       compact
-                      className="relative w-12 h-[68px] rounded-lg shadow-xs"
+                      className="relative w-12 h-[68px] rounded-[2px] shadow-[0_6px_14px_rgba(12,10,9,0.12)]"
                     />
-                    <span className="absolute -bottom-1 -right-1 z-10 px-1.5 py-0.5 rounded-md bg-[#0C0A09] text-[#FAFAF9] text-[10px] font-bold tabular-nums leading-none shadow-xs">
+                    <span className="absolute -bottom-1 -right-1 z-10 px-1.5 py-0.5 rounded-[2px] bg-[#0C0A09] text-[#FAFAF9] font-mono text-[10px] font-semibold tabular-nums leading-none">
                       {group.courses.length}
                     </span>
                   </div>
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5">
                       <Layers className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                      <h3 className="font-semibold text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                      <h3 className="font-medium text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                         {group.title}
                       </h3>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-stone-500 tabular-nums">
                       <span>
                         {isZhUi
                           ? `${group.courses.length} 本合集 · ${group.totalChapters} ${t.chaptersUnit}`
                           : `${group.courses.length} books · ${group.totalChapters} ${t.chaptersUnit}`}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-700 text-[10px] font-semibold">
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-[#FAFAF9] border border-stone-200 text-stone-700">
                         {group.shortLevel}
                       </span>
                     </div>
@@ -715,7 +713,7 @@ export function ImportedShelf({
               <Link
                 key={course.slug}
                 href={`/courses/${course.slug}?lang=${activeLang.code}`}
-                className="group bg-white border border-stone-200/80 rounded-2xl p-3 hover:border-stone-400 hover:shadow-[0_4px_16px_-6px_rgba(12,10,9,0.08)] transition flex items-center gap-3.5"
+                className="group bg-white border border-stone-200/90 rounded-[3px] p-3 hover:border-[#0C0A09]/45 transition flex items-center gap-3.5"
               >
                 <BookCover
                   src={course.coverImageUrl}
@@ -724,13 +722,13 @@ export function ImportedShelf({
                   shortLevel={course.shortLevel}
                   seed={`my-course-${course.slug}-${course.title}`}
                   compact
-                  className="w-12 h-[68px] rounded-lg shrink-0 shadow-xs"
+                  className="w-12 h-[68px] rounded-[2px] shrink-0 shadow-[0_6px_14px_rgba(12,10,9,0.12)]"
                 />
                 <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="font-semibold text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                  <h3 className="font-medium text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
                     {course.title}
                   </h3>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-stone-500 tabular-nums">
                     <span>
                       {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
                     </span>
@@ -751,9 +749,9 @@ export function ImportedShelf({
                           onShareCourseToCircle(course);
                         }}
                         title={alreadyShared ? s.importedAlreadySharedTitle : s.importedShareToCircleTitle}
-                        className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+                        className={`w-7 h-7 rounded-[2px] inline-flex items-center justify-center transition cursor-pointer ${
                           alreadyShared
-                            ? "text-emerald-600 bg-emerald-50/70 cursor-default"
+                            ? "text-emerald-700 bg-emerald-50/70 cursor-default"
                             : "text-stone-400 hover:text-[#0C0A09] hover:bg-stone-100"
                         }`}
                       >
@@ -772,7 +770,7 @@ export function ImportedShelf({
                       type="button"
                       onClick={(e) => onDeleteCourse(e, course.slug, course.title)}
                       title={t.delete}
-                      className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                      className="w-7 h-7 rounded-[2px] inline-flex items-center justify-center text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -785,7 +783,7 @@ export function ImportedShelf({
       )}
 
       {!activeSeriesGroup && shownLessons.length === 0 && shownGroups.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-stone-300/80 bg-white p-8 text-center space-y-2.5">
+        <div className="rounded-[3px] border border-dashed border-stone-300/80 bg-white p-8 text-center space-y-2.5">
           <p className="text-xs text-stone-600">
             {s.importedEmpty(activeLang.nativeName)}
           </p>
