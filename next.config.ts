@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["kuromoji"],
   outputFileTracingIncludes: {
     "/api/furigana": ["./node_modules/kuromoji/dict/**/*"],
+    "/api/catalog/curated-packs": ["./data/curated-courses/**/*.json"],
   },
   turbopack: {
     rules: {
