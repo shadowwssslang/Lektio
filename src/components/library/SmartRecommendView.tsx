@@ -21,7 +21,7 @@ import {
 } from "@/lib/preloadedCatalog";
 import { buildCourseSourceUrl, createLesson, listLessons } from "@/lib/storage";
 import { tokenizeText } from "@/lib/tokenizer";
-import { Lesson, UILocale, VocabItem } from "@/lib/types";
+import { CourseRecord, Lesson, UILocale, VocabItem } from "@/lib/types";
 
 type SourceKind = "all" | "news" | "stories" | "culture_food" | "wiki";
 
@@ -52,6 +52,7 @@ interface SmartRecommendViewProps {
   userId: string;
   activeLang: LanguageConfig;
   lessons: Lesson[];
+  savedCourses?: CourseRecord[];
   circleCourses?: CircleCourseRecord[];
   vocabMap: Record<string, VocabItem>;
   t: UIStrings;
@@ -97,6 +98,7 @@ export function SmartRecommendView({
   userId,
   activeLang,
   lessons,
+  savedCourses = [],
   circleCourses = [],
   vocabMap,
   t,
@@ -208,6 +210,31 @@ export function SmartRecommendView({
       }
     }
 
+    // 3b. User's private imported courses (all visible courses in My Imported Courses)
+    for (const sc of savedCourses) {
+      const ch = sc.chapters[0];
+      if (!ch || !ch.content) continue;
+      const title = sc.title.trim();
+      const normKey = title.toLowerCase();
+      if (seenTitles.has(title) || seenTitles.has(normKey)) continue;
+      seenTitles.add(title);
+      seenTitles.add(normKey);
+      const stats = scoreText(ch.content, activeLang.bcp47, vocabMap);
+      items.push({
+        id: `saved-course-${sc.slug}`,
+        title,
+        subtitle: `${sc.chapters.length} ${t.chaptersUnit} · ${sc.author || activeLang.nativeName}`,
+        kind: "stories",
+        kindLabel: t.chipImported,
+        tags: sc.tags,
+        content: ch.content,
+        coverUrl: sc.coverImageUrl || getDistinctCoverImage(`rec-saved-${sc.slug}`),
+        shortLevel: sc.shortLevel || (stats.unknownTotalPct <= 8 ? "Int 1" : "Int 2"),
+        sourceUrl: buildCourseSourceUrl(sc.slug, ch.num),
+        ...stats,
+      });
+    }
+
     // 4. User's own imported lessons not already represented
     for (const l of lessons) {
       if (seenTitles.has(l.title)) continue;
@@ -230,7 +257,7 @@ export function SmartRecommendView({
 
     return items;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLang.code, activeLang.bcp47, activeLang.nativeName, lessons, circleCourses, s.smartCircleExclusive, vocabMap, t, catalogVersion]);
+  }, [activeLang.code, activeLang.bcp47, activeLang.nativeName, lessons, savedCourses, circleCourses, s.smartCircleExclusive, vocabMap, t, catalogVersion]);
 
   const filteredAndRanked = useMemo(() => {
     const byRange = candidates.filter((c) => isWithinLevelRange(c.shortLevel, levelRange));

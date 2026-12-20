@@ -378,13 +378,29 @@ export function recordLessonOpened(userId: string, lessonId: string): void {
 export async function listLessons(userId: string, languageCode: string): Promise<Lesson[]> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
-    const { data } = await supabase
-      .from("lessons")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("language_code", languageCode)
-      .order("created_at", { ascending: false });
-    return (data as Lesson[]) ?? [];
+    const PAGE = 1000;
+    const all: Lesson[] = [];
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabase
+        .from("lessons")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("language_code", languageCode)
+        .order("created_at", { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (error) {
+        if (from > 0) {
+          console.warn(`[listLessons] pagination stopped at offset ${from}:`, error.message);
+        }
+        break;
+      }
+      if (!data || data.length === 0) break;
+      all.push(...(data as Lesson[]));
+      if (data.length < PAGE) break;
+      from += PAGE;
+    }
+    return all;
   }
 
   const all = readJson<Lesson[]>(DEMO_LESSONS_KEY, []);
@@ -556,7 +572,6 @@ export function hydrateSavedCoursesFromLessons(
     const parsed = parseCourseSourceUrl(lesson.source_url);
     if (!parsed) continue;
     if (builtInSlugs.has(parsed.courseSlug)) continue;
-    if (localBySlug.has(parsed.courseSlug)) continue;
     const arr = grouped.get(parsed.courseSlug) || [];
     arr.push({ num: parsed.chapterNum, lesson, coverImageUrl: parsed.coverImageUrl });
     grouped.set(parsed.courseSlug, arr);
@@ -564,22 +579,29 @@ export function hydrateSavedCoursesFromLessons(
 
   if (grouped.size === 0) return localCourses;
 
+  const updatedLocal = new Map<string, CourseRecord>(localBySlug);
   const reconstructed: CourseRecord[] = [];
   for (const [slug, items] of grouped.entries()) {
+    const existingLocal = localBySlug.get(slug);
+    // Keep existing local record only if cloud doesn't have more chapters
+    if (existingLocal && items.length <= existingLocal.chapters.length) continue;
+
     items.sort((a, b) =>
       a.num.localeCompare(b.num, undefined, { numeric: true, sensitivity: "base" })
     );
-    const firstCover = items.find((it) => it.coverImageUrl)?.coverImageUrl ?? null;
+    const firstCover =
+      items.find((it) => it.coverImageUrl)?.coverImageUrl ?? existingLocal?.coverImageUrl ?? null;
     const firstTitle = items[0]?.lesson.title || slug;
     const dashIdx = firstTitle.indexOf(" — ");
     const courseTitle =
-      dashIdx > 0
+      existingLocal?.title ||
+      (dashIdx > 0
         ? firstTitle.slice(0, dashIdx).trim()
         : slug
             .replace(/^private-/, "")
             .replace(/-[a-z0-9]{4,8}$/i, "")
             .replace(/[-_]+/g, " ")
-            .trim() || firstTitle;
+            .trim() || firstTitle);
 
     const chapters = items.map(({ num, lesson }) => {
       const idx = lesson.title.indexOf(" — ");
@@ -597,21 +619,25 @@ export function hydrateSavedCoursesFromLessons(
       slug,
       language_code: languageCode,
       title: courseTitle,
-      author: "Imported Course",
+      author: existingLocal?.author || "Imported Course",
       description: `${chapters.length} chapters synced from cloud library`,
-      level: "Intermediate 1",
-      shortLevel: "Int 1",
+      level: existingLocal?.level || "Intermediate 1",
+      shortLevel: existingLocal?.shortLevel || "Int 1",
       sourceType: "original",
       coverImageUrl: firstCover,
-      tags: ["Imported"],
+      tags: existingLocal?.tags || ["Imported"],
       chapters,
-      created_at: items[0]?.lesson.created_at || new Date().toISOString(),
+      created_at: existingLocal?.created_at || items[0]?.lesson.created_at || new Date().toISOString(),
     };
     saveUserCourse(userId, course);
-    reconstructed.push(course);
+    if (existingLocal) {
+      updatedLocal.set(slug, course);
+    } else {
+      reconstructed.push(course);
+    }
   }
 
-  return [...reconstructed, ...localCourses];
+  return [...reconstructed, ...updatedLocal.values()];
 }
 
 export async function openOrCreateCourseChapter(params: {

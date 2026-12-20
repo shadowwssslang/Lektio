@@ -2,21 +2,30 @@
 
 import { useRef, useState } from "react";
 import {
+  AlertCircle,
   ArrowLeft,
   BookOpen,
   Check,
+  CheckCircle2,
   Download,
+  FileArchive,
   FileText,
   Film,
   Globe,
   Headphones,
   Loader2,
+  SkipForward,
   Tv,
   Type,
   Upload,
   X,
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
+import {
+  type BatchBookResult,
+  type BatchImportSummary,
+  runBrowserBatchImport,
+} from "@/lib/browserBatchImport";
 import { parseEpubToCourse } from "@/lib/epubParser";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
@@ -27,6 +36,7 @@ interface ImportLessonModalProps {
   open: boolean;
   initialMode?: "wizard" | "bulk";
   activeLang: LanguageConfig;
+  userId?: string;
   t: UIStrings;
   onClose: () => void;
   onSubmit: (title: string, content: string, sourceUrl?: string) => Promise<void>;
@@ -36,6 +46,7 @@ interface ImportLessonModalProps {
     courses: CourseRecord[],
     onProgress: (done: number, total: number) => void
   ) => Promise<{ coursesCount: number; lessonsAdded: number; error?: string }>;
+  onBatchImportComplete?: () => Promise<void> | void;
 }
 
 /** Strip SRT/VTT subtitle timestamps and indices into clean readable text */
@@ -54,12 +65,14 @@ export function ImportLessonModal({
   open,
   initialMode = "wizard",
   activeLang,
+  userId,
   t,
   onClose,
   onSubmit,
   onBulkSubmit,
   onEpubCourseSubmit,
   onPrivatePackSubmit,
+  onBatchImportComplete,
 }: ImportLessonModalProps) {
   const [mode, setMode] = useState<"wizard" | "bulk" | "url" | "youtube">(initialMode);
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -73,8 +86,17 @@ export function ImportLessonModal({
   const [fetchingRemote, setFetchingRemote] = useState(false);
   const [importError, setImportError] = useState("");
 
-  // Bulk files state
+  // Bulk files state (subtitle .srt/.vtt + browser batch ebook .zip/.epub/.txt/.md)
   const [bulkItems, setBulkItems] = useState<{ title: string; content: string }[]>([]);
+  const [batchFiles, setBatchFiles] = useState<File[]>([]);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchResults, setBatchResults] = useState<BatchBookResult[]>([]);
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number }>({
+    current: 0,
+    total: 0,
+  });
+  const [batchSummary, setBatchSummary] = useState<BatchImportSummary | null>(null);
   const [packProgress, setPackProgress] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const epubInputRef = useRef<HTMLInputElement | null>(null);
@@ -92,6 +114,12 @@ export function ImportLessonModal({
     setRemoteInput("");
     setImportError("");
     setBulkItems([]);
+    setBatchFiles([]);
+    setIsDragOver(false);
+    setBatchRunning(false);
+    setBatchResults([]);
+    setBatchProgress({ current: 0, total: 0 });
+    setBatchSummary(null);
     onClose();
   }
 
@@ -185,17 +213,95 @@ export function ImportLessonModal({
     setStep(2);
   }
 
-  async function handleBulkFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files || []);
-    const loaded: { title: string; content: string }[] = [];
-    for (const f of files) {
-      const raw = await f.text();
-      const cleaned = cleanSubtitleText(raw, f.name);
-      if (cleaned) {
-        loaded.push({ title: f.name.replace(/\.[^.]+$/, ""), content: cleaned });
+  async function queueBulkFiles(incoming: File[]) {
+    if (incoming.length === 0) return;
+    setImportError("");
+    setBatchSummary(null);
+    setBatchResults([]);
+
+    const ebookFiles: File[] = [];
+    const subtitleFiles: File[] = [];
+    for (const f of incoming) {
+      const name = f.name.toLowerCase();
+      if (name.endsWith(".zip") || name.endsWith(".epub") || name.endsWith(".txt") || name.endsWith(".md")) {
+        ebookFiles.push(f);
+      } else if (name.endsWith(".srt") || name.endsWith(".vtt")) {
+        subtitleFiles.push(f);
       }
     }
-    setBulkItems((prev) => [...prev, ...loaded]);
+
+    if (ebookFiles.length > 0) {
+      setBatchFiles((prev) => {
+        const seen = new Set(prev.map((p) => `${p.name}:${p.size}`));
+        const next = [...prev];
+        for (const f of ebookFiles) {
+          const k = `${f.name}:${f.size}`;
+          if (!seen.has(k)) {
+            seen.add(k);
+            next.push(f);
+          }
+        }
+        return next;
+      });
+    }
+
+    if (subtitleFiles.length > 0) {
+      const loaded: { title: string; content: string }[] = [];
+      for (const f of subtitleFiles) {
+        const raw = await f.text();
+        const cleaned = cleanSubtitleText(raw, f.name);
+        if (cleaned) {
+          loaded.push({ title: f.name.replace(/\.[^.]+$/, ""), content: cleaned });
+        }
+      }
+      if (loaded.length > 0) {
+        setBulkItems((prev) => [...prev, ...loaded]);
+      }
+    }
+  }
+
+  async function handleBulkFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    await queueBulkFiles(files);
+  }
+
+  async function handleBulkDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    if (batchRunning) return;
+    const files = Array.from(e.dataTransfer.files || []);
+    await queueBulkFiles(files);
+  }
+
+  async function handleStartBatchImport() {
+    if (batchFiles.length === 0 || batchRunning) return;
+    setBatchRunning(true);
+    setImportError("");
+    setBatchSummary(null);
+    setBatchResults([]);
+    setBatchProgress({ current: 0, total: batchFiles.length });
+    try {
+      const summary = await runBrowserBatchImport({
+        files: batchFiles,
+        fallbackUserId: userId || "local",
+        languageCode: activeLang.code,
+        onUpdate: (results, current, total) => {
+          setBatchResults(results);
+          setBatchProgress({ current, total });
+        },
+      });
+      setBatchSummary(summary);
+      setBatchFiles([]);
+      if (summary.successCount > 0 && onBatchImportComplete) {
+        await onBatchImportComplete();
+      }
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "批量导入失败，请稍后重试。");
+    } finally {
+      setBatchRunning(false);
+    }
   }
 
   async function handleFinalImport() {
@@ -356,71 +462,261 @@ export function ImportLessonModal({
               </div>
             </div>
           ) : mode === "bulk" ? (
-            /* Exact LingQ Bulk Lesson Import Modal */
-            <div className="space-y-5">
-              <p className="text-xs text-slate-500">
-                Drop or select multiple text/subtitle files (<code>.txt</code>, <code>.srt</code>,{" "}
-                <code>.vtt</code>) to create lessons in bulk for {activeLang.nativeName}.
-              </p>
+            /* Paper-and-Ink Browser Batch Import (.zip / .epub / .txt / .md + .srt / .vtt) */
+            <div className="space-y-5 rounded-2xl bg-[#FAFAF9] text-[#0C0A09] dark:bg-[#1C1B19] dark:text-[#E2DDD3] p-5 border border-[#0C0A09]/10 dark:border-[#E2DDD3]/12">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-extrabold tracking-tight text-[#0C0A09] dark:text-[#E2DDD3]">
+                    网页端批量导入（纯浏览器本地解析）
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-[#0C0A09]/15 dark:border-[#E2DDD3]/20 text-[#0C0A09]/70 dark:text-[#E2DDD3]/75">
+                    仅写入你的私人书库
+                  </span>
+                </div>
+                <p className="text-xs text-[#0C0A09]/65 dark:text-[#E2DDD3]/65 leading-relaxed">
+                  拖入 <code className="px-1 py-0.5 rounded bg-[#0C0A09]/5 dark:bg-[#E2DDD3]/10">.zip</code> 压缩包或多选{" "}
+                  <code className="px-1 py-0.5 rounded bg-[#0C0A09]/5 dark:bg-[#E2DDD3]/10">.epub</code> /{" "}
+                  <code className="px-1 py-0.5 rounded bg-[#0C0A09]/5 dark:bg-[#E2DDD3]/10">.txt</code> /{" "}
+                  <code className="px-1 py-0.5 rounded bg-[#0C0A09]/5 dark:bg-[#E2DDD3]/10">.md</code>
+                  ，自动递归解压、分章、提取封面、标定 B1–C2 难度并按书名去重。目标语种：{activeLang.nativeName}。
+                </p>
+              </div>
 
               <input
                 ref={bulkInputRef}
                 type="file"
                 multiple
-                accept=".txt,.srt,.vtt,.md"
+                accept=".zip,.epub,.txt,.md,.srt,.vtt"
                 onChange={handleBulkFileChange}
                 className="hidden"
               />
 
               <div
-                onClick={() => bulkInputRef.current?.click()}
-                className="border-2 border-dashed border-blue-300 bg-blue-50/40 hover:bg-blue-50 rounded-2xl p-10 text-center space-y-2 transition cursor-pointer"
+                onClick={() => !batchRunning && bulkInputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (!batchRunning) setIsDragOver(true);
+                }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={handleBulkDrop}
+                className={`border-2 border-dashed rounded-2xl p-8 text-center space-y-2 transition ${
+                  batchRunning
+                    ? "border-[#0C0A09]/15 dark:border-[#E2DDD3]/15 opacity-60 cursor-not-allowed"
+                    : isDragOver
+                    ? "border-[#0C0A09] dark:border-[#E2DDD3] bg-[#0C0A09]/5 dark:bg-[#E2DDD3]/8 cursor-pointer"
+                    : "border-[#0C0A09]/20 dark:border-[#E2DDD3]/20 hover:border-[#0C0A09]/45 dark:hover:border-[#E2DDD3]/45 bg-transparent cursor-pointer"
+                }`}
               >
-                <Upload className="w-8 h-8 text-blue-600 mx-auto" />
-                <div className="text-sm font-bold text-slate-800">
-                  Click to choose .txt / .srt / .vtt files
+                <div className="mx-auto w-10 h-10 rounded-full border border-[#0C0A09]/15 dark:border-[#E2DDD3]/20 flex items-center justify-center">
+                  {batchRunning ? (
+                    <Loader2 className="w-5 h-5 animate-spin text-[#0C0A09] dark:text-[#E2DDD3]" />
+                  ) : (
+                    <FileArchive className="w-5 h-5 text-[#0C0A09] dark:text-[#E2DDD3]" />
+                  )}
                 </div>
-                <div className="text-xs text-slate-500">
-                  Subtitle timestamps are cleaned automatically
+                <div className="text-sm font-bold text-[#0C0A09] dark:text-[#E2DDD3]">
+                  {batchRunning
+                    ? "正在浏览器端批量解析与写入..."
+                    : "拖入 .zip 或点击多选 .epub / .txt / .md"}
+                </div>
+                <div className="text-[11px] text-[#0C0A09]/55 dark:text-[#E2DDD3]/55">
+                  自动忽略 __MACOSX/ 与 ._ 隐藏文件 · 无封面或上传受限会自动静默降级
                 </div>
               </div>
 
-              {bulkItems.length > 0 && (
-                <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 text-xs">
-                  {bulkItems.map((it, idx) => (
-                    <div key={idx} className="px-3.5 py-2 flex items-center justify-between">
-                      <span className="font-bold text-slate-800 truncate">{it.title}</span>
-                      <span className="text-slate-400">
-                        {countWords(it.content, activeLang.bcp47)} words
-                      </span>
-                    </div>
-                  ))}
+              {importError && (
+                <div className="px-3.5 py-2.5 rounded-xl border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-950/30 text-xs font-semibold text-red-700 dark:text-red-300 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{importError}</span>
                 </div>
               )}
 
-              <div className="flex items-center justify-between pt-2">
+              {/* Selected ebook files queue before start */}
+              {batchFiles.length > 0 && !batchRunning && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-[#0C0A09]/70 dark:text-[#E2DDD3]/70">
+                    <span>已选待处理文件（{batchFiles.length}）</span>
+                    <button
+                      type="button"
+                      onClick={() => setBatchFiles([])}
+                      className="underline hover:opacity-80 cursor-pointer"
+                    >
+                      清空列表
+                    </button>
+                  </div>
+                  <div className="max-h-36 overflow-y-auto rounded-xl border border-[#0C0A09]/12 dark:border-[#E2DDD3]/15 divide-y divide-[#0C0A09]/8 dark:divide-[#E2DDD3]/10 text-xs">
+                    {batchFiles.map((f, idx) => (
+                      <div key={`${f.name}-${idx}`} className="px-3.5 py-2 flex items-center justify-between gap-3">
+                        <span className="font-semibold truncate">{f.name}</span>
+                        <span className="text-[11px] text-[#0C0A09]/50 dark:text-[#E2DDD3]/50 shrink-0 tabular-nums">
+                          {f.size > 1024 * 1024
+                            ? `${(f.size / (1024 * 1024)).toFixed(1)} MB`
+                            : `${Math.max(1, Math.round(f.size / 1024))} KB`}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Live progress bar & per-book result list */}
+              {(batchRunning || batchResults.length > 0) && (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span>
+                        {batchRunning
+                          ? `处理进度：${batchProgress.current} / ${batchProgress.total}`
+                          : batchSummary
+                          ? `导入完成：成功 ${batchSummary.successCount} · 已存在跳过 ${batchSummary.skippedCount} · 损坏跳过 ${batchSummary.corruptedCount}`
+                          : "处理结果"}
+                      </span>
+                      {batchProgress.total > 0 && (
+                        <span className="tabular-nums text-[11px] text-[#0C0A09]/60 dark:text-[#E2DDD3]/60">
+                          {Math.min(
+                            100,
+                            Math.round((batchProgress.current / batchProgress.total) * 100)
+                          )}
+                          %
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-[#0C0A09]/10 dark:bg-[#E2DDD3]/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#0C0A09] dark:bg-[#E2DDD3] transition-all duration-300"
+                        style={{
+                          width: `${
+                            batchProgress.total > 0
+                              ? Math.min(
+                                  100,
+                                  Math.round((batchProgress.current / batchProgress.total) * 100)
+                                )
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="max-h-56 overflow-y-auto rounded-xl border border-[#0C0A09]/12 dark:border-[#E2DDD3]/15 divide-y divide-[#0C0A09]/8 dark:divide-[#E2DDD3]/10 text-xs">
+                    {batchResults.map((item) => (
+                      <div key={item.id} className="px-3.5 py-2.5 flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            {item.status === "processing" && (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-[#0C0A09] dark:text-[#E2DDD3]" />
+                            )}
+                            {item.status === "success" && (
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#0C0A09] dark:text-[#E2DDD3]" />
+                            )}
+                            {item.status === "skipped_exists" && (
+                              <SkipForward className="w-3.5 h-3.5 shrink-0 text-[#0C0A09]/55 dark:text-[#E2DDD3]/55" />
+                            )}
+                            {item.status === "corrupted" && (
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-600 dark:text-red-400" />
+                            )}
+                            {item.status === "pending" && (
+                              <span className="w-2 h-2 rounded-full bg-[#0C0A09]/25 dark:bg-[#E2DDD3]/25 shrink-0 ml-0.5" />
+                            )}
+                            <span className="font-bold truncate">{item.title || item.fileName}</span>
+                            {item.level && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-[#0C0A09]/20 dark:border-[#E2DDD3]/25 shrink-0">
+                                {item.level}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[#0C0A09]/60 dark:text-[#E2DDD3]/60 pl-5">
+                            {item.stage
+                              ? item.stage
+                              : item.status === "success"
+                              ? `已写入 ${item.chaptersCount ?? 0} 章 · ${(item.totalWords ?? 0).toLocaleString()} 词${
+                                  item.coverUploaded ? " · 含封面" : ""
+                                }`
+                              : item.reason || item.fileName}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                            item.status === "success"
+                              ? "bg-[#0C0A09] text-[#FAFAF9] dark:bg-[#E2DDD3] dark:text-[#1C1B19]"
+                              : item.status === "corrupted"
+                              ? "border border-red-300 dark:border-red-500/40 text-red-700 dark:text-red-300"
+                              : "border border-[#0C0A09]/15 dark:border-[#E2DDD3]/20 text-[#0C0A09]/65 dark:text-[#E2DDD3]/65"
+                          }`}
+                        >
+                          {item.status === "success"
+                            ? "成功"
+                            : item.status === "skipped_exists"
+                            ? "已存在跳过"
+                            : item.status === "corrupted"
+                            ? "损坏跳过"
+                            : item.status === "processing"
+                            ? "处理中"
+                            : "等待中"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Optional legacy .srt/.vtt subtitle queue */}
+              {bulkItems.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold text-[#0C0A09]/70 dark:text-[#E2DDD3]/70">
+                    字幕文件队列（.srt / .vtt，{bulkItems.length}）
+                  </div>
+                  <div className="max-h-28 overflow-y-auto border border-[#0C0A09]/12 dark:border-[#E2DDD3]/15 rounded-xl divide-y divide-[#0C0A09]/8 dark:divide-[#E2DDD3]/10 text-xs">
+                    {bulkItems.map((it, idx) => (
+                      <div key={idx} className="px-3.5 py-2 flex items-center justify-between">
+                        <span className="font-bold truncate">{it.title}</span>
+                        <span className="text-[#0C0A09]/50 dark:text-[#E2DDD3]/50 tabular-nums">
+                          {countWords(it.content, activeLang.bcp47)} words
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <button
                   type="button"
+                  disabled={batchRunning}
                   onClick={() => setMode("wizard")}
-                  className="text-xs font-bold text-blue-600 hover:underline cursor-pointer"
+                  className="text-xs font-bold text-[#0C0A09]/70 dark:text-[#E2DDD3]/75 hover:underline disabled:opacity-40 cursor-pointer"
                 >
-                  ← Switch to Single Lesson Wizard
+                  ← 返回单本导入向导
                 </button>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    disabled={batchRunning}
                     onClick={resetAndClose}
-                    className="px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    className="px-4 py-2 rounded-lg text-xs font-bold border border-[#0C0A09]/15 dark:border-[#E2DDD3]/20 text-[#0C0A09] dark:text-[#E2DDD3] hover:bg-[#0C0A09]/5 dark:hover:bg-[#E2DDD3]/8 disabled:opacity-40 cursor-pointer"
                   >
-                    {t.cancel}
+                    {batchSummary ? "完成并关闭" : t.cancel}
                   </button>
+                  {bulkItems.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={creating || batchRunning}
+                      onClick={handleBulkImportConfirm}
+                      className="px-4 py-2 rounded-lg border border-[#0C0A09]/25 dark:border-[#E2DDD3]/30 text-xs font-bold disabled:opacity-40 cursor-pointer"
+                    >
+                      {creating ? "导入字幕中..." : `导入字幕 (${bulkItems.length})`}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    disabled={bulkItems.length === 0 || creating}
-                    onClick={handleBulkImportConfirm}
-                    className="px-5 py-2 rounded-lg bg-[#38a169] hover:bg-[#2f855a] disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+                    disabled={batchFiles.length === 0 || batchRunning}
+                    onClick={handleStartBatchImport}
+                    className="px-5 py-2 rounded-lg bg-[#0C0A09] text-[#FAFAF9] dark:bg-[#E2DDD3] dark:text-[#1C1B19] hover:opacity-90 disabled:opacity-35 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    {creating ? "Importing..." : `Import (${bulkItems.length})`}
+                    {batchRunning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {batchRunning
+                      ? "批量导入中..."
+                      : `开始批量导入 (${batchFiles.length})`}
                   </button>
                 </div>
               </div>
@@ -505,7 +801,7 @@ export function ImportLessonModal({
                     className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-blue-400 text-xs font-bold text-slate-800 transition cursor-pointer"
                   >
                     <Upload className="w-4 h-4 text-amber-600" />
-                    Bulk Lesson Import
+                    批量导入 (.zip / .epub / .txt / .md)
                   </button>
                   {onPrivatePackSubmit && (
                     <button

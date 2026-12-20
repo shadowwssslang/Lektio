@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, FolderLock, Headphones, Loader2, Plus, Share2, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FolderLock, Headphones, Layers, Loader2, Plus, Share2, Trash2 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { estimateDuration, LessonMetric } from "@/components/library/LessonCards";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
@@ -26,6 +26,8 @@ interface ImportedShelfProps {
   /** @deprecated Pass uiLocale instead */
   isZh?: boolean;
   expanded?: boolean;
+  syncing?: boolean;
+  cachedSummary?: { courses: number; units: number } | null;
   onSeeAll?: () => void;
   onOpenImport: () => void;
   onDeleteLesson: (e: React.MouseEvent, id: string) => void;
@@ -51,6 +53,92 @@ export function isUserImportedLesson(lesson: Lesson): boolean {
   return true;
 }
 
+interface CourseSeriesGroup {
+  key: string;
+  title: string;
+  isSeries: boolean;
+  courses: CourseRecord[];
+  totalChapters: number;
+  coverImageUrl: string | null;
+  shortLevel: string;
+}
+
+/**
+ * Derive a clean series name from a book/course title so multi-volume works
+ * (e.g. "Magic Tree House 01: ...", "Harry Potter and the ...", "Zero to One — ...")
+ * collapse into a single browseable Series Card when 2+ books share the same series.
+ */
+function extractSeriesTitle(rawTitle: string): string {
+  const title = rawTitle.trim();
+  if (!title) return "";
+
+  const lower = title.toLowerCase();
+  if (lower.startsWith("magic tree house")) return "Magic Tree House";
+  if (lower.startsWith("harry potter")) return "Harry Potter";
+  if (lower.startsWith("the chronicles of narnia") || lower.startsWith("chronicles of narnia")) {
+    return "The Chronicles of Narnia";
+  }
+  if (lower.startsWith("percy jackson")) return "Percy Jackson";
+  if (lower.startsWith("geronimo stilton")) return "Geronimo Stilton";
+  if (lower.startsWith("judy moody")) return "Judy Moody";
+  if (lower.startsWith("sherlock holmes")) return "Sherlock Holmes";
+  if (lower.startsWith("diary of a wimpy kid")) return "Diary of a Wimpy Kid";
+  if (lower.startsWith("goosebumps")) return "Goosebumps";
+  if (lower.startsWith("zero to one")) return "Zero to One";
+
+  // Generic volume pattern: "Series Name 01: Subtitle", "Series Name #3 - Subtitle", "Series Name Book 2"
+  const volMatch = title.match(
+    /^(.{4,}?)(?:\s+#?\d{1,3}\s*[:—\-–]|\s+(?:book|vol\.?|volume|part)\s*#?\d{1,3}\b|\s*\(#?\d{1,3}\)|\s*\[\s*#?\d{1,3}\s*\])/i
+  );
+  if (volMatch?.[1]) {
+    const base = volMatch[1].replace(/[:—\-–,\s]+$/, "").trim();
+    if (base.length >= 4) return base;
+  }
+
+  // Generic subtitle split: "Main Series: Chapter/Volume Title" or "Main Series — 42"
+  const sepMatch = title.match(/^(.{5,}?)\s*(?:—|–|\s-\s|:)\s*(.+)$/);
+  if (sepMatch?.[1]) {
+    const base = sepMatch[1].trim();
+    if (base.length >= 5) return base;
+  }
+
+  return title;
+}
+
+function groupCoursesIntoSeries(courses: CourseRecord[]): CourseSeriesGroup[] {
+  const map = new Map<string, { displayTitle: string; items: CourseRecord[] }>();
+  for (const c of courses) {
+    const seriesTitle = extractSeriesTitle(c.title);
+    const key = seriesTitle.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, " ").trim() || c.slug;
+    const entry = map.get(key);
+    if (entry) {
+      entry.items.push(c);
+    } else {
+      map.set(key, { displayTitle: seriesTitle || c.title, items: [c] });
+    }
+  }
+
+  const groups: CourseSeriesGroup[] = [];
+  for (const [key, entry] of map.entries()) {
+    const sortedItems = [...entry.items].sort((a, b) =>
+      a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" })
+    );
+    const totalChapters = sortedItems.reduce((acc, item) => acc + item.chapters.length, 0);
+    const first = sortedItems[0];
+    const coverImageUrl = sortedItems.find((it) => it.coverImageUrl)?.coverImageUrl ?? null;
+    groups.push({
+      key,
+      title: sortedItems.length >= 2 ? entry.displayTitle : first.title,
+      isSeries: sortedItems.length >= 2,
+      courses: sortedItems,
+      totalChapters,
+      coverImageUrl,
+      shortLevel: first.shortLevel || "Int 1",
+    });
+  }
+  return groups;
+}
+
 export function ImportedShelf({
   activeLang,
   lessons,
@@ -61,6 +149,8 @@ export function ImportedShelf({
   uiLocale,
   isZh,
   expanded = false,
+  syncing = false,
+  cachedSummary = null,
   onSeeAll,
   onOpenImport,
   onDeleteLesson,
@@ -124,14 +214,33 @@ export function ImportedShelf({
       return sb - sa;
     });
   }, [savedCourses, vocabMap, activeLang.bcp47]);
+  const isZhUi = resolvedLocale.startsWith("zh");
+  const [openSeriesKey, setOpenSeriesKey] = useState<string | null>(null);
+  const seriesGroups = useMemo(() => groupCoursesIntoSeries(sortedCourses), [sortedCourses]);
+  const activeSeriesGroup = useMemo(
+    () => (openSeriesKey ? seriesGroups.find((g) => g.key === openSeriesKey) ?? null : null),
+    [openSeriesKey, seriesGroups]
+  );
   const shownLessons = expanded ? userLessons : userLessons.slice(0, 6);
-  const shownCourses = expanded ? sortedCourses : sortedCourses.slice(0, 6);
+  const shownGroups = expanded ? seriesGroups : seriesGroups.slice(0, 6);
   const totalChapters = useMemo(
     () => savedCourses.reduce((acc, c) => acc + c.chapters.length, 0),
     [savedCourses]
   );
   const totalCount = userLessons.length + savedCourses.length;
   const totalReadableUnits = userLessons.length + totalChapters;
+  const displayCourseCount =
+    syncing && cachedSummary && cachedSummary.courses > savedCourses.length
+      ? cachedSummary.courses
+      : savedCourses.length;
+  const displayUnitsCount =
+    syncing && cachedSummary && cachedSummary.units > totalReadableUnits
+      ? cachedSummary.units
+      : totalReadableUnits;
+  const displaySeeAllCount =
+    syncing && cachedSummary && cachedSummary.courses > totalCount
+      ? cachedSummary.courses
+      : totalCount;
 
   return (
     <section className="space-y-4">
@@ -147,7 +256,7 @@ export function ImportedShelf({
             </span>
           </div>
           <p className="text-xs text-stone-500 mt-1">
-            {s.importedDesc(activeLang.nativeName, savedCourses.length, totalReadableUnits)}
+            {s.importedDesc(activeLang.nativeName, displayCourseCount, displayUnitsCount)}
           </p>
         </div>
 
@@ -175,22 +284,205 @@ export function ImportedShelf({
             <Plus className="w-3.5 h-3.5" />
             {s.importedImportBtn}
           </button>
-          {onSeeAll && !expanded && totalCount > 0 && (
+          {onSeeAll && !expanded && displaySeeAllCount > 0 && (
             <button
               type="button"
               onClick={onSeeAll}
               className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
             >
-              {t.seeAll} ({totalCount})
+              {t.seeAll} ({displaySeeAllCount})
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
       </div>
 
-      {shownCourses.length > 0 && (
+      {activeSeriesGroup ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FAFAF9] border border-stone-200/90 px-4 py-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setOpenSeriesKey(null)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 hover:border-[#0C0A09] text-xs font-semibold text-[#0C0A09] transition cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                {isZhUi ? "返回全部" : "Back"}
+              </button>
+              <div className="min-w-0">
+                <h3 className="font-serif text-[18px] font-semibold text-[#0C0A09] truncate">
+                  {activeSeriesGroup.title}
+                </h3>
+                <p className="text-[11px] text-stone-500 tabular-nums">
+                  {isZhUi
+                    ? `共 ${activeSeriesGroup.courses.length} 本 · ${activeSeriesGroup.totalChapters} ${t.chaptersUnit} · ${activeSeriesGroup.shortLevel}`
+                    : `${activeSeriesGroup.courses.length} books · ${activeSeriesGroup.totalChapters} ${t.chaptersUnit} · ${activeSeriesGroup.shortLevel}`}
+                </p>
+              </div>
+            </div>
+            {onShareAllToCircle && activeSeriesGroup.courses.length > 0 && (
+              <button
+                type="button"
+                disabled={bulkSharing || Boolean(sharingCourseSlug)}
+                onClick={() => onShareAllToCircle(activeSeriesGroup.courses)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-[#0C0A09] hover:text-[#FAFAF9] disabled:opacity-50 text-[#0C0A09] text-xs font-semibold transition cursor-pointer shrink-0"
+              >
+                {bulkSharing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Share2 className="w-3.5 h-3.5" />
+                )}
+                {isZhUi ? "分享本系列到社团" : "Share series"}
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {activeSeriesGroup.courses.map((course) => {
+              const cover = getEditorialCover(`my-course-${course.slug}`);
+              const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
+              return (
+                <Link
+                  key={course.slug}
+                  href={`/courses/${course.slug}?lang=${activeLang.code}`}
+                  className="group bg-white border border-stone-200/80 rounded-2xl p-3.5 hover:border-stone-300 hover:shadow-sm transition flex items-center gap-3.5"
+                >
+                  <div
+                    className={`relative w-16 h-16 rounded-xl ${cover.bg} overflow-hidden shrink-0 flex items-center justify-center`}
+                  >
+                    <img
+                      src={
+                        course.coverImageUrl ||
+                        getDistinctCoverImage(`my-course-${course.slug}-${course.title}`)
+                      }
+                      alt={course.title}
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                      onError={(e) =>
+                        handleCoverImageError(e, `my-course-fb-${course.slug}-${course.title}`)
+                      }
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h3 className="font-semibold text-sm text-stone-950 group-hover:text-emerald-800 transition line-clamp-1">
+                      {course.title}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
+                      <span>
+                        {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
+                      </span>
+                      {st && <VocabRateBadge stats={st} uiLocale={resolvedLocale} />}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {onShareCourseToCircle && (() => {
+                      const alreadyShared = sharedCourseTitles?.has(course.title.trim().toLowerCase());
+                      const isSharingThis = sharingCourseSlug === course.slug;
+                      return (
+                        <button
+                          type="button"
+                          disabled={isSharingThis || bulkSharing || alreadyShared}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onShareCourseToCircle(course);
+                          }}
+                          title={alreadyShared ? s.importedAlreadySharedTitle : s.importedShareToCircleTitle}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                            alreadyShared
+                              ? "bg-emerald-50 text-emerald-700 cursor-default"
+                              : "border border-emerald-200/90 bg-emerald-50/70 hover:bg-emerald-700 hover:text-white text-emerald-800"
+                          }`}
+                        >
+                          {isSharingThis ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : alreadyShared ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <Share2 className="w-3 h-3" />
+                          )}
+                          <span className="hidden sm:inline">
+                            {alreadyShared ? s.importedSharedLabel : s.importedShareLabel}
+                          </span>
+                        </button>
+                      );
+                    })()}
+                    {onDeleteCourse && (
+                      <button
+                        type="button"
+                        onClick={(e) => onDeleteCourse(e, course.slug, course.title)}
+                        title={t.delete}
+                        className="p-1.5 rounded-lg text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-emerald-700 shrink-0" />
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ) : shownGroups.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {shownCourses.map((course) => {
+          {shownGroups.map((group) => {
+            if (group.isSeries) {
+              const first = group.courses[0];
+              const cover = getEditorialCover(`my-series-${group.key}`);
+              return (
+                <button
+                  key={`series-${group.key}`}
+                  type="button"
+                  onClick={() => setOpenSeriesKey(group.key)}
+                  className="group text-left bg-[#FAFAF9] border border-stone-200/90 rounded-2xl p-3.5 hover:border-[#0C0A09] hover:shadow-sm transition flex items-center gap-3.5 cursor-pointer"
+                >
+                  <div className="relative w-16 h-16 shrink-0">
+                    <div className="absolute -top-1 -right-1 w-full h-full rounded-xl bg-stone-200/80 border border-stone-300/60" />
+                    <div
+                      className={`relative w-16 h-16 rounded-xl ${cover.bg} overflow-hidden flex items-center justify-center border border-stone-200`}
+                    >
+                      <img
+                        src={
+                          group.coverImageUrl ||
+                          getDistinctCoverImage(`my-series-${group.key}-${first.title}`)
+                        }
+                        alt={group.title}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                        onError={(e) =>
+                          handleCoverImageError(e, `my-series-fb-${group.key}-${first.title}`)
+                        }
+                      />
+                      <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-[#0C0A09]/85 text-[#FAFAF9] text-[10px] font-bold tabular-nums leading-none">
+                        {group.courses.length}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+                      <h3 className="font-semibold text-sm text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-1">
+                        {group.title}
+                      </h3>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
+                      <span>
+                        {isZhUi
+                          ? `${group.courses.length} 本合集 · ${group.totalChapters} ${t.chaptersUnit}`
+                          : `${group.courses.length} books · ${group.totalChapters} ${t.chaptersUnit}`}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-stone-200/70 text-stone-700 text-[10px] font-semibold">
+                        {group.shortLevel}
+                      </span>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-[#0C0A09] shrink-0" />
+                </button>
+              );
+            }
+
+            const course = group.courses[0];
             const cover = getEditorialCover(`my-course-${course.slug}`);
             const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
             return (
@@ -277,7 +569,7 @@ export function ImportedShelf({
         </div>
       )}
 
-      {shownLessons.length === 0 && shownCourses.length === 0 ? (
+      {!activeSeriesGroup && shownLessons.length === 0 && shownGroups.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-stone-300/80 bg-stone-50/60 p-8 text-center space-y-2.5">
           <p className="text-xs text-stone-600">
             {s.importedEmpty(activeLang.nativeName)}

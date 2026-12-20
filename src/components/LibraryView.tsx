@@ -43,7 +43,7 @@ import { PrivateCircleShelf } from "@/components/library/PrivateCircleShelf";
 import { NavTab, SidebarRail } from "@/components/library/SidebarRail";
 import { SmartRecommendView } from "@/components/library/SmartRecommendView";
 import { TodayPlanCard } from "@/components/library/TodayPlanCard";
-import { TopHeaderBar } from "@/components/library/TopHeaderBar";
+import { SearchableCourseItem, TopHeaderBar } from "@/components/library/TopHeaderBar";
 import { OnboardingCard } from "@/components/OnboardingCard";
 import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
 import { TopicsFeedShelf } from "@/components/library/TopicsFeedShelf";
@@ -276,28 +276,106 @@ export default function LibraryView({
   const [activeCircle, setActiveCircle] = useState<PrivateCircle | null>(null);
   const [sharedCircleTitles, setSharedCircleTitles] = useState<Set<string>>(new Set());
   const [circleCourses, setCircleCourses] = useState<CircleCourseRecord[]>([]);
-  const [circleTotalCount, setCircleTotalCount] = useState<number | null>(null);
+  const [circleTotalCount, setCircleTotalCount] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = window.localStorage.getItem(
+        `lektio_circle_count_v1_${profile.id}_${profile.active_target_lang}`
+      );
+      const n = raw ? Number(raw) : NaN;
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    } catch {
+      return null;
+    }
+  });
+  const [cachedCircleLabel, setCachedCircleLabel] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      return (
+        window.localStorage.getItem(
+          `lektio_circle_label_v1_${profile.id}_${profile.active_target_lang}`
+        ) || null
+      );
+    } catch {
+      return null;
+    }
+  });
+  const [importedSummary, setImportedSummary] = useState<{ courses: number; units: number } | null>(
+    () => {
+      if (typeof window === "undefined") return null;
+      try {
+        const raw = window.localStorage.getItem(
+          `lektio_imported_summary_v1_${profile.id}_${profile.active_target_lang}`
+        );
+        return raw ? (JSON.parse(raw) as { courses: number; units: number }) : null;
+      } catch {
+        return null;
+      }
+    }
+  );
   const [circleModalOpen, setCircleModalOpen] = useState(false);
   const [circleRefreshTick, setCircleRefreshTick] = useState(0);
 
+  // Sync cached circle & imported summaries whenever user/lang changes
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const rawCount = window.localStorage.getItem(
+        `lektio_circle_count_v1_${profile.id}_${profile.active_target_lang}`
+      );
+      const n = rawCount ? Number(rawCount) : NaN;
+      setCircleTotalCount(Number.isFinite(n) && n >= 0 ? n : null);
+      setCachedCircleLabel(
+        window.localStorage.getItem(
+          `lektio_circle_label_v1_${profile.id}_${profile.active_target_lang}`
+        ) || null
+      );
+      const rawImp = window.localStorage.getItem(
+        `lektio_imported_summary_v1_${profile.id}_${profile.active_target_lang}`
+      );
+      setImportedSummary(rawImp ? (JSON.parse(rawImp) as { courses: number; units: number }) : null);
+    } catch {
+      // ignore storage errors
+    }
+  }, [profile.id, profile.active_target_lang]);
+
   useEffect(() => {
     const circleId = activeCircle?.id;
-    if (!circleId) {
-      setCircleTotalCount(null);
-      return;
+    if (!circleId) return;
+    if (activeCircle?.name && typeof window !== "undefined") {
+      setCachedCircleLabel(activeCircle.name);
+      try {
+        window.localStorage.setItem(
+          `lektio_circle_label_v1_${profile.id}_${profile.active_target_lang}`,
+          activeCircle.name
+        );
+      } catch {
+        // ignore storage errors
+      }
     }
     let cancelled = false;
     countCircleBooks(circleId, profile.active_target_lang)
       .then((n) => {
-        if (!cancelled) setCircleTotalCount(n);
+        if (cancelled) return;
+        setCircleTotalCount(n);
+        if (typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(
+              `lektio_circle_count_v1_${profile.id}_${profile.active_target_lang}`,
+              String(n)
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
       })
       .catch(() => {
-        if (!cancelled) setCircleTotalCount(null);
+        // keep last known cached count on transient error
       });
     return () => {
       cancelled = true;
     };
-  }, [activeCircle?.id, profile.active_target_lang, circleRefreshTick]);
+  }, [activeCircle?.id, activeCircle?.name, profile.id, profile.active_target_lang, circleRefreshTick]);
   const [sharingCourseSlug, setSharingCourseSlug] = useState<string | null>(null);
   const [bulkSharingCircle, setBulkSharingCircle] = useState(false);
   const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>({});
@@ -350,9 +428,25 @@ export default function LibraryView({
         if (!active) return;
         latestLessons = lessonRows;
         setLessons(lessonRows);
-        setSavedCourses(
-          hydrateSavedCoursesFromLessons(profile.id, profile.active_target_lang, lessonRows)
+        const hydratedCourses = hydrateSavedCoursesFromLessons(
+          profile.id,
+          profile.active_target_lang,
+          lessonRows
         );
+        setSavedCourses(hydratedCourses);
+        const totalUnits = hydratedCourses.reduce((acc, c) => acc + c.chapters.length, 0);
+        const nextSummary = { courses: hydratedCourses.length, units: totalUnits };
+        setImportedSummary(nextSummary);
+        if (typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(
+              `lektio_imported_summary_v1_${profile.id}_${profile.active_target_lang}`,
+              JSON.stringify(nextSummary)
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
         setActivity(getActivityStats(profile.id, profile.active_target_lang));
         setSelectedAccent(activeLang.voices[0]?.label || "");
         setContinuePage(0);
@@ -693,6 +787,61 @@ export default function LibraryView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedCourses, circleCourses, activeLang.code, levelRange, catalogVersion]);
 
+  const searchableCourses = useMemo<SearchableCourseItem[]>(() => {
+    const items: SearchableCourseItem[] = [];
+    const seen = new Set<string>();
+    const add = (item: SearchableCourseItem) => {
+      const k = `${item.source}:${item.title.trim().toLowerCase()}`;
+      if (seen.has(k)) return;
+      seen.add(k);
+      items.push(item);
+    };
+    for (const cc of circleCourses) {
+      add({
+        id: `search-circle-${cc.id}`,
+        title: cc.title,
+        subtitle: `${cc.chapters.length} ${t.chaptersUnit} · ${cc.author || cc.uploader_name || "Club"}`,
+        source: "circle",
+        shortLevel: cc.shortLevel || "Int 1",
+        href: `/courses/${cc.slug}?lang=${activeLang.code}`,
+        keywords: `${cc.author || ""} ${(cc.tags || []).join(" ")}`,
+      });
+    }
+    for (const sc of savedCourses) {
+      add({
+        id: `search-imported-${sc.slug}`,
+        title: sc.title,
+        subtitle: `${sc.chapters.length} ${t.chaptersUnit} · ${sc.author || "Imported"}`,
+        source: "imported",
+        shortLevel: sc.shortLevel || "Int 1",
+        href: `/courses/${sc.slug}?lang=${activeLang.code}`,
+        keywords: `${sc.author || ""} ${(sc.tags || []).join(" ")}`,
+      });
+    }
+    for (const bc of getBuiltInCoursesForLang(activeLang.code)) {
+      add({
+        id: `search-builtin-${bc.slug}`,
+        title: bc.title,
+        subtitle: `${bc.chapters.length} ${t.chaptersUnit} · ${bc.author || activeLang.nativeName}`,
+        source: "builtin",
+        shortLevel: bc.shortLevel || "Beg 1",
+        href: `/courses/${bc.slug}?lang=${activeLang.code}`,
+        keywords: `${bc.author || ""} ${(bc.tags || []).join(" ")}`,
+      });
+    }
+    for (const l of lessons) {
+      add({
+        id: `search-lesson-${l.id}`,
+        title: l.title,
+        subtitle: `${activeLang.nativeName} · ${l.word_count} ${t.wordsUnit}`,
+        source: "lesson",
+        href: `/lessons/${l.id}`,
+      });
+    }
+    return items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [circleCourses, savedCourses, lessons, activeLang.code, activeLang.nativeName, t.chaptersUnit, t.wordsUnit, catalogVersion]);
+
   const handleCircleStateChange = useCallback(
     (info: {
       activeCircle: PrivateCircle | null;
@@ -903,8 +1052,12 @@ export default function LibraryView({
 
   const featuredLesson = continueLessons[0];
   const secondaryAll = continueLessons.slice(1);
-  const secondarySlice = secondaryAll.slice(continuePage * 4, continuePage * 4 + 4);
-  const maxContinuePage = Math.max(0, Math.ceil(secondaryAll.length / 4) - 1);
+  const CONTINUE_PAGE_SIZE = 8;
+  const secondarySlice = secondaryAll.slice(
+    continuePage * CONTINUE_PAGE_SIZE,
+    continuePage * CONTINUE_PAGE_SIZE + CONTINUE_PAGE_SIZE
+  );
+  const maxContinuePage = Math.max(0, Math.ceil(secondaryAll.length / CONTINUE_PAGE_SIZE) - 1);
 
   return (
     <div dir={isRtlUI ? "rtl" : "ltr"} className="min-h-screen flex bg-white text-stone-950">
@@ -935,6 +1088,7 @@ export default function LibraryView({
           t={t}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
+          searchableCourses={searchableCourses}
           activity={activity}
           knownCount={knownCount}
           onChangeDailyGoal={(coins) =>
@@ -942,6 +1096,9 @@ export default function LibraryView({
           }
           onOpenStats={() => setActiveNav("stats")}
           onSelectOrAddLang={handleSelectOrAddTargetLang}
+          circleLabel={activeCircle?.name ?? cachedCircleLabel}
+          circleBookCount={circleTotalCount ?? circleCourses.length}
+          onOpenCircle={() => setCircleModalOpen(true)}
         />
 
         <main className="flex-1 px-4 md:px-6 lg:px-10 pb-24 md:pb-16 pt-4 md:pt-5 w-full max-w-[1440px] mx-auto">
@@ -1029,6 +1186,7 @@ export default function LibraryView({
                   userId={profile.id}
                   activeLang={activeLang}
                   lessons={filteredLessons}
+                  savedCourses={filteredSavedCourses}
                   circleCourses={circleCourses}
                   vocabMap={vocabMap}
                   t={t}
@@ -1378,6 +1536,8 @@ export default function LibraryView({
                           vocabMap={vocabMap}
                           t={t}
                           isZh={isZh}
+                          syncing={loading}
+                          cachedSummary={importedSummary}
                           onSeeAll={() => setSourceChip("imported")}
                           onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
                           onDeleteLesson={handleDelete}
@@ -1569,6 +1729,8 @@ export default function LibraryView({
                       t={t}
                       isZh={isZh}
                       expanded
+                      syncing={loading}
+                      cachedSummary={importedSummary}
                       onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
                       onDeleteLesson={handleDelete}
                       onDeleteCourse={handleDeleteCourse}
@@ -1774,11 +1936,17 @@ export default function LibraryView({
         open={importModal.open}
         initialMode={importModal.mode}
         activeLang={activeLang}
+        userId={profile.id}
         t={t}
         onClose={() => setImportModal((s) => ({ ...s, open: false }))}
         onSubmit={handleCreateLesson}
         onBulkSubmit={handleBulkCreateLessons}
         onEpubCourseSubmit={handleEpubCourseSubmit}
+        onBatchImportComplete={async () => {
+          setSavedCourses(listSavedCourses(profile.id, profile.active_target_lang));
+          const refreshed = await listLessons(profile.id, profile.active_target_lang);
+          setLessons(refreshed);
+        }}
         onPrivatePackSubmit={async (courses, onProgress) => {
           const res = await bulkImportPrivateCourses({
             userId: profile.id,

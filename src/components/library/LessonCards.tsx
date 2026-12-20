@@ -261,60 +261,60 @@ export function ForYouShelf({
       });
     }
 
-    // 4. Fallback to standalone lessons ONLY if fewer than 4 courses exist
-    if (pool.length < 4) {
-      for (const lesson of lessons) {
-        const m = metrics[lesson.id];
-        if (!m) continue;
-        const meta = resolveLessonMeta(lesson);
-        const isWiki = Boolean(lesson.source_url?.startsWith("lingflow://wiki/"));
-        const score = computeForYouScore(
-          {
-            title: lesson.title,
-            subtitle: activeLang.nativeName,
-            unknownTotalPct: m.unknownTotalPct,
-            isCircle: false,
-            isModernGraded: !isWiki,
-            isWiki,
-          },
-          minPct,
-          maxPct
-        );
-        pool.push({
-          id: `lesson-${lesson.id}`,
-          href: `/lessons/${lesson.id}`,
+    // 4. Include standalone lessons so ALL user-visible content participates in recommendations
+    for (const lesson of lessons) {
+      const m = metrics[lesson.id];
+      if (!m) continue;
+      const normLessonTitle = lesson.title.trim().toLowerCase();
+      if (seenCourseTitles.has(normLessonTitle)) continue;
+      const meta = resolveLessonMeta(lesson);
+      const isWiki = Boolean(lesson.source_url?.startsWith("lingflow://wiki/"));
+      const score = computeForYouScore(
+        {
           title: lesson.title,
-          subtitle: `${activeLang.nativeName} · ${lesson.word_count} ${t.wordsUnit}`,
-          coverImage: meta.coverImage,
-          shortLevel: meta.shortLevel || estimateLevel(m.unknownTotalPct),
-          seriesKey: deriveSeriesKey(lesson.title),
+          subtitle: activeLang.nativeName,
+          unknownTotalPct: m.unknownTotalPct,
           isCircle: false,
-          metric: m,
-          score,
-        });
-      }
+          isModernGraded: !isWiki,
+          isWiki,
+        },
+        minPct,
+        maxPct
+      );
+      pool.push({
+        id: `lesson-${lesson.id}`,
+        href: `/lessons/${lesson.id}`,
+        title: lesson.title,
+        subtitle: `${activeLang.nativeName} · ${lesson.word_count} ${t.wordsUnit}`,
+        coverImage: meta.coverImage,
+        shortLevel: meta.shortLevel || estimateLevel(m.unknownTotalPct),
+        seriesKey: deriveSeriesKey(lesson.title),
+        isCircle: false,
+        metric: m,
+        score,
+      });
     }
 
     pool.sort((a, b) => b.score - a.score);
 
-    // Pick diverse top 4
+    // Diversity-first ordering: float top card from each series first, then keep ALL remaining cards
     const picked: ForYouCardItem[] = [];
     const usedSeries = new Set<string>();
+    const deferred: ForYouCardItem[] = [];
     for (const item of pool) {
-      if (picked.length >= 4) break;
-      if (usedSeries.has(item.seriesKey)) continue;
+      if (usedSeries.has(item.seriesKey)) {
+        deferred.push(item);
+        continue;
+      }
       usedSeries.add(item.seriesKey);
       picked.push(item);
     }
-    if (picked.length < 4) {
-      for (const item of pool) {
-        if (picked.length >= 4) break;
-        if (picked.some((p) => p.id === item.id)) continue;
-        picked.push(item);
-      }
-    }
-    return picked;
+    return [...picked, ...deferred];
   }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, t.chaptersUnit, t.wordsUnit]);
+
+  const [expandedAll, setExpandedAll] = useState(false);
+  const DEFAULT_VISIBLE = 12;
+  const visibleCards = expandedAll ? rankedCards : rankedCards.slice(0, DEFAULT_VISIBLE);
 
   if (rankedCards.length === 0) return null;
 
@@ -330,15 +330,35 @@ export function ForYouShelf({
               ? s.forYouCircleHint(minPct, maxPct)
               : s.forYouDefaultHint(minPct, maxPct)}
           </span>
+          <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[11px] font-semibold tabular-nums">
+            {rankedCards.length}
+          </span>
         </div>
-        <button
-          type="button"
-          onClick={onSeeAll}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer shrink-0"
-        >
-          {t.seeAll}
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-3 shrink-0">
+          {rankedCards.length > DEFAULT_VISIBLE && (
+            <button
+              type="button"
+              onClick={() => setExpandedAll((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 hover:text-stone-950 transition cursor-pointer"
+            >
+              {expandedAll
+                ? isZhLocale
+                  ? "收起部分"
+                  : "Show fewer"
+                : isZhLocale
+                  ? `展开全部 (${rankedCards.length})`
+                  : `Show all (${rankedCards.length})`}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onSeeAll}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer shrink-0"
+          >
+            {t.seeAll} ({rankedCards.length})
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Adjustable Difficulty Sweet-Spot Selector */}
@@ -405,7 +425,7 @@ export function ForYouShelf({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {rankedCards.map((card) => {
+        {visibleCards.map((card) => {
           const m = card.metric;
           const cover = getEditorialCover(card.title + activeLang.code);
           const isBestMatch = m.unknownTotalPct >= minPct && m.unknownTotalPct <= maxPct;
