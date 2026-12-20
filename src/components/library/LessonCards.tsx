@@ -175,11 +175,12 @@ export function ForYouShelf({
       });
     }
 
-    // 2. User's saved/imported courses (Course-level, skip duplicates already in circle)
+    // 2. User's saved/imported courses (Course-level, skip raw pack-slug duplicates & circle duplicates)
     for (const sc of savedCourses) {
       if (!isWithinLevelRange(sc.level || sc.shortLevel, levelRange)) continue;
       if (!sc.chapters.length) continue;
       const normTitle = sc.title.trim().toLowerCase();
+      if (/^pack[\s_-]+[a-z]{2}[\s_-]+private\b/i.test(normTitle)) continue;
       if (seenCourseTitles.has(normTitle)) continue;
       seenCourseTitles.add(normTitle);
       const st = computeCourseQuickStats(sc.chapters, vocabMap, activeLang.bcp47);
@@ -262,38 +263,40 @@ export function ForYouShelf({
       });
     }
 
-    // 4. Include standalone lessons so ALL user-visible content participates in recommendations
-    for (const lesson of lessons) {
-      const m = metrics[lesson.id];
-      if (!m) continue;
-      const normLessonTitle = lesson.title.trim().toLowerCase();
-      if (seenCourseTitles.has(normLessonTitle)) continue;
-      const meta = resolveLessonMeta(lesson);
-      const isWiki = Boolean(lesson.source_url?.startsWith("lingflow://wiki/"));
-      const score = computeForYouScore(
-        {
+    // 4. Only fall back to standalone lessons when the language has fewer than 4 courses
+    if (pool.length < 4) {
+      for (const lesson of lessons) {
+        const m = metrics[lesson.id];
+        if (!m) continue;
+        const normLessonTitle = lesson.title.trim().toLowerCase();
+        if (seenCourseTitles.has(normLessonTitle)) continue;
+        const meta = resolveLessonMeta(lesson);
+        const isWiki = Boolean(lesson.source_url?.startsWith("lingflow://wiki/"));
+        const score = computeForYouScore(
+          {
+            title: lesson.title,
+            subtitle: activeLang.nativeName,
+            unknownTotalPct: m.unknownTotalPct,
+            isCircle: false,
+            isModernGraded: !isWiki,
+            isWiki,
+          },
+          minPct,
+          maxPct
+        );
+        pool.push({
+          id: `lesson-${lesson.id}`,
+          href: `/lessons/${lesson.id}`,
           title: lesson.title,
-          subtitle: activeLang.nativeName,
-          unknownTotalPct: m.unknownTotalPct,
+          subtitle: `${activeLang.nativeName} · ${lesson.word_count} ${t.wordsUnit}`,
+          coverImage: meta.coverImage,
+          shortLevel: meta.shortLevel || estimateLevel(m.unknownTotalPct),
+          seriesKey: deriveSeriesKey(lesson.title),
           isCircle: false,
-          isModernGraded: !isWiki,
-          isWiki,
-        },
-        minPct,
-        maxPct
-      );
-      pool.push({
-        id: `lesson-${lesson.id}`,
-        href: `/lessons/${lesson.id}`,
-        title: lesson.title,
-        subtitle: `${activeLang.nativeName} · ${lesson.word_count} ${t.wordsUnit}`,
-        coverImage: meta.coverImage,
-        shortLevel: meta.shortLevel || estimateLevel(m.unknownTotalPct),
-        seriesKey: deriveSeriesKey(lesson.title),
-        isCircle: false,
-        metric: m,
-        score,
-      });
+          metric: m,
+          score,
+        });
+      }
     }
 
     pool.sort((a, b) => b.score - a.score);

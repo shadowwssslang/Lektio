@@ -60,16 +60,16 @@ export function PinShelfWrapper({
 
   return (
     <div className="relative group/shelf">
-      {/* Inline Pin button aligned cleanly to the left of the shelf H2 title */}
-      <div className="absolute left-0 top-[3px] z-10 flex items-center gap-0.5">
+      {/* Inline Pin button aligned cleanly with the shelf H2 line (below the mono kicker) */}
+      <div className="absolute left-0 top-[19px] z-10 flex items-center gap-0.5">
         <button
           type="button"
           onClick={() => onTogglePin(shelfId)}
           title={isPinned ? s.pinPinnedTitle(pinnedIndex + 1) : s.pinToTopTitle}
-          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+          className={`w-7 h-7 rounded-[2px] inline-flex items-center justify-center transition cursor-pointer ${
             isPinned
               ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
-              : "text-stone-400 hover:text-stone-800 hover:bg-stone-100"
+              : "text-stone-400 hover:text-[#0C0A09] hover:bg-stone-100"
           }`}
         >
           <Pin className={`w-3.5 h-3.5 ${isPinned ? "fill-emerald-600 text-emerald-700" : ""}`} />
@@ -82,7 +82,7 @@ export function PinShelfWrapper({
               disabled={pinnedIndex === 0}
               onClick={() => onMovePin(shelfId, -1)}
               title={s.pinMoveUp}
-              className="p-0.5 rounded text-stone-500 hover:text-stone-900 disabled:opacity-20 cursor-pointer"
+              className="p-0.5 rounded-[2px] text-stone-500 hover:text-[#0C0A09] disabled:opacity-20 cursor-pointer"
             >
               <ArrowUp className="w-2.5 h-2.5" />
             </button>
@@ -91,7 +91,7 @@ export function PinShelfWrapper({
               disabled={pinnedIndex >= pinnedTotal - 1}
               onClick={() => onMovePin(shelfId, 1)}
               title={s.pinMoveDown}
-              className="p-0.5 rounded text-stone-500 hover:text-stone-900 disabled:opacity-20 cursor-pointer"
+              className="p-0.5 rounded-[2px] text-stone-500 hover:text-[#0C0A09] disabled:opacity-20 cursor-pointer"
             >
               <ArrowDown className="w-2.5 h-2.5" />
             </button>
