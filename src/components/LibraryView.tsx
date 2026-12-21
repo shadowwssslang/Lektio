@@ -19,6 +19,7 @@ import { ImportLessonModal } from "@/components/library/ImportLessonModal";
 import { ImportedShelf } from "@/components/library/ImportedShelf";
 import {
   estimateLevel,
+  ForYouShelf,
   GuidedCoursesShelf,
   LessonMetric,
   MiniStoriesShelf,
@@ -1417,7 +1418,7 @@ export default function LibraryView({
                 </section>
               )}
 
-              {/* Default Home: Strictly 6 non-overlapping sections (Hero above + 5 shelves below) */}
+              {/* Default Home: Hero + core non-overlapping shelves including For You */}
               {sourceChip === "all" ? (
                 <div className="space-y-10">
                   {orderedShelfIds.map((shelfId) => {
@@ -1445,6 +1446,27 @@ export default function LibraryView({
                           sharingCourseSlug={sharingCourseSlug}
                           bulkSharing={bulkSharingCircle}
                           sharedCourseTitles={sharedCircleTitles}
+                        />
+                      );
+                    } else if (shelfId === "foryou") {
+                      node = (
+                        <ForYouShelf
+                          key={`foryou-${activeLang.code}`}
+                          lessons={filteredLessons}
+                          savedCourses={filteredSavedCourses}
+                          circleCourses={circleCourses}
+                          metrics={lessonMetrics}
+                          vocabMap={vocabMap}
+                          activeLang={activeLang}
+                          t={t}
+                          uiLocale={effectiveUiLocale}
+                          isZh={isZh}
+                          levelRange={levelRange}
+                          difficultyZone={difficultyZone}
+                          customRange={customRange}
+                          onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
+                          onChangeCustomRange={(range) => persistFilters({ customRange: range })}
+                          onSeeAll={() => setSourceChip("foryou")}
                         />
                       );
                     } else if (shelfId === "graded") {

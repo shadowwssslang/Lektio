@@ -7,6 +7,7 @@ import { UILocale } from "@/lib/types";
 
 export type ShelfId =
   | "imported"
+  | "foryou"
   | "graded"
   | "ministories"
   | "podcasts"
@@ -15,6 +16,7 @@ export type ShelfId =
 
 export const DEFAULT_SHELF_ORDER: ShelfId[] = [
   "imported",
+  "foryou",
   "graded",
   "ministories",
   "podcasts",

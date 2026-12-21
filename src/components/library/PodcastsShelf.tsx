@@ -142,8 +142,8 @@ export function PodcastsShelf({
 
   const shownCoursePodcasts = expanded
     ? filteredCoursePodcasts
-    : filteredCoursePodcasts.slice(0, 5);
-  const shown = expanded ? filtered.slice(0, 60) : filtered.slice(0, 5);
+    : filteredCoursePodcasts.slice(0, 6);
+  const shown = expanded ? filtered.slice(0, 60) : filtered.slice(0, 6);
 
   if (!loading && shown.length === 0 && shownCoursePodcasts.length === 0 && !expanded) return null;
 
@@ -207,7 +207,7 @@ export function PodcastsShelf({
           {s.podcastEmptyLevel}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6 pt-1">
           {shownCoursePodcasts.map((pc) => {
             const totalWords = pc.chapters.reduce(
               (acc, ch) => acc + Math.max(1, ch.content.trim().split(/\s+/).length),
@@ -223,7 +223,7 @@ export function PodcastsShelf({
               >
                 <Link href={courseHref} className="block">
                   <div
-                    className={`relative aspect-square w-full rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
+                    className={`relative aspect-square w-full rounded-xl overflow-hidden shadow-[0_6px_16px_rgba(15,23,42,0.08)] group-hover:shadow-[0_12px_24px_rgba(15,23,42,0.14)] group-hover:-translate-y-0.5 transition duration-300 ${
                       theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
                     }`}
                   >
@@ -288,7 +288,7 @@ export function PodcastsShelf({
                   className="text-left block cursor-pointer disabled:opacity-60"
                 >
                   <div
-                    className={`relative aspect-square w-full ${cover.bg} rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
+                    className={`relative aspect-square w-full ${cover.bg} rounded-xl overflow-hidden shadow-[0_6px_16px_rgba(15,23,42,0.08)] group-hover:shadow-[0_12px_24px_rgba(15,23,42,0.14)] group-hover:-translate-y-0.5 transition duration-300 ${
                       theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
                     }`}
                   >
