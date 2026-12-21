@@ -724,6 +724,34 @@ export function hydrateSavedCoursesFromLessons(
   return mergedAll;
 }
 
+/**
+ * Fast single-course loader: fetches all full lesson rows belonging to one course slug
+ * directly from Supabase (~10-30 rows) without downloading the entire library.
+ */
+export async function loadCourseLessonsFromCloud(
+  userId: string,
+  languageCode: string,
+  courseSlug: string
+): Promise<Lesson[]> {
+  if (!isSupabaseConfigured()) {
+    const local = await listLessons(userId, languageCode);
+    const prefix = `lingflow://course/${courseSlug}/`;
+    return local.filter((l) => l.source_url?.startsWith(prefix));
+  }
+  const supabase = getSupabaseBrowserClient()!;
+  const prefix = `lingflow://course/${courseSlug}/`;
+  const { data, error } = await supabase
+    .from("lessons")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("language_code", languageCode)
+    .like("source_url", `${prefix}%`);
+  if (error || !data) {
+    return [];
+  }
+  return data as Lesson[];
+}
+
 export async function openOrCreateCourseChapter(params: {
   userId: string;
   course: CourseRecord;
@@ -738,9 +766,29 @@ export async function openOrCreateCourseChapter(params: {
   }
 
   const sourceUrl = buildCourseSourceUrl(params.course.slug, chapter.num);
-  const existingLessons = await listLessons(params.userId, params.course.language_code);
-  const found = existingLessons.find((l) => l.source_url === sourceUrl);
-  if (found) return found;
+
+  // Fast single-row lookup when Supabase is configured (avoids downloading 30-60MB full library)
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const { data } = await supabase
+      .from("lessons")
+      .select("*")
+      .eq("user_id", params.userId)
+      .eq("language_code", params.course.language_code)
+      .eq("source_url", sourceUrl)
+      .order("word_count", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (data) return data as Lesson;
+  } else {
+    const existingLessons = await listLessons(params.userId, params.course.language_code);
+    const found = existingLessons.find((l) => l.source_url === sourceUrl);
+    if (found) return found;
+  }
+
+  if (!chapter.content || !chapter.content.trim()) {
+    throw new Error("该章节正文尚未同步到本地或云端（内容为空），请重新导入或刷新后重试。");
+  }
 
   const displayTitle =
     params.course.sourceType === "gutenberg"

@@ -34,6 +34,7 @@ import {
   getVocabMap,
   listLessons,
   listSavedCourses,
+  loadCourseLessonsFromCloud,
   openOrCreateCourseChapter,
   saveUserCourse,
 } from "@/lib/storage";
@@ -167,11 +168,46 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
         }
       }
 
-      // 1. Check user's saved courses (e.g., Gutenberg auto-chaptered books)
+      // 1. Check user's saved courses (e.g., Gutenberg auto-chaptered books or cloud-synced imports)
       const saved = getSavedCourse(profile.id, langCode, courseKey);
       if (saved) {
         setCourse(saved);
         setLoadingCourse(false);
+        const hasMissingContent = saved.chapters.some((ch) => !ch.content || !ch.content.trim());
+        if (hasMissingContent) {
+          try {
+            const cloudRows = await loadCourseLessonsFromCloud(profile.id, langCode, saved.slug);
+            if (!active || cloudRows.length === 0) return;
+            const bySource = new Map<string, Lesson>();
+            for (const row of cloudRows) {
+              if (!row.source_url) continue;
+              const prev = bySource.get(row.source_url);
+              if (!prev || (row.word_count || 0) > (prev.word_count || 0)) {
+                bySource.set(row.source_url, row);
+              }
+            }
+            const hydratedChapters = saved.chapters.map((ch) => {
+              const matched = bySource.get(buildCourseSourceUrl(saved.slug, ch.num));
+              if (matched && matched.content && matched.content.trim()) {
+                return {
+                  ...ch,
+                  content: matched.content,
+                  wordCount: matched.word_count || ch.wordCount,
+                  audioUrl: matched.audio_url ?? ch.audioUrl ?? null,
+                };
+              }
+              return ch;
+            });
+            setCourse({ ...saved, chapters: hydratedChapters });
+            setExistingLessons((prev) => {
+              const map = new Map<string, Lesson>(prev.map((l) => [l.id, l]));
+              for (const row of cloudRows) map.set(row.id, row);
+              return Array.from(map.values());
+            });
+          } catch {
+            // keep local saved metadata if cloud hydration fails
+          }
+        }
         return;
       }
 
@@ -326,7 +362,16 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
   }, [chapters, query, chapterFilter, addedChapterNums]);
 
   async function handleOpenChapter(ch: CourseChapter) {
-    if (!course) return;
+    if (!course || openingNum !== null) return;
+    setCourseError("");
+    const expectedSource = buildCourseSourceUrl(course.slug, ch.num);
+    const localHit = existingLessons.find(
+      (l) => l.source_url === expectedSource && (l.word_count > 0 || (l.content && l.content.trim()))
+    );
+    if (localHit) {
+      router.push(`/lessons/${localHit.id}`);
+      return;
+    }
     setOpeningNum(ch.num);
     try {
       const lesson = await openOrCreateCourseChapter({
@@ -335,6 +380,9 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
         chapterNum: ch.num,
       });
       router.push(`/lessons/${lesson.id}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "打开章节失败，请重试。";
+      setCourseError(msg);
     } finally {
       setOpeningNum(null);
     }
@@ -579,10 +627,15 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
 
               <button
                 type="button"
+                disabled={openingNum !== null || !resumeChapter}
                 onClick={() => resumeChapter && handleOpenChapter(resumeChapter)}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs sm:text-sm font-bold shadow-md transition cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-stone-950 text-xs sm:text-sm font-bold shadow-md transition cursor-pointer shrink-0"
               >
-                <Play className="w-4 h-4 fill-current" />
+                {openingNum !== null && openingNum === resumeChapter?.num ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Play className="w-4 h-4 fill-current" />
+                )}
                 <span>
                   {addedChapterNums.size > 0
                     ? r.courseContinueChapter(resumeChapter?.num ?? 1)
