@@ -32,17 +32,17 @@ interface FanSlot {
 }
 
 const SHELF_FAN_SLOTS: readonly FanSlot[] = [
-  { left: "4%", top: "6px", rot: "-4deg", z: "z-30", scale: "scale-100" },
-  { left: "23%", top: "10px", rot: "1deg", z: "z-20", scale: "scale-[0.95]" },
-  { left: "41%", top: "14px", rot: "5deg", z: "z-10", scale: "scale-[0.90]" },
-  { left: "56%", top: "18px", rot: "9deg", z: "z-0", scale: "scale-[0.85]" },
+  { left: "0%", top: "2px", rot: "-2.5deg", z: "z-30", scale: "scale-100" },
+  { left: "14%", top: "6px", rot: "1.5deg", z: "z-20", scale: "scale-[0.95]" },
+  { left: "26%", top: "10px", rot: "4.5deg", z: "z-10", scale: "scale-[0.90]" },
+  { left: "36%", top: "14px", rot: "7.5deg", z: "z-0", scale: "scale-[0.86]" },
 ];
 
 const GRID_FAN_SLOTS: readonly FanSlot[] = [
-  { left: "2%", top: "3%", rot: "-4deg", z: "z-30", scale: "scale-100" },
-  { left: "17%", top: "5%", rot: "1.5deg", z: "z-20", scale: "scale-[0.94]" },
-  { left: "31%", top: "7%", rot: "5.5deg", z: "z-10", scale: "scale-[0.88]" },
-  { left: "43%", top: "9%", rot: "9deg", z: "z-0", scale: "scale-[0.82]" },
+  { left: "0%", top: "4%", rot: "-2deg", z: "z-30", scale: "scale-100" },
+  { left: "8%", top: "5%", rot: "1deg", z: "z-20", scale: "scale-[0.95]" },
+  { left: "15%", top: "6%", rot: "3.5deg", z: "z-10", scale: "scale-[0.90]" },
+  { left: "21%", top: "7%", rot: "6deg", z: "z-0", scale: "scale-[0.85]" },
 ];
 
 const COMPACT_FAN_SLOTS: readonly FanSlot[] = [
@@ -173,7 +173,7 @@ export function SeriesCoverStack({
                 top: cfg.top,
                 transform: `rotate(${cfg.rot})`,
               }}
-              className={`absolute ${cfg.z} ${cfg.scale} w-[96px] sm:w-[104px] aspect-[2/3] rounded-xl overflow-hidden shadow-[0_10px_24px_rgba(15,23,42,0.18)] ${ringClass} ${popBorderClass} transition duration-300 group-hover:-translate-y-1`}
+              className={`absolute ${cfg.z} ${cfg.scale} h-[162px] sm:h-[172px] aspect-[2/3] rounded-2xl overflow-hidden shadow-[0_12px_26px_rgba(15,23,42,0.18)] ${ringClass} ${popBorderClass} transition duration-300 group-hover:-translate-y-1`}
             >
               <BookCover
                 src={book.src}
@@ -316,7 +316,7 @@ export function SeriesCoverStack({
     );
   }
 
-  // Default: "grid" (fits inside aspect-[2/3] book grid cards)
+  // Default: "grid" (matches full aspect-[2/3] book card height with peeking right fan)
   return (
     <div className={`relative aspect-[2/3] w-full select-none ${className}`}>
       {visible.map((book, idx) => {
@@ -328,8 +328,9 @@ export function SeriesCoverStack({
               left: cfg.left,
               top: cfg.top,
               transform: `rotate(${cfg.rot})`,
+              transformOrigin: "bottom left",
             }}
-            className={`absolute ${cfg.z} ${cfg.scale} w-[58%] aspect-[2/3] rounded-xl overflow-hidden shadow-[0_10px_24px_rgba(15,23,42,0.18)] ${ringClass} ${popBorderClass} transition duration-300 group-hover:-translate-y-1`}
+            className={`absolute ${cfg.z} ${cfg.scale} h-[92%] aspect-[2/3] rounded-2xl overflow-hidden shadow-[0_10px_26px_rgba(15,23,42,0.18)] ${ringClass} ${popBorderClass} transition duration-300 group-hover:-translate-y-1`}
           >
             <BookCover
               src={book.src}
@@ -345,7 +346,7 @@ export function SeriesCoverStack({
       })}
       {shouldShowBadge && (
         <span
-          className={`absolute bottom-1 right-1 z-40 px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none shadow-sm ${theme.chipActive}`}
+          className={`absolute bottom-1.5 right-1.5 z-40 px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none shadow-sm ${theme.chipActive}`}
         >
           {badgeCount}
         </span>

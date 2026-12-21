@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ExternalLink, Loader2, Play, RefreshCw } from "lucide-react";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
-import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import type { YouTubeFeedItem } from "@/app/api/catalog/youtube-feeds/route";
 import { UIStrings } from "@/lib/i18n";
 import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
@@ -135,27 +134,9 @@ export function YouTubeShelf({
     }
   }
 
-  const isZhLocale = resolvedLocale.startsWith("zh");
-  const channelGroups = useMemo(() => {
-    const map = new Map<string, YouTubeFeedItem[]>();
-    for (const v of filtered) {
-      const key = v.channelName || v.videoId;
-      const list = map.get(key) || [];
-      list.push(v);
-      map.set(key, list);
-    }
-    return Array.from(map.entries()).map(([channelName, videos]) => ({
-      channelName,
-      isSeries: videos.length >= 2,
-      items: videos,
-    }));
-  }, [filtered]);
+  const shown = expanded ? filtered.slice(0, 24) : filtered.slice(0, 4);
 
-  const useSeriesView = selectedChannel === "all";
-  const shownGroups = expanded ? channelGroups.slice(0, 24) : channelGroups.slice(0, 4);
-  const shownVideos = expanded ? filtered.slice(0, 24) : filtered.slice(0, 4);
-
-  if (!loading && (useSeriesView ? shownGroups.length === 0 : shownVideos.length === 0) && !expanded) return null;
+  if (!loading && shown.length === 0 && !expanded) return null;
 
   return (
     <section className="space-y-4">
@@ -229,104 +210,13 @@ export function YouTubeShelf({
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           {t.loadingLabel}
         </div>
-      ) : (useSeriesView ? shownGroups.length === 0 : shownVideos.length === 0) ? (
+      ) : shown.length === 0 ? (
         <div className={`py-8 text-center text-xs ${theme.mutedText} border border-dashed ${theme.divider} rounded-2xl`}>
           {s.ytEmptyLevel}
         </div>
-      ) : useSeriesView ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-6">
-          {shownGroups.map((group) => {
-            if (group.isSeries) {
-              return (
-                <button
-                  key={`yt-series-${group.channelName}`}
-                  type="button"
-                  onClick={() => setSelectedChannel(group.channelName)}
-                  className="group text-left flex flex-col cursor-pointer"
-                >
-                  <SeriesCoverStack
-                    variant="wide"
-                    items={group.items.map((video) => ({
-                      id: video.videoId,
-                      src: video.thumbnailUrl,
-                      title: video.title,
-                      author: video.channelName,
-                      shortLevel: video.shortLevel || "Int 1",
-                      seed: `yt-series-${video.videoId}`,
-                    }))}
-                  />
-                  <div className="mt-2.5 space-y-1">
-                    <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                      {group.channelName}
-                    </h3>
-                    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                      <span className="truncate">
-                        {isZhLocale
-                          ? `${group.items.length} 册系列 · ${group.channelName}`
-                          : `${group.items.length} Videos · ${group.channelName}`}
-                      </span>
-                    </div>
-                  </div>
-                </button>
-              );
-            }
-
-            const video = group.items[0];
-            const isImporting = importingId === video.videoId;
-            const st = computeQuickUnknownStats(video.title, vocabMap, activeLang.bcp47, 6);
-            return (
-              <button
-                key={video.videoId}
-                type="button"
-                disabled={importingId !== null}
-                onClick={() => handleImportVideo(video)}
-                className="group text-left flex flex-col cursor-pointer disabled:opacity-60"
-              >
-                <div
-                  className={`relative aspect-[16/9] w-full bg-slate-900 rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
-                    theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
-                  }`}
-                >
-                  <img
-                    src={video.thumbnailUrl}
-                    alt={video.title}
-                    className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
-                    loading="lazy"
-                  />
-                  <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="w-10 h-10 rounded-full bg-slate-900/65 backdrop-blur-xs group-hover:scale-105 text-white flex items-center justify-center transition shadow-md">
-                      <Play className="w-4 h-4 fill-white ml-0.5" />
-                    </span>
-                  </span>
-
-                  {isImporting && (
-                    <div className="absolute inset-0 z-20 bg-slate-900/80 flex flex-col items-center justify-center gap-1.5 text-white text-xs font-medium px-2 text-center">
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>{s.ytFetchingCaptions}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-2.5 space-y-1">
-                  <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                    {video.title}
-                  </h3>
-                  <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                    <span className="truncate">{video.channelName}</span>
-                    {st && (
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
-                        {Math.max(0, 100 - st.unknownTotalPct)}% {isZhLocale ? "已知" : "known"}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-6">
-          {shownVideos.map((video) => {
+          {shown.map((video) => {
             const isImporting = importingId === video.videoId;
             const st = computeQuickUnknownStats(video.title, vocabMap, activeLang.bcp47, 6);
             return (
@@ -370,7 +260,7 @@ export function YouTubeShelf({
                     <span className="truncate">{video.channelName}</span>
                     {st && (
                       <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
-                        {Math.max(0, 100 - st.unknownTotalPct)}% {isZhLocale ? "已知" : "known"}
+                        {Math.max(0, 100 - st.unknownTotalPct)}% known
                       </span>
                     )}
                   </div>
