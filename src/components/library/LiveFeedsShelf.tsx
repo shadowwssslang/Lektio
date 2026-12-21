@@ -13,6 +13,7 @@ import { LanguageConfig } from "@/lib/languages";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { createLesson, listLessons } from "@/lib/storage";
+import { useUiTheme } from "@/lib/uiTheme";
 import { UILocale, VocabItem } from "@/lib/types";
 
 interface LiveFeedsShelfProps {
@@ -49,6 +50,7 @@ export function LiveFeedsShelf({
   expanded = false,
   onSeeAll,
 }: LiveFeedsShelfProps) {
+  const { theme } = useUiTheme();
   const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
   const s = getShelfStrings(resolvedLocale);
   const router = useRouter();
@@ -151,15 +153,15 @@ export function LiveFeedsShelf({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+            <h2 className={`text-[20px] font-bold tracking-tight ${theme.headingText}`}>
               {s.liveTitle(activeLang.nativeName)}
             </h2>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
               LIVE
             </span>
           </div>
-          <p className="text-xs text-stone-500 mt-1">
+          <p className={`text-xs mt-1 ${theme.mutedText}`}>
             {s.liveDesc}
           </p>
         </div>
@@ -168,7 +170,7 @@ export function LiveFeedsShelf({
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer shrink-0"
+            className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.accentText}`}
           >
             {t.seeAll} ({filtered.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -182,10 +184,8 @@ export function LiveFeedsShelf({
             key={cat.id}
             type="button"
             onClick={() => setCategory(cat.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-              category === cat.id
-                ? "bg-stone-900 text-white"
-                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              category === cat.id ? theme.chipActive : theme.chipInactive
             }`}
           >
             {s[cat.key]}
@@ -200,12 +200,12 @@ export function LiveFeedsShelf({
       )}
 
       {loading ? (
-        <div className="py-10 flex items-center justify-center gap-2 text-xs text-stone-400">
+        <div className={`py-10 flex items-center justify-center gap-2 text-xs ${theme.mutedText}`}>
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           {t.loadingLabel}
         </div>
       ) : shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
+        <div className={`py-8 text-center text-xs ${theme.mutedText} border border-dashed ${theme.divider} rounded-2xl`}>
           {s.liveEmptyLevel}
         </div>
       ) : (
@@ -219,7 +219,7 @@ export function LiveFeedsShelf({
                 type="button"
                 disabled={openingId !== null}
                 onClick={() => handleOpenArticle(item)}
-                className="group text-left bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col cursor-pointer disabled:opacity-60"
+                className={`group text-left rounded-2xl overflow-hidden hover:-translate-y-0.5 transition flex flex-col cursor-pointer disabled:opacity-60 ${theme.card}`}
               >
                 <div className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}>
                   <img
@@ -236,15 +236,15 @@ export function LiveFeedsShelf({
                       }
                     }}
                   />
-                  <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
+                  <span className="relative z-10 px-2 py-0.5 rounded-full bg-slate-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
                     {item.shortLevel}
                   </span>
-                  <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/90 text-stone-900 text-[10px] font-semibold truncate max-w-[110px]">
+                  <span className="relative z-10 px-2 py-0.5 rounded-full bg-white/90 text-slate-900 text-[10px] font-semibold truncate max-w-[110px]">
                     {item.source}
                   </span>
 
                   {isOpening && (
-                    <div className="absolute inset-0 z-20 bg-stone-950/75 flex items-center justify-center gap-1.5 text-white text-xs font-semibold">
+                    <div className="absolute inset-0 z-20 bg-slate-950/75 flex items-center justify-center gap-1.5 text-white text-xs font-semibold">
                       <Loader2 className="w-4 h-4 animate-spin" />
                       {s.liveImporting}
                     </div>
@@ -253,16 +253,16 @@ export function LiveFeedsShelf({
 
                 <div className="p-3 flex-1 flex flex-col justify-between gap-2">
                   <div>
-                    <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                    <h3 className={`font-semibold text-[13px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
                       {item.title}
                     </h3>
                     {item.summary && (
-                      <p className="text-[11px] text-stone-500 line-clamp-2 leading-relaxed mt-1">
+                      <p className={`text-[11px] ${theme.mutedText} line-clamp-2 leading-relaxed mt-1`}>
                         {item.summary}
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center justify-between gap-1 text-[11px] pt-2 border-t border-stone-100">
+                  <div className={`flex items-center justify-between gap-1 text-[11px] pt-2 border-t ${theme.divider}`}>
                     {(() => {
                       const st = computeQuickUnknownStats(
                         `${item.title} ${item.summary || ""}`,
@@ -273,10 +273,10 @@ export function LiveFeedsShelf({
                       return st ? (
                         <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated />
                       ) : (
-                        <span className="text-stone-400 truncate">{item.source}</span>
+                        <span className={`${theme.mutedText} truncate`}>{item.source}</span>
                       );
                     })()}
-                    <span className="font-semibold text-emerald-700 shrink-0">{t.readNow} →</span>
+                    <span className={`font-semibold shrink-0 ${theme.accentText}`}>{t.readNow} →</span>
                   </div>
                 </div>
               </button>

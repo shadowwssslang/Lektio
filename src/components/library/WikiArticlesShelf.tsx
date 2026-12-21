@@ -18,6 +18,7 @@ import { createLesson, listLessons } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
+import { useUiTheme } from "@/lib/uiTheme";
 import { CatalogArticleItem, UILocale, VocabItem } from "@/lib/types";
 
 interface WikiArticlesShelfProps {
@@ -39,6 +40,7 @@ export function WikiArticlesShelf({
   levelRange = [0, 5],
   expanded = false,
 }: WikiArticlesShelfProps) {
+  const { theme } = useUiTheme();
   const router = useRouter();
   const shortLang =
     activeLang.code.toLowerCase() === "zh-tw" ? "zh-TW" : activeLang.code.split("-")[0];
@@ -219,10 +221,10 @@ export function WikiArticlesShelf({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+          <h2 className={`text-[20px] font-bold tracking-tight ${theme.headingText}`}>
             {t.wikiTitle}
           </h2>
-          <p className="text-xs text-stone-500 mt-1">
+          <p className={`text-xs mt-1 ${theme.mutedText}`}>
             {shortLang === "en" ? t.wikiDescEn : s.wikiDescLang(activeLang.nativeName)}
           </p>
         </div>
@@ -234,13 +236,13 @@ export function WikiArticlesShelf({
           }}
           className="relative w-full sm:w-64"
         >
-          <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${theme.mutedText}`} />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t.searchMoreWiki}
-            className="w-full h-9 pl-8 pr-3 rounded-xl border border-stone-200/90 bg-stone-50/70 focus:bg-white text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
+            className={`w-full h-9 pl-8 pr-3 rounded-full text-xs focus:outline-none transition ${theme.inputBg}`}
           />
         </form>
       </div>
@@ -260,10 +262,8 @@ export function WikiArticlesShelf({
                 setSource(tab.id);
                 setShuffleSeed(0);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-                source === tab.id
-                  ? "bg-stone-900 text-white"
-                  : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                source === tab.id ? theme.chipActive : theme.chipInactive
               }`}
             >
               {tab.label}
@@ -278,7 +278,7 @@ export function WikiArticlesShelf({
             setQuery("");
             setShuffleSeed((s) => s + 1);
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${theme.accentPill}`}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loadingRemote ? "animate-spin" : ""}`} />
           {s.wikiShuffleBtn}
@@ -292,7 +292,7 @@ export function WikiArticlesShelf({
               setSubmittedQuery("");
               setShuffleSeed(0);
             }}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-stone-600 hover:bg-stone-100 cursor-pointer transition"
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition ${theme.secondaryBtn}`}
           >
             {t.backToPreloaded}
           </button>
@@ -305,7 +305,7 @@ export function WikiArticlesShelf({
           <button
             type="button"
             onClick={() => setRetryTick((n) => n + 1)}
-            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-red-200 text-red-700 hover:bg-red-100 cursor-pointer"
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-red-200 text-red-700 hover:bg-red-100 cursor-pointer"
           >
             <RefreshCw className="w-3 h-3" />
             {s.wikiRetryBtn}
@@ -314,12 +314,12 @@ export function WikiArticlesShelf({
       )}
 
       {loadingRemote ? (
-        <div className="py-8 flex items-center justify-center gap-2 text-xs text-stone-400">
+        <div className={`py-8 flex items-center justify-center gap-2 text-xs ${theme.mutedText}`}>
           <Loader2 className="w-4 h-4 animate-spin" />
           {t.loadingLabel}
         </div>
       ) : shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl space-y-2">
+        <div className={`py-8 text-center text-xs ${theme.mutedText} border border-dashed ${theme.divider} rounded-2xl space-y-2`}>
           <p>
             {usingRemote ? s.wikiEmptyRemote : s.wikiEmptyPreloaded}
           </p>
@@ -327,7 +327,7 @@ export function WikiArticlesShelf({
             <button
               type="button"
               onClick={() => setRetryTick((n) => n + 1)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold cursor-pointer"
+              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-semibold cursor-pointer ${theme.secondaryBtn}`}
             >
               <RefreshCw className="w-3 h-3" />
               {s.wikiRetryBtn}
@@ -345,7 +345,7 @@ export function WikiArticlesShelf({
                 type="button"
                 disabled={openingId !== null}
                 onClick={() => handleOpenArticle(art)}
-                className="group text-left bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col cursor-pointer disabled:opacity-60"
+                className={`group text-left rounded-2xl overflow-hidden hover:-translate-y-0.5 transition flex flex-col cursor-pointer disabled:opacity-60 ${theme.card}`}
               >
                 <div className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}>
                   <img
@@ -357,14 +357,14 @@ export function WikiArticlesShelf({
                       handleCoverImageError(e, `wiki-fb-${art.id}-${art.title}`)
                     }
                   />
-                  <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
+                  <span className="relative z-10 px-2 py-0.5 rounded-full bg-slate-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
                     {art.shortLevel}
                   </span>
-                  <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/90 text-stone-900 text-[10px] font-semibold">
+                  <span className="relative z-10 px-2 py-0.5 rounded-full bg-white/90 text-slate-900 text-[10px] font-semibold">
                     {art.category}
                   </span>
                   {isOpening && (
-                    <div className="absolute inset-0 z-20 bg-stone-950/75 flex items-center justify-center gap-1.5 text-white text-xs font-semibold">
+                    <div className="absolute inset-0 z-20 bg-slate-950/75 flex items-center justify-center gap-1.5 text-white text-xs font-semibold">
                       <Loader2 className="w-4 h-4 animate-spin" />
                       {t.loadingLabel}
                     </div>
@@ -373,14 +373,14 @@ export function WikiArticlesShelf({
 
                 <div className="p-3 flex-1 flex flex-col justify-between gap-2">
                   <div>
-                    <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-1">
+                    <h3 className={`font-semibold text-[13px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}>
                       {art.title}
                     </h3>
-                    <p className="text-[11px] text-stone-500 line-clamp-2 leading-relaxed mt-1">
+                    <p className={`text-[11px] ${theme.mutedText} line-clamp-2 leading-relaxed mt-1`}>
                       {art.summary}
                     </p>
                   </div>
-                  <div className="flex items-center justify-between gap-1 text-[11px] pt-2 border-t border-stone-100 tabular-nums">
+                  <div className={`flex items-center justify-between gap-1 text-[11px] pt-2 border-t ${theme.divider} tabular-nums`}>
                     {(() => {
                       const localArt = getPreloadedArticleById(art.id);
                       const st = computeQuickUnknownStats(
@@ -391,10 +391,10 @@ export function WikiArticlesShelf({
                       return st ? (
                         <VocabRateBadge stats={st} uiLocale={resolvedLocale} estimated={!localArt?.content} />
                       ) : (
-                        <span className="text-stone-400 truncate">{art.sourceLabel}</span>
+                        <span className={`${theme.mutedText} truncate`}>{art.sourceLabel}</span>
                       );
                     })()}
-                    <span className="font-semibold text-emerald-700 shrink-0">{t.readNow} →</span>
+                    <span className={`font-semibold shrink-0 ${theme.accentText}`}>{t.readNow} →</span>
                   </div>
                 </div>
               </button>

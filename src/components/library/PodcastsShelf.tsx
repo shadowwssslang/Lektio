@@ -173,12 +173,12 @@ export function PodcastsShelf({
       )}
 
       {loading ? (
-        <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-400">
+        <div className={`py-10 flex items-center justify-center gap-2 text-xs ${theme.mutedText}`}>
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           {t.loadingLabel}
         </div>
       ) : shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 bg-slate-50/50 rounded-2xl">
+        <div className={`py-8 text-center text-xs ${theme.mutedText} border border-dashed ${theme.divider} rounded-2xl`}>
           {s.podcastEmptyLevel}
         </div>
       ) : (
@@ -201,7 +201,9 @@ export function PodcastsShelf({
                 className="group text-left flex flex-col cursor-pointer disabled:opacity-60"
               >
                 <div
-                  className={`relative aspect-square w-full ${cover.bg} rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300`}
+                  className={`relative aspect-square w-full ${cover.bg} rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
+                    theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
+                  }`}
                 >
                   <img
                     src={ep.coverUrl || getDistinctCoverImage(`pod-fb-${ep.id}`)}
@@ -223,17 +225,16 @@ export function PodcastsShelf({
                 </div>
 
                 <div className="mt-2.5 space-y-1">
-                  <h3 className="font-semibold text-[13.5px] text-slate-900 group-hover:text-emerald-600 transition line-clamp-2 leading-snug">
+                  <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
                     {ep.title}
                   </h3>
-                  <div className="text-[11px] text-slate-500 truncate tabular-nums">
+                  <div className={`text-[11px] ${theme.mutedText} truncate tabular-nums`}>
                     {ep.showName}
                     {ep.duration ? ` · ${ep.duration}` : ""}
                   </div>
                   {st && (
                     <div className="pt-0.5">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10.5px] font-semibold tabular-nums">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums ${theme.knownBadge}`}>
                         {Math.max(0, 100 - st.unknownTotalPct)}% known
                       </span>
                     </div>

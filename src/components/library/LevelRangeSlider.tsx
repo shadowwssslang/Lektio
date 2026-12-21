@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
 import { getExtraStrings } from "@/lib/i18n-extra";
+import { useUiTheme } from "@/lib/uiTheme";
 import { LevelName } from "@/lib/types";
 
 export const LEVEL_STOPS: LevelName[] = [
@@ -49,6 +50,7 @@ const MAX = LEVEL_STOPS.length - 1;
 
 /** Compact, frameless dual-handle level slider with lag-free local drag & commit-on-release */
 export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderProps) {
+  const { theme } = useUiTheme();
   const x = getExtraStrings(isZh ? "zh-CN" : "en");
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState<0 | 1 | null>(null);
@@ -183,7 +185,7 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
   return (
     // `isolate` creates its own stacking context so thumbs never paint over header popovers
     <div className="isolate relative flex flex-wrap items-center gap-x-5 gap-y-2">
-      <span className="text-xs font-semibold text-stone-500 shrink-0">
+      <span className={`text-xs font-semibold shrink-0 ${theme.mutedText}`}>
         {x.commonLevel}
       </span>
 
@@ -203,10 +205,10 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
           }`}
         >
           {/* Base line */}
-          <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] rounded-full bg-stone-200" />
+          <div className={`absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] rounded-full ${theme.barTrack}`} />
           {/* Active segment — zero transition during drag for instant 60fps tracking */}
           <div
-            className={`absolute top-1/2 -translate-y-1/2 h-[3px] rounded-full bg-stone-900 ${
+            className={`absolute top-1/2 -translate-y-1/2 h-[3px] rounded-full ${theme.barFill} ${
               isDragging ? "" : "transition-[left,width] duration-150 ease-out"
             }`}
             style={{ left: `${leftPct}%`, width: `${Math.max(0, rightPct - leftPct)}%` }}
@@ -218,7 +220,7 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
               <span
                 key={stop}
                 className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[5px] h-[5px] rounded-full ${
-                  active ? "bg-stone-900" : "bg-stone-300"
+                  active ? theme.barFill : theme.isDark ? "bg-slate-600" : "bg-slate-300"
                 } ${hoverIdx === i && !isDragging ? "scale-150" : ""} transition-transform duration-100`}
                 style={{ left: `${pct(i)}%` }}
               />
@@ -248,19 +250,21 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
                   setDragPct(pct(handle === 0 ? value[0] : value[1]));
                   trackRef.current?.setPointerCapture(e.pointerId);
                 }}
-                className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-2 border-stone-900 outline-none focus-visible:ring-4 focus-visible:ring-stone-900/15 ${
+                className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 outline-none ${
+                  theme.isDark
+                    ? "bg-[#0D1520] border-[#2DD4BF]"
+                    : theme.id === "pop"
+                      ? "bg-[#FFE566] border-[#18181B]"
+                      : "bg-white border-current"
+                } ${theme.accentText} ${
                   isDragging
                     ? "transition-transform duration-75"
                     : "transition-[left,transform,box-shadow] duration-150 ease-out"
-                } ${
-                  isActive
-                    ? "scale-125 shadow-[0_0_0_5px_rgba(28,25,23,0.12)]"
-                    : "hover:scale-110"
-                }`}
+                } ${isActive ? "scale-125 shadow-md" : "hover:scale-110"}`}
                 style={{ left: `${thumbPct}%`, zIndex: isActive ? 3 : handle === 0 && minIdx === MAX ? 2 : 1 }}
               >
                 {isActive && (
-                  <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-1.5 py-0.5 rounded bg-stone-900 text-white text-[10px] font-semibold whitespace-nowrap">
+                  <span className={`pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${theme.chipActive}`}>
                     {localizeLevel(LEVEL_STOPS[idx], t)}
                   </span>
                 )}
@@ -270,13 +274,13 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
         </div>
 
         {/* End labels only */}
-        <div className="flex justify-between text-[10px] text-stone-400 mt-0.5 px-0.5">
+        <div className={`flex justify-between text-[10px] mt-0.5 px-0.5 ${theme.mutedText}`}>
           <span>{localizeLevel(LEVEL_STOPS[0], t)}</span>
           <span>{localizeLevel(LEVEL_STOPS[MAX], t)}</span>
         </div>
       </div>
 
-      <span className="text-xs font-semibold text-stone-900 tabular-nums shrink-0">{rangeLabel}</span>
+      <span className={`text-xs font-semibold tabular-nums shrink-0 ${theme.headingText}`}>{rangeLabel}</span>
 
       {!isFull && (
         <button
@@ -286,7 +290,7 @@ export function LevelRangeSlider({ value, onChange, t, isZh }: LevelRangeSliderP
             setDraft(full);
             onChange(full);
           }}
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-400 hover:text-stone-900 transition cursor-pointer"
+          className={`inline-flex items-center gap-1 text-[11px] font-medium transition cursor-pointer ${theme.mutedText} ${theme.hoverAccentText}`}
         >
           <RotateCcw className="w-3 h-3" />
           {x.commonReset}

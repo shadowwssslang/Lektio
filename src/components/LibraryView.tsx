@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { getDistinctCoverImage, handleCoverImageError, resolveLessonMeta } from "@/lib/coverHelper";
+import { resolveAndAttachCourseCover } from "@/lib/courseCoverResolver";
 import { detectImportedLanguageHint } from "@/lib/readingLogic";
 import { BookCover } from "@/components/library/BookCover";
 import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
@@ -71,6 +72,7 @@ import {
   computeTransitionCoins,
   computeVocabWeightScore,
   getActivityStats,
+  isCountedKnownWord,
   setDailyGoal,
   UserActivityStats,
 } from "@/lib/gamification";
@@ -491,7 +493,7 @@ export default function LibraryView({
     [vocabMap]
   );
 
-  const knownCount = vocabList.filter((v) => v.status === 5).length;
+  const knownCount = vocabList.filter(isCountedKnownWord).length;
   const learningCount = vocabList.filter((v) => v.status >= 1 && v.status <= 4).length;
   const weightScore = useMemo(() => computeVocabWeightScore(vocabList), [vocabList]);
 
@@ -686,7 +688,11 @@ export default function LibraryView({
     if (switched) {
       await handleSelectOrAddTargetLang(targetLang);
     }
-    const saved = saveUserCourse(profile.id, { ...course, language_code: targetLang });
+    const enrichedCourse = await resolveAndAttachCourseCover({
+      ...course,
+      language_code: targetLang,
+    });
+    const saved = saveUserCourse(profile.id, enrichedCourse);
     setSavedCourses((prev) => [saved, ...prev.filter((c) => c.slug !== saved.slug)]);
     const ch1 = await openOrCreateCourseChapter({
       userId: profile.id,

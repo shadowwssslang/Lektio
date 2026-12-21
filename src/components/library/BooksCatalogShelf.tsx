@@ -4,9 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Layers, Loader2, Search } from "lucide-react";
-import { getEditorialCover } from "@/components/CountryFlag";
+import { BookCover } from "@/components/library/BookCover";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
-import { getDistinctCoverImage, handleCoverImageError } from "@/lib/coverHelper";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
 import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
@@ -23,7 +22,7 @@ import {
 } from "@/lib/storage";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
-import { VocabRateBadge } from "@/components/library/VocabRateBadge";
+import { useUiTheme } from "@/lib/uiTheme";
 import { CatalogBookItem, CourseRecord, UILocale, VocabItem } from "@/lib/types";
 
 interface BooksCatalogShelfProps {
@@ -60,6 +59,7 @@ export function BooksCatalogShelf({
   expanded = false,
   onCourseImported,
 }: BooksCatalogShelfProps) {
+  const { theme } = useUiTheme();
   const router = useRouter();
   const shortLang =
     activeLang.code.toLowerCase() === "zh-tw" ? "zh-TW" : activeLang.code.split("-")[0];
@@ -248,10 +248,10 @@ export function BooksCatalogShelf({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+          <h2 className={`text-[20px] font-bold tracking-tight ${theme.headingText}`}>
             {t.classicBooksTitle}
           </h2>
-          <p className="text-xs text-stone-500 mt-1">
+          <p className={`text-xs mt-1 ${theme.mutedText}`}>
             {t.classicBooksDesc}
           </p>
         </div>
@@ -263,13 +263,13 @@ export function BooksCatalogShelf({
           }}
           className="relative w-full sm:w-64"
         >
-          <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${theme.mutedText}`} />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t.searchMoreBooks}
-            className="w-full h-9 pl-8 pr-3 rounded-xl border border-stone-200/90 bg-stone-50/70 focus:bg-white text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
+            className={`w-full h-9 pl-8 pr-3 rounded-full text-xs focus:outline-none transition ${theme.inputBg}`}
           />
         </form>
       </div>
@@ -286,27 +286,23 @@ export function BooksCatalogShelf({
               setSubmittedQuery("");
               setQuery("");
             }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-              genre === g.id && !submittedQuery
-                ? "bg-emerald-700 text-white"
-                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              genre === g.id && !submittedQuery ? theme.chipActive : theme.chipInactive
             }`}
           >
             {s[g.key]}
           </button>
         ))}
 
-        <span className="w-px h-4 bg-stone-200 mx-1" />
+        <span className={`w-px h-4 mx-1 border-l ${theme.divider}`} />
 
         {levelOptions.map((lvl) => (
           <button
             key={lvl}
             type="button"
             onClick={() => setLevelFilter(lvl)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-              levelFilter === lvl
-                ? "bg-stone-900 text-white"
-                : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              levelFilter === lvl ? theme.chipActive : theme.chipInactive
             }`}
           >
             {lvl === "all" ? t.allLevels : localizeLevel(lvl, t)}
@@ -321,7 +317,7 @@ export function BooksCatalogShelf({
               setGenre(preloadedItems.length > 0 ? "curated" : "popular");
               setPage(1);
             }}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 hover:bg-emerald-50 cursor-pointer transition"
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition ${theme.accentText}`}
           >
             {t.backToPreloaded}
           </button>
@@ -335,103 +331,93 @@ export function BooksCatalogShelf({
       )}
 
       {loadingRemote && displayed.length === 0 ? (
-        <div className="py-10 flex items-center justify-center gap-2 text-xs text-stone-400">
+        <div className={`py-10 flex items-center justify-center gap-2 text-xs ${theme.mutedText}`}>
           <Loader2 className="w-4 h-4 animate-spin" />
           {t.loadingLabel}
         </div>
       ) : remoteError && displayed.length === 0 ? (
-        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
+        <div className={`py-8 text-center text-xs ${theme.mutedText} border border-dashed ${theme.divider} rounded-2xl`}>
           {remoteError}
         </div>
       ) : displayed.length === 0 ? (
-        <div className="py-8 text-center text-xs text-stone-500 border border-dashed border-stone-200 rounded-xl">
+        <div className={`py-8 text-center text-xs ${theme.mutedText} border border-dashed ${theme.divider} rounded-2xl`}>
           {s.booksEmptyLevel}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
           {displayed.map((book) => {
-            const cover = getEditorialCover(`book-${book.id}-${book.title}`);
             const preloaded = getPreloadedBookById(book.id);
             const isImporting = importingId === book.id;
             const isReady = Boolean(preloaded) || savedSlugs.has(`gutenberg-${book.id}`);
+            const st = preloaded?.chapters
+              ? computeCourseQuickStats(preloaded.chapters, vocabMap, activeLang.bcp47)
+              : null;
+            const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
             return (
               <div
                 key={book.id}
-                className="group flex flex-col bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition"
+                className="group flex flex-col"
               >
                 <button
                   type="button"
                   disabled={importingId !== null}
                   onClick={() => handleOpenBook(book, false)}
-                  className="text-left flex-1 flex flex-col cursor-pointer disabled:opacity-60"
+                  className="text-left flex flex-col cursor-pointer disabled:opacity-60"
                 >
-                  <div
-                    className={`relative aspect-[16/10] w-full ${cover.bg} overflow-hidden p-2.5 flex items-start justify-between`}
-                  >
-                    <img
-                      src={book.coverUrl || getDistinctCoverImage(`book-card-${book.id}-${book.title}`)}
-                      alt={book.title}
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                      loading="lazy"
-                      onError={(e) =>
-                        handleCoverImageError(e, `book-fb-${book.id}-${book.title}`)
-                      }
+                  <div className="relative w-full">
+                    <BookCover
+                      src={book.coverUrl}
+                      title={book.title}
+                      author={book.author}
+                      shortLevel={book.shortLevel}
+                      seed={`book-card-${book.id}-${book.title}`}
+                      className={`aspect-[2/3] w-full rounded-2xl shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] group-hover:-translate-y-1 transition duration-300 ${
+                        theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
+                      }`}
                     />
-                    <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
-                      {book.shortLevel}
-                    </span>
-                    {preloaded ? (
-                      <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/90 text-stone-900 text-[10px] font-semibold tabular-nums">
-                        {preloaded.chapters.length} {t.chaptersUnit}
-                      </span>
-                    ) : isReady ? (
-                      <span className="relative z-10 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-emerald-700 text-white text-[10px] font-semibold">
+                    {isReady && !preloaded && (
+                      <span className={`absolute top-2 right-2 z-10 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.chipActive}`}>
                         <Check className="w-2.5 h-2.5" />
                       </span>
-                    ) : null}
-
+                    )}
                     {isImporting && (
-                      <div className="absolute inset-0 z-20 bg-stone-950/75 backdrop-blur-xs flex flex-col items-center justify-center gap-1.5 text-white text-xs font-semibold px-2 text-center">
+                      <div className="absolute inset-0 z-20 rounded-2xl bg-slate-950/75 backdrop-blur-xs flex flex-col items-center justify-center gap-1.5 text-white text-xs font-semibold px-2 text-center">
                         <Loader2 className="w-5 h-5 animate-spin" />
                         <span>{t.loadingLabel}</span>
                       </div>
                     )}
                   </div>
 
-                  <div className="p-3 pb-2 flex-1 flex flex-col justify-between gap-1">
-                    <div>
-                      <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
-                        {book.title}
-                      </h3>
-                      <div className="flex flex-wrap items-center justify-between gap-1 mt-1 text-[11px] text-stone-500 tabular-nums">
-                        <span className="truncate">{book.author}</span>
-                        {preloaded?.chapters && (() => {
-                          const st = computeCourseQuickStats(
-                            preloaded.chapters,
-                            vocabMap,
-                            activeLang.bcp47
-                          );
-                          if (!st) return null;
-                          return <VocabRateBadge stats={st} uiLocale={resolvedLocale} />;
-                        })()}
-                      </div>
+                  <div className="mt-2.5 space-y-1">
+                    <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                      {book.title}
+                    </h3>
+                    <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
+                      <span className="truncate max-w-[110px]">{book.author}</span>
+                      <span className="opacity-40">·</span>
+                      <span>{preloaded ? `${preloaded.chapters.length} ch` : book.shortLevel}</span>
+                      {knownPct !== null && (
+                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                          {knownPct}% known
+                        </span>
+                      )}
                     </div>
                   </div>
                 </button>
 
-                <div className="px-3 py-2.5 flex items-center justify-between gap-2 border-t border-stone-100">
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
                   <button
                     type="button"
                     disabled={importingId !== null}
                     onClick={() => handleOpenBook(book, false)}
-                    className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer transition"
+                    className={`font-semibold cursor-pointer transition ${theme.accentText}`}
                   >
                     {t.readCh1} →
                   </button>
                   {isReady ? (
                     <Link
                       href={`/courses/${preloaded ? preloaded.slug : `gutenberg-${book.id}`}?lang=${activeLang.code}`}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 hover:text-stone-900 transition"
+                      className={`inline-flex items-center gap-1 font-medium transition ${theme.mutedText} ${theme.hoverAccentText}`}
                     >
                       <Layers className="w-3 h-3" />
                       {t.chaptersLabel}
@@ -441,7 +427,7 @@ export function BooksCatalogShelf({
                       type="button"
                       disabled={importingId !== null}
                       onClick={() => handleOpenBook(book, true)}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 hover:text-stone-900 cursor-pointer transition"
+                      className={`inline-flex items-center gap-1 font-medium cursor-pointer transition ${theme.mutedText} ${theme.hoverAccentText}`}
                     >
                       <Layers className="w-3 h-3" />
                       {t.chaptersLabel}
@@ -460,7 +446,7 @@ export function BooksCatalogShelf({
             type="button"
             disabled={loadingRemote}
             onClick={() => setPage((p) => p + 1)}
-            className="px-5 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-800 inline-flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+            className={`px-5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer disabled:opacity-50 ${theme.secondaryBtn}`}
           >
             {loadingRemote && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {s.booksLoadMore}

@@ -21,6 +21,7 @@ import { SrsReviewModal } from "@/components/review/SrsReviewModal";
 import {
   getLingqHistoryArchive,
   importLingqHistoryRawJson,
+  isCountedKnownWord,
   LingqLangHistoryArchive,
   UserActivityStats,
 } from "@/lib/gamification";
@@ -253,7 +254,7 @@ export function VocabListView({
     () => enrichedVocabList.filter((v) => v.status >= 1 && v.status <= 4),
     [enrichedVocabList]
   );
-  const knownList = useMemo(() => enrichedVocabList.filter((v) => v.status === 5), [enrichedVocabList]);
+  const knownList = useMemo(() => enrichedVocabList.filter(isCountedKnownWord), [enrichedVocabList]);
   const implicitKnownList = useMemo(
     () =>
       enrichedVocabList

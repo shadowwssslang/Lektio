@@ -21,6 +21,7 @@ import {
 } from "@/lib/preloadedCatalog";
 import { buildCourseSourceUrl, createLesson, listLessons } from "@/lib/storage";
 import { tokenizeText } from "@/lib/tokenizer";
+import { useUiTheme } from "@/lib/uiTheme";
 import { CourseRecord, Lesson, UILocale, VocabItem } from "@/lib/types";
 
 type SourceKind = "all" | "news" | "stories" | "culture_food" | "wiki";
@@ -111,6 +112,7 @@ export function SmartRecommendView({
   onChangeDifficultyZone,
   onChangeCustomRange,
 }: SmartRecommendViewProps) {
+  const { theme } = useUiTheme();
   const router = useRouter();
   const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
   const isZhLocale = resolvedLocale.startsWith("zh");
@@ -345,31 +347,29 @@ export function SmartRecommendView({
     <section className="space-y-5">
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="font-serif text-[26px] font-semibold text-stone-950 tracking-tight">
+          <h1 className={`text-[24px] font-bold tracking-tight ${theme.headingText}`}>
             {t.forYou}
           </h1>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold tabular-nums">
+          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums ${theme.knownBadge}`}>
             <Sparkles className="w-3.5 h-3.5" />
             {s.smartMatchedBadge(matchedCount, minPct, maxPct)}
           </span>
         </div>
-        <p className="text-xs text-stone-500">
+        <p className={`text-xs ${theme.mutedText}`}>
           {s.smartDesc}
         </p>
       </div>
 
       {/* Adjustable Difficulty Zone Bar */}
-      <div className="p-4 rounded-2xl bg-[#fafaf9] border border-stone-200/80 space-y-3">
+      <div className={`p-4 rounded-2xl space-y-3 ${theme.card}`}>
         <div className="flex flex-wrap items-center gap-1.5">
           {DIFFICULTY_PRESETS.map((preset) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => onChangeDifficultyZone(preset.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                difficultyZone === preset.id
-                  ? "bg-stone-950 text-white shadow-xs"
-                  : "bg-white border border-stone-200/80 text-stone-600 hover:text-stone-950"
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                difficultyZone === preset.id ? theme.chipActive : theme.chipInactive
               }`}
             >
               {isZhLocale ? preset.labelZh : preset.label}
@@ -378,17 +378,15 @@ export function SmartRecommendView({
           <button
             type="button"
             onClick={() => onChangeDifficultyZone("custom")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-              difficultyZone === "custom"
-                ? "bg-stone-950 text-white shadow-xs"
-                : "bg-white border border-stone-200/80 text-stone-600 hover:text-stone-950"
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              difficultyZone === "custom" ? theme.chipActive : theme.chipInactive
             }`}
           >
             {s.forYouCustomRange}
           </button>
 
           {difficultyZone === "custom" && (
-            <div className="inline-flex items-center gap-1.5 ml-1 text-xs text-stone-700">
+            <div className={`inline-flex items-center gap-1.5 ml-1 text-xs ${theme.bodyText}`}>
               <input
                 type="number"
                 min={0}
@@ -400,7 +398,7 @@ export function SmartRecommendView({
                     max: customRange.max,
                   })
                 }
-                className="w-14 h-8 px-2 rounded-lg border border-stone-200 bg-white text-center font-mono text-xs"
+                className={`w-14 h-8 px-2 rounded-full text-center font-mono text-xs ${theme.inputBg}`}
               />
               <span>% –</span>
               <input
@@ -414,7 +412,7 @@ export function SmartRecommendView({
                     max: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                   })
                 }
-                className="w-14 h-8 px-2 rounded-lg border border-stone-200 bg-white text-center font-mono text-xs"
+                className={`w-14 h-8 px-2 rounded-full text-center font-mono text-xs ${theme.inputBg}`}
               />
               <span>%</span>
             </div>
@@ -422,7 +420,7 @@ export function SmartRecommendView({
         </div>
 
         {/* Source Kind Sub-filter */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-200/70">
+        <div className={`flex flex-wrap items-center gap-1.5 pt-2 border-t ${theme.divider}`}>
           {(
             [
               { id: "all", label: t.chipAll },
@@ -436,10 +434,8 @@ export function SmartRecommendView({
               key={f.id}
               type="button"
               onClick={() => setKindFilter(f.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
-                kindFilter === f.id
-                  ? "bg-stone-200/90 text-stone-950 font-semibold"
-                  : "text-stone-500 hover:bg-stone-200/50 hover:text-stone-900"
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+                kindFilter === f.id ? theme.navActive : theme.navInactive
               }`}
             >
               {f.label}
@@ -458,11 +454,7 @@ export function SmartRecommendView({
               key={item.id}
               type="button"
               onClick={() => handleOpenCandidate(item)}
-              className={`group text-left bg-white border rounded-2xl overflow-hidden hover:shadow-sm transition flex flex-col cursor-pointer ${
-                isMatch
-                  ? "border-emerald-300 hover:border-emerald-400"
-                  : "border-stone-200/80 hover:border-stone-300"
-              }`}
+              className={`group text-left rounded-2xl overflow-hidden hover:-translate-y-0.5 transition flex flex-col cursor-pointer ${theme.card}`}
             >
               <div className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}>
                 <img
@@ -472,11 +464,11 @@ export function SmartRecommendView({
                   loading="lazy"
                   onError={(e) => handleCoverImageError(e, `smart-rec-${item.id}-${item.title}`)}
                 />
-                <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
+                <span className="relative z-10 px-2 py-0.5 rounded-full bg-slate-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
                   {item.kindLabel}
                 </span>
                 {isMatch && (
-                  <span className="relative z-10 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-semibold">
+                  <span className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.chipActive}`}>
                     {s.smartBestMatch}
                   </span>
                 )}
@@ -484,35 +476,37 @@ export function SmartRecommendView({
 
               <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
                 <div>
-                  <h3 className="font-semibold text-[14px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                  <h3 className={`font-semibold text-[14px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
                     {item.title}
                   </h3>
-                  <p className="text-[11px] text-stone-500 mt-1 line-clamp-1">
+                  <p className={`text-[11px] ${theme.mutedText} mt-1 line-clamp-1`}>
                     {item.subtitle} · {item.wordCount} {t.wordsUnit}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100 text-[11px] tabular-nums">
-                  <div className="flex items-center gap-2 text-stone-600">
+                <div className={`flex flex-wrap items-center justify-between gap-2 pt-2 border-t ${theme.divider} text-[11px] tabular-nums`}>
+                  <div className={`flex items-center gap-2 ${theme.bodyText}`}>
                     <span className="inline-flex items-center gap-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
                       {item.newPct}%
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                       {item.learningPct}%
                     </span>
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                         isMatch
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-stone-100 text-stone-800"
+                          ? theme.knownBadge
+                          : theme.isDark
+                            ? "bg-white/10 text-slate-200"
+                            : "bg-slate-100 text-slate-700"
                       }`}
                     >
                       {s.badgeTotalShort(item.unknownTotalPct)}
                     </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-stone-400">
+                  <span className={`inline-flex items-center gap-1 ${theme.mutedText}`}>
                     <Headphones className="w-3 h-3" />
                     {estimateDuration(item.wordCount)}
                   </span>

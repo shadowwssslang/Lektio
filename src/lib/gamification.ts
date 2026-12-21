@@ -30,6 +30,19 @@ export const LINGQ_WORD_WEIGHTS: Record<VocabStatus, number> = {
   5: 5,
 };
 
+/**
+ * Match LingQ's official Known Words counter:
+ * only count single words with status === 5 (exclude multi-word phrases).
+ */
+export function isCountedKnownWord(
+  v: Pick<VocabItem, "status" | "is_phrase" | "term">
+): boolean {
+  if (v.status !== 5) return false;
+  if (v.is_phrase) return false;
+  if (/\s/.test((v.term || "").trim())) return false;
+  return true;
+}
+
 const STATS_STORAGE_PREFIX = "lingflow_coins_v1_";
 
 function formatDateOffset(offsetDays: number): string {

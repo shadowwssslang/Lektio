@@ -573,10 +573,10 @@ export function ForYouShelf({
                   </span>
                 </div>
                 <div className="mt-2 space-y-0.5">
-                  <div className="text-[12px] font-semibold text-slate-900 group-hover:text-emerald-600 transition line-clamp-2 leading-snug">
+                  <div className={`text-[12px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
                     {book.title}
                   </div>
-                  <div className="text-[10.5px] font-semibold text-emerald-600 tabular-nums">
+                  <div className={`text-[10.5px] font-semibold ${theme.accentText} tabular-nums`}>
                     {book.knownPct}% {isZhLocale ? "已知" : "known"}
                   </div>
                 </div>
@@ -591,7 +591,7 @@ export function ForYouShelf({
           <button
             type="button"
             onClick={() => setExpandedAll((v) => !v)}
-            className="px-4 py-1.5 rounded-full bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-200 text-xs font-semibold text-slate-600 hover:text-emerald-700 transition cursor-pointer"
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${theme.secondaryBtn}`}
           >
             {expandedAll
               ? isZhLocale
@@ -634,6 +634,7 @@ export function MiniStoriesShelf({
   onAddStarterStory?: (title: string, content: string, sourceUrl?: string) => void;
   onSeeAll?: () => void;
 }) {
+  const { theme } = useUiTheme();
   const courses = useMemo(() => {
     const graded = getGradedCoursesForLang(activeLang.code);
     const originals =
@@ -695,14 +696,14 @@ export function MiniStoriesShelf({
   return (
     <section className="space-y-4">
       <div className="flex items-end justify-between gap-4">
-        <h2 className="text-[20px] font-bold tracking-tight text-slate-900">
+        <h2 className={`text-[20px] font-bold tracking-tight ${theme.headingText}`}>
           {t.miniStories}
         </h2>
         {onSeeAll ? (
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition cursor-pointer"
+            className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer ${theme.accentText}`}
           >
             {t.seeAll} ({courses.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -710,7 +711,7 @@ export function MiniStoriesShelf({
         ) : (
           <Link
             href={`/courses/mini-stories?lang=${activeLang.code}`}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition"
+            className={`inline-flex items-center gap-1 text-xs font-semibold transition ${theme.accentText}`}
           >
             {t.seeAll} ({courses.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -725,9 +726,7 @@ export function MiniStoriesShelf({
             type="button"
             onClick={() => onSelectAccent(v.label)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-              selectedAccent === v.label
-                ? "bg-emerald-500 text-white shadow-xs"
-                : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
+              selectedAccent === v.label ? theme.chipActive : theme.chipInactive
             }`}
           >
             {v.label}
@@ -751,19 +750,21 @@ export function MiniStoriesShelf({
                 author={course.author}
                 shortLevel={course.shortLevel || "Beg 1"}
                 seed={`mini-course-${activeLang.code}-${idx}-${course.slug}`}
-                className="aspect-[2/3] w-full rounded-2xl shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] group-hover:-translate-y-1 transition duration-300"
+                className={`aspect-[2/3] w-full rounded-2xl shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] group-hover:-translate-y-1 transition duration-300 ${
+                  theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
+                }`}
               />
 
               <div className="mt-2.5 space-y-1">
-                <h3 className="font-semibold text-[13.5px] text-slate-900 group-hover:text-emerald-600 transition line-clamp-2 leading-snug">
+                <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
                   {course.title}
                 </h3>
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-500 tabular-nums">
+                <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
                   <span>{course.shortLevel || "Beg 1"}</span>
-                  <span className="text-slate-300">·</span>
+                  <span className="opacity-40">·</span>
                   <span>{course.chapters.length} ch</span>
                   {knownPct !== null && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
                       {knownPct}% known
                     </span>
                   )}
@@ -802,6 +803,7 @@ export function GuidedCoursesShelf({
   onAddStarterStory?: (title: string, content: string, sourceUrl?: string) => void;
   onSeeAll?: () => void;
 }) {
+  const { theme } = useUiTheme();
   const levels = ALL_SIX_LEVELS.filter((lvl) => isWithinLevelRange(lvl, levelRange));
   const [selectedLevel, setSelectedLevel] = useState<string>("Beginner 1");
   if (levels.length === 0) return null;
@@ -859,14 +861,14 @@ export function GuidedCoursesShelf({
   return (
     <section className="space-y-4">
       <div className="flex items-end justify-between gap-4">
-        <h2 className="text-[20px] font-bold tracking-tight text-slate-900">
+        <h2 className={`text-[20px] font-bold tracking-tight ${theme.headingText}`}>
           {t.guidedCourses}
         </h2>
         {onSeeAll ? (
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition cursor-pointer"
+            className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer ${theme.accentText}`}
           >
             {t.seeAll} ({combined.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -874,7 +876,7 @@ export function GuidedCoursesShelf({
         ) : (
           <Link
             href={`/courses/guided?lang=${activeLang.code}`}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition"
+            className={`inline-flex items-center gap-1 text-xs font-semibold transition ${theme.accentText}`}
           >
             {t.seeAll} ({combined.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -889,9 +891,7 @@ export function GuidedCoursesShelf({
             type="button"
             onClick={() => setSelectedLevel(lvl)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-              effectiveLevel === lvl
-                ? "bg-emerald-500 text-white shadow-xs"
-                : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
+              effectiveLevel === lvl ? theme.chipActive : theme.chipInactive
             }`}
           >
             {localizeLevel(lvl, t)}
@@ -900,7 +900,7 @@ export function GuidedCoursesShelf({
       </div>
 
       {shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 bg-slate-50/50 rounded-2xl">
+        <div className={`py-8 text-center text-xs ${theme.mutedText} border border-dashed ${theme.divider} rounded-2xl`}>
           {getShelfStrings(undefined, undefined, t.chipAll).guidedEmptyLevel(localizeLevel(effectiveLevel, t))}
         </div>
       ) : (
@@ -920,19 +920,21 @@ export function GuidedCoursesShelf({
                   author={course.author}
                   shortLevel={course.shortLevel || "Beg 1"}
                   seed={`guided-${effectiveLevel}-${idx}-${course.slug}`}
-                  className="aspect-[2/3] w-full rounded-2xl shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] group-hover:-translate-y-1 transition duration-300"
+                  className={`aspect-[2/3] w-full rounded-2xl shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] group-hover:-translate-y-1 transition duration-300 ${
+                    theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
+                  }`}
                 />
 
                 <div className="mt-2.5 space-y-1">
-                  <h3 className="font-semibold text-[13.5px] text-slate-900 group-hover:text-emerald-600 transition line-clamp-2 leading-snug">
+                  <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
                     {course.title}
                   </h3>
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-500 tabular-nums">
+                  <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
                     <span>{course.shortLevel || "Beg 1"}</span>
-                    <span className="text-slate-300">·</span>
+                    <span className="opacity-40">·</span>
                     <span>{course.chapters.length} ch</span>
                     {knownPct !== null && (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
                         {knownPct}% known
                       </span>
                     )}
@@ -958,13 +960,14 @@ export function CompactLessonRow({
   t: UIStrings;
   onDelete: (e: React.MouseEvent, id: string) => void;
 }) {
+  const { theme } = useUiTheme();
   const meta = resolveLessonMeta(lesson);
   return (
     <Link
       href={`/lessons/${lesson.id}`}
-      className="group flex items-center gap-3 p-2.5 rounded-[3px] border border-stone-200/90 bg-white hover:border-[#0C0A09]/45 transition"
+      className={`group flex items-center gap-3 p-2.5 rounded-2xl transition ${theme.card}`}
     >
-      <div className="relative w-[48px] h-[68px] shrink-0 rounded-[2px] overflow-hidden flex flex-col shadow-[0_4px_12px_rgba(12,10,9,0.12)]">
+      <div className="relative w-[48px] h-[68px] shrink-0 rounded-xl overflow-hidden flex flex-col shadow-[0_4px_12px_rgba(12,10,9,0.12)]">
         <BookCover
           src={meta.coverImage}
           title={lesson.title}
@@ -978,35 +981,35 @@ export function CompactLessonRow({
 
       <div className="flex-1 min-w-0 space-y-1">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-medium text-[13.5px] text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-1">
+          <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}>
             {lesson.title}
           </h3>
           <button
             type="button"
             onClick={(e) => onDelete(e, lesson.id)}
             title={t.delete}
-            className="p-1 rounded-[2px] text-stone-300 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer shrink-0"
+            className="p-1 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition cursor-pointer shrink-0"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </div>
-        <p className="text-xs text-stone-500 line-clamp-1">{lesson.content}</p>
+        <p className={`text-xs ${theme.mutedText} line-clamp-1`}>{lesson.content}</p>
         {metric && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 tabular-nums">
+          <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] ${theme.mutedText} tabular-nums`}>
             <span className="font-mono text-[10px]">{meta.shortLevel || estimateLevel(metric.unknownTotalPct)}</span>
-            <span className="text-stone-300">·</span>
-            <span className="inline-flex items-center gap-1 text-stone-700">
+            <span className="opacity-40">·</span>
+            <span className={`inline-flex items-center gap-1 ${theme.bodyText}`}>
               <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
               {metric.newPct}%
             </span>
-            <span className="inline-flex items-center gap-1 text-stone-700">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span className={`inline-flex items-center gap-1 ${theme.bodyText}`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
               {metric.learningPct}%
             </span>
-            <span className="font-mono px-1.5 py-0.5 rounded-[2px] bg-[#FAFAF9] border border-stone-200/80 text-stone-800 text-[10px]">
-              Σ {metric.unknownTotalPct}%
+            <span className={`font-mono px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+              {Math.max(0, 100 - metric.unknownTotalPct)}% known
             </span>
-            <span className="inline-flex items-center gap-1 text-stone-400">
+            <span className={`inline-flex items-center gap-1 ${theme.mutedText}`}>
               <Headphones className="w-3 h-3" />
               {estimateDuration(lesson.word_count)}
             </span>

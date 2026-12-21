@@ -9,6 +9,7 @@ import { CircleCourseRecord } from "@/lib/circles";
 import { getBuiltInCoursesForLang } from "@/lib/gradedCourses";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
+import { useUiTheme } from "@/lib/uiTheme";
 import { CourseRecord } from "@/lib/types";
 
 type CatalogSource = "circle" | "imported" | "builtin";
@@ -176,6 +177,7 @@ export function CatalogBrowseShelves({
   isZh: boolean;
   t: UIStrings;
 }) {
+  const { theme } = useUiTheme();
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   const allBooks = useMemo<CatalogBookItem[]>(() => {
@@ -274,16 +276,16 @@ export function CatalogBrowseShelves({
   };
 
   return (
-    <div className="pt-10 border-t border-stone-200/90 space-y-12">
+    <div className={`pt-10 border-t ${theme.divider} space-y-12`}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="font-mono text-[10px] tracking-[0.18em] uppercase text-stone-400">
+          <div className={`font-mono text-[10px] tracking-[0.18em] uppercase ${theme.mutedText}`}>
             COMPLETE CATALOG · {allBooks.length} VOLUMES
           </div>
-          <h2 className="font-serif text-[26px] font-medium tracking-tight text-[#0C0A09] mt-1">
+          <h2 className={`text-[22px] font-bold tracking-tight mt-1 ${theme.headingText}`}>
             {isZh ? "全部书目与系列浏览" : "Browse All Books & Series"}
           </h2>
-          <p className="text-xs text-stone-500 mt-1">
+          <p className={`text-xs mt-1 ${theme.mutedText}`}>
             {isZh
               ? `汇总社团、私人导入与内置书目（共 ${allBooks.length} 本），按题材排布可直接翻到底部。`
               : `Every visible Club, Private, and Built-in volume (${allBooks.length} total), arranged by shelf.`}
@@ -297,17 +299,17 @@ export function CatalogBrowseShelves({
         const hasMore = cat.items.length > DEFAULT_ROWS_LIMIT;
 
         return (
-          <section key={cat.id} className="space-y-5 pt-6 border-t border-stone-200/70 first:pt-0 first:border-t-0">
+          <section key={cat.id} className={`space-y-5 pt-6 border-t ${theme.divider} first:pt-0 first:border-t-0`}>
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
-                <div className="font-mono text-[10px] tracking-[0.16em] uppercase text-stone-400">
+                <div className={`font-mono text-[10px] tracking-[0.16em] uppercase ${theme.mutedText}`}>
                   {cat.kicker} · {cat.items.length}
                 </div>
                 <div className="flex flex-wrap items-baseline gap-2.5 mt-0.5">
-                  <h3 className="font-serif text-[21px] font-medium tracking-tight text-[#0C0A09]">
+                  <h3 className={`text-[19px] font-bold tracking-tight ${theme.headingText}`}>
                     {isZh ? cat.titleZh : cat.titleEn}
                   </h3>
-                  <span className="text-xs text-stone-500">
+                  <span className={`text-xs ${theme.mutedText}`}>
                     {isZh ? cat.descZh : cat.descEn}
                   </span>
                 </div>
@@ -318,7 +320,7 @@ export function CatalogBrowseShelves({
                   onClick={() =>
                     setExpandedIds((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }))
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-stone-200 bg-white hover:border-[#0C0A09] text-xs font-medium text-[#0C0A09] transition cursor-pointer shrink-0"
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer shrink-0 ${theme.secondaryBtn}`}
                 >
                   {isExpanded ? (
                     <>
@@ -335,7 +337,7 @@ export function CatalogBrowseShelves({
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-8">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
               {shown.map((book) => (
                 <Link
                   key={book.id}
@@ -348,13 +350,15 @@ export function CatalogBrowseShelves({
                     author={book.author}
                     shortLevel={book.shortLevel}
                     seed={`catalog-${book.slug}-${book.title}`}
-                    className="aspect-[2/3] w-full rounded-[2px] shadow-[0_10px_24px_rgba(12,10,9,0.12)] group-hover:shadow-[0_16px_32px_rgba(12,10,9,0.18)] group-hover:-translate-y-0.5 transition duration-300"
+                    className={`aspect-[2/3] w-full rounded-2xl shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] group-hover:-translate-y-1 transition duration-300 ${
+                      theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
+                    }`}
                   />
                   <div className="min-w-0 space-y-1">
-                    <h4 className="text-[13px] font-medium text-[#0C0A09] group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                    <h4 className={`text-[13.5px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
                       {book.title}
                     </h4>
-                    <p className="font-mono text-[10px] tracking-[0.04em] text-stone-500 truncate tabular-nums">
+                    <p className={`text-[11px] ${theme.mutedText} truncate tabular-nums`}>
                       {book.shortLevel} · {book.chaptersCount} {t.chaptersUnit} · {sourceLabel(book.source)}
                     </p>
                   </div>
