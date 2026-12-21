@@ -43,7 +43,7 @@ export function ThemeSwitcherPill({ isZh = true }: { isZh?: boolean }) {
 
       {open && (
         <div
-          className={`absolute end-0 mt-2 w-48 rounded-2xl p-1.5 z-50 ${theme.popover}`}
+          className={`absolute start-0 sm:start-auto sm:end-0 mt-2 w-48 rounded-2xl p-1.5 z-50 ${theme.popover}`}
         >
           <div
             className={`px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}

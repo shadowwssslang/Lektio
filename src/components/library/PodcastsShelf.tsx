@@ -17,6 +17,7 @@ import { CourseRecord, UILocale, VocabItem } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 import Link from "next/link";
 import { BookCover } from "@/components/library/BookCover";
+import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { formatCourseDisplayTitle, getCourseDedupeKey, isPodcastCourse } from "@/lib/courseMedia";
 
 interface PodcastsShelfProps {
@@ -31,6 +32,7 @@ interface PodcastsShelfProps {
   levelRange?: LevelRange;
   expanded?: boolean;
   onSeeAll?: () => void;
+  onRemoveFromContinue?: (key: string) => void;
 }
 
 export function PodcastsShelf({
@@ -44,9 +46,11 @@ export function PodcastsShelf({
   levelRange = [0, 5],
   expanded = false,
   onSeeAll,
+  onRemoveFromContinue,
 }: PodcastsShelfProps) {
   const { theme } = useUiTheme();
   const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
+  const isZhLocale = resolvedLocale.startsWith("zh");
   const s = getShelfStrings(resolvedLocale);
   const router = useRouter();
   const shortLang =
@@ -204,95 +208,142 @@ export function PodcastsShelf({
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
-          {shownCoursePodcasts.map((pc) => (
-            <Link
-              key={`pod-course-${pc.slug}`}
-              href={`/courses/${pc.slug}?lang=${activeLang.code}`}
-              className="group text-left flex flex-col cursor-pointer"
-            >
+          {shownCoursePodcasts.map((pc) => {
+            const totalWords = pc.chapters.reduce(
+              (acc, ch) => acc + Math.max(1, ch.content.trim().split(/\s+/).length),
+              0
+            );
+            const wordsLabel =
+              totalWords >= 1000 ? `${(totalWords / 1000).toFixed(1)}k` : `${totalWords}`;
+            const courseHref = `/courses/${pc.slug}?lang=${activeLang.code}`;
+            return (
               <div
-                className={`relative aspect-square w-full rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
-                  theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
-                }`}
+                key={`pod-course-${pc.slug}`}
+                className="group text-left flex flex-col relative"
               >
-                <BookCover
-                  src={pc.coverImageUrl}
-                  title={pc.title}
-                  author={pc.author}
-                  shortLevel={pc.shortLevel || "Int 1"}
-                  seed={`pod-course-${pc.slug}`}
-                  compact
-                  className="w-full h-full"
-                />
-              </div>
-              <div className="mt-3 space-y-1">
-                <h3 className={`font-bold text-[14px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}>
-                  {pc.title}
-                </h3>
-                <div className={`text-[12px] ${theme.mutedText} truncate tabular-nums`}>
-                  {pc.shortLevel || "Int 1"} · {pc.chapters.length} ch
+                <Link href={courseHref} className="block">
+                  <div
+                    className={`relative aspect-square w-full rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
+                      theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
+                    }`}
+                  >
+                    <BookCover
+                      src={pc.coverImageUrl}
+                      title={pc.title}
+                      author={pc.author}
+                      shortLevel={pc.shortLevel || "Int 1"}
+                      seed={`pod-course-${pc.slug}`}
+                      compact
+                      className="w-full h-full"
+                    />
+                  </div>
+                </Link>
+                <div className="mt-3 space-y-1">
+                  <Link
+                    href={courseHref}
+                    className={`block font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}
+                  >
+                    {pc.title}
+                  </Link>
+                  <p className={`text-[12px] h-[18px] leading-[18px] ${theme.mutedText} truncate tabular-nums`}>
+                    {pc.author || activeLang.nativeName}
+                  </p>
+                  <div className="h-[24px] flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 truncate">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                        {pc.shortLevel || "Int 1"}
+                      </span>
+                      <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                        {wordsLabel} {t.wordsUnit}
+                      </span>
+                    </div>
+                    <CardOverflowMenu
+                      detailHref={courseHref}
+                      shareUrl={courseHref}
+                      shareTitle={pc.title}
+                      onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${pc.slug}`)}
+                      isZh={isZhLocale}
+                    />
+                  </div>
                 </div>
               </div>
-            </Link>
-          ))}
+            );
+          })}
           {shown.map((ep) => {
             const cover = getEditorialCover(`pod-${ep.id}-${ep.title}`);
             const isOpening = openingId === ep.id;
-            const st = computeQuickUnknownStats(
-              `${ep.title} ${ep.summary || ""}`,
-              vocabMap,
-              activeLang.bcp47,
-              8
+            const summaryWords = Math.max(
+              120,
+              (ep.summary || ep.title).trim().split(/\s+/).length * 8
             );
             return (
-              <button
+              <div
                 key={ep.id}
-                type="button"
-                disabled={openingId !== null}
-                onClick={() => handleOpenEpisode(ep)}
-                className="group text-left flex flex-col cursor-pointer disabled:opacity-60"
+                className="group text-left flex flex-col relative"
               >
-                <div
-                  className={`relative aspect-square w-full ${cover.bg} rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
-                    theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
-                  }`}
+                <button
+                  type="button"
+                  disabled={openingId !== null}
+                  onClick={() => handleOpenEpisode(ep)}
+                  className="text-left block cursor-pointer disabled:opacity-60"
                 >
-                  <img
-                    src={ep.coverUrl || getDistinctCoverImage(`pod-fb-${ep.id}`)}
-                    alt={ep.title}
-                    className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
-                    loading="lazy"
-                    onError={(e) => {
-                      const fb = getDistinctCoverImage(`pod-fb-${ep.id}`);
-                      if (!e.currentTarget.src.endsWith(fb)) e.currentTarget.src = fb;
-                    }}
-                  />
+                  <div
+                    className={`relative aspect-square w-full ${cover.bg} rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
+                      theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
+                    }`}
+                  >
+                    <img
+                      src={ep.coverUrl || getDistinctCoverImage(`pod-fb-${ep.id}`)}
+                      alt={ep.title}
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
+                      loading="lazy"
+                      onError={(e) => {
+                        const fb = getDistinctCoverImage(`pod-fb-${ep.id}`);
+                        if (!e.currentTarget.src.endsWith(fb)) e.currentTarget.src = fb;
+                      }}
+                    />
 
-                  {isOpening && (
-                    <div className="absolute inset-0 z-20 bg-slate-900/75 flex items-center justify-center gap-1.5 text-white text-xs font-medium">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      {t.loadingLabel}
-                    </div>
-                  )}
-                </div>
+                    {isOpening && (
+                      <div className="absolute inset-0 z-20 bg-slate-900/75 flex items-center justify-center gap-1.5 text-white text-xs font-medium">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        {t.loadingLabel}
+                      </div>
+                    )}
+                  </div>
+                </button>
 
-                <div className="mt-2.5 space-y-1">
-                  <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                <div className="mt-3 space-y-1">
+                  <button
+                    type="button"
+                    disabled={openingId !== null}
+                    onClick={() => handleOpenEpisode(ep)}
+                    className={`block w-full text-left font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
+                  >
                     {ep.title}
-                  </h3>
-                  <div className={`text-[11px] ${theme.mutedText} truncate tabular-nums`}>
+                  </button>
+                  <p className={`text-[12px] h-[18px] leading-[18px] ${theme.mutedText} truncate tabular-nums`}>
                     {ep.showName}
                     {ep.duration ? ` · ${ep.duration}` : ""}
-                  </div>
-                  {st && (
-                    <div className="pt-0.5">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums ${theme.knownBadge}`}>
-                        {Math.max(0, 100 - st.unknownTotalPct)}% known
+                  </p>
+                  <div className="h-[24px] flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 truncate">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                        {ep.shortLevel || "Int 1"}
+                      </span>
+                      <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                        {summaryWords} {t.wordsUnit}
                       </span>
                     </div>
-                  )}
+                    <CardOverflowMenu
+                      onOpenDetail={() => handleOpenEpisode(ep)}
+                      shareUrl={ep.episodeUrl}
+                      shareTitle={ep.title}
+                      onRemoveFromContinue={() => onRemoveFromContinue?.(`podcast:${ep.id}`)}
+                      isZh={isZhLocale}
+                    />
+                  </div>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

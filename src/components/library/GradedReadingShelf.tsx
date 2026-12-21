@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BookOpen, Layers, X } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
+import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { CircleCourseRecord } from "@/lib/circles";
@@ -79,6 +80,7 @@ interface GradedReadingShelfProps {
   levelRange?: LevelRange;
   excludeKeys?: Set<string>;
   onSeeAll?: () => void;
+  onRemoveFromContinue?: (key: string) => void;
 }
 
 export function GradedReadingShelf({
@@ -92,6 +94,7 @@ export function GradedReadingShelf({
   levelRange = [0, 5],
   excludeKeys,
   onSeeAll,
+  onRemoveFromContinue,
 }: GradedReadingShelfProps) {
   const { theme } = useUiTheme();
   const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
@@ -186,12 +189,18 @@ export function GradedReadingShelf({
         ? allReadableCourses
         : allReadableCourses.filter((c) => activeTabDef.match(`${c.level || ""} ${c.shortLevel || ""}`));
 
-    const items: (SeriesBookItem & { chaptersCount: number; knownPctOrNull: number | null })[] =
+    const items: (SeriesBookItem & { chaptersCount: number; knownPctOrNull: number | null; slug: string; totalWords: number })[] =
       filtered.map((course, idx) => {
         const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
         const knownPctOrNull = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
+        const totalWords = course.chapters.reduce(
+          (acc, ch) => acc + Math.max(1, ch.content.trim().split(/\s+/).length),
+          0
+        );
         return {
           id: `gr-${course.slug}-${idx}`,
+          slug: course.slug,
+          totalWords,
           href: `/courses/${course.slug}?lang=${activeLang.code}`,
           title: course.title,
           author: course.author,
@@ -279,79 +288,126 @@ export function GradedReadingShelf({
             const isSelected = selectedSeriesKey === group.key;
             if (!group.isSeries) {
               const first = group.items[0];
+              const wordsLabel =
+                first.totalWords >= 1000
+                  ? `${(first.totalWords / 1000).toFixed(1)}k`
+                  : `${first.totalWords}`;
               return (
-                <Link
+                <div
                   key={group.key}
-                  href={first.href}
-                  className="group flex flex-col text-left cursor-pointer"
+                  className="group flex flex-col text-left relative"
                 >
-                  <SeriesCoverStack
-                    variant="shelf"
-                    items={[
-                      {
-                        id: first.id,
-                        src: first.coverImage,
-                        title: first.title,
-                        author: first.author,
-                        shortLevel: first.shortLevel,
-                        seed: `graded-read-${effectiveTab}-${first.id}`,
-                      },
-                    ]}
-                  />
+                  <Link href={first.href} className="block">
+                    <SeriesCoverStack
+                      variant="shelf"
+                      items={[
+                        {
+                          id: first.id,
+                          src: first.coverImage,
+                          title: first.title,
+                          author: first.author,
+                          shortLevel: first.shortLevel,
+                          seed: `graded-read-${effectiveTab}-${first.id}`,
+                        },
+                      ]}
+                    />
+                  </Link>
                   <div className="mt-3 space-y-1">
-                    <h3 className={`font-bold text-[14px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
+                    <Link
+                      href={first.href}
+                      className={`block font-bold text-[14px] h-[20px] leading-[20px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}
+                    >
                       {first.title}
-                    </h3>
-                    <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
-                      {first.subtitle}
+                    </Link>
+                    <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText}`}>
+                      {first.author || activeLang.nativeName}
                     </p>
-                    <div className="pt-0.5">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
-                        {first.knownPct}% {isZhLocale ? "已知" : "known"}
-                      </span>
+                    <div className="h-[24px] flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0 truncate">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                          {first.shortLevel}
+                        </span>
+                        <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                          {wordsLabel} {t.wordsUnit}
+                        </span>
+                      </div>
+                      <CardOverflowMenu
+                        detailHref={first.href}
+                        shareUrl={first.href}
+                        shareTitle={first.title}
+                        onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${first.slug}`)}
+                        isZh={isZhLocale}
+                      />
                     </div>
                   </div>
-                </Link>
+                </div>
               );
             }
 
+            const totalSeriesWords = group.items.reduce((acc, it) => acc + it.totalWords, 0);
+            const seriesWordsLabel =
+              totalSeriesWords >= 1000
+                ? `${(totalSeriesWords / 1000).toFixed(1)}k`
+                : `${totalSeriesWords}`;
             return (
-              <button
+              <div
                 key={group.key}
-                type="button"
-                onClick={() =>
-                  setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
-                }
-                className={`group flex flex-col text-left cursor-pointer rounded-2xl transition ${
+                className={`group flex flex-col text-left relative rounded-2xl transition ${
                   isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
                 }`}
               >
-                <SeriesCoverStack
-                  variant="shelf"
-                  items={group.items.map((book) => ({
-                    id: book.id,
-                    src: book.coverImage,
-                    title: book.title,
-                    author: book.author,
-                    shortLevel: book.shortLevel,
-                    seed: `graded-read-fan-${effectiveTab}-${book.id}`,
-                  }))}
-                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
+                  }
+                  className="text-left flex flex-col cursor-pointer"
+                >
+                  <SeriesCoverStack
+                    variant="shelf"
+                    items={group.items.map((book) => ({
+                      id: book.id,
+                      src: book.coverImage,
+                      title: book.title,
+                      author: book.author,
+                      shortLevel: book.shortLevel,
+                      seed: `graded-read-fan-${effectiveTab}-${book.id}`,
+                    }))}
+                  />
+                </button>
                 <div className="mt-3 space-y-1">
-                  <h3 className={`font-bold text-[14px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
+                    }
+                    className={`block w-full text-left font-bold text-[14px] h-[20px] leading-[20px] transition line-clamp-1 cursor-pointer ${theme.headingText} ${theme.hoverAccentText}`}
+                  >
                     {group.seriesTitle}
-                  </h3>
-                  <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
+                  </button>
+                  <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText}`}>
                     {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
                     {group.author ? ` · ${group.author}` : ""}
                   </p>
-                  <div className="pt-0.5">
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
-                      {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
-                    </span>
+                  <div className="h-[24px] flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 truncate">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                        {group.items[0]?.shortLevel || "Int 1"}
+                      </span>
+                      <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                        {seriesWordsLabel} {t.wordsUnit}
+                      </span>
+                    </div>
+                    <CardOverflowMenu
+                      onOpenDetail={() => setSelectedSeriesKey(group.key)}
+                      shareUrl={group.items[0]?.href}
+                      shareTitle={group.seriesTitle}
+                      onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${group.items[0]?.slug || group.key}`)}
+                      isZh={isZhLocale}
+                    />
                   </div>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

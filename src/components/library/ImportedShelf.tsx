@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, FolderLock, Headphones, Layers, Loader2, Plus, Share2, Trash2 } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
+import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { estimateDuration, LessonMetric } from "@/components/library/LessonCards";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
@@ -41,6 +42,7 @@ interface ImportedShelfProps {
   bulkSharing?: boolean;
   sharedCourseTitles?: Set<string>;
   excludeKeys?: Set<string>;
+  onRemoveFromContinue?: (key: string) => void;
 }
 
 /**
@@ -366,6 +368,7 @@ export function ImportedShelf({
   bulkSharing = false,
   sharedCourseTitles,
   excludeKeys,
+  onRemoveFromContinue,
 }: ImportedShelfProps) {
   const { theme } = useUiTheme();
   const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
@@ -672,56 +675,91 @@ export function ImportedShelf({
           {shownGroups.map((group) => {
             if (group.isSeries) {
               const first = group.courses[0];
+              const totalWords = group.courses.reduce(
+                (acc, c) =>
+                  acc +
+                  c.chapters.reduce(
+                    (w, ch) => w + Math.max(1, ch.content.trim().split(/\s+/).length),
+                    0
+                  ),
+                0
+              );
+              const wordsLabel =
+                totalWords >= 1000 ? `${(totalWords / 1000).toFixed(1)}k` : `${totalWords}`;
               return (
-                <button
+                <div
                   key={`series-${group.key}`}
-                  type="button"
-                  onClick={() => setOpenSeriesKey(group.key)}
-                  className="group text-left flex flex-col cursor-pointer"
+                  className="group text-left flex flex-col relative"
                 >
-                  <SeriesCoverStack
-                    variant="shelf"
-                    countBadge={group.courses.length}
-                    items={group.courses.map((c) => ({
-                      id: c.slug,
-                      src: c.coverImageUrl || group.coverImageUrl,
-                      title: c.title,
-                      author: c.author || first.author,
-                      shortLevel: c.shortLevel || group.shortLevel,
-                      seed: `my-series-${group.key}-${c.slug}`,
-                    }))}
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setOpenSeriesKey(group.key)}
+                    className="text-left flex flex-col cursor-pointer"
+                  >
+                    <SeriesCoverStack
+                      variant="shelf"
+                      countBadge={group.courses.length}
+                      items={group.courses.map((c) => ({
+                        id: c.slug,
+                        src: c.coverImageUrl || group.coverImageUrl,
+                        title: c.title,
+                        author: c.author || first.author,
+                        shortLevel: c.shortLevel || group.shortLevel,
+                        seed: `my-series-${group.key}-${c.slug}`,
+                      }))}
+                    />
+                  </button>
                   <div className="mt-3 space-y-1">
-                    <h3 className={`font-bold text-[14px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenSeriesKey(group.key)}
+                      className={`block w-full text-left font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
+                    >
                       {group.title}
-                    </h3>
-                    <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
+                    </button>
+                    <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText}`}>
                       {isZhUi
                         ? `${group.courses.length} 册系列 · ${group.totalChapters} ${t.chaptersUnit}`
                         : `${group.courses.length} Books · ${group.totalChapters} ${t.chaptersUnit}`}
                     </p>
-                    <div className="pt-0.5">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
-                        {group.shortLevel}
-                      </span>
+                    <div className="h-[24px] flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0 truncate">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                          {group.shortLevel}
+                        </span>
+                        <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                          {wordsLabel} {t.wordsUnit}
+                        </span>
+                      </div>
+                      <CardOverflowMenu
+                        onOpenDetail={() => setOpenSeriesKey(group.key)}
+                        shareUrl={`/courses/${first.slug}?lang=${activeLang.code}`}
+                        shareTitle={group.title}
+                        onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${first.slug}`)}
+                        isZh={isZhUi}
+                      />
                     </div>
                   </div>
-                </button>
+                </div>
               );
             }
 
             const course = group.courses[0];
             const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
             const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
+            const totalWords = course.chapters.reduce(
+              (acc, ch) => acc + Math.max(1, ch.content.trim().split(/\s+/).length),
+              0
+            );
+            const wordsLabel =
+              totalWords >= 1000 ? `${(totalWords / 1000).toFixed(1)}k` : `${totalWords}`;
+            const courseHref = `/courses/${course.slug}?lang=${activeLang.code}`;
             return (
               <div
                 key={course.slug}
                 className="group flex flex-col text-left relative"
               >
-                <Link
-                  href={`/courses/${course.slug}?lang=${activeLang.code}`}
-                  className="flex flex-col"
-                >
+                <Link href={courseHref} className="block">
                   <SeriesCoverStack
                     variant="shelf"
                     items={[
@@ -735,22 +773,40 @@ export function ImportedShelf({
                       },
                     ]}
                   />
-                  <div className="mt-3 space-y-1">
-                    <h3 className={`font-bold text-[14px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}>
-                      {course.title}
-                    </h3>
-                    <p className={`text-[12px] line-clamp-1 ${theme.mutedText} tabular-nums`}>
-                      {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
-                    </p>
-                    {knownPct !== null && (
-                      <div className="pt-0.5">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
-                          {knownPct}% {isZhUi ? "已知" : "known"}
-                        </span>
-                      </div>
-                    )}
-                  </div>
                 </Link>
+                <div className="mt-3 space-y-1">
+                  <Link
+                    href={courseHref}
+                    className={`block font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}
+                  >
+                    {course.title}
+                  </Link>
+                  <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText} tabular-nums`}>
+                    {course.author && !isGenericAuthor(course.author)
+                      ? course.author
+                      : isZhUi
+                        ? "我的导入"
+                        : "My Imported"}
+                  </p>
+                  <div className="h-[24px] flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 truncate">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                        {course.shortLevel || "Int 1"}
+                      </span>
+                      <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                        {wordsLabel} {t.wordsUnit}
+                        {knownPct !== null ? ` · ${knownPct}%` : ""}
+                      </span>
+                    </div>
+                    <CardOverflowMenu
+                      detailHref={courseHref}
+                      shareUrl={courseHref}
+                      shareTitle={course.title}
+                      onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${course.slug}`)}
+                      isZh={isZhUi}
+                    />
+                  </div>
+                </div>
               </div>
             );
           })}

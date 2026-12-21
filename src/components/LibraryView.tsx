@@ -6,27 +6,19 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronLeft,
-  ChevronRight,
-  Headphones,
   Plus,
-  Trash2,
 } from "lucide-react";
-import { getEditorialCover } from "@/components/CountryFlag";
-import { getDistinctCoverImage, handleCoverImageError, resolveLessonMeta } from "@/lib/coverHelper";
+import { resolveLessonMeta } from "@/lib/coverHelper";
 import { resolveAndAttachCourseCover } from "@/lib/courseCoverResolver";
 import { detectImportedLanguageHint } from "@/lib/readingLogic";
 import { BookCover } from "@/components/library/BookCover";
 import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
-import { CatalogBrowseShelves } from "@/components/library/CatalogBrowseShelves";
+import { ContinueStudyingHero, ContinueTabId } from "@/components/library/ContinueStudyingHero";
 import { GradedReadingShelf } from "@/components/library/GradedReadingShelf";
 import { ImportLessonModal } from "@/components/library/ImportLessonModal";
 import { ImportedShelf } from "@/components/library/ImportedShelf";
 import {
-  CompactLessonRow,
-  estimateDuration,
   estimateLevel,
-  ForYouShelf,
   GuidedCoursesShelf,
   LessonMetric,
   MiniStoriesShelf,
@@ -138,7 +130,6 @@ export default function LibraryView({
   const [sourceChip, setSourceChip] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedAccent, setSelectedAccent] = useState<string>("");
-  const [continuePage, setContinuePage] = useState(0);
   const [difficultyZone, setDifficultyZone] = useState<DifficultyZoneId>("sweet");
   const [customRange, setCustomRange] = useState<{ min: number; max: number }>({ min: 5, max: 8 });
   const [levelRange, setLevelRange] = useState<LevelRange>([0, 5]);
@@ -151,7 +142,55 @@ export default function LibraryView({
 
   const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
   const pinStorageKey = `lektio_pinned_shelves_${profile.id}_${profile.active_target_lang}`;
+  const dismissedContinueStorageKey = `lektio_dismissed_continue_v1_${profile.id}_${profile.active_target_lang}`;
   const [pinnedShelves, setPinnedShelves] = useState<ShelfId[]>([]);
+  const [dismissedContinueKeys, setDismissedContinueKeys] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(dismissedContinueStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setDismissedContinueKeys(new Set(parsed.filter((x): x is string => typeof x === "string")));
+          return;
+        }
+      }
+      setDismissedContinueKeys(new Set());
+    } catch {
+      setDismissedContinueKeys(new Set());
+    }
+  }, [dismissedContinueStorageKey]);
+
+  const handleDismissContinueKey = useCallback(
+    (key: string) => {
+      setDismissedContinueKeys((prev) => {
+        const next = new Set(prev);
+        next.add(key);
+        if (typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(
+              dismissedContinueStorageKey,
+              JSON.stringify(Array.from(next))
+            );
+          } catch {
+            // ignore quota errors
+          }
+        }
+        return next;
+      });
+      setImportLangToast(
+        profile.ui_locale.startsWith("zh")
+          ? "已移出继续学习"
+          : "Removed from Continue Studying"
+      );
+      if (typeof window !== "undefined") {
+        window.setTimeout(() => setImportLangToast(null), 2200);
+      }
+    },
+    [dismissedContinueStorageKey, profile.ui_locale]
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -423,7 +462,6 @@ export default function LibraryView({
       setSavedCourses(listSavedCourses(profile.id, profile.active_target_lang));
       setActivity(getActivityStats(profile.id, profile.active_target_lang));
       setSelectedAccent(activeLang.voices[0]?.label || "");
-      setContinuePage(0);
       setLoading(false);
     } else {
       setLoading(true);
@@ -463,7 +501,6 @@ export default function LibraryView({
         }
         setActivity(getActivityStats(profile.id, profile.active_target_lang));
         setSelectedAccent(activeLang.voices[0]?.label || "");
-        setContinuePage(0);
         setLoading(false);
         if (latestVocab) {
           writeLibrarySnapshot(profile.id, profile.active_target_lang, lessonRows, latestVocab);
@@ -554,7 +591,6 @@ export default function LibraryView({
   useEffect(() => {
     const refreshOpened = () => {
       setLastOpenedMap(getLastOpenedMap(profile.id));
-      setContinuePage(0);
     };
     refreshOpened();
     if (typeof window === "undefined") return;
@@ -963,31 +999,9 @@ export default function LibraryView({
     return list;
   }, [allCourses]);
 
-  // Cross-shelf deduplication sets computed in homepage shelf order so scrolling reveals fresh courses
+  // Cross-shelf deduplication sets computed in homepage shelf order: Imported -> Graded -> MiniStories
   const shelfExclusionSets = useMemo(() => {
-    const forYouKeys = new Set<string>();
-    const topSources = [...circleCourses, ...filteredSavedCourses, ...getGradedCoursesForLang(activeLang.code)];
-    let added = 0;
-    for (const c of topSources) {
-      if (added >= 5) break;
-      const key = getCourseDedupeKey(c.title);
-      if (!key || forYouKeys.has(key)) continue;
-      forYouKeys.add(key);
-      added++;
-    }
-
-    const gradedKeys = new Set<string>(forYouKeys);
-    let gradedAdded = 0;
-    for (const c of topSources) {
-      if (gradedAdded >= 10) break;
-      if (!isReadableBookCourse(c)) continue;
-      const key = getCourseDedupeKey(c.title);
-      if (!key || gradedKeys.has(key)) continue;
-      gradedKeys.add(key);
-      gradedAdded++;
-    }
-
-    const importedKeys = new Set<string>(gradedKeys);
+    const importedKeys = new Set<string>();
     let impAdded = 0;
     for (const c of filteredSavedCourses) {
       if (impAdded >= 10) break;
@@ -997,12 +1011,21 @@ export default function LibraryView({
       impAdded++;
     }
 
-    const guidedKeys = new Set<string>(importedKeys);
+    const gradedKeys = new Set<string>(importedKeys);
+    const gradedSources = [...circleCourses, ...filteredSavedCourses, ...getGradedCoursesForLang(activeLang.code)];
+    let gradedAdded = 0;
+    for (const c of gradedSources) {
+      if (gradedAdded >= 10) break;
+      if (!isReadableBookCourse(c)) continue;
+      const key = getCourseDedupeKey(c.title);
+      if (!key || gradedKeys.has(key)) continue;
+      gradedKeys.add(key);
+      gradedAdded++;
+    }
+
     return {
-      forGraded: forYouKeys,
-      forImported: gradedKeys,
-      forGuided: importedKeys,
-      forMiniStories: guidedKeys,
+      forGraded: importedKeys,
+      forMiniStories: gradedKeys,
     };
   }, [circleCourses, filteredSavedCourses, activeLang.code]);
 
@@ -1125,14 +1148,15 @@ export default function LibraryView({
     return hasOpened ? openedFirst : filteredLessons;
   }, [lessons, searchQuery, lastOpenedMap, filteredLessons]);
 
-  const featuredLesson = continueLessons[0];
-  const secondaryAll = continueLessons.slice(1);
-  const CONTINUE_PAGE_SIZE = 8;
-  const secondarySlice = secondaryAll.slice(
-    continuePage * CONTINUE_PAGE_SIZE,
-    continuePage * CONTINUE_PAGE_SIZE + CONTINUE_PAGE_SIZE
-  );
-  const maxContinuePage = Math.max(0, Math.ceil(secondaryAll.length / CONTINUE_PAGE_SIZE) - 1);
+  function handleContinueSeeAll(tab: ContinueTabId) {
+    if (tab === "imported") {
+      setSourceChip("imported");
+    } else if (tab === "courses") {
+      setSourceChip("courses");
+    } else {
+      setSourceChip("imported");
+    }
+  }
 
   return (
     <div dir={isRtlUI ? "rtl" : "ltr"} className={`min-h-screen flex transition-colors ${theme.pageBg}`}>
@@ -1273,121 +1297,27 @@ export default function LibraryView({
                 />
               )}
 
-              {/* TOP HERO BAND: Pale-Mint Continue Studying Card (8 cols) + Today 1+2 (4 cols) */}
+              {/* 1. HERO: LingQ 3-Tab Continue Studying (8 cols) + Today 1+2 Check-in (4 cols) */}
               {sourceChip === "all" && (
                 <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-                  {/* Left 8 cols: Bright Mint-Gradient Continue Reading Hero */}
                   <div className="lg:col-span-8">
-                    {loading ? (
-                      <div className="h-full min-h-[210px] rounded-2xl border border-slate-200/80 bg-slate-50/60 flex items-center justify-center text-sm text-slate-400">
-                        {t.loadingLabel}
-                      </div>
-                    ) : !featuredLesson ? (
-                      <div className="h-full rounded-2xl border border-dashed border-emerald-200 bg-gradient-to-br from-[#ECFDF5] via-[#F4FDF9] to-white p-8 flex flex-col justify-center items-center text-center space-y-3">
-                        <p className="text-sm font-medium text-slate-700">{t.noLessonsYet}</p>
-                        <div className="flex items-center justify-center gap-2.5">
-                          <button
-                            type="button"
-                            onClick={handleLoadSample}
-                            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold cursor-pointer shadow-xs transition"
-                          >
-                            {t.loadSample}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setImportModal({ open: true, mode: "wizard" })}
-                            className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold cursor-pointer transition"
-                          >
-                            + {t.importLesson}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      (() => {
-                        const m = lessonMetrics[featuredLesson.id];
-                        const cover = getEditorialCover(featuredLesson.id + featuredLesson.title);
-                        const meta = resolveLessonMeta(featuredLesson);
-                        const knownPct = m ? Math.max(0, 100 - m.unknownTotalPct) : 95;
-                        return (
-                          <Link
-                            href={`/lessons/${featuredLesson.id}`}
-                            className={`group relative h-full flex flex-col sm:flex-row items-center justify-between gap-6 rounded-2xl p-5 sm:p-6 transition overflow-hidden ${theme.heroCard}`}
-                          >
-                            <div className="flex-1 min-w-0 flex flex-col justify-between gap-4 w-full">
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className={`text-[11px] font-bold uppercase tracking-[0.12em] ${theme.accentText}`}>
-                                    {t.continueStudying}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleDelete(e, featuredLesson.id)}
-                                    title={t.delete}
-                                    className="p-1.5 rounded-lg opacity-40 hover:opacity-100 hover:text-red-500 hover:bg-red-500/10 transition cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-
-                                <h1 className={`text-[22px] sm:text-[25px] font-bold transition leading-tight tracking-tight line-clamp-2 ${theme.headingText} ${theme.hoverAccentText}`}>
-                                  {featuredLesson.title}
-                                </h1>
-
-                                <p className={`text-xs line-clamp-1 ${theme.mutedText}`}>
-                                  {meta.shortLevel || cover.tag} · {featuredLesson.word_count} {t.wordsUnit} · {estimateDuration(featuredLesson.word_count)}
-                                </p>
-                              </div>
-
-                              {/* Known progress bar + themed pill */}
-                              <div className="space-y-2">
-                                <div className="flex items-center justify-between gap-2 text-xs">
-                                  <span className={`font-semibold tabular-nums ${theme.bodyText}`}>
-                                    {m
-                                      ? `${m.newCount} ${isZh ? "生词" : "new words"} · ${m.learningCount} ${isZh ? "学习中" : "learning"}`
-                                      : activeLang.nativeName}
-                                  </span>
-                                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[11px] tabular-nums ${theme.knownBadge}`}>
-                                    {knownPct}% {isZh ? "已知" : "Known"}
-                                  </span>
-                                </div>
-                                <div className={`h-2 w-full rounded-full overflow-hidden ${theme.barTrack}`}>
-                                  <div
-                                    className={`h-full rounded-full transition-all duration-500 ${theme.barFill}`}
-                                    style={{ width: `${Math.max(8, knownPct)}%` }}
-                                  />
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-3 pt-0.5">
-                                <span className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold transition ${theme.primaryBtn}`}>
-                                  {t.resumeReading}
-                                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition" />
-                                </span>
-                                {secondaryAll.length > 0 && (
-                                  <span className={`text-xs hidden sm:inline ${theme.mutedText}`}>
-                                    {isZh
-                                      ? `还有 ${secondaryAll.length} 篇最近阅读`
-                                      : `+${secondaryAll.length} recent`}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Right: Tilted modern book cover */}
-                            <div className="w-[110px] sm:w-[132px] shrink-0 self-center">
-                              <BookCover
-                                src={meta.coverImage}
-                                title={featuredLesson.title}
-                                author={activeLang.nativeName}
-                                shortLevel={meta.shortLevel || cover.tag}
-                                seed={`featured-${featuredLesson.id}-${featuredLesson.title}`}
-                                className="aspect-[2/3] w-full rounded-xl shadow-[0_16px_34px_rgba(15,23,42,0.18)] rotate-[2deg] group-hover:rotate-0 group-hover:-translate-y-1 transition duration-300"
-                              />
-                            </div>
-                          </Link>
-                        );
-                      })()
-                    )}
+                    <ContinueStudyingHero
+                      activeLang={activeLang}
+                      lessons={continueLessons}
+                      savedCourses={filteredSavedCourses}
+                      allCourses={allCourses}
+                      lessonMetrics={lessonMetrics}
+                      vocabMap={vocabMap}
+                      lastOpenedMap={lastOpenedMap}
+                      dismissedKeys={dismissedContinueKeys}
+                      onDismissKey={handleDismissContinueKey}
+                      loading={loading}
+                      t={t}
+                      isZh={isZh}
+                      onSeeAll={handleContinueSeeAll}
+                      onLoadSample={handleLoadSample}
+                      onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
+                    />
                   </div>
 
                   {/* Right 4 cols: Today 1+2 Goal Card */}
@@ -1487,42 +1417,37 @@ export default function LibraryView({
                 </section>
               )}
 
-              {/* 2. Recommended Series for You (Right under Hero + Today 1+2) */}
-              {sourceChip === "all" && (
-                <ForYouShelf
-                  lessons={filteredLessons}
-                  savedCourses={filteredSavedCourses}
-                  circleCourses={circleCourses}
-                  metrics={lessonMetrics}
-                  vocabMap={vocabMap}
-                  activeLang={activeLang}
-                  t={t}
-                  uiLocale={effectiveUiLocale}
-                  levelRange={levelRange}
-                  difficultyZone={difficultyZone}
-                  customRange={customRange}
-                  onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
-                  onChangeCustomRange={(range) => persistFilters({ customRange: range })}
-                  onSeeAll={() => setSourceChip("foryou")}
-                />
-              )}
-
+              {/* Default Home: Strictly 6 non-overlapping sections (Hero above + 5 shelves below) */}
               {sourceChip === "all" ? (
                 <div className="space-y-10">
-                  {orderedShelfIds
-                    .filter(
-                      (id) =>
-                        pinnedShelves.includes(id) ||
-                        id === "graded" ||
-                        id === "imported" ||
-                        id === "guided" ||
-                        id === "ministories" ||
-                        id === "podcasts" ||
-                        id === "youtube"
-                    )
-                    .map((shelfId) => {
-                      let node: React.ReactNode = null;
-                      if (shelfId === "graded") {
+                  {orderedShelfIds.map((shelfId) => {
+                    let node: React.ReactNode = null;
+                    if (shelfId === "imported") {
+                      node = (
+                        <ImportedShelf
+                          key={`imported-${activeLang.code}`}
+                          activeLang={activeLang}
+                          lessons={filteredLessons}
+                          savedCourses={filteredSavedCourses}
+                          metrics={lessonMetrics}
+                          vocabMap={vocabMap}
+                          t={t}
+                          isZh={isZh}
+                          syncing={loading}
+                          cachedSummary={importedSummary}
+                          onSeeAll={() => setSourceChip("imported")}
+                          onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
+                          onDeleteLesson={handleDelete}
+                          onDeleteCourse={handleDeleteCourse}
+                          onShareCourseToCircle={handleShareCourseToCircle}
+                          onShareAllToCircle={handleShareAllCoursesToCircle}
+                          onRemoveFromContinue={handleDismissContinueKey}
+                          sharingCourseSlug={sharingCourseSlug}
+                          bulkSharing={bulkSharingCircle}
+                          sharedCourseTitles={sharedCircleTitles}
+                        />
+                      );
+                    } else if (shelfId === "graded") {
                       node = (
                         <GradedReadingShelf
                           key={`graded-${activeLang.code}`}
@@ -1536,58 +1461,7 @@ export default function LibraryView({
                           levelRange={levelRange}
                           excludeKeys={shelfExclusionSets.forGraded}
                           onSeeAll={() => setSourceChip("courses")}
-                        />
-                      );
-                    } else if (shelfId === "imported") {
-                      node = (
-                        <ImportedShelf
-                          key={`imported-${activeLang.code}`}
-                          activeLang={activeLang}
-                          lessons={filteredLessons}
-                          savedCourses={filteredSavedCourses}
-                          metrics={lessonMetrics}
-                          vocabMap={vocabMap}
-                          t={t}
-                          isZh={isZh}
-                          syncing={loading}
-                          cachedSummary={importedSummary}
-                          excludeKeys={shelfExclusionSets.forImported}
-                          onSeeAll={() => setSourceChip("imported")}
-                          onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
-                          onDeleteLesson={handleDelete}
-                          onDeleteCourse={handleDeleteCourse}
-                          onShareCourseToCircle={handleShareCourseToCircle}
-                          onShareAllToCircle={handleShareAllCoursesToCircle}
-                          sharingCourseSlug={sharingCourseSlug}
-                          bulkSharing={bulkSharingCircle}
-                          sharedCourseTitles={sharedCircleTitles}
-                        />
-                      );
-                    } else if (shelfId === "guided") {
-                      node = (
-                        <GuidedCoursesShelf
-                          key={`guided-${activeLang.code}`}
-                          activeLang={activeLang}
-                          circleCourses={circleCourses}
-                          vocabMap={vocabMap}
-                          t={t}
-                          levelRange={levelRange}
-                          excludeKeys={shelfExclusionSets.forGuided}
-                          onSeeAll={() => setSourceChip("courses")}
-                        />
-                      );
-                    } else if (shelfId === "podcasts") {
-                      node = (
-                        <PodcastsShelf
-                          key={`pod-${activeLang.code}`}
-                          userId={profile.id}
-                          activeLang={activeLang}
-                          vocabMap={vocabMap}
-                          coursePodcasts={coursePodcasts}
-                          t={t}
-                          isZh={isZh}
-                          levelRange={levelRange}
-                          onSeeAll={() => setSourceChip("podcasts")}
+                          onRemoveFromContinue={handleDismissContinueKey}
                         />
                       );
                     } else if (shelfId === "ministories") {
@@ -1603,19 +1477,22 @@ export default function LibraryView({
                           excludeKeys={shelfExclusionSets.forMiniStories}
                           onSelectAccent={setSelectedAccent}
                           onSeeAll={() => setSourceChip("courses")}
+                          onRemoveFromContinue={handleDismissContinueKey}
                         />
                       );
-                    } else if (shelfId === "live") {
+                    } else if (shelfId === "podcasts") {
                       node = (
-                        <LiveFeedsShelf
-                          key={`live-${activeLang.code}`}
+                        <PodcastsShelf
+                          key={`pod-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
                           vocabMap={vocabMap}
+                          coursePodcasts={coursePodcasts}
                           t={t}
                           isZh={isZh}
                           levelRange={levelRange}
-                          onSeeAll={() => setSourceChip("live")}
+                          onSeeAll={() => setSourceChip("podcasts")}
+                          onRemoveFromContinue={handleDismissContinueKey}
                         />
                       );
                     } else if (shelfId === "youtube") {
@@ -1629,9 +1506,10 @@ export default function LibraryView({
                           isZh={isZh}
                           levelRange={levelRange}
                           onSeeAll={() => setSourceChip("youtube")}
+                          onRemoveFromContinue={handleDismissContinueKey}
                         />
                       );
-                    } else if (shelfId === "books" && preferredTopics.has("books")) {
+                    } else if (shelfId === "books") {
                       node = (
                         <BooksCatalogShelf
                           key={`books-${activeLang.code}`}
@@ -1640,6 +1518,8 @@ export default function LibraryView({
                           vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
+                          onSeeAll={() => setSourceChip("books")}
+                          onRemoveFromContinue={handleDismissContinueKey}
                           onCourseImported={(course) =>
                             setSavedCourses((prev) => [
                               course,
@@ -1648,77 +1528,10 @@ export default function LibraryView({
                           }
                         />
                       );
-                    } else if (shelfId === "news" && preferredTopics.has("news")) {
-                      node = (
-                        <TopicsFeedShelf
-                          key={`topic-news-${activeLang.code}`}
-                          userId={profile.id}
-                          activeLang={activeLang}
-                          vocabMap={vocabMap}
-                          t={t}
-                          levelRange={levelRange}
-                          initialCategory="news"
-                          title={t.newsTitle}
-                          onSeeAll={() => setSourceChip("news")}
-                        />
-                      );
-                    } else if (shelfId === "food" && preferredTopics.has("food")) {
-                      node = (
-                        <TopicsFeedShelf
-                          key={`topic-food-${activeLang.code}`}
-                          userId={profile.id}
-                          activeLang={activeLang}
-                          vocabMap={vocabMap}
-                          t={t}
-                          levelRange={levelRange}
-                          initialCategory="food"
-                          title={t.foodTitle}
-                          onSeeAll={() => setSourceChip("food")}
-                        />
-                      );
-                    } else if (shelfId === "culture" && preferredTopics.has("culture")) {
-                      node = (
-                        <TopicsFeedShelf
-                          key={`topic-culture-${activeLang.code}`}
-                          userId={profile.id}
-                          activeLang={activeLang}
-                          vocabMap={vocabMap}
-                          t={t}
-                          levelRange={levelRange}
-                          initialCategory="culture"
-                          title={t.cultureTitle}
-                          onSeeAll={() => setSourceChip("culture")}
-                        />
-                      );
-                    } else if (shelfId === "blogs" && preferredTopics.has("travel")) {
-                      node = (
-                        <TopicsFeedShelf
-                          key={`topic-blogs-${activeLang.code}`}
-                          userId={profile.id}
-                          activeLang={activeLang}
-                          vocabMap={vocabMap}
-                          t={t}
-                          levelRange={levelRange}
-                          initialCategory="blogs"
-                          title={t.blogsTitle}
-                          onSeeAll={() => setSourceChip("blogs")}
-                        />
-                      );
-                    } else if (shelfId === "wikipedia") {
-                      node = (
-                        <WikiArticlesShelf
-                          key={`wiki-${activeLang.code}`}
-                          userId={profile.id}
-                          activeLang={activeLang}
-                          vocabMap={vocabMap}
-                          t={t}
-                          levelRange={levelRange}
-                        />
-                      );
                     }
                     if (!node) return null;
                     return (
-                      <div key={`wrap-${shelfId}-${activeLang.code}`} className="pt-5 border-t border-stone-200/70 first:pt-0 first:border-t-0">
+                      <div key={`wrap-${shelfId}-${activeLang.code}`} className={`pt-5 border-t ${theme.divider} first:pt-0 first:border-t-0`}>
                         <PinShelfWrapper
                           shelfId={shelfId}
                           pinnedIndex={pinnedShelves.indexOf(shelfId)}
@@ -1732,15 +1545,6 @@ export default function LibraryView({
                       </div>
                     );
                   })}
-                  <CatalogBrowseShelves
-                    activeLang={activeLang}
-                    circleCourses={circleCourses}
-                    savedCourses={filteredSavedCourses}
-                    levelRange={levelRange}
-                    searchQuery={searchQuery}
-                    isZh={isZh}
-                    t={t}
-                  />
                 </div>
               ) : (
                 <>

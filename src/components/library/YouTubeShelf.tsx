@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ExternalLink, Loader2, Play, RefreshCw } from "lucide-react";
+import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import type { YouTubeFeedItem } from "@/app/api/catalog/youtube-feeds/route";
 import { UIStrings } from "@/lib/i18n";
@@ -25,6 +26,7 @@ interface YouTubeShelfProps {
   levelRange?: LevelRange;
   expanded?: boolean;
   onSeeAll?: () => void;
+  onRemoveFromContinue?: (key: string) => void;
 }
 
 export function YouTubeShelf({
@@ -37,9 +39,11 @@ export function YouTubeShelf({
   levelRange = [0, 5],
   expanded = false,
   onSeeAll,
+  onRemoveFromContinue,
 }: YouTubeShelfProps) {
   const { theme } = useUiTheme();
   const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
+  const isZhLocale = resolvedLocale.startsWith("zh");
   const s = getShelfStrings(resolvedLocale);
   const router = useRouter();
   const shortLang =
@@ -219,53 +223,75 @@ export function YouTubeShelf({
           {shown.map((video) => {
             const isImporting = importingId === video.videoId;
             const st = computeQuickUnknownStats(video.title, vocabMap, activeLang.bcp47, 6);
+            const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
             return (
-              <button
+              <div
                 key={video.videoId}
-                type="button"
-                disabled={importingId !== null}
-                onClick={() => handleImportVideo(video)}
-                className="group text-left flex flex-col cursor-pointer disabled:opacity-60"
+                className="group text-left flex flex-col relative"
               >
-                <div
-                  className={`relative aspect-[16/9] w-full bg-slate-900 rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
-                    theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
-                  }`}
+                <button
+                  type="button"
+                  disabled={importingId !== null}
+                  onClick={() => handleImportVideo(video)}
+                  className="text-left block cursor-pointer disabled:opacity-60"
                 >
-                  <img
-                    src={video.thumbnailUrl}
-                    alt={video.title}
-                    className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
-                    loading="lazy"
-                  />
-                  <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="w-10 h-10 rounded-full bg-slate-900/65 backdrop-blur-xs group-hover:scale-105 text-white flex items-center justify-center transition shadow-md">
-                      <Play className="w-4 h-4 fill-white ml-0.5" />
-                    </span>
-                  </span>
-
-                  {isImporting && (
-                    <div className="absolute inset-0 z-20 bg-slate-900/80 flex flex-col items-center justify-center gap-1.5 text-white text-xs font-medium px-2 text-center">
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>{s.ytFetchingCaptions}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-2.5 space-y-1">
-                  <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                    {video.title}
-                  </h3>
-                  <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                    <span className="truncate">{video.channelName}</span>
-                    {st && (
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
-                        {Math.max(0, 100 - st.unknownTotalPct)}% known
+                  <div
+                    className={`relative aspect-[16/9] w-full bg-slate-900 rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
+                      theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
+                    }`}
+                  >
+                    <img
+                      src={video.thumbnailUrl}
+                      alt={video.title}
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
+                      loading="lazy"
+                    />
+                    <span className="absolute inset-0 flex items-center justify-center">
+                      <span className="w-10 h-10 rounded-full bg-slate-900/65 backdrop-blur-xs group-hover:scale-105 text-white flex items-center justify-center transition shadow-md">
+                        <Play className="w-4 h-4 fill-white ml-0.5" />
                       </span>
+                    </span>
+
+                    {isImporting && (
+                      <div className="absolute inset-0 z-20 bg-slate-900/80 flex flex-col items-center justify-center gap-1.5 text-white text-xs font-medium px-2 text-center">
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                        <span>{s.ytFetchingCaptions}</span>
+                      </div>
                     )}
                   </div>
+                </button>
+
+                <div className="mt-3 space-y-1">
+                  <button
+                    type="button"
+                    disabled={importingId !== null}
+                    onClick={() => handleImportVideo(video)}
+                    className={`block w-full text-left font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
+                  >
+                    {video.title}
+                  </button>
+                  <p className={`text-[12px] h-[18px] leading-[18px] ${theme.mutedText} truncate`}>
+                    {video.channelName}
+                  </p>
+                  <div className="h-[24px] flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 truncate">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                        {video.shortLevel || "Int 1"}
+                      </span>
+                      <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                        {knownPct !== null ? `${knownPct}% ${isZhLocale ? "已知" : "known"}` : "YouTube"}
+                      </span>
+                    </div>
+                    <CardOverflowMenu
+                      onOpenDetail={() => handleImportVideo(video)}
+                      shareUrl={video.videoUrl}
+                      shareTitle={video.title}
+                      onRemoveFromContinue={() => onRemoveFromContinue?.(`yt:${video.videoId}`)}
+                      isZh={isZhLocale}
+                    />
+                  </div>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

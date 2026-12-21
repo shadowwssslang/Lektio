@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Layers, Loader2, Search, X } from "lucide-react";
+import { ArrowRight, Check, Layers, Loader2, Search, X } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
+import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import {
@@ -39,6 +40,8 @@ interface BooksCatalogShelfProps {
   uiLocale?: UILocale;
   levelRange?: LevelRange;
   expanded?: boolean;
+  onSeeAll?: () => void;
+  onRemoveFromContinue?: (key: string) => void;
   onCourseImported?: (course: CourseRecord) => void;
 }
 
@@ -63,6 +66,8 @@ export function BooksCatalogShelf({
   uiLocale,
   levelRange = [0, 5],
   expanded = false,
+  onSeeAll,
+  onRemoveFromContinue,
   onCourseImported,
 }: BooksCatalogShelfProps) {
   const { theme } = useUiTheme();
@@ -276,7 +281,7 @@ export function BooksCatalogShelf({
     return buildSeriesStacks(items);
   }, [books, vocabMap, activeLang.bcp47, activeLang.code]);
 
-  const displayedGroups = expanded ? seriesGroups : seriesGroups.slice(0, 10);
+  const displayedGroups = expanded ? seriesGroups : seriesGroups.slice(0, 5);
   const activeSeriesGroup = selectedSeriesKey
     ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
     : null;
@@ -294,22 +299,34 @@ export function BooksCatalogShelf({
           </p>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSubmittedQuery(query.trim());
-          }}
-          className="relative w-full sm:w-64"
-        >
-          <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${theme.mutedText}`} />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t.searchMoreBooks}
-            className={`w-full h-9 pl-8 pr-3 rounded-full text-xs focus:outline-none transition ${theme.inputBg}`}
-          />
-        </form>
+        <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSubmittedQuery(query.trim());
+            }}
+            className="relative w-full sm:w-60"
+          >
+            <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${theme.mutedText}`} />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.searchMoreBooks}
+              className={`w-full h-9 pl-8 pr-3 rounded-full text-xs focus:outline-none transition ${theme.inputBg}`}
+            />
+          </form>
+          {onSeeAll && !expanded && (
+            <button
+              type="button"
+              onClick={onSeeAll}
+              className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.accentText}`}
+            >
+              {t.seeAll} ({seriesGroups.length})
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Genre / 70,000+ Gutenberg Explorer Strip */}
@@ -388,39 +405,64 @@ export function BooksCatalogShelf({
               if (group.isSeries) {
                 const isSelected = selectedSeriesKey === group.key;
                 return (
-                  <button
+                  <div
                     key={`series-${group.key}`}
-                    type="button"
-                    onClick={() =>
-                      setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
-                    }
-                    className={`group text-left flex flex-col cursor-pointer rounded-2xl transition ${
+                    className={`group text-left flex flex-col relative rounded-2xl transition ${
                       isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
                     }`}
                   >
-                    <SeriesCoverStack
-                      variant="shelf"
-                      items={group.items.map((it) => ({
-                        id: it.id,
-                        src: it.coverImage,
-                        title: it.title,
-                        author: it.author,
-                        shortLevel: it.shortLevel,
-                        seed: `book-series-${it.id}-${it.title}`,
-                      }))}
-                    />
-                    <div className="mt-2.5 space-y-1">
-                      <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
+                      }
+                      className="text-left flex flex-col cursor-pointer"
+                    >
+                      <SeriesCoverStack
+                        variant="shelf"
+                        items={group.items.map((it) => ({
+                          id: it.id,
+                          src: it.coverImage,
+                          title: it.title,
+                          author: it.author,
+                          shortLevel: it.shortLevel,
+                          seed: `book-series-${it.id}-${it.title}`,
+                        }))}
+                      />
+                    </button>
+                    <div className="mt-3 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
+                        }
+                        className={`block w-full text-left font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
+                      >
                         {group.seriesTitle}
-                      </h3>
-                      <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                        <span>
-                          {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
-                          {group.author ? ` · ${group.author}` : ""}
-                        </span>
+                      </button>
+                      <p className={`text-[12px] h-[18px] leading-[18px] ${theme.mutedText} truncate`}>
+                        {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
+                        {group.author ? ` · ${group.author}` : ""}
+                      </p>
+                      <div className="h-[24px] flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0 truncate">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                            {group.items[0]?.shortLevel || "Int 1"}
+                          </span>
+                          <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                            {group.items.length} {isZhLocale ? "册" : "vols"}
+                          </span>
+                        </div>
+                        <CardOverflowMenu
+                          onOpenDetail={() => setSelectedSeriesKey(group.key)}
+                          shareUrl={group.items[0]?.href}
+                          shareTitle={group.seriesTitle}
+                          onRemoveFromContinue={() => onRemoveFromContinue?.(`book:${group.key}`)}
+                          isZh={isZhLocale}
+                        />
                       </div>
                     </div>
-                  </button>
+                  </div>
                 );
               }
 
@@ -428,20 +470,30 @@ export function BooksCatalogShelf({
               const preloaded = getPreloadedBookById(book.id);
               const isImporting = importingId === book.id;
               const isReady = Boolean(preloaded) || savedSlugs.has(`gutenberg-${book.id}`);
-              const st = preloaded?.chapters
-                ? computeCourseQuickStats(preloaded.chapters, vocabMap, activeLang.bcp47)
+              const courseSlug = preloaded ? preloaded.slug : `gutenberg-${book.id}`;
+              const courseHref = `/courses/${courseSlug}?lang=${activeLang.code}`;
+              const totalWords = preloaded?.chapters
+                ? preloaded.chapters.reduce(
+                    (acc, ch) => acc + Math.max(1, ch.content.trim().split(/\s+/).length),
+                    0
+                  )
                 : null;
-              const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
+              const wordsLabel =
+                totalWords !== null
+                  ? totalWords >= 1000
+                    ? `${(totalWords / 1000).toFixed(1)}k ${t.wordsUnit}`
+                    : `${totalWords} ${t.wordsUnit}`
+                  : `${book.downloadCount.toLocaleString()} dl`;
               return (
                 <div
                   key={book.id}
-                  className="group flex flex-col"
+                  className="group flex flex-col text-left relative"
                 >
                   <button
                     type="button"
                     disabled={importingId !== null}
                     onClick={() => handleOpenBook(book, false)}
-                    className="text-left flex flex-col cursor-pointer disabled:opacity-60"
+                    className="text-left block cursor-pointer disabled:opacity-60"
                   >
                     <div className="relative w-full">
                       <SeriesCoverStack
@@ -469,52 +521,38 @@ export function BooksCatalogShelf({
                         </div>
                       )}
                     </div>
-
-                    <div className="mt-2.5 space-y-1">
-                      <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                        {book.title}
-                      </h3>
-                      <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                        <span className="truncate max-w-[110px]">{book.author}</span>
-                        <span className="opacity-40">·</span>
-                        <span>{preloaded ? `${preloaded.chapters.length} ch` : book.shortLevel}</span>
-                        {knownPct !== null && (
-                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
-                            {knownPct}% {isZhLocale ? "已知" : "known"}
-                          </span>
-                        )}
-                      </div>
-                    </div>
                   </button>
 
-                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                  <div className="mt-3 space-y-1">
                     <button
                       type="button"
                       disabled={importingId !== null}
                       onClick={() => handleOpenBook(book, false)}
-                      className={`font-semibold cursor-pointer transition ${theme.accentText}`}
+                      className={`block w-full text-left font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
                     >
-                      {t.readCh1} →
+                      {book.title}
                     </button>
-                    {isReady ? (
-                      <Link
-                        href={`/courses/${preloaded ? preloaded.slug : `gutenberg-${book.id}`}?lang=${activeLang.code}`}
-                        className={`inline-flex items-center gap-1 font-medium transition ${theme.mutedText} ${theme.hoverAccentText}`}
-                      >
-                        <Layers className="w-3 h-3" />
-                        {t.chaptersLabel}
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={importingId !== null}
-                        onClick={() => handleOpenBook(book, true)}
-                        className={`inline-flex items-center gap-1 font-medium cursor-pointer transition ${theme.mutedText} ${theme.hoverAccentText}`}
-                      >
-                        <Layers className="w-3 h-3" />
-                        {t.chaptersLabel}
-                      </button>
-                    )}
+                    <p className={`text-[12px] h-[18px] leading-[18px] ${theme.mutedText} truncate`}>
+                      {book.author || "Project Gutenberg"}
+                    </p>
+                    <div className="h-[24px] flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0 truncate">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                          {book.shortLevel}
+                        </span>
+                        <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                          {wordsLabel}
+                        </span>
+                      </div>
+                      <CardOverflowMenu
+                        detailHref={isReady ? courseHref : undefined}
+                        onOpenDetail={isReady ? undefined : () => handleOpenBook(book, true)}
+                        shareUrl={courseHref}
+                        shareTitle={book.title}
+                        onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${courseSlug}`)}
+                        isZh={isZhLocale}
+                      />
+                    </div>
                   </div>
                 </div>
               );

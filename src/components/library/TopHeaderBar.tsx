@@ -242,7 +242,7 @@ export function TopHeaderBar({
         )}
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
+      <div className="w-full sm:w-auto flex items-center gap-1 sm:gap-2 flex-wrap justify-between sm:justify-end min-w-0">
         {/* 5-Theme Palette Switcher */}
         <ThemeSwitcherPill isZh={isZhUi} />
 

@@ -8,32 +8,18 @@ import { UILocale } from "@/lib/types";
 export type ShelfId =
   | "imported"
   | "graded"
-  | "guided"
   | "ministories"
   | "podcasts"
   | "youtube"
-  | "blogs"
-  | "food"
-  | "culture"
-  | "live"
-  | "news"
-  | "books"
-  | "wikipedia";
+  | "books";
 
 export const DEFAULT_SHELF_ORDER: ShelfId[] = [
-  "graded",
   "imported",
-  "guided",
+  "graded",
   "ministories",
   "podcasts",
   "youtube",
-  "blogs",
-  "food",
-  "culture",
-  "live",
-  "news",
   "books",
-  "wikipedia",
 ];
 
 interface PinShelfWrapperProps {
