@@ -9,6 +9,7 @@ import {
   Copy,
   Image as ImageIcon,
   KeyRound,
+  Layers,
   Loader2,
   Lock,
   Plus,
@@ -19,8 +20,16 @@ import {
   X,
 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
+import { BookCover } from "@/components/library/BookCover";
+import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
+import {
+  buildSeriesStacks,
+  extractVolumeNumber,
+  type SeriesBookItem,
+} from "@/lib/seriesGrouping";
+import { useUiTheme } from "@/lib/uiTheme";
 import {
   CIRCLE_CATEGORIES,
   CircleCategoryId,
@@ -114,6 +123,7 @@ export function PrivateCircleShelf({
   onClose,
   onCircleStateChange,
 }: PrivateCircleShelfProps) {
+  const { theme } = useUiTheme();
   const s = getSettingsStrings(profile.ui_locale, isZh);
   const useZhLabels = profile.ui_locale.startsWith("zh");
   const [circles, setCircles] = useState<PrivateCircle[]>([]);
@@ -121,6 +131,7 @@ export function PrivateCircleShelf({
   const [courses, setCourses] = useState<CircleCourseRecord[]>([]);
   const [shelfExpanded, setShelfExpanded] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<CircleCategoryId | "all">("all");
+  const [openSeriesByCat, setOpenSeriesByCat] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
   const [schemaMissing, setSchemaMissing] = useState(false);
 
@@ -618,21 +629,99 @@ export function PrivateCircleShelf({
             </div>
           ) : (
             <div className="space-y-6">
-              {visibleGroups.map((group) => (
+              {visibleGroups.map((group) => {
+                const stackItems: (SeriesBookItem & { raw: CircleCourseRecord; stats: ReturnType<typeof computeCourseQuickStats> })[] =
+                  group.items.map((course, idx) => {
+                    const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
+                    const unknownPct = st ? st.unknownTotalPct : 10;
+                    return {
+                      id: course.id,
+                      href: `/courses/${course.slug}?lang=${activeLang.code}`,
+                      title: course.title,
+                      author: course.uploader_name || course.author,
+                      subtitle: `${course.chapters.length} ${t.chaptersUnit}`,
+                      coverImage: course.coverImageUrl ?? null,
+                      shortLevel: course.shortLevel,
+                      unknownTotalPct: unknownPct,
+                      knownPct: Math.max(0, 100 - unknownPct),
+                      score: group.items.length - idx,
+                      isCircle: true,
+                      tags: course.tags,
+                      volumeNum: extractVolumeNumber(course.title),
+                      raw: course,
+                      stats: st,
+                    };
+                  });
+                const seriesStacks = buildSeriesStacks(stackItems);
+                const activeSeriesKey = openSeriesByCat[group.id] ?? null;
+                const activeSeriesGroup = activeSeriesKey
+                  ? seriesStacks.find((ss) => ss.key === activeSeriesKey) ?? null
+                  : null;
+
+                return (
                 <div key={group.id} className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-stone-800 flex items-center gap-2">
+                    <h3 className={`text-sm font-bold flex items-center gap-2 ${theme.headingText}`}>
                       <span className="w-2 h-2 rounded-full bg-emerald-600" />
                       <span>{useZhLabels ? group.labelZh : group.label}</span>
-                      <span className="text-[11px] font-medium text-stone-400 tabular-nums">
-                        ({group.items.length})
+                      <span className={`text-[11px] font-medium tabular-nums ${theme.mutedText}`}>
+                        ({seriesStacks.length})
                       </span>
                     </h3>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-                    {group.items.map((course) => {
+                    {seriesStacks.map((ss) => {
+                      if (ss.isSeries) {
+                        const isSelected = activeSeriesKey === ss.key;
+                        return (
+                          <button
+                            key={`circle-series-${group.id}-${ss.key}`}
+                            type="button"
+                            onClick={() =>
+                              setOpenSeriesByCat((prev) => ({
+                                ...prev,
+                                [group.id]: prev[group.id] === ss.key ? null : ss.key,
+                              }))
+                            }
+                            className={`group text-left rounded-2xl overflow-hidden transition flex flex-col p-2.5 cursor-pointer ${theme.card} ${
+                              isSelected ? "ring-2 ring-emerald-500/60" : ""
+                            }`}
+                          >
+                            <SeriesCoverStack
+                              variant="grid"
+                              items={ss.items.map((it) => ({
+                                id: it.id,
+                                src: it.coverImage,
+                                title: it.title,
+                                author: it.author,
+                                shortLevel: it.shortLevel,
+                                seed: `circle-series-${it.id}`,
+                              }))}
+                            />
+                            <div className="pt-2.5 flex-1 flex flex-col justify-between gap-2">
+                              <div>
+                                <h3 className={`font-semibold text-[13px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                                  {ss.seriesTitle}
+                                </h3>
+                                <p className={`text-[11px] truncate mt-0.5 ${theme.mutedText}`}>
+                                  {useZhLabels ? `${ss.items.length} 册系列` : `${ss.items.length} Books`}
+                                  {ss.author ? ` · ${ss.author}` : ""}
+                                </p>
+                              </div>
+                              <div className={`flex items-center justify-between gap-1 pt-1.5 border-t ${theme.divider}`}>
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                                  {ss.avgKnownPct}% {useZhLabels ? "已知" : "known"}
+                                </span>
+                                <ArrowRight className={`w-3.5 h-3.5 shrink-0 ${theme.accentText}`} />
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      }
+
+                      const course = ss.items[0].raw;
+                      const st = ss.items[0].stats;
                       const cover = getEditorialCover(`circle-book-${course.slug}`);
-                      const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
                       const canManage =
                         course.uploader_id === profile.id || activeCircle.myRole === "owner";
 
@@ -640,7 +729,7 @@ export function PrivateCircleShelf({
                         <Link
                           key={course.id}
                           href={`/courses/${course.slug}?lang=${activeLang.code}`}
-                          className="group bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-emerald-300 hover:shadow-md transition flex flex-col"
+                          className={`group rounded-2xl overflow-hidden transition flex flex-col ${theme.card}`}
                         >
                           {/* Modern 3:4 Book Cover Presentation */}
                           <div
@@ -697,28 +786,88 @@ export function PrivateCircleShelf({
 
                           <div className="p-3 flex-1 flex flex-col justify-between gap-2">
                             <div>
-                              <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                              <h3 className={`font-semibold text-[13px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
                                 {course.title}
                               </h3>
-                              <p className="text-[11px] text-stone-400 truncate mt-0.5">
+                              <p className={`text-[11px] truncate mt-0.5 ${theme.mutedText}`}>
                                 {course.uploader_name || course.author}
                               </p>
                             </div>
-                            <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-stone-100">
+                            <div className={`flex items-center justify-between gap-1 pt-1.5 border-t ${theme.divider}`}>
                               {st ? (
                                 <VocabRateBadge stats={st} uiLocale={profile.ui_locale} />
                               ) : (
-                                <span className="text-[11px] text-stone-400">{course.shortLevel}</span>
+                                <span className={`text-[11px] ${theme.mutedText}`}>{course.shortLevel}</span>
                               )}
-                              <ArrowRight className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                              <ArrowRight className={`w-3.5 h-3.5 shrink-0 ${theme.accentText}`} />
                             </div>
                           </div>
                         </Link>
                       );
                     })}
                   </div>
+
+                  {activeSeriesGroup && (
+                    <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
+                            <Layers className="w-4 h-4" />
+                          </span>
+                          <div>
+                            <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
+                              {activeSeriesGroup.seriesTitle}
+                            </h3>
+                            <p className={`text-xs ${theme.mutedText}`}>
+                              {useZhLabels
+                                ? `共 ${activeSeriesGroup.items.length} 册 · 按阅读顺序排列，点击直接开读`
+                                : `${activeSeriesGroup.items.length} books in reading order`}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenSeriesByCat((prev) => ({ ...prev, [group.id]: null }))
+                          }
+                          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
+                          aria-label="Close series drawer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
+                        {activeSeriesGroup.items.map((it, idx) => (
+                          <Link
+                            key={it.id}
+                            href={it.href}
+                            className="group flex flex-col text-left"
+                          >
+                            <div className="relative">
+                              <BookCover
+                                src={it.coverImage}
+                                title={it.title}
+                                author={it.author}
+                                shortLevel={it.shortLevel}
+                                seed={`circle-vol-${it.id}`}
+                                compact
+                                className="aspect-[2/3] w-full rounded-xl shadow-[0_6px_16px_rgba(15,23,42,0.12)] group-hover:-translate-y-1 transition duration-300"
+                              />
+                              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
+                                #{String(idx + 1).padStart(2, "0")}
+                              </span>
+                            </div>
+                            <div className={`mt-2 text-[12px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                              {it.title}
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

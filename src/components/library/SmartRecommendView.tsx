@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Headphones, Sparkles } from "lucide-react";
+import { Headphones, Layers, Sparkles, X } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
+import { BookCover } from "@/components/library/BookCover";
+import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { estimateDuration } from "@/components/library/LessonCards";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { CircleCourseRecord } from "@/lib/circles";
@@ -14,6 +16,11 @@ import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
 import { computeForYouScore } from "@/lib/recommendRanker";
+import {
+  buildSeriesStacks,
+  extractVolumeNumber,
+  type SeriesBookItem,
+} from "@/lib/seriesGrouping";
 import {
   getPreloadedArticlesForLang,
   getPreloadedTopicsForLang,
@@ -118,6 +125,7 @@ export function SmartRecommendView({
   const isZhLocale = resolvedLocale.startsWith("zh");
   const s = getShelfStrings(resolvedLocale);
   const [kindFilter, setKindFilter] = useState<SourceKind>("all");
+  const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
 
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
@@ -343,6 +351,32 @@ export function SmartRecommendView({
     (c) => c.unknownTotalPct >= minPct && c.unknownTotalPct <= maxPct
   ).length;
 
+  const seriesGroups = useMemo(() => {
+    const items: (SeriesBookItem & { raw: CandidateItem })[] = filteredAndRanked.map(
+      (item, idx) => ({
+        id: item.id,
+        href: item.courseHref || "#",
+        title: item.title,
+        author: item.subtitle,
+        subtitle: item.subtitle,
+        coverImage: item.coverUrl || null,
+        shortLevel: item.shortLevel,
+        unknownTotalPct: item.unknownTotalPct,
+        knownPct: Math.max(0, 100 - item.unknownTotalPct),
+        score: filteredAndRanked.length - idx,
+        isCircle: Boolean(item.isCircle),
+        tags: item.tags,
+        volumeNum: extractVolumeNumber(item.title),
+        raw: item,
+      })
+    );
+    return buildSeriesStacks(items);
+  }, [filteredAndRanked]);
+
+  const activeSeriesGroup = selectedSeriesKey
+    ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
+    : null;
+
   return (
     <section className="space-y-5">
       <div className="space-y-1.5">
@@ -444,9 +478,59 @@ export function SmartRecommendView({
         </div>
       </div>
 
-      {/* Ranked Cards Grid */}
+      {/* Ranked Cards Grid (Series-first Fanned Stacks) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {filteredAndRanked.slice(0, 24).map((item) => {
+        {seriesGroups.slice(0, 24).map((group) => {
+          if (group.isSeries) {
+            const isSelected = selectedSeriesKey === group.key;
+            return (
+              <button
+                key={`smart-series-${group.key}`}
+                type="button"
+                onClick={() =>
+                  setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
+                }
+                className={`group text-left rounded-2xl overflow-hidden hover:-translate-y-0.5 transition flex flex-col cursor-pointer ${theme.card} ${
+                  isSelected ? "ring-2 ring-emerald-500/60" : ""
+                }`}
+              >
+                <SeriesCoverStack
+                  variant="wide"
+                  items={group.items.map((it) => ({
+                    id: it.id,
+                    src: it.coverImage,
+                    title: it.title,
+                    author: it.author,
+                    shortLevel: it.shortLevel,
+                    seed: `smart-series-${it.id}`,
+                  }))}
+                />
+                <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                  <div>
+                    <h3 className={`font-semibold text-[14px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                      {group.seriesTitle}
+                    </h3>
+                    <p className={`text-[11px] ${theme.mutedText} mt-1 line-clamp-1`}>
+                      {isZhLocale
+                        ? `${group.items.length} 册系列`
+                        : `${group.items.length} Books`}
+                      {group.author ? ` · ${group.author}` : ""}
+                    </p>
+                  </div>
+                  <div className={`flex items-center justify-between gap-2 pt-2 border-t ${theme.divider} text-[11px] tabular-nums`}>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                      {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
+                    </span>
+                    <span className={`text-[11px] font-semibold ${theme.accentText}`}>
+                      {isZhLocale ? "展开分册" : "View volumes"}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            );
+          }
+
+          const item = group.items[0].raw;
           const cover = getEditorialCover(item.id + item.title);
           const isMatch = item.unknownTotalPct >= minPct && item.unknownTotalPct <= maxPct;
           return (
@@ -516,6 +600,69 @@ export function SmartRecommendView({
           );
         })}
       </div>
+
+      {activeSeriesGroup && (
+        <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
+                <Layers className="w-4 h-4" />
+              </span>
+              <div>
+                <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
+                  {activeSeriesGroup.seriesTitle}
+                </h3>
+                <p className={`text-xs ${theme.mutedText}`}>
+                  {isZhLocale
+                    ? `共 ${activeSeriesGroup.items.length} 册 · 按阅读顺序排列，点击直接开读`
+                    : `${activeSeriesGroup.items.length} books in reading order`}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedSeriesKey(null)}
+              className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
+              aria-label="Close series drawer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
+            {activeSeriesGroup.items.map((it, idx) => (
+              <button
+                key={it.id}
+                type="button"
+                onClick={() => handleOpenCandidate(it.raw)}
+                className="group flex flex-col text-left cursor-pointer"
+              >
+                <div className="relative">
+                  <BookCover
+                    src={it.coverImage}
+                    title={it.title}
+                    author={it.author}
+                    shortLevel={it.shortLevel}
+                    seed={`smart-vol-${it.id}`}
+                    compact
+                    className="aspect-[2/3] w-full rounded-xl shadow-[0_6px_16px_rgba(15,23,42,0.12)] group-hover:-translate-y-1 transition duration-300"
+                  />
+                  <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
+                    #{String(idx + 1).padStart(2, "0")}
+                  </span>
+                </div>
+                <div className="mt-2 space-y-0.5">
+                  <div className={`text-[12px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                    {it.title}
+                  </div>
+                  <div className={`text-[10.5px] font-semibold ${theme.accentText} tabular-nums`}>
+                    {it.knownPct}% {isZhLocale ? "已知" : "known"}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

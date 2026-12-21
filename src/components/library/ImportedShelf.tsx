@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, FolderLock, Headphones, Layers, Loader2, Plus, Share2, Trash2 } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
+import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { estimateDuration, LessonMetric } from "@/components/library/LessonCards";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { resolveLessonMeta } from "@/lib/coverHelper";
@@ -669,21 +670,18 @@ export function ImportedShelf({
                   onClick={() => setOpenSeriesKey(group.key)}
                   className={`group text-left rounded-2xl p-3 hover:-translate-y-0.5 transition flex items-center gap-3.5 cursor-pointer ${theme.card}`}
                 >
-                  <div className="relative w-12 h-[68px] shrink-0">
-                    <div className={`absolute -top-1 -right-1 w-full h-full rounded-xl opacity-40 ${theme.subCard}`} />
-                    <BookCover
-                      src={group.coverImageUrl}
-                      title={group.title}
-                      author={first.author}
-                      shortLevel={group.shortLevel}
-                      seed={`my-series-${group.key}-${first.title}`}
-                      compact
-                      className="relative w-12 h-[68px] rounded-xl shadow-[0_6px_14px_rgba(12,10,9,0.12)]"
-                    />
-                    <span className={`absolute -bottom-1 -right-1 z-10 px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${theme.chipActive}`}>
-                      {group.courses.length}
-                    </span>
-                  </div>
+                  <SeriesCoverStack
+                    variant="compact"
+                    countBadge={group.courses.length}
+                    items={group.courses.map((c) => ({
+                      id: c.slug,
+                      src: c.coverImageUrl || group.coverImageUrl,
+                      title: c.title,
+                      author: c.author || first.author,
+                      shortLevel: c.shortLevel || group.shortLevel,
+                      seed: `my-series-${group.key}-${c.slug}`,
+                    }))}
+                  />
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5">
                       <Layers className={`w-3.5 h-3.5 shrink-0 ${theme.accentText}`} />
@@ -694,8 +692,8 @@ export function ImportedShelf({
                     <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] ${theme.mutedText} tabular-nums`}>
                       <span>
                         {isZhUi
-                          ? `${group.courses.length} 本合集 · ${group.totalChapters} ${t.chaptersUnit}`
-                          : `${group.courses.length} books · ${group.totalChapters} ${t.chaptersUnit}`}
+                          ? `${group.courses.length} 册系列 · ${group.totalChapters} ${t.chaptersUnit}`
+                          : `${group.courses.length} Books · ${group.totalChapters} ${t.chaptersUnit}`}
                       </span>
                       <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
                         {group.shortLevel}

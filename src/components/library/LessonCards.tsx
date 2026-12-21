@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Headphones, Layers, Play, Trash2, X } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
+import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { CircleCourseRecord } from "@/lib/circles";
 import { resolveLessonMeta } from "@/lib/coverHelper";
@@ -76,58 +77,18 @@ function FannedSeriesCover({
 }: {
   group: SeriesStackGroup<ForYouCardItem>;
 }) {
-  const books = group.items.slice(0, 4);
-  if (!group.isSeries || books.length < 2) {
-    const first = books[0];
-    return (
-      <div className="relative h-[168px] sm:h-[180px] w-full flex items-center justify-center">
-        <BookCover
-          src={first.coverImage}
-          title={first.title}
-          author={first.author}
-          shortLevel={first.shortLevel}
-          seed={`foryou-single-${first.id}`}
-          className="h-[164px] sm:h-[176px] aspect-[2/3] rounded-xl shadow-[0_12px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1.5 group-hover:shadow-[0_18px_36px_rgba(15,23,42,0.2)] transition duration-300"
-        />
-      </div>
-    );
-  }
-
-  // Fan geometry: front-left book is largest/sharpest, books behind peek out to the right
-  const fanConfigs = [
-    { left: "4%", top: "6px", rot: "-4deg", z: "z-30", scale: "scale-100" },
-    { left: "23%", top: "10px", rot: "1deg", z: "z-20", scale: "scale-[0.95]" },
-    { left: "41%", top: "14px", rot: "5deg", z: "z-10", scale: "scale-[0.90]" },
-    { left: "56%", top: "18px", rot: "9deg", z: "z-0", scale: "scale-[0.85]" },
-  ];
-
   return (
-    <div className="relative h-[168px] sm:h-[180px] w-full select-none">
-      {books.map((book, idx) => {
-        const cfg = fanConfigs[idx] ?? fanConfigs[3];
-        return (
-          <div
-            key={book.id}
-            style={{
-              left: cfg.left,
-              top: cfg.top,
-              transform: `rotate(${cfg.rot})`,
-            }}
-            className={`absolute ${cfg.z} ${cfg.scale} w-[96px] sm:w-[104px] aspect-[2/3] rounded-xl overflow-hidden shadow-[0_10px_24px_rgba(15,23,42,0.18)] ring-1 ring-black/10 transition duration-300 group-hover:-translate-y-1`}
-          >
-            <BookCover
-              src={book.coverImage}
-              title={book.title}
-              author={book.author}
-              shortLevel={book.shortLevel}
-              seed={`foryou-fan-${book.id}`}
-              compact
-              className="w-full h-full"
-            />
-          </div>
-        );
-      })}
-    </div>
+    <SeriesCoverStack
+      variant="shelf"
+      items={group.items.map((book) => ({
+        id: book.id,
+        src: book.coverImage,
+        title: book.title,
+        author: book.author,
+        shortLevel: book.shortLevel,
+        seed: group.isSeries ? `foryou-fan-${book.id}` : `foryou-single-${book.id}`,
+      }))}
+    />
   );
 }
 
@@ -635,6 +596,8 @@ export function MiniStoriesShelf({
   onSeeAll?: () => void;
 }) {
   const { theme } = useUiTheme();
+  const isZhLocale = resolveShelfLocale(uiLocaleFromStrings(t.chipAll)).startsWith("zh");
+  const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
   const courses = useMemo(() => {
     const graded = getGradedCoursesForLang(activeLang.code);
     const originals =
@@ -690,7 +653,36 @@ export function MiniStoriesShelf({
     });
   }, [activeLang.code, activeLang.bcp47, circleCourses, levelRange, vocabMap]);
 
-  const shown = courses.slice(0, 6);
+  const seriesGroups = useMemo(() => {
+    const items: (SeriesBookItem & { chaptersCount: number; knownPctOrNull: number | null })[] =
+      courses.map((course, idx) => {
+        const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
+        const knownPctOrNull = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
+        return {
+          id: `${course.slug}-${idx}`,
+          href: `/courses/${course.slug}?lang=${activeLang.code}`,
+          title: course.title,
+          author: course.author,
+          subtitle: `${course.shortLevel || "Beg 1"} · ${course.chapters.length} ch`,
+          coverImage: course.coverImageUrl ?? null,
+          shortLevel: course.shortLevel || "Beg 1",
+          unknownTotalPct: st ? st.unknownTotalPct : 10,
+          knownPct: knownPctOrNull ?? 90,
+          knownPctOrNull,
+          chaptersCount: course.chapters.length,
+          score: courses.length - idx,
+          isCircle: Boolean(course.isCircle),
+          tags: course.tags,
+          volumeNum: extractVolumeNumber(course.title),
+        };
+      });
+    return buildSeriesStacks(items);
+  }, [courses, vocabMap, activeLang.bcp47, activeLang.code]);
+
+  const shown = seriesGroups.slice(0, 6);
+  const activeSeriesGroup = selectedSeriesKey
+    ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
+    : null;
   if (shown.length === 0) return null;
 
   return (
@@ -705,7 +697,7 @@ export function MiniStoriesShelf({
             onClick={onSeeAll}
             className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer ${theme.accentText}`}
           >
-            {t.seeAll} ({courses.length})
+            {t.seeAll} ({seriesGroups.length})
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         ) : (
@@ -713,7 +705,7 @@ export function MiniStoriesShelf({
             href={`/courses/mini-stories?lang=${activeLang.code}`}
             className={`inline-flex items-center gap-1 text-xs font-semibold transition ${theme.accentText}`}
           >
-            {t.seeAll} ({courses.length})
+            {t.seeAll} ({seriesGroups.length})
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         )}
@@ -735,45 +727,98 @@ export function MiniStoriesShelf({
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
-        {shown.map((course, idx) => {
-          const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
-          const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
+        {shown.map((group) => {
+          const isSelected = selectedSeriesKey === group.key;
+          if (!group.isSeries) {
+            const first = group.items[0];
+            return (
+              <Link
+                key={group.key}
+                href={first.href}
+                className="group text-left flex flex-col cursor-pointer"
+              >
+                <SeriesCoverStack
+                  variant="grid"
+                  items={[
+                    {
+                      id: first.id,
+                      src: first.coverImage,
+                      title: first.title,
+                      author: first.author,
+                      shortLevel: first.shortLevel,
+                      seed: `mini-course-${activeLang.code}-${first.id}`,
+                    },
+                  ]}
+                />
+
+                <div className="mt-2.5 space-y-1">
+                  <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                    {first.title}
+                  </h3>
+                  <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
+                    <span>{first.shortLevel}</span>
+                    <span className="opacity-40">·</span>
+                    <span>{first.chaptersCount} ch</span>
+                    {first.knownPctOrNull !== null && (
+                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                        {first.knownPctOrNull}% {isZhLocale ? "已知" : "known"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </Link>
+            );
+          }
+
           return (
-            <Link
-              key={`${course.slug}-${idx}`}
-              href={`/courses/${course.slug}?lang=${activeLang.code}`}
-              className="group text-left flex flex-col cursor-pointer"
+            <button
+              key={group.key}
+              type="button"
+              onClick={() =>
+                setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
+              }
+              className={`group text-left flex flex-col cursor-pointer rounded-2xl transition ${
+                isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
+              }`}
             >
-              <BookCover
-                src={course.coverImageUrl}
-                title={course.title}
-                author={course.author}
-                shortLevel={course.shortLevel || "Beg 1"}
-                seed={`mini-course-${activeLang.code}-${idx}-${course.slug}`}
-                className={`aspect-[2/3] w-full rounded-2xl shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] group-hover:-translate-y-1 transition duration-300 ${
-                  theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
-                }`}
+              <SeriesCoverStack
+                variant="grid"
+                items={group.items.map((book) => ({
+                  id: book.id,
+                  src: book.coverImage,
+                  title: book.title,
+                  author: book.author,
+                  shortLevel: book.shortLevel,
+                  seed: `mini-fan-${activeLang.code}-${book.id}`,
+                }))}
               />
 
               <div className="mt-2.5 space-y-1">
                 <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                  {course.title}
+                  {group.seriesTitle}
                 </h3>
                 <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                  <span>{course.shortLevel || "Beg 1"}</span>
-                  <span className="opacity-40">·</span>
-                  <span>{course.chapters.length} ch</span>
-                  {knownPct !== null && (
-                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
-                      {knownPct}% known
-                    </span>
-                  )}
+                  <span>
+                    {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
+                    {group.author ? ` · ${group.author}` : ""}
+                  </span>
+                  <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                    {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
+                  </span>
                 </div>
               </div>
-            </Link>
+            </button>
           );
         })}
       </div>
+
+      {activeSeriesGroup && (
+        <SeriesDrawer
+          group={activeSeriesGroup}
+          isZhLocale={isZhLocale}
+          onClose={() => setSelectedSeriesKey(null)}
+        />
+      )}
     </section>
   );
 }
@@ -804,12 +849,13 @@ export function GuidedCoursesShelf({
   onSeeAll?: () => void;
 }) {
   const { theme } = useUiTheme();
+  const isZhLocale = resolveShelfLocale(uiLocaleFromStrings(t.chipAll)).startsWith("zh");
   const levels = ALL_SIX_LEVELS.filter((lvl) => isWithinLevelRange(lvl, levelRange));
   const [selectedLevel, setSelectedLevel] = useState<string>("Beginner 1");
-  if (levels.length === 0) return null;
+  const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
   const effectiveLevel = (levels as readonly string[]).includes(selectedLevel)
     ? selectedLevel
-    : levels[0];
+    : levels[0] || "Beginner 1";
 
   const builtInCourses = getGradedCoursesForLang(activeLang.code);
   const matchingBuiltIn = builtInCourses
@@ -856,7 +902,36 @@ export function GuidedCoursesShelf({
     return sb - sa;
   });
 
-  const shown = sortedPool.slice(0, 6);
+  const seriesGroups = buildSeriesStacks(
+    sortedPool.map((course, idx) => {
+      const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
+      const knownPctOrNull = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
+      return {
+        id: `${course.slug}-${idx}`,
+        href: `/courses/${course.slug}?lang=${activeLang.code}`,
+        title: course.title,
+        author: course.author,
+        subtitle: `${course.shortLevel || "Beg 1"} · ${course.chapters.length} ch`,
+        coverImage: course.coverImageUrl ?? null,
+        shortLevel: course.shortLevel || "Beg 1",
+        unknownTotalPct: st ? st.unknownTotalPct : 10,
+        knownPct: knownPctOrNull ?? 90,
+        knownPctOrNull,
+        chaptersCount: course.chapters.length,
+        score: sortedPool.length - idx,
+        isCircle: course.isCircle,
+        tags: course.tags,
+        volumeNum: extractVolumeNumber(course.title),
+      };
+    })
+  );
+
+  if (levels.length === 0) return null;
+
+  const shown = seriesGroups.slice(0, 6);
+  const activeSeriesGroup = selectedSeriesKey
+    ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
+    : null;
 
   return (
     <section className="space-y-4">
@@ -870,7 +945,7 @@ export function GuidedCoursesShelf({
             onClick={onSeeAll}
             className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer ${theme.accentText}`}
           >
-            {t.seeAll} ({combined.length})
+            {t.seeAll} ({seriesGroups.length})
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         ) : (
@@ -878,7 +953,7 @@ export function GuidedCoursesShelf({
             href={`/courses/guided?lang=${activeLang.code}`}
             className={`inline-flex items-center gap-1 text-xs font-semibold transition ${theme.accentText}`}
           >
-            {t.seeAll} ({combined.length})
+            {t.seeAll} ({seriesGroups.length})
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         )}
@@ -889,7 +964,10 @@ export function GuidedCoursesShelf({
           <button
             key={lvl}
             type="button"
-            onClick={() => setSelectedLevel(lvl)}
+            onClick={() => {
+              setSelectedLevel(lvl);
+              setSelectedSeriesKey(null);
+            }}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
               effectiveLevel === lvl ? theme.chipActive : theme.chipInactive
             }`}
@@ -905,47 +983,178 @@ export function GuidedCoursesShelf({
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
-          {shown.map((course, idx) => {
-            const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
-            const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
+          {shown.map((group) => {
+            const isSelected = selectedSeriesKey === group.key;
+            if (!group.isSeries) {
+              const first = group.items[0];
+              return (
+                <Link
+                  key={group.key}
+                  href={first.href}
+                  className="group text-left flex flex-col cursor-pointer"
+                >
+                  <SeriesCoverStack
+                    variant="grid"
+                    items={[
+                      {
+                        id: first.id,
+                        src: first.coverImage,
+                        title: first.title,
+                        author: first.author,
+                        shortLevel: first.shortLevel,
+                        seed: `guided-${effectiveLevel}-${first.id}`,
+                      },
+                    ]}
+                  />
+
+                  <div className="mt-2.5 space-y-1">
+                    <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                      {first.title}
+                    </h3>
+                    <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
+                      <span>{first.shortLevel}</span>
+                      <span className="opacity-40">·</span>
+                      <span>{first.chaptersCount} ch</span>
+                      {first.knownPctOrNull !== null && (
+                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                          {first.knownPctOrNull}% {isZhLocale ? "已知" : "known"}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              );
+            }
+
             return (
-              <Link
-                key={`${course.slug}-${idx}`}
-                href={`/courses/${course.slug}?lang=${activeLang.code}`}
-                className="group text-left flex flex-col cursor-pointer"
+              <button
+                key={group.key}
+                type="button"
+                onClick={() =>
+                  setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
+                }
+                className={`group text-left flex flex-col cursor-pointer rounded-2xl transition ${
+                  isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
+                }`}
               >
-                <BookCover
-                  src={course.coverImageUrl}
-                  title={course.title}
-                  author={course.author}
-                  shortLevel={course.shortLevel || "Beg 1"}
-                  seed={`guided-${effectiveLevel}-${idx}-${course.slug}`}
-                  className={`aspect-[2/3] w-full rounded-2xl shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] group-hover:-translate-y-1 transition duration-300 ${
-                    theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
-                  }`}
+                <SeriesCoverStack
+                  variant="grid"
+                  items={group.items.map((book) => ({
+                    id: book.id,
+                    src: book.coverImage,
+                    title: book.title,
+                    author: book.author,
+                    shortLevel: book.shortLevel,
+                    seed: `guided-fan-${effectiveLevel}-${book.id}`,
+                  }))}
                 />
 
                 <div className="mt-2.5 space-y-1">
                   <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                    {course.title}
+                    {group.seriesTitle}
                   </h3>
                   <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                    <span>{course.shortLevel || "Beg 1"}</span>
-                    <span className="opacity-40">·</span>
-                    <span>{course.chapters.length} ch</span>
-                    {knownPct !== null && (
-                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
-                        {knownPct}% known
-                      </span>
-                    )}
+                    <span>
+                      {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
+                      {group.author ? ` · ${group.author}` : ""}
+                    </span>
+                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                      {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
+                    </span>
                   </div>
                 </div>
-              </Link>
+              </button>
             );
           })}
         </div>
       )}
+
+      {activeSeriesGroup && (
+        <SeriesDrawer
+          group={activeSeriesGroup}
+          isZhLocale={isZhLocale}
+          onClose={() => setSelectedSeriesKey(null)}
+        />
+      )}
     </section>
+  );
+}
+
+function uiLocaleFromStrings(chipAll: string): UILocale {
+  return resolveShelfLocale(undefined, undefined, chipAll);
+}
+
+function SeriesDrawer({
+  group,
+  isZhLocale,
+  onClose,
+}: {
+  group: SeriesStackGroup<SeriesBookItem>;
+  isZhLocale: boolean;
+  onClose: () => void;
+}) {
+  const { theme } = useUiTheme();
+  return (
+    <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
+            <Layers className="w-4 h-4" />
+          </span>
+          <div>
+            <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
+              {group.seriesTitle}
+            </h3>
+            <p className={`text-xs ${theme.mutedText}`}>
+              {isZhLocale
+                ? `共 ${group.items.length} 册 · 按阅读顺序排列，点击直接开读`
+                : `${group.items.length} books in reading order`}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
+          aria-label="Close series drawer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
+        {group.items.map((book, idx) => (
+          <Link
+            key={book.id}
+            href={book.href}
+            className="group flex flex-col text-left"
+          >
+            <div className="relative">
+              <BookCover
+                src={book.coverImage}
+                title={book.title}
+                author={book.author}
+                shortLevel={book.shortLevel}
+                seed={`series-vol-${book.id}`}
+                compact
+                className="aspect-[2/3] w-full rounded-xl shadow-[0_6px_16px_rgba(15,23,42,0.12)] group-hover:-translate-y-1 transition duration-300"
+              />
+              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
+                #{String(idx + 1).padStart(2, "0")}
+              </span>
+            </div>
+            <div className="mt-2 space-y-0.5">
+              <div className={`text-[12px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                {book.title}
+              </div>
+              <div className={`text-[10.5px] font-semibold ${theme.accentText} tabular-nums`}>
+                {book.knownPct}% {isZhLocale ? "已知" : "known"}
+              </div>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </div>
   );
 }
 
