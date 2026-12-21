@@ -189,14 +189,14 @@ export function YouTubeShelf({
       )}
 
       {errorMsg && (
-        <div className="px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-800">
+        <div className={`px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs ${theme.card} ${theme.bodyText}`}>
           <span className="font-medium leading-relaxed">{errorMsg}</span>
           {blockedVideo && (
             <a
               href={blockedVideo.videoUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-semibold transition shrink-0"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold transition shrink-0 ${theme.primaryBtn}`}
             >
               <ExternalLink className="w-3.5 h-3.5" />
               {s.ytOpenExtension}
@@ -206,12 +206,12 @@ export function YouTubeShelf({
       )}
 
       {loading ? (
-        <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-400">
+        <div className={`py-10 flex items-center justify-center gap-2 text-xs ${theme.mutedText}`}>
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           {t.loadingLabel}
         </div>
       ) : shown.length === 0 ? (
-        <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 bg-slate-50/50 rounded-2xl">
+        <div className={`py-8 text-center text-xs ${theme.mutedText} border border-dashed ${theme.divider} rounded-2xl`}>
           {s.ytEmptyLevel}
         </div>
       ) : (
@@ -227,7 +227,11 @@ export function YouTubeShelf({
                 onClick={() => handleImportVideo(video)}
                 className="group text-left flex flex-col cursor-pointer disabled:opacity-60"
               >
-                <div className="relative aspect-[16/9] w-full bg-slate-900 rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300">
+                <div
+                  className={`relative aspect-[16/9] w-full bg-slate-900 rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
+                    theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
+                  }`}
+                >
                   <img
                     src={video.thumbnailUrl}
                     alt={video.title}
@@ -235,7 +239,7 @@ export function YouTubeShelf({
                     loading="lazy"
                   />
                   <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="w-10 h-10 rounded-full bg-slate-900/60 backdrop-blur-xs group-hover:bg-emerald-500 text-white flex items-center justify-center transition shadow-md">
+                    <span className="w-10 h-10 rounded-full bg-slate-900/65 backdrop-blur-xs group-hover:scale-105 text-white flex items-center justify-center transition shadow-md">
                       <Play className="w-4 h-4 fill-white ml-0.5" />
                     </span>
                   </span>
@@ -249,14 +253,13 @@ export function YouTubeShelf({
                 </div>
 
                 <div className="mt-2.5 space-y-1">
-                  <h3 className="font-semibold text-[13.5px] text-slate-900 group-hover:text-emerald-600 transition line-clamp-2 leading-snug">
+                  <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
                     {video.title}
                   </h3>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 tabular-nums">
+                  <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
                     <span className="truncate">{video.channelName}</span>
                     {st && (
-                      <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
                         {Math.max(0, 100 - st.unknownTotalPct)}% known
                       </span>
                     )}

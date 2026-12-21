@@ -14,6 +14,7 @@ import { createLesson, listLessons } from "@/lib/storage";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
+import { useUiTheme } from "@/lib/uiTheme";
 import { TopicArticleItem, TopicCategory, VocabItem } from "@/lib/types";
 
 interface TopicsFeedShelfProps {
@@ -39,6 +40,7 @@ export function TopicsFeedShelf({
   expanded = false,
   onSeeAll,
 }: TopicsFeedShelfProps) {
+  const { theme } = useUiTheme();
   const router = useRouter();
   const [category, setCategory] = useState<TopicCategory | "all">(initialCategory);
   const effectiveCategory = initialCategory !== "all" ? initialCategory : category;
@@ -117,14 +119,14 @@ export function TopicsFeedShelf({
   return (
     <section className="space-y-4">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 className="font-serif text-[22px] font-semibold tracking-tight text-stone-950">
+        <h2 className={`text-[20px] font-bold tracking-tight ${theme.headingText}`}>
           {title || defaultTitle}
         </h2>
         {onSeeAll && !expanded && (
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
+            className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer ${theme.accentText}`}
           >
             {t.seeAll}
             <ArrowRight className="w-3.5 h-3.5" />
@@ -139,10 +141,8 @@ export function TopicsFeedShelf({
               key={c.id}
               type="button"
               onClick={() => setCategory(c.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-                effectiveCategory === c.id
-                  ? "bg-stone-900 text-white"
-                  : "bg-stone-100 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                effectiveCategory === c.id ? theme.chipActive : theme.chipInactive
               }`}
             >
               {c.label}
@@ -159,7 +159,7 @@ export function TopicsFeedShelf({
               key={item.id}
               type="button"
               onClick={() => handleOpenTopic(item)}
-              className="group text-left bg-white border border-stone-200/80 rounded-2xl overflow-hidden hover:border-stone-300 hover:shadow-sm transition flex flex-col cursor-pointer"
+              className={`group text-left rounded-2xl overflow-hidden hover:-translate-y-0.5 transition flex flex-col cursor-pointer ${theme.card}`}
             >
               <div
                 className={`relative aspect-[16/10] w-full ${cover.bg} p-2.5 flex items-start justify-between overflow-hidden`}
@@ -173,11 +173,11 @@ export function TopicsFeedShelf({
                     handleCoverImageError(e, `topic-fb-${item.id}-${item.title}`)
                   }
                 />
-                <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
+                <span className="relative z-10 px-2 py-0.5 rounded-full bg-slate-950/70 backdrop-blur-xs text-white text-[10px] font-semibold">
                   {item.shortLevel}
                 </span>
                 {item.audioUrl && (
-                  <span className="relative z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-700/95 text-white text-[10px] font-semibold">
+                  <span className={`relative z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.chipActive}`}>
                     <Headphones className="w-2.5 h-2.5" />
                     MP3
                   </span>
@@ -186,23 +186,23 @@ export function TopicsFeedShelf({
 
               <div className="p-3 flex-1 flex flex-col justify-between gap-2">
                 <div>
-                  <h3 className="font-semibold text-[13px] text-stone-950 group-hover:text-emerald-800 transition line-clamp-2 leading-snug">
+                  <h3 className={`font-semibold text-[13px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
                     {item.title}
                   </h3>
-                  <p className="text-[11px] text-stone-500 line-clamp-2 leading-relaxed mt-1">
+                  <p className={`text-[11px] ${theme.mutedText} line-clamp-2 leading-relaxed mt-1`}>
                     {item.summary}
                   </p>
                 </div>
-                <div className="flex items-center justify-between gap-1 text-[11px] pt-2 border-t border-stone-100 tabular-nums">
+                <div className={`flex items-center justify-between gap-1 text-[11px] pt-2 border-t ${theme.divider} tabular-nums`}>
                   {(() => {
                     const st = computeQuickUnknownStats(item.content, vocabMap, activeLang.bcp47);
                     return st ? (
                       <VocabRateBadge stats={st} uiLocale={resolveShelfLocale(undefined, undefined, t.chipAll)} />
                     ) : (
-                      <span className="text-stone-400 truncate">{item.sourceLabel}</span>
+                      <span className={`${theme.mutedText} truncate`}>{item.sourceLabel}</span>
                     );
                   })()}
-                  <span className="font-semibold text-emerald-700 shrink-0">{t.readNow} →</span>
+                  <span className={`font-semibold shrink-0 ${theme.accentText}`}>{t.readNow} →</span>
                 </div>
               </div>
             </button>

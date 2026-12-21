@@ -6,7 +6,7 @@ import { Check, ChevronDown, Coins, Plus, Search, Users, X, Zap } from "lucide-r
 import { CountryFlag } from "@/components/CountryFlag";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
 import { ThemeSwitcherPill } from "@/components/ThemeSwitcherPill";
-import { UserActivityStats } from "@/lib/gamification";
+import { isCountedKnownWord, UserActivityStats } from "@/lib/gamification";
 import { UIStrings } from "@/lib/i18n";
 import { getLanguageConfig, LanguageConfig, TARGET_LANGUAGES } from "@/lib/languages";
 import { getVocabMap } from "@/lib/storage";
@@ -74,7 +74,7 @@ export function TopHeaderBar({
     Promise.all(
       profile.target_languages.map(async (code) => {
         const vm = await getVocabMap(profile.id, code);
-        const cnt = Object.values(vm).filter((v) => v.status === 5).length;
+        const cnt = Object.values(vm).filter(isCountedKnownWord).length;
         return [code, cnt] as const;
       })
     ).then((pairs) => {
