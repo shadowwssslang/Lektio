@@ -38,7 +38,9 @@ function isLikelyPodcast(title: string, author: string): boolean {
 
 function isOriginalNoOfficialCover(title: string): boolean {
   const lower = title.toLowerCase();
-  return /lingq\s*mini\s*stor|mini\s*stor|1,?500\+\s*esl|my\s*imported|custom\s*lesson/.test(lower);
+  return /lingq\s*mini\s*stor|mini\s*stor|1,?500\+\s*esl|my\s*imported|custom\s*lesson|english\s+in\s+10\s+minutes|eureka\s*\(\s*tv\s*ontario\s*\)|^pack[\s_-]+[a-z]{2}[\s_-]+private\b/.test(
+    lower
+  );
 }
 
 async function fetchJsonWithTimeout(url: string): Promise<unknown | null> {
@@ -61,6 +63,43 @@ async function fetchJsonWithTimeout(url: string): Promise<unknown | null> {
   }
 }
 
+const TITLE_STOPWORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "into",
+  "about",
+  "your",
+  "our",
+  "their",
+  "this",
+  "that",
+  "english",
+  "learn",
+  "learning",
+  "story",
+  "stories",
+  "book",
+  "books",
+  "guide",
+  "course",
+  "minutes",
+  "minute",
+  "lesson",
+  "lessons",
+  "series",
+  "edition",
+  "volume",
+  "vol",
+  "part",
+]);
+
+function hasCjkChars(s: string): boolean {
+  return /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(s);
+}
+
 function tokenizeWords(s: string): string[] {
   return s
     .toLowerCase()
@@ -68,6 +107,12 @@ function tokenizeWords(s: string): string[] {
     .trim()
     .split(/\s+/)
     .filter((w) => w.length >= 2);
+}
+
+function tokenizeCoreWords(s: string): string[] {
+  const all = tokenizeWords(s);
+  const core = all.filter((w) => !TITLE_STOPWORDS.has(w) && w.length >= 3);
+  return core.length > 0 ? core : all;
 }
 
 function titleOverlapScore(queryTitle: string, candidateTitle: string): number {
@@ -79,6 +124,28 @@ function titleOverlapScore(queryTitle: string, candidateTitle: string): number {
     if (cWords.has(w)) hits++;
   }
   return hits / qWords.length;
+}
+
+function openLibraryMatchScore(queryTitle: string, candidateTitle: string): number {
+  // Reject cross-script mismatches (e.g. English book title matching a Chinese cookbook)
+  if (!hasCjkChars(queryTitle) && hasCjkChars(candidateTitle)) return 0;
+  if (hasCjkChars(queryTitle) && !hasCjkChars(candidateTitle)) return 0;
+
+  const qCore = tokenizeCoreWords(queryTitle);
+  const cSet = new Set(tokenizeWords(candidateTitle));
+  if (qCore.length === 0 || cSet.size === 0) return 0;
+
+  let coreHits = 0;
+  for (const w of qCore) {
+    if (cSet.has(w)) coreHits++;
+  }
+  // Require at least 1 distinctive core word hit; for multi-word titles, require >= 2 or full core match
+  if (coreHits === 0) return 0;
+  if (qCore.length >= 2 && coreHits / qCore.length < 0.6) return 0;
+
+  const baseScore = titleOverlapScore(queryTitle, candidateTitle);
+  const coreScore = coreHits / qCore.length;
+  return baseScore * 0.4 + coreScore * 0.6;
 }
 
 async function searchItunesPodcastCover(title: string, author: string): Promise<string | null> {
@@ -144,14 +211,14 @@ async function searchOpenLibraryCover(title: string, author: string): Promise<st
 
   for (const doc of docs) {
     if (!doc.cover_i || !doc.title) continue;
-    const score = titleOverlapScore(clean, doc.title);
+    const score = openLibraryMatchScore(clean, doc.title);
     if (score > bestScore) {
       bestScore = score;
       bestId = doc.cover_i;
     }
   }
 
-  if (bestId && bestScore >= 0.45) {
+  if (bestId && bestScore >= 0.65) {
     return `${OL_COVER_BASE}/${bestId}-L.jpg?default=false`;
   }
   return null;

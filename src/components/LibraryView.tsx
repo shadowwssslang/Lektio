@@ -19,6 +19,7 @@ import { detectImportedLanguageHint } from "@/lib/readingLogic";
 import { BookCover } from "@/components/library/BookCover";
 import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
 import { CatalogBrowseShelves } from "@/components/library/CatalogBrowseShelves";
+import { GradedReadingShelf } from "@/components/library/GradedReadingShelf";
 import { ImportLessonModal } from "@/components/library/ImportLessonModal";
 import { ImportedShelf } from "@/components/library/ImportedShelf";
 import {
@@ -78,7 +79,13 @@ import {
 } from "@/lib/gamification";
 import { useUiTheme } from "@/lib/uiTheme";
 import { CircleCourseRecord, PrivateCircle, countCircleBooks, publishCourseToCircle } from "@/lib/circles";
-import { getBuiltInCoursesForLang } from "@/lib/gradedCourses";
+import {
+  formatCourseDisplayTitle,
+  getCourseDedupeKey,
+  isPodcastCourse,
+  isReadableBookCourse,
+} from "@/lib/courseMedia";
+import { getBuiltInCoursesForLang, getGradedCoursesForLang } from "@/lib/gradedCourses";
 import { usePreloadedCatalogVersion } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
 import { getReaderStrings } from "@/lib/i18n-reader";
@@ -942,6 +949,63 @@ export default function LibraryView({
     return savedCourses.filter((c) => c.title.toLowerCase().includes(q));
   }, [savedCourses, searchQuery]);
 
+  // Courses that are actually podcasts (routed strictly to PodcastsShelf as 1:1 squares)
+  const coursePodcasts = useMemo(() => {
+    const seen = new Set<string>();
+    const list: CourseRecord[] = [];
+    for (const c of allCourses) {
+      if (!isPodcastCourse(c)) continue;
+      const key = getCourseDedupeKey(c.title);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      list.push({ ...c, title: formatCourseDisplayTitle(c.title) });
+    }
+    return list;
+  }, [allCourses]);
+
+  // Cross-shelf deduplication sets computed in homepage shelf order so scrolling reveals fresh courses
+  const shelfExclusionSets = useMemo(() => {
+    const forYouKeys = new Set<string>();
+    const topSources = [...circleCourses, ...filteredSavedCourses, ...getGradedCoursesForLang(activeLang.code)];
+    let added = 0;
+    for (const c of topSources) {
+      if (added >= 5) break;
+      const key = getCourseDedupeKey(c.title);
+      if (!key || forYouKeys.has(key)) continue;
+      forYouKeys.add(key);
+      added++;
+    }
+
+    const gradedKeys = new Set<string>(forYouKeys);
+    let gradedAdded = 0;
+    for (const c of topSources) {
+      if (gradedAdded >= 10) break;
+      if (!isReadableBookCourse(c)) continue;
+      const key = getCourseDedupeKey(c.title);
+      if (!key || gradedKeys.has(key)) continue;
+      gradedKeys.add(key);
+      gradedAdded++;
+    }
+
+    const importedKeys = new Set<string>(gradedKeys);
+    let impAdded = 0;
+    for (const c of filteredSavedCourses) {
+      if (impAdded >= 10) break;
+      const key = getCourseDedupeKey(c.title);
+      if (!key || importedKeys.has(key)) continue;
+      importedKeys.add(key);
+      impAdded++;
+    }
+
+    const guidedKeys = new Set<string>(importedKeys);
+    return {
+      forGraded: forYouKeys,
+      forImported: gradedKeys,
+      forGuided: importedKeys,
+      forMiniStories: guidedKeys,
+    };
+  }, [circleCourses, filteredSavedCourses, activeLang.code]);
+
   async function handleLoadSample() {
     const lesson = await createSampleLesson(profile.id, profile.active_target_lang);
     setLessons((prev) => {
@@ -1449,6 +1513,7 @@ export default function LibraryView({
                     .filter(
                       (id) =>
                         pinnedShelves.includes(id) ||
+                        id === "graded" ||
                         id === "imported" ||
                         id === "guided" ||
                         id === "ministories" ||
@@ -1457,7 +1522,23 @@ export default function LibraryView({
                     )
                     .map((shelfId) => {
                       let node: React.ReactNode = null;
-                      if (shelfId === "imported") {
+                      if (shelfId === "graded") {
+                      node = (
+                        <GradedReadingShelf
+                          key={`graded-${activeLang.code}`}
+                          activeLang={activeLang}
+                          circleCourses={circleCourses}
+                          savedCourses={filteredSavedCourses}
+                          vocabMap={vocabMap}
+                          t={t}
+                          uiLocale={effectiveUiLocale}
+                          isZh={isZh}
+                          levelRange={levelRange}
+                          excludeKeys={shelfExclusionSets.forGraded}
+                          onSeeAll={() => setSourceChip("courses")}
+                        />
+                      );
+                    } else if (shelfId === "imported") {
                       node = (
                         <ImportedShelf
                           key={`imported-${activeLang.code}`}
@@ -1470,6 +1551,7 @@ export default function LibraryView({
                           isZh={isZh}
                           syncing={loading}
                           cachedSummary={importedSummary}
+                          excludeKeys={shelfExclusionSets.forImported}
                           onSeeAll={() => setSourceChip("imported")}
                           onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
                           onDeleteLesson={handleDelete}
@@ -1490,6 +1572,7 @@ export default function LibraryView({
                           vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
+                          excludeKeys={shelfExclusionSets.forGuided}
                           onSeeAll={() => setSourceChip("courses")}
                         />
                       );
@@ -1500,6 +1583,7 @@ export default function LibraryView({
                           userId={profile.id}
                           activeLang={activeLang}
                           vocabMap={vocabMap}
+                          coursePodcasts={coursePodcasts}
                           t={t}
                           isZh={isZh}
                           levelRange={levelRange}
@@ -1516,6 +1600,7 @@ export default function LibraryView({
                           vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
+                          excludeKeys={shelfExclusionSets.forMiniStories}
                           onSelectAccent={setSelectedAccent}
                           onSeeAll={() => setSourceChip("courses")}
                         />
@@ -1688,6 +1773,7 @@ export default function LibraryView({
                       userId={profile.id}
                       activeLang={activeLang}
                       vocabMap={vocabMap}
+                      coursePodcasts={coursePodcasts}
                       t={t}
                       isZh={isZh}
                       levelRange={levelRange}

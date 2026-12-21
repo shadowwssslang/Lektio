@@ -9,6 +9,14 @@ import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeS
 import { CircleCourseRecord } from "@/lib/circles";
 import { resolveLessonMeta } from "@/lib/coverHelper";
 import {
+  formatCourseDisplayTitle,
+  getCourseDedupeKey,
+  isMiniStoryOrDialogueCourse,
+  isPodcastCourse,
+  isReadableBookCourse,
+  isVideoCourse,
+} from "@/lib/courseMedia";
+import {
   getBuiltInCoursesForLang,
   getGradedCoursesForLang,
 } from "@/lib/gradedCourses";
@@ -142,9 +150,10 @@ export function ForYouShelf({
     for (const cc of circleCourses) {
       if (!isWithinLevelRange(cc.level || cc.shortLevel, levelRange)) continue;
       if (!cc.chapters.length) continue;
-      const normTitle = cc.title.trim().toLowerCase();
+      const normTitle = getCourseDedupeKey(cc.title);
       seenCourseTitles.add(normTitle);
       const st = computeCourseQuickStats(cc.chapters, vocabMap, activeLang.bcp47);
+      const displayTitle = formatCourseDisplayTitle(cc.title);
       const metric: LessonMetric = st
         ? {
             newCount: st.newCount,
@@ -164,7 +173,7 @@ export function ForYouShelf({
           };
       const score = computeForYouScore(
         {
-          title: cc.title,
+          title: displayTitle,
           subtitle: cc.description || cc.author,
           tags: cc.tags,
           unknownTotalPct: metric.unknownTotalPct,
@@ -177,7 +186,7 @@ export function ForYouShelf({
       pool.push({
         id: `circle-${cc.id}`,
         href: `/courses/${cc.slug}?lang=${activeLang.code}`,
-        title: cc.title,
+        title: displayTitle,
         author: cc.author || cc.uploader_name || "Club",
         subtitle: `${cc.chapters.length} ${t.chaptersUnit} · ${cc.shortLevel || "Int 1"}`,
         coverImage: cc.coverImageUrl ?? null,
@@ -186,7 +195,7 @@ export function ForYouShelf({
         knownPct: Math.max(0, 100 - metric.unknownTotalPct),
         isCircle: true,
         tags: cc.tags,
-        volumeNum: extractVolumeNumber(cc.title),
+        volumeNum: extractVolumeNumber(displayTitle),
         metric,
         score,
       });
@@ -568,13 +577,6 @@ export function ForYouShelf({
   );
 }
 
-function isMiniStoryOrDialogueCourse(course: CourseRecord): boolean {
-  const hay = `${course.title} ${course.author || ""} ${course.description || ""} ${(course.tags || []).join(" ")}`.toLowerCase();
-  return /mini stor|short stor|dialogue|conversation|esl|efl|everyday|6 minute|bbc|luke|speak|listening|one story a day|englishme|podcast/.test(
-    hay
-  );
-}
-
 export function MiniStoriesShelf({
   activeLang,
   selectedAccent,
@@ -582,6 +584,7 @@ export function MiniStoriesShelf({
   vocabMap = {},
   t,
   levelRange = [0, 5],
+  excludeKeys,
   onSelectAccent,
   onSeeAll,
 }: {
@@ -591,6 +594,7 @@ export function MiniStoriesShelf({
   vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   levelRange?: LevelRange;
+  excludeKeys?: Set<string>;
   onSelectAccent: (label: string) => void;
   onAddStarterStory?: (title: string, content: string, sourceUrl?: string) => void;
   onSeeAll?: () => void;
@@ -610,23 +614,25 @@ export function MiniStoriesShelf({
 
     for (const cc of circleCourses) {
       if (!isWithinLevelRange(cc.level || cc.shortLevel, levelRange)) continue;
-      const key = cc.title.trim().toLowerCase();
-      if (seen.has(key)) continue;
+      if (isPodcastCourse(cc) || isVideoCourse(cc)) continue;
+      const key = getCourseDedupeKey(cc.title);
+      if (!key || seen.has(key) || excludeKeys?.has(key)) continue;
       seen.add(key);
-      combined.push({ ...cc, isCircle: true });
+      combined.push({ ...cc, title: formatCourseDisplayTitle(cc.title), isCircle: true });
     }
 
     for (const c of originals) {
       if (!isWithinLevelRange(c.level || c.shortLevel, levelRange)) continue;
-      const key = c.title.trim().toLowerCase();
-      if (seen.has(key)) continue;
+      if (isPodcastCourse(c) || isVideoCourse(c)) continue;
+      const key = getCourseDedupeKey(c.title);
+      if (!key || seen.has(key) || excludeKeys?.has(key)) continue;
       seen.add(key);
-      combined.push({ ...c, isCircle: false });
+      combined.push({ ...c, title: formatCourseDisplayTitle(c.title), isCircle: false });
     }
 
-    // Prioritize genuine short stories, dialogues & spoken mini-courses so this shelf never duplicates Guided Courses
+    // Strictly short stories & situational dialogues (NO podcasts, NO videos)
     const miniOnly = combined.filter(isMiniStoryOrDialogueCourse);
-    const pool = miniOnly.length >= 4 ? miniOnly : combined.slice(6);
+    const pool = miniOnly.length > 0 ? miniOnly : [];
 
     return pool.sort((a, b) => {
       const sa = computeShelfEaseAndFunScore({
@@ -651,7 +657,7 @@ export function MiniStoriesShelf({
       });
       return sb - sa;
     });
-  }, [activeLang.code, activeLang.bcp47, circleCourses, levelRange, vocabMap]);
+  }, [activeLang.code, activeLang.bcp47, circleCourses, levelRange, excludeKeys, vocabMap]);
 
   const seriesGroups = useMemo(() => {
     const items: (SeriesBookItem & { chaptersCount: number; knownPctOrNull: number | null })[] =
@@ -679,7 +685,7 @@ export function MiniStoriesShelf({
     return buildSeriesStacks(items);
   }, [courses, vocabMap, activeLang.bcp47, activeLang.code]);
 
-  const shown = seriesGroups.slice(0, 6);
+  const shown = seriesGroups.slice(0, 10);
   const activeSeriesGroup = selectedSeriesKey
     ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
     : null;
@@ -726,7 +732,7 @@ export function MiniStoriesShelf({
         ))}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
         {shown.map((group) => {
           const isSelected = selectedSeriesKey === group.key;
           if (!group.isSeries) {
@@ -738,7 +744,7 @@ export function MiniStoriesShelf({
                 className="group text-left flex flex-col cursor-pointer"
               >
                 <SeriesCoverStack
-                  variant="grid"
+                  variant="shelf"
                   items={[
                     {
                       id: first.id,
@@ -751,20 +757,20 @@ export function MiniStoriesShelf({
                   ]}
                 />
 
-                <div className="mt-2.5 space-y-1">
-                  <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                <div className="mt-3 space-y-1">
+                  <h3 className={`font-bold text-[14px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}>
                     {first.title}
                   </h3>
-                  <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                    <span>{first.shortLevel}</span>
-                    <span className="opacity-40">·</span>
-                    <span>{first.chaptersCount} ch</span>
-                    {first.knownPctOrNull !== null && (
-                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                  <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
+                    {first.shortLevel} · {first.chaptersCount} ch
+                  </p>
+                  {first.knownPctOrNull !== null && (
+                    <div className="pt-0.5">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
                         {first.knownPctOrNull}% {isZhLocale ? "已知" : "known"}
                       </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </Link>
             );
@@ -782,7 +788,7 @@ export function MiniStoriesShelf({
               }`}
             >
               <SeriesCoverStack
-                variant="grid"
+                variant="shelf"
                 items={group.items.map((book) => ({
                   id: book.id,
                   src: book.coverImage,
@@ -793,16 +799,16 @@ export function MiniStoriesShelf({
                 }))}
               />
 
-              <div className="mt-2.5 space-y-1">
-                <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+              <div className="mt-3 space-y-1">
+                <h3 className={`font-bold text-[14px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}>
                   {group.seriesTitle}
                 </h3>
-                <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                  <span>
-                    {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
-                    {group.author ? ` · ${group.author}` : ""}
-                  </span>
-                  <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
+                  {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
+                  {group.author ? ` · ${group.author}` : ""}
+                </p>
+                <div className="pt-0.5">
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
                     {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
                   </span>
                 </div>
@@ -838,6 +844,7 @@ export function GuidedCoursesShelf({
   vocabMap = {},
   t,
   levelRange = [0, 5],
+  excludeKeys,
   onSeeAll,
 }: {
   activeLang: LanguageConfig;
@@ -845,6 +852,7 @@ export function GuidedCoursesShelf({
   vocabMap?: Record<string, VocabItem>;
   t: UIStrings;
   levelRange?: LevelRange;
+  excludeKeys?: Set<string>;
   onAddStarterStory?: (title: string, content: string, sourceUrl?: string) => void;
   onSeeAll?: () => void;
 }) {
@@ -859,26 +867,26 @@ export function GuidedCoursesShelf({
 
   const builtInCourses = getGradedCoursesForLang(activeLang.code);
   const matchingBuiltIn = builtInCourses
-    .filter((c) => c.level === effectiveLevel)
-    .map((c) => ({ ...c, isCircle: false }));
+    .filter((c) => c.level === effectiveLevel && isReadableBookCourse(c))
+    .map((c) => ({ ...c, title: formatCourseDisplayTitle(c.title), isCircle: false }));
 
   // Circle-imported modern graded courses matching this level (always Course-level!)
   const matchingCircle = circleCourses
-    .filter((cc) => cc.level === effectiveLevel && cc.chapters.length > 0)
-    .map((cc) => ({ ...cc, isCircle: true }));
+    .filter((cc) => cc.level === effectiveLevel && cc.chapters.length > 0 && isReadableBookCourse(cc))
+    .map((cc) => ({ ...cc, title: formatCourseDisplayTitle(cc.title), isCircle: true }));
 
   const seenTitles = new Set<string>();
   const combined: (CourseRecord & { isCircle: boolean })[] = [];
   for (const item of [...matchingCircle, ...matchingBuiltIn]) {
-    const key = item.title.trim().toLowerCase();
-    if (seenTitles.has(key)) continue;
+    const key = getCourseDedupeKey(item.title);
+    if (!key || seenTitles.has(key) || excludeKeys?.has(key)) continue;
     seenTitles.add(key);
     combined.push(item);
   }
 
   // Prefer books & longer graded readers here so Guided Courses and Mini Stories stay distinct
   const readersFirst = combined.filter((c) => !isMiniStoryOrDialogueCourse(c));
-  const sortedPool = (readersFirst.length >= 6 ? readersFirst : combined).sort((a, b) => {
+  const sortedPool = (readersFirst.length >= 5 ? readersFirst : combined).sort((a, b) => {
     const sa = computeShelfEaseAndFunScore({
       title: a.title,
       summary: a.description || a.author,
@@ -928,7 +936,7 @@ export function GuidedCoursesShelf({
 
   if (levels.length === 0) return null;
 
-  const shown = seriesGroups.slice(0, 6);
+  const shown = seriesGroups.slice(0, 10);
   const activeSeriesGroup = selectedSeriesKey
     ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
     : null;
@@ -982,7 +990,7 @@ export function GuidedCoursesShelf({
           {getShelfStrings(undefined, undefined, t.chipAll).guidedEmptyLevel(localizeLevel(effectiveLevel, t))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
           {shown.map((group) => {
             const isSelected = selectedSeriesKey === group.key;
             if (!group.isSeries) {
@@ -994,7 +1002,7 @@ export function GuidedCoursesShelf({
                   className="group text-left flex flex-col cursor-pointer"
                 >
                   <SeriesCoverStack
-                    variant="grid"
+                    variant="shelf"
                     items={[
                       {
                         id: first.id,
@@ -1007,20 +1015,20 @@ export function GuidedCoursesShelf({
                     ]}
                   />
 
-                  <div className="mt-2.5 space-y-1">
-                    <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                  <div className="mt-3 space-y-1">
+                    <h3 className={`font-bold text-[14px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}>
                       {first.title}
                     </h3>
-                    <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                      <span>{first.shortLevel}</span>
-                      <span className="opacity-40">·</span>
-                      <span>{first.chaptersCount} ch</span>
-                      {first.knownPctOrNull !== null && (
-                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                    <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
+                      {first.shortLevel} · {first.chaptersCount} ch
+                    </p>
+                    {first.knownPctOrNull !== null && (
+                      <div className="pt-0.5">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
                           {first.knownPctOrNull}% {isZhLocale ? "已知" : "known"}
                         </span>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </Link>
               );
@@ -1038,7 +1046,7 @@ export function GuidedCoursesShelf({
                 }`}
               >
                 <SeriesCoverStack
-                  variant="grid"
+                  variant="shelf"
                   items={group.items.map((book) => ({
                     id: book.id,
                     src: book.coverImage,
@@ -1049,16 +1057,16 @@ export function GuidedCoursesShelf({
                   }))}
                 />
 
-                <div className="mt-2.5 space-y-1">
-                  <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                <div className="mt-3 space-y-1">
+                  <h3 className={`font-bold text-[14px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}>
                     {group.seriesTitle}
                   </h3>
-                  <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                    <span>
-                      {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
-                      {group.author ? ` · ${group.author}` : ""}
-                    </span>
-                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                  <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
+                    {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
+                    {group.author ? ` · ${group.author}` : ""}
+                  </p>
+                  <div className="pt-0.5">
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
                       {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
                     </span>
                   </div>

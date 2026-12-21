@@ -88,6 +88,29 @@ supabase/
 - Avoid generic high-saturation purple/neon AI gradients; use editorial book-cover palettes (`getEditorialCover`).
 - Always verify changes with `npx.cmd tsc --noEmit`.
 
+## 5. LingQ UI & Interaction Parity Contract (Mandatory — Locked 2026-12-21)
+- **Full video-verified blueprint**: Read **`docs/LINGQ_PARITY_SPEC.md`** (extracted from Jory's live 2-minute LingQ screen recording) before changing any library, card, or course-detail UI.
+- **North Star**: All **UI layout, visual hierarchy, shelf structure, card proportions, and interactions** MUST align with **LingQ** while preserving Lektio's existing features (5 selectable themes via `useUiTheme()` with `mint` default, 7-day check-in + 50-coin activate-today, V3.5 lookup, FSRS-6 review, LingQ-aligned `isCountedKnownWord()` excluding phrases).
+- **Single Card Grammar (No Custom Per-Shelf Sizing)**:
+  - Books / Graded Reading / Mini Stories / Imported Books: **uniform 5-column grid** (`grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7`) using `SeriesCoverStack` with `variant="shelf"` (`2:3` portrait). Never stretch lower shelves into oversized cards or switch Imported Courses to cramped horizontal list rows.
+  - Podcasts: **`1:1` square** cards only.
+  - YouTube / Video: **`16:9` landscape** cards only.
+- **Strict Media Separation (Centralized Classifier Only)**:
+  - Never guess media type inside individual shelf components with ad-hoc regexes. Use a single centralized `classifyCourseMediaType(course)` (`"book" | "story" | "podcast" | "video"`).
+  - Podcasts (`6 Minute English`, `British Council Podcasts`, `Luke's English Podcast`, `Pronuncian`, etc.) MUST NEVER appear in Mini Stories or Graded Reading.
+- **Clean LingQ-Style Home IA (6 Non-Overlapping Shelves)**:
+  1. Continue Studying + Today 1+2 Check-in (Hero)
+  2. My Imported Courses (same standard vertical card grammar; clean display titles—never expose raw slugs like `pack en private lq...`; no overlapping pin icons)
+  3. Graded Reading (level tabs `All / Beg 1 / Beg 2 / Int 1 / Int 2 / Adv`, reading courses only)
+  4. Mini Stories (short stories & dialogues only—zero podcasts)
+  5. Podcasts (`1:1` square)
+  6. YouTube (`16:9`) & Books/Classics (secondary topics like News/Food/Culture/Travel/Wiki stay inside top category filter pills, not dumped on the default home scroll)
+- **Cross-Shelf Deduplication**: Pass a shared `shownCourseKeys: Set<string>` down the home shelves so earlier shelves' items are not repeated in lower shelves.
+- **Cover Resolution Guard**: Original covers first, bespoke SVG illustrated fallback second; validate title/language match on Open Library results (reject unrelated cross-language hits such as Chinese cookbooks for English courses).
+- **Protected Files (DO NOT modify)**: `globals.css`, `InlineWordPopup.tsx`, `api/tts/route.ts`, `api/lookup/route.ts`, `ReaderView.tsx`, `data/`.
+- **Forbidden Tokens**: `#F7F4EC`, `#2B5B52`, `bg-pine`, `bg-paper`, `Flame`, `force-dynamic`.
+- **Self-Verification Before Handing Back to User**: After `npx.cmd tsc --noEmit --incremental`, run a local browser visual check (desktop + mobile, `mint` + `midnight`) to catch overlaps, mismatched card sizes, wrong media buckets, or bad covers before asking the user to review or push.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

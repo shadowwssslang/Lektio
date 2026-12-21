@@ -7,6 +7,7 @@ import { UILocale } from "@/lib/types";
 
 export type ShelfId =
   | "imported"
+  | "graded"
   | "guided"
   | "ministories"
   | "podcasts"
@@ -20,6 +21,7 @@ export type ShelfId =
   | "wikipedia";
 
 export const DEFAULT_SHELF_ORDER: ShelfId[] = [
+  "graded",
   "imported",
   "guided",
   "ministories",
@@ -62,8 +64,30 @@ export function PinShelfWrapper({
 
   return (
     <div className="relative group/shelf">
-      {/* Inline Pin button aligned cleanly with the modern sans-serif H2 line */}
-      <div className="absolute left-0 top-0.5 z-10 flex items-center gap-0.5">
+      {/* Pin button placed cleanly at top-right so it never overlaps left eyebrow labels like PRIVATE LIBRARY */}
+      <div className="absolute right-0 top-0 z-10 flex items-center gap-0.5">
+        {isPinned && pinnedTotal > 1 && (
+          <div className="inline-flex items-center gap-0.5 mr-0.5">
+            <button
+              type="button"
+              disabled={pinnedIndex === 0}
+              onClick={() => onMovePin(shelfId, -1)}
+              title={s.pinMoveUp}
+              className={`p-1 rounded ${theme.mutedText} hover:opacity-100 disabled:opacity-20 cursor-pointer`}
+            >
+              <ArrowUp className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              disabled={pinnedIndex >= pinnedTotal - 1}
+              onClick={() => onMovePin(shelfId, 1)}
+              title={s.pinMoveDown}
+              className={`p-1 rounded ${theme.mutedText} hover:opacity-100 disabled:opacity-20 cursor-pointer`}
+            >
+              <ArrowDown className="w-3 h-3" />
+            </button>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => onTogglePin(shelfId)}
@@ -74,33 +98,10 @@ export function PinShelfWrapper({
         >
           <Pin className={`w-3.5 h-3.5 ${isPinned ? "fill-current" : ""}`} />
         </button>
-
-        {isPinned && pinnedTotal > 1 && (
-          <div className="inline-flex flex-col -space-y-0.5">
-            <button
-              type="button"
-              disabled={pinnedIndex === 0}
-              onClick={() => onMovePin(shelfId, -1)}
-              title={s.pinMoveUp}
-              className={`p-0.5 rounded ${theme.mutedText} hover:opacity-100 disabled:opacity-20 cursor-pointer`}
-            >
-              <ArrowUp className="w-2.5 h-2.5" />
-            </button>
-            <button
-              type="button"
-              disabled={pinnedIndex >= pinnedTotal - 1}
-              onClick={() => onMovePin(shelfId, 1)}
-              title={s.pinMoveDown}
-              className={`p-0.5 rounded ${theme.mutedText} hover:opacity-100 disabled:opacity-20 cursor-pointer`}
-            >
-              <ArrowDown className="w-2.5 h-2.5" />
-            </button>
-          </div>
-        )}
       </div>
 
-      {/* Indent only the heading (h2) right beside the inline pin button */}
-      <div className={isPinned && pinnedTotal > 1 ? "[&_h2]:pl-12" : "[&_h2]:pl-9"}>
+      {/* Give the header row slight right padding when needed without shifting left eyebrow/title */}
+      <div className="[&_>_section_>_div:first-child]:pr-10">
         {children}
       </div>
     </div>

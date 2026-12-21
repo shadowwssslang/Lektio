@@ -13,13 +13,17 @@ import { LanguageConfig } from "@/lib/languages";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { createLesson, listLessons } from "@/lib/storage";
-import { UILocale, VocabItem } from "@/lib/types";
+import { CourseRecord, UILocale, VocabItem } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
+import Link from "next/link";
+import { BookCover } from "@/components/library/BookCover";
+import { formatCourseDisplayTitle, getCourseDedupeKey, isPodcastCourse } from "@/lib/courseMedia";
 
 interface PodcastsShelfProps {
   userId: string;
   activeLang: LanguageConfig;
   vocabMap?: Record<string, VocabItem>;
+  coursePodcasts?: CourseRecord[];
   t: UIStrings;
   uiLocale?: UILocale;
   /** @deprecated Pass uiLocale instead */
@@ -33,6 +37,7 @@ export function PodcastsShelf({
   userId,
   activeLang,
   vocabMap = {},
+  coursePodcasts = [],
   t,
   uiLocale,
   isZh,
@@ -118,9 +123,25 @@ export function PodcastsShelf({
     }
   }
 
-  const shown = expanded ? filtered.slice(0, 60) : filtered.slice(0, 6);
+  const filteredCoursePodcasts = useMemo(() => {
+    const seen = new Set<string>();
+    return coursePodcasts
+      .filter((c) => isPodcastCourse(c) && isWithinLevelRange(c.level || c.shortLevel, levelRange))
+      .map((c) => ({ ...c, title: formatCourseDisplayTitle(c.title) }))
+      .filter((c) => {
+        const key = getCourseDedupeKey(c.title);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  }, [coursePodcasts, levelRange]);
 
-  if (!loading && shown.length === 0 && !expanded) return null;
+  const shownCoursePodcasts = expanded
+    ? filteredCoursePodcasts
+    : filteredCoursePodcasts.slice(0, 5);
+  const shown = expanded ? filtered.slice(0, 60) : filtered.slice(0, 5);
+
+  if (!loading && shown.length === 0 && shownCoursePodcasts.length === 0 && !expanded) return null;
 
   return (
     <section className="space-y-4">
@@ -172,17 +193,48 @@ export function PodcastsShelf({
         </div>
       )}
 
-      {loading ? (
+      {loading && shownCoursePodcasts.length === 0 ? (
         <div className={`py-10 flex items-center justify-center gap-2 text-xs ${theme.mutedText}`}>
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           {t.loadingLabel}
         </div>
-      ) : shown.length === 0 ? (
+      ) : shown.length === 0 && shownCoursePodcasts.length === 0 ? (
         <div className={`py-8 text-center text-xs ${theme.mutedText} border border-dashed ${theme.divider} rounded-2xl`}>
           {s.podcastEmptyLevel}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-5 gap-y-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
+          {shownCoursePodcasts.map((pc) => (
+            <Link
+              key={`pod-course-${pc.slug}`}
+              href={`/courses/${pc.slug}?lang=${activeLang.code}`}
+              className="group text-left flex flex-col cursor-pointer"
+            >
+              <div
+                className={`relative aspect-square w-full rounded-2xl overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.08)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.14)] group-hover:-translate-y-1 transition duration-300 ${
+                  theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
+                }`}
+              >
+                <BookCover
+                  src={pc.coverImageUrl}
+                  title={pc.title}
+                  author={pc.author}
+                  shortLevel={pc.shortLevel || "Int 1"}
+                  seed={`pod-course-${pc.slug}`}
+                  compact
+                  className="w-full h-full"
+                />
+              </div>
+              <div className="mt-3 space-y-1">
+                <h3 className={`font-bold text-[14px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}>
+                  {pc.title}
+                </h3>
+                <div className={`text-[12px] ${theme.mutedText} truncate tabular-nums`}>
+                  {pc.shortLevel || "Int 1"} · {pc.chapters.length} ch
+                </div>
+              </div>
+            </Link>
+          ))}
           {shown.map((ep) => {
             const cover = getEditorialCover(`pod-${ep.id}-${ep.title}`);
             const isOpening = openingId === ep.id;

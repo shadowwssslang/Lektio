@@ -276,7 +276,7 @@ export function BooksCatalogShelf({
     return buildSeriesStacks(items);
   }, [books, vocabMap, activeLang.bcp47, activeLang.code]);
 
-  const displayedGroups = expanded ? seriesGroups : seriesGroups.slice(0, 12);
+  const displayedGroups = expanded ? seriesGroups : seriesGroups.slice(0, 10);
   const activeSeriesGroup = selectedSeriesKey
     ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
     : null;
@@ -383,7 +383,7 @@ export function BooksCatalogShelf({
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
             {displayedGroups.map((group) => {
               if (group.isSeries) {
                 const isSelected = selectedSeriesKey === group.key;
@@ -399,7 +399,7 @@ export function BooksCatalogShelf({
                     }`}
                   >
                     <SeriesCoverStack
-                      variant="grid"
+                      variant="shelf"
                       items={group.items.map((it) => ({
                         id: it.id,
                         src: it.coverImage,
@@ -445,7 +445,7 @@ export function BooksCatalogShelf({
                   >
                     <div className="relative w-full">
                       <SeriesCoverStack
-                        variant="grid"
+                        variant="shelf"
                         items={[
                           {
                             id: String(book.id),

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { CourseRecord } from "./types";
 
-const CACHE_KEY = "lektio_resolved_covers_v2";
+const CACHE_KEY = "lektio_resolved_covers_v3";
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
 const MAX_CONCURRENT = 4;
 
