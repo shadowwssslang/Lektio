@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Headphones, Loader2, RefreshCw } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
+import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import type { PodcastEpisodeItem } from "@/app/api/catalog/podcasts/route";
 import { getDistinctCoverImage } from "@/lib/coverHelper";
 import { UIStrings } from "@/lib/i18n";
@@ -118,9 +119,27 @@ export function PodcastsShelf({
     }
   }
 
-  const shown = expanded ? filtered.slice(0, 60) : filtered.slice(0, 6);
+  const isZhLocale = resolvedLocale.startsWith("zh");
+  const showGroups = useMemo(() => {
+    const map = new Map<string, PodcastEpisodeItem[]>();
+    for (const ep of filtered) {
+      const key = ep.showName || ep.id;
+      const list = map.get(key) || [];
+      list.push(ep);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).map(([showName, eps]) => ({
+      showName,
+      isSeries: eps.length >= 2,
+      items: eps,
+    }));
+  }, [filtered]);
 
-  if (!loading && shown.length === 0 && !expanded) return null;
+  const shownGroups = expanded ? showGroups.slice(0, 60) : showGroups.slice(0, 6);
+  const shownEpisodes = expanded ? filtered.slice(0, 60) : filtered.slice(0, 6);
+  const useSeriesView = selectedShow === "all";
+
+  if (!loading && (useSeriesView ? shownGroups.length === 0 : shownEpisodes.length === 0) && !expanded) return null;
 
   return (
     <section className="space-y-4">
@@ -177,13 +196,106 @@ export function PodcastsShelf({
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           {t.loadingLabel}
         </div>
-      ) : shown.length === 0 ? (
+      ) : (useSeriesView ? shownGroups.length === 0 : shownEpisodes.length === 0) ? (
         <div className={`py-8 text-center text-xs ${theme.mutedText} border border-dashed ${theme.divider} rounded-2xl`}>
           {s.podcastEmptyLevel}
         </div>
+      ) : useSeriesView ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-5 gap-y-6">
+          {shownGroups.map((group) => {
+            if (group.isSeries) {
+              return (
+                <button
+                  key={`pod-series-${group.showName}`}
+                  type="button"
+                  onClick={() => setSelectedShow(group.showName)}
+                  className="group text-left flex flex-col cursor-pointer"
+                >
+                  <SeriesCoverStack
+                    variant="square"
+                    items={group.items.map((ep) => ({
+                      id: ep.id,
+                      src: ep.coverUrl || null,
+                      title: ep.title,
+                      author: ep.showName,
+                      shortLevel: ep.shortLevel || "Int 1",
+                      seed: `pod-series-${ep.id}`,
+                    }))}
+                  />
+                  <div className="mt-2.5 space-y-1">
+                    <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                      {group.showName}
+                    </h3>
+                    <div className={`text-[11px] ${theme.mutedText} truncate tabular-nums`}>
+                      {isZhLocale
+                        ? `${group.items.length} 册系列 · ${group.showName}`
+                        : `${group.items.length} Episodes · ${group.showName}`}
+                    </div>
+                  </div>
+                </button>
+              );
+            }
+
+            const ep = group.items[0];
+            const isOpening = openingId === ep.id;
+            const st = computeQuickUnknownStats(
+              `${ep.title} ${ep.summary || ""}`,
+              vocabMap,
+              activeLang.bcp47,
+              8
+            );
+            return (
+              <button
+                key={ep.id}
+                type="button"
+                disabled={openingId !== null}
+                onClick={() => handleOpenEpisode(ep)}
+                className="group text-left flex flex-col cursor-pointer disabled:opacity-60"
+              >
+                <div className="relative w-full">
+                  <SeriesCoverStack
+                    variant="square"
+                    items={[
+                      {
+                        id: ep.id,
+                        src: ep.coverUrl || null,
+                        title: ep.title,
+                        author: ep.showName,
+                        shortLevel: ep.shortLevel || "Int 1",
+                        seed: `pod-single-${ep.id}`,
+                      },
+                    ]}
+                  />
+                  {isOpening && (
+                    <div className="absolute inset-0 z-20 rounded-2xl bg-slate-900/75 flex items-center justify-center gap-1.5 text-white text-xs font-medium">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      {t.loadingLabel}
+                    </div>
+                  )}
+                </div>
+                <div className="mt-2.5 space-y-1">
+                  <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                    {ep.title}
+                  </h3>
+                  <div className={`text-[11px] ${theme.mutedText} truncate tabular-nums`}>
+                    {ep.showName}
+                    {ep.duration ? ` · ${ep.duration}` : ""}
+                  </div>
+                  {st && (
+                    <div className="pt-0.5">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums ${theme.knownBadge}`}>
+                        {Math.max(0, 100 - st.unknownTotalPct)}% {isZhLocale ? "已知" : "known"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-5 gap-y-6">
-          {shown.map((ep) => {
+          {shownEpisodes.map((ep) => {
             const cover = getEditorialCover(`pod-${ep.id}-${ep.title}`);
             const isOpening = openingId === ep.id;
             const st = computeQuickUnknownStats(
@@ -235,7 +347,7 @@ export function PodcastsShelf({
                   {st && (
                     <div className="pt-0.5">
                       <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums ${theme.knownBadge}`}>
-                        {Math.max(0, 100 - st.unknownTotalPct)}% known
+                        {Math.max(0, 100 - st.unknownTotalPct)}% {isZhLocale ? "已知" : "known"}
                       </span>
                     </div>
                   )}

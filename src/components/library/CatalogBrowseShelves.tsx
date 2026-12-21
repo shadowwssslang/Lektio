@@ -2,13 +2,19 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Layers, X } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
+import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { CircleCourseRecord } from "@/lib/circles";
 import { getBuiltInCoursesForLang } from "@/lib/gradedCourses";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
+import {
+  buildSeriesStacks,
+  extractVolumeNumber,
+  type SeriesBookItem,
+} from "@/lib/seriesGrouping";
 import { useUiTheme } from "@/lib/uiTheme";
 import { CourseRecord } from "@/lib/types";
 
@@ -179,6 +185,7 @@ export function CatalogBrowseShelves({
 }) {
   const { theme } = useUiTheme();
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [openSeriesByCat, setOpenSeriesByCat] = useState<Record<string, string | null>>({});
 
   const allBooks = useMemo<CatalogBookItem[]>(() => {
     const out: CatalogBookItem[] = [];
@@ -295,15 +302,38 @@ export function CatalogBrowseShelves({
 
       {categories.map((cat) => {
         const isExpanded = Boolean(expandedIds[cat.id]);
-        const shown = isExpanded ? cat.items : cat.items.slice(0, DEFAULT_ROWS_LIMIT);
-        const hasMore = cat.items.length > DEFAULT_ROWS_LIMIT;
+        const stackItems: (SeriesBookItem & { raw: CatalogBookItem })[] = cat.items.map(
+          (book, idx) => ({
+            id: book.id,
+            href: book.href,
+            title: book.title,
+            author: book.author,
+            subtitle: `${book.shortLevel} · ${book.chaptersCount} ${t.chaptersUnit} · ${sourceLabel(book.source)}`,
+            coverImage: book.coverImageUrl,
+            shortLevel: book.shortLevel,
+            unknownTotalPct: 10,
+            knownPct: 90,
+            score: cat.items.length - idx,
+            isCircle: book.source === "circle",
+            tags: book.tags,
+            volumeNum: extractVolumeNumber(book.title),
+            raw: book,
+          })
+        );
+        const seriesGroups = buildSeriesStacks(stackItems);
+        const shown = isExpanded ? seriesGroups : seriesGroups.slice(0, DEFAULT_ROWS_LIMIT);
+        const hasMore = seriesGroups.length > DEFAULT_ROWS_LIMIT;
+        const activeSeriesKey = openSeriesByCat[cat.id] ?? null;
+        const activeSeriesGroup = activeSeriesKey
+          ? seriesGroups.find((g) => g.key === activeSeriesKey) ?? null
+          : null;
 
         return (
           <section key={cat.id} className={`space-y-5 pt-6 border-t ${theme.divider} first:pt-0 first:border-t-0`}>
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
                 <div className={`font-mono text-[10px] tracking-[0.16em] uppercase ${theme.mutedText}`}>
-                  {cat.kicker} · {cat.items.length}
+                  {cat.kicker} · {seriesGroups.length}
                 </div>
                 <div className="flex flex-wrap items-baseline gap-2.5 mt-0.5">
                   <h3 className={`text-[19px] font-bold tracking-tight ${theme.headingText}`}>
@@ -329,7 +359,7 @@ export function CatalogBrowseShelves({
                     </>
                   ) : (
                     <>
-                      {isZh ? `展开全部 (${cat.items.length})` : `Show all (${cat.items.length})`}
+                      {isZh ? `展开全部 (${seriesGroups.length})` : `Show all (${seriesGroups.length})`}
                       <ChevronDown className="w-3.5 h-3.5" />
                     </>
                   )}
@@ -338,33 +368,138 @@ export function CatalogBrowseShelves({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
-              {shown.map((book) => (
-                <Link
-                  key={book.id}
-                  href={book.href}
-                  className="group flex flex-col gap-2.5 cursor-pointer"
-                >
-                  <BookCover
-                    src={book.coverImageUrl}
-                    title={book.title}
-                    author={book.author}
-                    shortLevel={book.shortLevel}
-                    seed={`catalog-${book.slug}-${book.title}`}
-                    className={`aspect-[2/3] w-full rounded-2xl shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] group-hover:-translate-y-1 transition duration-300 ${
-                      theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
-                    }`}
-                  />
-                  <div className="min-w-0 space-y-1">
-                    <h4 className={`text-[13.5px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                      {book.title}
-                    </h4>
-                    <p className={`text-[11px] ${theme.mutedText} truncate tabular-nums`}>
-                      {book.shortLevel} · {book.chaptersCount} {t.chaptersUnit} · {sourceLabel(book.source)}
-                    </p>
-                  </div>
-                </Link>
-              ))}
+              {shown.map((group) => {
+                if (group.isSeries) {
+                  const isSelected = activeSeriesKey === group.key;
+                  return (
+                    <button
+                      key={`cat-series-${cat.id}-${group.key}`}
+                      type="button"
+                      onClick={() =>
+                        setOpenSeriesByCat((prev) => ({
+                          ...prev,
+                          [cat.id]: prev[cat.id] === group.key ? null : group.key,
+                        }))
+                      }
+                      className={`group flex flex-col gap-2.5 text-left cursor-pointer rounded-2xl transition ${
+                        isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
+                      }`}
+                    >
+                      <SeriesCoverStack
+                        variant="grid"
+                        items={group.items.map((it) => ({
+                          id: it.id,
+                          src: it.coverImage,
+                          title: it.title,
+                          author: it.author,
+                          shortLevel: it.shortLevel,
+                          seed: `catalog-series-${it.id}-${it.title}`,
+                        }))}
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <h4 className={`text-[13.5px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                          {group.seriesTitle}
+                        </h4>
+                        <p className={`text-[11px] ${theme.mutedText} truncate tabular-nums`}>
+                          {isZh ? `${group.items.length} 册系列` : `${group.items.length} Books`}
+                          {group.author ? ` · ${group.author}` : ""}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                }
+
+                const book = group.items[0].raw;
+                return (
+                  <Link
+                    key={book.id}
+                    href={book.href}
+                    className="group flex flex-col gap-2.5 cursor-pointer"
+                  >
+                    <SeriesCoverStack
+                      variant="grid"
+                      items={[
+                        {
+                          id: book.id,
+                          src: book.coverImageUrl,
+                          title: book.title,
+                          author: book.author,
+                          shortLevel: book.shortLevel,
+                          seed: `catalog-${book.slug}-${book.title}`,
+                        },
+                      ]}
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <h4 className={`text-[13.5px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                        {book.title}
+                      </h4>
+                      <p className={`text-[11px] ${theme.mutedText} truncate tabular-nums`}>
+                        {book.shortLevel} · {book.chaptersCount} {t.chaptersUnit} · {sourceLabel(book.source)}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
+
+            {activeSeriesGroup && (
+              <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
+                      <Layers className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
+                        {activeSeriesGroup.seriesTitle}
+                      </h3>
+                      <p className={`text-xs ${theme.mutedText}`}>
+                        {isZh
+                          ? `共 ${activeSeriesGroup.items.length} 册 · 按阅读顺序排列，点击直接开读`
+                          : `${activeSeriesGroup.items.length} books in reading order`}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenSeriesByCat((prev) => ({ ...prev, [cat.id]: null }))
+                    }
+                    className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
+                    aria-label="Close series drawer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
+                  {activeSeriesGroup.items.map((it, idx) => (
+                    <Link
+                      key={it.id}
+                      href={it.href}
+                      className="group flex flex-col text-left"
+                    >
+                      <div className="relative">
+                        <BookCover
+                          src={it.coverImage}
+                          title={it.title}
+                          author={it.author}
+                          shortLevel={it.shortLevel}
+                          seed={`catalog-vol-${it.id}`}
+                          compact
+                          className="aspect-[2/3] w-full rounded-xl shadow-[0_6px_16px_rgba(15,23,42,0.12)] group-hover:-translate-y-1 transition duration-300"
+                        />
+                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
+                          #{String(idx + 1).padStart(2, "0")}
+                        </span>
+                      </div>
+                      <div className={`mt-2 text-[12px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                        {it.title}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
         );
       })}

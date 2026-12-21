@@ -3,9 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Layers, Loader2, Search } from "lucide-react";
+import { Check, Layers, Loader2, Search, X } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
+import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
+import {
+  buildSeriesStacks,
+  extractVolumeNumber,
+  type SeriesBookItem,
+} from "@/lib/seriesGrouping";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
 import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
@@ -88,6 +94,8 @@ export function BooksCatalogShelf({
   const [importingId, setImportingId] = useState<number | null>(null);
   const [importError, setImportError] = useState("");
   const [savedSlugs, setSavedSlugs] = useState<Set<string>>(new Set());
+  const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
+  const isZhLocale = resolveShelfLocale(uiLocale, undefined, t.chipAll).startsWith("zh");
 
   const resolvedLocale = resolveShelfLocale(uiLocale, undefined, t.chipAll);
   const s = getShelfStrings(resolvedLocale);
@@ -242,7 +250,37 @@ export function BooksCatalogShelf({
     }
   }
 
-  const displayed = expanded ? books : books.slice(0, 12);
+  const seriesGroups = useMemo(() => {
+    const items: (SeriesBookItem & { book: CatalogBookItem })[] = books.map((book, idx) => {
+      const preloaded = getPreloadedBookById(book.id);
+      const st = preloaded?.chapters
+        ? computeCourseQuickStats(preloaded.chapters, vocabMap, activeLang.bcp47)
+        : null;
+      const unknownPct = st ? st.unknownTotalPct : 10;
+      return {
+        id: String(book.id),
+        href: `/courses/${preloaded ? preloaded.slug : `gutenberg-${book.id}`}?lang=${activeLang.code}`,
+        title: book.title,
+        author: book.author,
+        subtitle: preloaded ? `${preloaded.chapters.length} ch` : book.shortLevel,
+        coverImage: book.coverUrl ?? null,
+        shortLevel: book.shortLevel,
+        unknownTotalPct: unknownPct,
+        knownPct: Math.max(0, 100 - unknownPct),
+        score: books.length - idx,
+        isCircle: false,
+        volumeNum: extractVolumeNumber(book.title),
+        book,
+      };
+    });
+    return buildSeriesStacks(items);
+  }, [books, vocabMap, activeLang.bcp47, activeLang.code]);
+
+  const displayedGroups = expanded ? seriesGroups : seriesGroups.slice(0, 12);
+  const activeSeriesGroup = selectedSeriesKey
+    ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
+    : null;
+  const displayed = displayedGroups;
 
   return (
     <section className="space-y-4">
@@ -344,99 +382,208 @@ export function BooksCatalogShelf({
           {s.booksEmptyLevel}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
-          {displayed.map((book) => {
-            const preloaded = getPreloadedBookById(book.id);
-            const isImporting = importingId === book.id;
-            const isReady = Boolean(preloaded) || savedSlugs.has(`gutenberg-${book.id}`);
-            const st = preloaded?.chapters
-              ? computeCourseQuickStats(preloaded.chapters, vocabMap, activeLang.bcp47)
-              : null;
-            const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
-            return (
-              <div
-                key={book.id}
-                className="group flex flex-col"
-              >
-                <button
-                  type="button"
-                  disabled={importingId !== null}
-                  onClick={() => handleOpenBook(book, false)}
-                  className="text-left flex flex-col cursor-pointer disabled:opacity-60"
-                >
-                  <div className="relative w-full">
-                    <BookCover
-                      src={book.coverUrl}
-                      title={book.title}
-                      author={book.author}
-                      shortLevel={book.shortLevel}
-                      seed={`book-card-${book.id}-${book.title}`}
-                      className={`aspect-[2/3] w-full rounded-2xl shadow-[0_8px_20px_rgba(15,23,42,0.09)] group-hover:shadow-[0_14px_28px_rgba(15,23,42,0.16)] group-hover:-translate-y-1 transition duration-300 ${
-                        theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
-                      }`}
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6">
+            {displayedGroups.map((group) => {
+              if (group.isSeries) {
+                const isSelected = selectedSeriesKey === group.key;
+                return (
+                  <button
+                    key={`series-${group.key}`}
+                    type="button"
+                    onClick={() =>
+                      setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
+                    }
+                    className={`group text-left flex flex-col cursor-pointer rounded-2xl transition ${
+                      isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
+                    }`}
+                  >
+                    <SeriesCoverStack
+                      variant="grid"
+                      items={group.items.map((it) => ({
+                        id: it.id,
+                        src: it.coverImage,
+                        title: it.title,
+                        author: it.author,
+                        shortLevel: it.shortLevel,
+                        seed: `book-series-${it.id}-${it.title}`,
+                      }))}
                     />
-                    {isReady && !preloaded && (
-                      <span className={`absolute top-2 right-2 z-10 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.chipActive}`}>
-                        <Check className="w-2.5 h-2.5" />
-                      </span>
-                    )}
-                    {isImporting && (
-                      <div className="absolute inset-0 z-20 rounded-2xl bg-slate-950/75 backdrop-blur-xs flex flex-col items-center justify-center gap-1.5 text-white text-xs font-semibold px-2 text-center">
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                        <span>{t.loadingLabel}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-2.5 space-y-1">
-                    <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                      {book.title}
-                    </h3>
-                    <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
-                      <span className="truncate max-w-[110px]">{book.author}</span>
-                      <span className="opacity-40">·</span>
-                      <span>{preloaded ? `${preloaded.chapters.length} ch` : book.shortLevel}</span>
-                      {knownPct !== null && (
-                        <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
-                          {knownPct}% known
+                    <div className="mt-2.5 space-y-1">
+                      <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                        {group.seriesTitle}
+                      </h3>
+                      <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
+                        <span>
+                          {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
+                          {group.author ? ` · ${group.author}` : ""}
                         </span>
-                      )}
+                      </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+                );
+              }
 
-                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+              const book = group.items[0].book;
+              const preloaded = getPreloadedBookById(book.id);
+              const isImporting = importingId === book.id;
+              const isReady = Boolean(preloaded) || savedSlugs.has(`gutenberg-${book.id}`);
+              const st = preloaded?.chapters
+                ? computeCourseQuickStats(preloaded.chapters, vocabMap, activeLang.bcp47)
+                : null;
+              const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
+              return (
+                <div
+                  key={book.id}
+                  className="group flex flex-col"
+                >
                   <button
                     type="button"
                     disabled={importingId !== null}
                     onClick={() => handleOpenBook(book, false)}
-                    className={`font-semibold cursor-pointer transition ${theme.accentText}`}
+                    className="text-left flex flex-col cursor-pointer disabled:opacity-60"
                   >
-                    {t.readCh1} →
+                    <div className="relative w-full">
+                      <SeriesCoverStack
+                        variant="grid"
+                        items={[
+                          {
+                            id: String(book.id),
+                            src: book.coverUrl,
+                            title: book.title,
+                            author: book.author,
+                            shortLevel: book.shortLevel,
+                            seed: `book-card-${book.id}-${book.title}`,
+                          },
+                        ]}
+                      />
+                      {isReady && !preloaded && (
+                        <span className={`absolute top-2 right-2 z-10 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${theme.chipActive}`}>
+                          <Check className="w-2.5 h-2.5" />
+                        </span>
+                      )}
+                      {isImporting && (
+                        <div className="absolute inset-0 z-20 rounded-2xl bg-slate-950/75 backdrop-blur-xs flex flex-col items-center justify-center gap-1.5 text-white text-xs font-semibold px-2 text-center">
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          <span>{t.loadingLabel}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 space-y-1">
+                      <h3 className={`font-semibold text-[13.5px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
+                        {book.title}
+                      </h3>
+                      <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] ${theme.mutedText} tabular-nums`}>
+                        <span className="truncate max-w-[110px]">{book.author}</span>
+                        <span className="opacity-40">·</span>
+                        <span>{preloaded ? `${preloaded.chapters.length} ch` : book.shortLevel}</span>
+                        {knownPct !== null && (
+                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${theme.knownBadge}`}>
+                            {knownPct}% {isZhLocale ? "已知" : "known"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </button>
-                  {isReady ? (
-                    <Link
-                      href={`/courses/${preloaded ? preloaded.slug : `gutenberg-${book.id}`}?lang=${activeLang.code}`}
-                      className={`inline-flex items-center gap-1 font-medium transition ${theme.mutedText} ${theme.hoverAccentText}`}
-                    >
-                      <Layers className="w-3 h-3" />
-                      {t.chaptersLabel}
-                    </Link>
-                  ) : (
+
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
                     <button
                       type="button"
                       disabled={importingId !== null}
-                      onClick={() => handleOpenBook(book, true)}
-                      className={`inline-flex items-center gap-1 font-medium cursor-pointer transition ${theme.mutedText} ${theme.hoverAccentText}`}
+                      onClick={() => handleOpenBook(book, false)}
+                      className={`font-semibold cursor-pointer transition ${theme.accentText}`}
                     >
-                      <Layers className="w-3 h-3" />
-                      {t.chaptersLabel}
+                      {t.readCh1} →
                     </button>
-                  )}
+                    {isReady ? (
+                      <Link
+                        href={`/courses/${preloaded ? preloaded.slug : `gutenberg-${book.id}`}?lang=${activeLang.code}`}
+                        className={`inline-flex items-center gap-1 font-medium transition ${theme.mutedText} ${theme.hoverAccentText}`}
+                      >
+                        <Layers className="w-3 h-3" />
+                        {t.chaptersLabel}
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={importingId !== null}
+                        onClick={() => handleOpenBook(book, true)}
+                        className={`inline-flex items-center gap-1 font-medium cursor-pointer transition ${theme.mutedText} ${theme.hoverAccentText}`}
+                      >
+                        <Layers className="w-3 h-3" />
+                        {t.chaptersLabel}
+                      </button>
+                    )}
+                  </div>
                 </div>
+              );
+            })}
+          </div>
+
+          {activeSeriesGroup && (
+            <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
+                    <Layers className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
+                      {activeSeriesGroup.seriesTitle}
+                    </h3>
+                    <p className={`text-xs ${theme.mutedText}`}>
+                      {isZhLocale
+                        ? `共 ${activeSeriesGroup.items.length} 册 · 按阅读顺序排列，点击直接开读`
+                        : `${activeSeriesGroup.items.length} books in reading order`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSeriesKey(null)}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
+                  aria-label="Close series drawer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-            );
-          })}
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
+                {activeSeriesGroup.items.map((it, idx) => {
+                  const book = it.book;
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      disabled={importingId !== null}
+                      onClick={() => handleOpenBook(book, false)}
+                      className="group flex flex-col text-left cursor-pointer disabled:opacity-60"
+                    >
+                      <div className="relative">
+                        <BookCover
+                          src={book.coverUrl}
+                          title={book.title}
+                          author={book.author}
+                          shortLevel={book.shortLevel}
+                          seed={`book-series-vol-${book.id}`}
+                          compact
+                          className="aspect-[2/3] w-full rounded-xl shadow-[0_6px_16px_rgba(15,23,42,0.12)] group-hover:-translate-y-1 transition duration-300"
+                        />
+                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
+                          #{String(idx + 1).padStart(2, "0")}
+                        </span>
+                      </div>
+                      <div className="mt-2 text-[12px] font-semibold line-clamp-2 leading-snug">
+                        <span className={`${theme.headingText} ${theme.hoverAccentText} transition`}>
+                          {book.title}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
