@@ -153,7 +153,7 @@ export function TopHeaderBar({
 
   return (
     <header
-      className={`sticky top-0 z-20 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4 transition-colors ${theme.headerBg}`}
+      className={`sticky top-0 z-50 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4 transition-colors ${theme.headerBg}`}
     >
       <div className="relative w-full sm:flex-1 sm:max-w-[420px] min-w-0" ref={searchWrapRef}>
         <Search className={`w-4 h-4 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${theme.mutedText}`} />

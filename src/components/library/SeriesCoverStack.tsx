@@ -94,7 +94,7 @@ export function SeriesCoverStack({
     const first = visible[0];
     if (variant === "shelf") {
       return (
-        <div className={`relative h-[168px] sm:h-[180px] w-full flex items-center justify-center ${className}`}>
+        <div className={`relative h-[168px] sm:h-[180px] w-full flex items-center justify-start ${className}`}>
           <BookCover
             src={first.src}
             title={first.title}

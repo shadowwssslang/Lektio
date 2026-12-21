@@ -126,6 +126,7 @@ export function SmartRecommendView({
   const s = getShelfStrings(resolvedLocale);
   const [kindFilter, setKindFilter] = useState<SourceKind>("all");
   const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
+  const [showAllZone, setShowAllZone] = useState(false);
 
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
@@ -287,8 +288,11 @@ export function SmartRecommendView({
 
   const filteredAndRanked = useMemo(() => {
     const byRange = candidates.filter((c) => isWithinLevelRange(c.shortLevel, levelRange));
+    const byZone = showAllZone
+      ? byRange
+      : byRange.filter((c) => c.unknownTotalPct >= minPct && c.unknownTotalPct <= maxPct);
     const list =
-      kindFilter === "all" ? byRange : byRange.filter((c) => c.kind === kindFilter);
+      kindFilter === "all" ? byZone : byZone.filter((c) => c.kind === kindFilter);
     return [...list].sort((a, b) => {
       const sa = computeForYouScore(
         {
@@ -318,7 +322,7 @@ export function SmartRecommendView({
       );
       return sb - sa;
     });
-  }, [candidates, kindFilter, levelRange, minPct, maxPct]);
+  }, [candidates, kindFilter, levelRange, minPct, maxPct, showAllZone]);
 
   async function handleOpenCandidate(item: CandidateItem) {
     if (item.courseHref) {
@@ -401,9 +405,12 @@ export function SmartRecommendView({
             <button
               key={preset.id}
               type="button"
-              onClick={() => onChangeDifficultyZone(preset.id)}
+              onClick={() => {
+                setShowAllZone(false);
+                onChangeDifficultyZone(preset.id);
+              }}
               className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-                difficultyZone === preset.id ? theme.chipActive : theme.chipInactive
+                !showAllZone && difficultyZone === preset.id ? theme.chipActive : theme.chipInactive
               }`}
             >
               {isZhLocale ? preset.labelZh : preset.label}
@@ -411,12 +418,24 @@ export function SmartRecommendView({
           ))}
           <button
             type="button"
-            onClick={() => onChangeDifficultyZone("custom")}
+            onClick={() => {
+              setShowAllZone(false);
+              onChangeDifficultyZone("custom");
+            }}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-              difficultyZone === "custom" ? theme.chipActive : theme.chipInactive
+              !showAllZone && difficultyZone === "custom" ? theme.chipActive : theme.chipInactive
             }`}
           >
             {s.forYouCustomRange}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAllZone(true)}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              showAllZone ? theme.chipActive : theme.chipInactive
+            }`}
+          >
+            {t.chipAll}
           </button>
 
           {difficultyZone === "custom" && (

@@ -1779,7 +1779,7 @@ export default function LibraryView({
         levelRange={levelRange}
         refreshTick={circleRefreshTick}
         modalOnly
-        open={false}
+        open={circleModalOpen}
         onClose={() => setCircleModalOpen(false)}
         onCircleStateChange={handleCircleStateChange}
       />

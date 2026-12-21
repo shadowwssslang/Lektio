@@ -139,6 +139,7 @@ export function ForYouShelf({
   const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
   const isZhLocale = resolvedLocale.startsWith("zh");
   const s = getShelfStrings(resolvedLocale);
+  const [showAllZone, setShowAllZone] = useState(false);
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
@@ -334,8 +335,11 @@ export function ForYouShelf({
       }
     }
 
-    return buildSeriesStacks(pool);
-  }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, t.chaptersUnit, t.wordsUnit]);
+    const strictFiltered = showAllZone
+      ? pool
+      : pool.filter((item) => item.unknownTotalPct >= minPct && item.unknownTotalPct <= maxPct);
+    return buildSeriesStacks(strictFiltered);
+  }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, t.chaptersUnit, t.wordsUnit]);
 
   const [expandedAll, setExpandedAll] = useState(false);
   const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
@@ -355,9 +359,13 @@ export function ForYouShelf({
             {isZhLocale ? "为你推荐系列" : "Recommended Series for You"}
           </h2>
           <span className={`text-xs ${theme.mutedText}`}>
-            {isZhLocale
-              ? `优先聚合系列书 · 目标生词 ${minPct}%–${maxPct}%`
-              : `Series-first · target ${minPct}%–${maxPct}% new words`}
+            {showAllZone
+              ? isZhLocale
+                ? "优先聚合系列书 · 全部生词率"
+                : "Series-first · all difficulty levels"
+              : isZhLocale
+              ? `优先聚合系列书 · 仅显示生词 ${minPct}%–${maxPct}%`
+              : `Series-first · ${minPct}%–${maxPct}% new words only`}
           </span>
         </div>
 
@@ -367,9 +375,12 @@ export function ForYouShelf({
             <button
               key={preset.id}
               type="button"
-              onClick={() => onChangeDifficultyZone(preset.id)}
+              onClick={() => {
+                setShowAllZone(false);
+                onChangeDifficultyZone(preset.id);
+              }}
               className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                difficultyZone === preset.id ? theme.chipActive : theme.chipInactive
+                !showAllZone && difficultyZone === preset.id ? theme.chipActive : theme.chipInactive
               }`}
             >
               {isZhLocale ? preset.labelZh : preset.label}
@@ -378,12 +389,25 @@ export function ForYouShelf({
 
           <button
             type="button"
-            onClick={() => onChangeDifficultyZone("custom")}
+            onClick={() => {
+              setShowAllZone(false);
+              onChangeDifficultyZone("custom");
+            }}
             className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-              difficultyZone === "custom" ? theme.chipActive : theme.chipInactive
+              !showAllZone && difficultyZone === "custom" ? theme.chipActive : theme.chipInactive
             }`}
           >
             {s.forYouCustomRange}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowAllZone(true)}
+            className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
+              showAllZone ? theme.chipActive : theme.chipInactive
+            }`}
+          >
+            {t.chipAll}
           </button>
 
           {difficultyZone === "custom" && (
@@ -440,10 +464,10 @@ export function ForYouShelf({
               <Link
                 key={group.key}
                 href={item.href}
-                className="group flex flex-col text-left cursor-pointer"
+                className="group flex flex-col items-start justify-start w-full text-left cursor-pointer"
               >
                 <FannedSeriesCover group={group} />
-                <div className="mt-3 space-y-1">
+                <div className="mt-3 space-y-1 w-full">
                   <h3 className={`font-bold text-[14px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
                     {group.seriesTitle}
                   </h3>
@@ -467,7 +491,7 @@ export function ForYouShelf({
               onClick={() =>
                 setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
               }
-              className={`group flex flex-col text-left cursor-pointer rounded-2xl transition ${
+              className={`group flex flex-col items-start justify-start w-full text-left cursor-pointer rounded-2xl transition ${
                 isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
               }`}
             >
