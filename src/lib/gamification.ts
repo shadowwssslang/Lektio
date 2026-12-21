@@ -7,7 +7,11 @@ export interface UserActivityStats {
   streakDays: number;
   lastActiveDate: string; // YYYY-MM-DD
   lastGoalMetDate: string; // YYYY-MM-DD
+  activeDates?: string[]; // Recent YYYY-MM-DD dates when check-in/streak was met
+  activatedTodayWithCoins?: boolean;
 }
+
+export const ACTIVATE_TODAY_COIN_COST = 50;
 
 export const LINGQ_COIN_RULES = {
   CREATE_LINGQ: 10, // Blue (0) -> Status 1..4
@@ -28,21 +32,21 @@ export const LINGQ_WORD_WEIGHTS: Record<VocabStatus, number> = {
 
 const STATS_STORAGE_PREFIX = "lingflow_coins_v1_";
 
-function todayStr(): string {
+function formatDateOffset(offsetDays: number): string {
   const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
 
+function todayStr(): string {
+  return formatDateOffset(0);
+}
+
 function yesterdayStr(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return formatDateOffset(-1);
 }
 
 function defaultStats(): UserActivityStats {
@@ -53,6 +57,8 @@ function defaultStats(): UserActivityStats {
     streakDays: 0,
     lastActiveDate: todayStr(),
     lastGoalMetDate: "",
+    activeDates: [],
+    activatedTodayWithCoins: false,
   };
 }
 
@@ -66,7 +72,10 @@ export function getActivityStats(userId: string, langCode: string): UserActivity
     const yesterday = yesterdayStr();
 
     // Reset todayCoins if it's a new day
-    const todayCoins = parsed.lastActiveDate === today ? parsed.todayCoins : 0;
+    const isSameDay = parsed.lastActiveDate === today;
+    const todayCoins = isSameDay ? parsed.todayCoins : 0;
+    const activatedTodayWithCoins = isSameDay ? Boolean(parsed.activatedTodayWithCoins) : false;
+
     // Anti-anxiety elastic momentum: NEVER wipe streak to 0 overnight;
     // gently decay by 1 per missed day after yesterday, keeping momentum humane.
     let streakDays = parsed.streakDays || 0;
@@ -78,21 +87,68 @@ export function getActivityStats(userId: string, langCode: string): UserActivity
     ) {
       const lastTs = Date.parse(`${parsed.lastGoalMetDate}T00:00:00`);
       const todayTs = Date.parse(`${today}T00:00:00`);
-      const missedDays = Number.isFinite(lastTs) && Number.isFinite(todayTs)
-        ? Math.max(0, Math.floor((todayTs - lastTs) / 86400000) - 1)
-        : 0;
+      const missedDays =
+        Number.isFinite(lastTs) && Number.isFinite(todayTs)
+          ? Math.max(0, Math.floor((todayTs - lastTs) / 86400000) - 1)
+          : 0;
       streakDays = Math.max(0, streakDays - missedDays);
     }
+
+    const activeDates = Array.isArray(parsed.activeDates)
+      ? parsed.activeDates.slice(-30)
+      : parsed.lastGoalMetDate
+        ? [parsed.lastGoalMetDate]
+        : [];
 
     return {
       ...defaultStats(),
       ...parsed,
       todayCoins,
       streakDays,
+      activeDates,
+      activatedTodayWithCoins,
     };
   } catch {
     return defaultStats();
   }
+}
+
+export function isTodayCheckedIn(stats: UserActivityStats): boolean {
+  const today = todayStr();
+  return (
+    stats.lastGoalMetDate === today ||
+    Boolean(stats.activeDates?.includes(today))
+  );
+}
+
+export interface CheckinDaySlot {
+  date: string;
+  label: string;
+  active: boolean;
+  isToday: boolean;
+}
+
+export function getLast7DaysCheckin(stats: UserActivityStats): CheckinDaySlot[] {
+  const dayLetters = ["S", "M", "T", "W", "T", "F", "S"];
+  const activeSet = new Set(stats.activeDates || []);
+  if (stats.lastGoalMetDate) activeSet.add(stats.lastGoalMetDate);
+
+  const slots: CheckinDaySlot[] = [];
+  for (let offset = -6; offset <= 0; offset++) {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    const dateStr = `${y}-${m}-${day}`;
+    slots.push({
+      date: dateStr,
+      label: dayLetters[d.getDay()],
+      active: activeSet.has(dateStr),
+      isToday: offset === 0,
+    });
+  }
+  return slots;
 }
 
 export function awardCoins(
@@ -104,18 +160,19 @@ export function awardCoins(
   if (delta <= 0) return current;
 
   const today = todayStr();
-  const yesterday = yesterdayStr();
   const nextTodayCoins = current.todayCoins + delta;
   const nextTotalCoins = current.totalCoins + delta;
 
   let nextStreak = current.streakDays;
   let nextLastGoalMetDate = current.lastGoalMetDate;
+  const nextActiveDates = new Set(current.activeDates || []);
 
   // Busy-day floor (+5 Known / 25 activity points) keeps momentum alive without anxiety
   const busyFloor = Math.min(current.dailyGoal, 25);
   if (nextTodayCoins >= busyFloor && current.lastGoalMetDate !== today) {
     nextStreak = Math.max(1, current.streakDays + 1);
     nextLastGoalMetDate = today;
+    nextActiveDates.add(today);
   }
 
   const next: UserActivityStats = {
@@ -125,6 +182,7 @@ export function awardCoins(
     streakDays: nextStreak,
     lastActiveDate: today,
     lastGoalMetDate: nextLastGoalMetDate,
+    activeDates: Array.from(nextActiveDates).slice(-30),
   };
 
   if (typeof window !== "undefined") {
@@ -134,6 +192,46 @@ export function awardCoins(
     );
   }
   return next;
+}
+
+/**
+ * LingQ-style mechanic: spend previously earned coins to activate today's check-in & streak.
+ */
+export function activateTodayWithCoins(
+  userId: string,
+  langCode: string,
+  cost: number = ACTIVATE_TODAY_COIN_COST
+): { ok: boolean; reason?: "already_active" | "insufficient_coins"; stats: UserActivityStats } {
+  const current = getActivityStats(userId, langCode);
+  if (isTodayCheckedIn(current)) {
+    return { ok: false, reason: "already_active", stats: current };
+  }
+  if (current.totalCoins < cost) {
+    return { ok: false, reason: "insufficient_coins", stats: current };
+  }
+
+  const today = todayStr();
+  const nextActiveDates = new Set(current.activeDates || []);
+  nextActiveDates.add(today);
+
+  const next: UserActivityStats = {
+    ...current,
+    totalCoins: Math.max(0, current.totalCoins - cost),
+    todayCoins: Math.max(current.todayCoins, Math.min(current.dailyGoal, 25)),
+    streakDays: Math.max(1, current.streakDays + 1),
+    lastActiveDate: today,
+    lastGoalMetDate: today,
+    activeDates: Array.from(nextActiveDates).slice(-30),
+    activatedTodayWithCoins: true,
+  };
+
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(
+      `${STATS_STORAGE_PREFIX}${userId}_${langCode}`,
+      JSON.stringify(next)
+    );
+  }
+  return { ok: true, stats: next };
 }
 
 export const DAILY_GOAL_PRESETS = [

@@ -66,6 +66,7 @@ import {
 import type { FsrsCard } from "@/lib/srs/fsrs6";
 import { buildTodayPlan } from "@/lib/todayPlan";
 import {
+  activateTodayWithCoins,
   awardCoins,
   computeTransitionCoins,
   computeVocabWeightScore,
@@ -73,6 +74,7 @@ import {
   setDailyGoal,
   UserActivityStats,
 } from "@/lib/gamification";
+import { useUiTheme } from "@/lib/uiTheme";
 import { CircleCourseRecord, PrivateCircle, countCircleBooks, publishCourseToCircle } from "@/lib/circles";
 import { getBuiltInCoursesForLang } from "@/lib/gradedCourses";
 import { usePreloadedCatalogVersion } from "@/lib/preloadedCatalog";
@@ -122,6 +124,7 @@ export default function LibraryView({
   onSignedOut,
 }: LibraryViewProps) {
   const router = useRouter();
+  const { theme } = useUiTheme();
   const [activeNav, setActiveNav] = useState<NavTab>("library");
   const [sourceChip, setSourceChip] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -1062,7 +1065,7 @@ export default function LibraryView({
   const maxContinuePage = Math.max(0, Math.ceil(secondaryAll.length / CONTINUE_PAGE_SIZE) - 1);
 
   return (
-    <div dir={isRtlUI ? "rtl" : "ltr"} className="min-h-screen flex bg-white text-slate-900">
+    <div dir={isRtlUI ? "rtl" : "ltr"} className={`min-h-screen flex transition-colors ${theme.pageBg}`}>
       <ZhTwAutoConvert active={effectiveUiLocale === "zh-TW" || profile.ui_locale === "zh-TW"} />
       <SidebarRail
         profile={profile}
@@ -1137,7 +1140,7 @@ export default function LibraryView({
               )}
 
               {/* Modern Category Pills & Level Filter Bar */}
-              <div className="space-y-2.5 pb-3 border-b border-slate-100">
+              <div className={`space-y-2.5 pb-3 border-b ${theme.divider}`}>
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5 pr-4 flex-1 min-w-0">
                     {sourceChips.map((chip) => (
@@ -1146,9 +1149,7 @@ export default function LibraryView({
                         type="button"
                         onClick={() => setSourceChip(chip.id)}
                         className={`h-8 px-3.5 rounded-full text-xs font-semibold transition shrink-0 whitespace-nowrap cursor-pointer ${
-                          sourceChip === chip.id
-                            ? "bg-emerald-500 text-white shadow-xs"
-                            : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
+                          sourceChip === chip.id ? theme.chipActive : theme.chipInactive
                         }`}
                       >
                         {chip.label}
@@ -1159,15 +1160,15 @@ export default function LibraryView({
                   <div className="hidden sm:flex items-center gap-2 shrink-0">
                     <Link
                       href={`/courses/guided?lang=${activeLang.code}`}
-                      className="h-8 px-3.5 rounded-full text-xs font-semibold border border-slate-200/80 bg-white hover:border-emerald-300 text-slate-700 inline-flex items-center gap-1.5 transition"
+                      className={`h-8 px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${theme.secondaryBtn}`}
                     >
                       {t.allGradedLessons}
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                      <ArrowRight className="w-3.5 h-3.5 opacity-60" />
                     </Link>
                     <button
                       type="button"
                       onClick={() => setImportModal({ open: true, mode: "wizard" })}
-                      className="h-8 px-4 rounded-full text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 text-white inline-flex items-center gap-1.5 transition cursor-pointer shadow-xs"
+                      className={`h-8 px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${theme.primaryBtn}`}
                     >
                       <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                       {t.importLesson}
@@ -1240,61 +1241,60 @@ export default function LibraryView({
                         return (
                           <Link
                             href={`/lessons/${featuredLesson.id}`}
-                            className="group relative h-full flex flex-col sm:flex-row items-center justify-between gap-6 rounded-2xl bg-gradient-to-br from-[#ECFDF5] via-[#F4FDF9] to-white border border-emerald-100/90 hover:border-emerald-300/80 p-5 sm:p-6 shadow-[0_2px_12px_rgba(16,185,129,0.06)] transition overflow-hidden"
+                            className={`group relative h-full flex flex-col sm:flex-row items-center justify-between gap-6 rounded-2xl p-5 sm:p-6 transition overflow-hidden ${theme.heroCard}`}
                           >
                             <div className="flex-1 min-w-0 flex flex-col justify-between gap-4 w-full">
                               <div className="space-y-1.5">
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-emerald-600">
+                                  <span className={`text-[11px] font-bold uppercase tracking-[0.12em] ${theme.accentText}`}>
                                     {t.continueStudying}
                                   </span>
                                   <button
                                     type="button"
                                     onClick={(e) => handleDelete(e, featuredLesson.id)}
                                     title={t.delete}
-                                    className="p-1.5 rounded-lg text-slate-300 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                                    className="p-1.5 rounded-lg opacity-40 hover:opacity-100 hover:text-red-500 hover:bg-red-500/10 transition cursor-pointer"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
 
-                                <h1 className="text-[22px] sm:text-[25px] font-bold text-slate-900 group-hover:text-emerald-700 transition leading-tight tracking-tight line-clamp-2">
+                                <h1 className={`text-[22px] sm:text-[25px] font-bold transition leading-tight tracking-tight line-clamp-2 ${theme.headingText} ${theme.hoverAccentText}`}>
                                   {featuredLesson.title}
                                 </h1>
 
-                                <p className="text-xs text-slate-500 line-clamp-1">
+                                <p className={`text-xs line-clamp-1 ${theme.mutedText}`}>
                                   {meta.shortLevel || cover.tag} · {featuredLesson.word_count} {t.wordsUnit} · {estimateDuration(featuredLesson.word_count)}
                                 </p>
                               </div>
 
-                              {/* Known progress bar + emerald pill */}
+                              {/* Known progress bar + themed pill */}
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between gap-2 text-xs">
-                                  <span className="font-semibold text-slate-700 tabular-nums">
+                                  <span className={`font-semibold tabular-nums ${theme.bodyText}`}>
                                     {m
                                       ? `${m.newCount} ${isZh ? "生词" : "new words"} · ${m.learningCount} ${isZh ? "学习中" : "learning"}`
                                       : activeLang.nativeName}
                                   </span>
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100/80 text-emerald-700 font-bold text-[11px] tabular-nums">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[11px] tabular-nums ${theme.knownBadge}`}>
                                     {knownPct}% {isZh ? "已知" : "Known"}
                                   </span>
                                 </div>
-                                <div className="h-2 w-full rounded-full bg-emerald-950/[0.07] overflow-hidden">
+                                <div className={`h-2 w-full rounded-full overflow-hidden ${theme.barTrack}`}>
                                   <div
-                                    className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                                    className={`h-full rounded-full transition-all duration-500 ${theme.barFill}`}
                                     style={{ width: `${Math.max(8, knownPct)}%` }}
                                   />
                                 </div>
                               </div>
 
                               <div className="flex items-center gap-3 pt-0.5">
-                                <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 group-hover:bg-emerald-600 text-white text-xs sm:text-[13px] font-semibold shadow-[0_6px_16px_rgba(16,185,129,0.28)] transition">
+                                <span className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold transition ${theme.primaryBtn}`}>
                                   {t.resumeReading}
                                   <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition" />
                                 </span>
                                 {secondaryAll.length > 0 && (
-                                  <span className="text-xs text-slate-400 hidden sm:inline">
+                                  <span className={`text-xs hidden sm:inline ${theme.mutedText}`}>
                                     {isZh
                                       ? `还有 ${secondaryAll.length} 篇最近阅读`
                                       : `+${secondaryAll.length} recent`}
@@ -1331,6 +1331,12 @@ export default function LibraryView({
                         progress: todayProgress,
                       })}
                       uiLocale={effectiveUiLocale}
+                      activity={activity}
+                      onActivateTodayWithCoins={() => {
+                        const res = activateTodayWithCoins(profile.id, profile.active_target_lang);
+                        setActivity(res.stats);
+                        return { ok: res.ok, reason: res.reason };
+                      }}
                       onStartInput={() => {
                         const topLesson = [...lessons].sort((a, b) =>
                           (b.created_at || "").localeCompare(a.created_at || "")

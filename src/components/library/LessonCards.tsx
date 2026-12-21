@@ -24,6 +24,7 @@ import {
   type SeriesStackGroup,
 } from "@/lib/seriesGrouping";
 import { CourseRecord, Lesson, UILocale, VocabItem } from "@/lib/types";
+import { useUiTheme } from "@/lib/uiTheme";
 
 export interface LessonMetric {
   newCount: number;
@@ -164,6 +165,7 @@ export function ForYouShelf({
   onChangeCustomRange: (range: { min: number; max: number }) => void;
   onSeeAll: () => void;
 }) {
+  const { theme } = useUiTheme();
   const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
   const isZhLocale = resolvedLocale.startsWith("zh");
   const s = getShelfStrings(resolvedLocale);
@@ -378,10 +380,10 @@ export function ForYouShelf({
     <section className="space-y-4">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-2.5">
-          <h2 className="text-[20px] font-bold tracking-tight text-slate-900">
+          <h2 className={`text-[20px] font-bold tracking-tight ${theme.headingText}`}>
             {isZhLocale ? "为你推荐系列" : "Recommended Series for You"}
           </h2>
-          <span className="text-xs text-slate-400">
+          <span className={`text-xs ${theme.mutedText}`}>
             {isZhLocale
               ? `优先聚合系列书 · 目标生词 ${minPct}%–${maxPct}%`
               : `Series-first · target ${minPct}%–${maxPct}% new words`}
@@ -396,9 +398,7 @@ export function ForYouShelf({
               type="button"
               onClick={() => onChangeDifficultyZone(preset.id)}
               className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                difficultyZone === preset.id
-                  ? "bg-emerald-500 text-white shadow-xs"
-                  : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
+                difficultyZone === preset.id ? theme.chipActive : theme.chipInactive
               }`}
             >
               {isZhLocale ? preset.labelZh : preset.label}
@@ -409,9 +409,7 @@ export function ForYouShelf({
             type="button"
             onClick={() => onChangeDifficultyZone("custom")}
             className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-              difficultyZone === "custom"
-                ? "bg-emerald-500 text-white shadow-xs"
-                : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
+              difficultyZone === "custom" ? theme.chipActive : theme.chipInactive
             }`}
           >
             {s.forYouCustomRange}
@@ -453,7 +451,7 @@ export function ForYouShelf({
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 ml-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition cursor-pointer"
+            className={`inline-flex items-center gap-1 ml-1 text-xs font-semibold transition cursor-pointer ${theme.accentText}`}
           >
             {t.seeAll} ({seriesStacks.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -475,15 +473,14 @@ export function ForYouShelf({
               >
                 <FannedSeriesCover group={group} />
                 <div className="mt-3 space-y-1">
-                  <h3 className="font-bold text-[14px] text-slate-900 group-hover:text-emerald-600 transition line-clamp-1">
+                  <h3 className={`font-bold text-[14px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
                     {group.seriesTitle}
                   </h3>
-                  <p className="text-[12px] text-slate-500 line-clamp-1">
+                  <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
                     {item.subtitle}
                   </p>
                   <div className="pt-0.5">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold tabular-nums">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
                       {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
                     </span>
                   </div>
@@ -500,23 +497,22 @@ export function ForYouShelf({
                 setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
               }
               className={`group flex flex-col text-left cursor-pointer rounded-2xl transition ${
-                isSelected ? "ring-2 ring-emerald-400/70 bg-emerald-50/30 p-2 -m-2" : ""
+                isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
               }`}
             >
               <FannedSeriesCover group={group} />
               <div className="mt-3 space-y-1">
-                <h3 className="font-bold text-[14px] text-slate-900 group-hover:text-emerald-600 transition line-clamp-1">
+                <h3 className={`font-bold text-[14px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
                   {group.seriesTitle}
                 </h3>
-                <p className="text-[12px] text-slate-500 line-clamp-1">
+                <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
                   {isZhLocale
                     ? `${group.items.length} 册系列`
                     : `${group.items.length} Books`}
                   {group.author ? ` · ${group.author}` : ""}
                 </p>
                 <div className="pt-0.5 flex items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold tabular-nums">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
                     {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
                   </span>
                 </div>
@@ -528,17 +524,17 @@ export function ForYouShelf({
 
       {/* Inline Expanded Series Volumes Drawer (Strict #01, #02, #03... order) */}
       {activeSeriesGroup && (
-        <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-emerald-50/50 to-white p-5 space-y-4">
+        <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
+              <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
                 <Layers className="w-4 h-4" />
               </span>
               <div>
-                <h3 className="text-[16px] font-bold text-slate-900">
+                <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
                   {activeSeriesGroup.seriesTitle}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className={`text-xs ${theme.mutedText}`}>
                   {isZhLocale
                     ? `共 ${activeSeriesGroup.items.length} 册 · 按阅读顺序排列，点击直接开读`
                     : `${activeSeriesGroup.items.length} books in reading order`}
@@ -548,7 +544,7 @@ export function ForYouShelf({
             <button
               type="button"
               onClick={() => setSelectedSeriesKey(null)}
-              className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-slate-900 flex items-center justify-center cursor-pointer transition"
+              className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
               aria-label="Close series drawer"
             >
               <X className="w-4 h-4" />

@@ -14,6 +14,7 @@ import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { createLesson, listLessons } from "@/lib/storage";
 import { UILocale, VocabItem } from "@/lib/types";
+import { useUiTheme } from "@/lib/uiTheme";
 
 interface PodcastsShelfProps {
   userId: string;
@@ -39,6 +40,7 @@ export function PodcastsShelf({
   expanded = false,
   onSeeAll,
 }: PodcastsShelfProps) {
+  const { theme } = useUiTheme();
   const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
   const s = getShelfStrings(resolvedLocale);
   const router = useRouter();
@@ -124,10 +126,10 @@ export function PodcastsShelf({
     <section className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <h2 className="text-[20px] font-bold tracking-tight text-slate-900">
+          <h2 className={`text-[20px] font-bold tracking-tight ${theme.headingText}`}>
             {s.podcastTitle(activeLang.nativeName)}
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className={`text-xs mt-0.5 ${theme.mutedText}`}>
             {s.podcastDesc(activeLang.nativeName, filtered.length)}
           </p>
         </div>
@@ -136,7 +138,7 @@ export function PodcastsShelf({
           <button
             type="button"
             onClick={onSeeAll}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition cursor-pointer shrink-0"
+            className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.accentText}`}
           >
             {t.seeAll} ({filtered.length})
             <ArrowRight className="w-3.5 h-3.5" />
@@ -150,9 +152,7 @@ export function PodcastsShelf({
             type="button"
             onClick={() => setSelectedShow("all")}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-              selectedShow === "all"
-                ? "bg-emerald-500 text-white shadow-xs"
-                : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
+              selectedShow === "all" ? theme.chipActive : theme.chipInactive
             }`}
           >
             {t.chipAll}
@@ -163,9 +163,7 @@ export function PodcastsShelf({
               type="button"
               onClick={() => setSelectedShow(show)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-                selectedShow === show
-                  ? "bg-emerald-500 text-white shadow-xs"
-                  : "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900"
+                selectedShow === show ? theme.chipActive : theme.chipInactive
               }`}
             >
               {show}

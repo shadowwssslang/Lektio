@@ -2,14 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Plus, Search, Users, X } from "lucide-react";
+import { Check, ChevronDown, Coins, Plus, Search, Users, X, Zap } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
+import { ThemeSwitcherPill } from "@/components/ThemeSwitcherPill";
 import { UserActivityStats } from "@/lib/gamification";
 import { UIStrings } from "@/lib/i18n";
 import { getLanguageConfig, LanguageConfig, TARGET_LANGUAGES } from "@/lib/languages";
 import { getVocabMap } from "@/lib/storage";
 import { UserProfile } from "@/lib/types";
+import { useUiTheme } from "@/lib/uiTheme";
 
 export interface SearchableCourseItem {
   id: string;
@@ -54,6 +56,7 @@ export function TopHeaderBar({
   circleBookCount = 0,
   onOpenCircle,
 }: TopHeaderBarProps) {
+  const { theme } = useUiTheme();
   const [searchFocused, setSearchFocused] = useState(false);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
@@ -149,9 +152,11 @@ export function TopHeaderBar({
   }
 
   return (
-    <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#1C1B19]/95 backdrop-blur-md border-b border-slate-100 dark:border-stone-800 px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
-      <div className="relative w-full sm:flex-1 sm:max-w-[440px] min-w-0" ref={searchWrapRef}>
-        <Search className="w-4 h-4 text-slate-400 dark:text-stone-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+    <header
+      className={`sticky top-0 z-20 backdrop-blur-md px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4 transition-colors ${theme.headerBg}`}
+    >
+      <div className="relative w-full sm:flex-1 sm:max-w-[420px] min-w-0" ref={searchWrapRef}>
+        <Search className={`w-4 h-4 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${theme.mutedText}`} />
         <input
           type="text"
           value={searchQuery}
@@ -171,22 +176,22 @@ export function TopHeaderBar({
               ? "搜索书籍、系列、播客、YouTube..."
               : t.searchLibrary
           }
-          className="w-full h-9 sm:h-10 ps-10 pe-9 rounded-full border border-slate-200/80 dark:border-stone-700 bg-slate-50/80 dark:bg-[#1C1B19] focus:bg-white dark:focus:bg-[#252320] text-sm text-slate-900 dark:text-[#E2DDD3] placeholder:text-slate-400 dark:placeholder:text-stone-500 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15 dark:focus:border-[#E2DDD3] transition"
+          className={`w-full h-9 sm:h-10 ps-10 pe-9 rounded-full text-sm focus:outline-none transition ${theme.inputBg}`}
         />
         {searchQuery && (
           <button
             type="button"
             onClick={() => onSearchChange("")}
             aria-label={isZhUi ? "清空搜索" : "Clear search"}
-            className="absolute end-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-slate-800 dark:hover:text-[#E2DDD3] cursor-pointer transition"
+            className={`absolute end-3 top-1/2 -translate-y-1/2 p-1 rounded-full cursor-pointer transition ${theme.mutedText} ${theme.hoverAccentText}`}
           >
             <X className="w-3.5 h-3.5" />
           </button>
         )}
 
         {showSearchDropdown && (
-          <div className="absolute start-0 end-0 mt-1.5 bg-white dark:bg-[#1C1B19] border border-slate-200/90 dark:border-stone-700 rounded-2xl shadow-xl overflow-hidden z-50">
-            <div className="px-3.5 py-2 border-b border-slate-100 dark:border-stone-800 flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-stone-400">
+          <div className={`absolute start-0 end-0 mt-1.5 rounded-2xl overflow-hidden z-50 ${theme.popover}`}>
+            <div className={`px-3.5 py-2 border-b flex items-center justify-between text-[11px] font-medium ${theme.divider} ${theme.mutedText}`}>
               <span>
                 {isZhUi
                   ? `找到 ${matchedSearchItems.length} 项匹配课程`
@@ -197,43 +202,35 @@ export function TopHeaderBar({
               )}
             </div>
             {matchedSearchItems.length === 0 ? (
-              <div className="px-3.5 py-5 text-center text-xs text-slate-500 dark:text-stone-400">
+              <div className={`px-3.5 py-5 text-center text-xs ${theme.mutedText}`}>
                 {isZhUi ? "未找到匹配的课程或文章" : "No matching courses or lessons"}
               </div>
             ) : (
-              <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-stone-800/70 ling-scroll">
+              <div className="max-h-80 overflow-y-auto divide-y divide-slate-200/40 ling-scroll">
                 {matchedSearchItems.slice(0, 24).map((item) => (
                   <Link
                     key={item.id}
                     href={item.href}
                     onClick={() => setSearchFocused(false)}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-emerald-50/50 dark:hover:bg-stone-800/70 transition"
+                    className={`flex items-center justify-between gap-3 px-3.5 py-2.5 transition ${theme.navInactive}`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-[#E2DDD3] truncate">
+                      <div className={`text-xs font-semibold truncate ${theme.headingText}`}>
                         {item.title}
                       </div>
                       {item.subtitle && (
-                        <div className="text-[11px] text-slate-500 dark:text-stone-400 truncate mt-0.5">
+                        <div className={`text-[11px] truncate mt-0.5 ${theme.mutedText}`}>
                           {item.subtitle}
                         </div>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {item.shortLevel && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-stone-800 text-slate-600 dark:text-stone-300 text-[10px] font-semibold">
+                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${theme.secondaryBtn}`}>
                           {item.shortLevel}
                         </span>
                       )}
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
-                          item.source === "circle"
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                            : item.source === "imported"
-                              ? "bg-slate-900 text-white dark:bg-[#E2DDD3] dark:text-[#1C1B19]"
-                              : "bg-slate-100 text-slate-600 dark:bg-stone-800 dark:text-stone-300"
-                        }`}
-                      >
+                      <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${theme.accentPill}`}>
                         {sourceBadgeLabel(item.source)}
                       </span>
                     </div>
@@ -245,50 +242,65 @@ export function TopHeaderBar({
         )}
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
+        {/* 5-Theme Palette Switcher */}
+        <ThemeSwitcherPill isZh={isZhUi} />
+
         {/* Compact Private Book Club Trigger */}
         {onOpenCircle && (
           <button
             type="button"
             onClick={onOpenCircle}
-            className="h-9 sm:h-9 px-3 rounded-full bg-slate-50 dark:bg-[#1C1B19] hover:bg-slate-100 dark:hover:bg-stone-800 border border-slate-200/80 dark:border-stone-700 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-[#E2DDD3] transition cursor-pointer shrink-0"
+            className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.secondaryBtn}`}
             title={
-              profile.ui_locale.startsWith("zh")
+              isZhUi
                 ? "打开私密好友书社（管理书单、邀请码、上传 EPUB）"
                 : "Open Private Reading Circle (books, invite code, upload EPUB)"
             }
           >
-            <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span className="hidden sm:inline max-w-[92px] truncate">
-              {circleLabel || (profile.ui_locale.startsWith("zh") ? "私密书社" : "Book Club")}
+            <Users className={`w-3.5 h-3.5 shrink-0 ${theme.accentText}`} />
+            <span className="hidden xl:inline max-w-[84px] truncate">
+              {circleLabel || (isZhUi ? "私密书社" : "Book Club")}
             </span>
             {circleBookCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold tabular-nums leading-none">
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${theme.chipActive}`}>
                 {circleBookCount}
               </span>
             )}
           </button>
         )}
 
-        {/* Capsule 1: Fresh Mint Today Known Words */}
+        {/* Coins & Streak Capsule (click opens detailed stats) */}
+        <button
+          type="button"
+          onClick={onOpenStats}
+          className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.coinPill}`}
+          title={
+            isZhUi
+              ? `硬币余额 ${activity.totalCoins.toLocaleString()} · 连续活跃 ${activity.streakDays} 天`
+              : `${activity.totalCoins.toLocaleString()} coins · ${activity.streakDays}-day streak`
+          }
+        >
+          <Coins className="w-3.5 h-3.5 shrink-0" />
+          <span>{activity.totalCoins.toLocaleString()}</span>
+          <span className="opacity-40">·</span>
+          <Zap className="w-3.5 h-3.5 shrink-0" />
+          <span>{activity.streakDays}d</span>
+        </button>
+
+        {/* Capsule 1: Today Activity Pill */}
         <div className="relative" ref={goalMenuRef}>
           <button
             type="button"
             onClick={() => setGoalMenuOpen((v) => !v)}
-            className="h-9 px-3 sm:px-3.5 rounded-full bg-emerald-50/90 hover:bg-emerald-100/80 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/60 flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition cursor-pointer tabular-nums"
-            title={
-              profile.ui_locale.startsWith("zh")
-                ? "查看阅读记录与统计"
-                : "View reading record & statistics"
-            }
+            className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.accentPill}`}
+            title={isZhUi ? "查看阅读记录与统计" : "View reading record & statistics"}
           >
-            <span className="inline-flex items-center gap-1">
-              <span>+{Math.floor(activity.todayCoins / 5)}</span>
-              <span className="hidden sm:inline text-[11px] font-medium text-emerald-600/90 dark:text-emerald-400">
-                {profile.ui_locale.startsWith("zh") ? "今日" : "today"}
-              </span>
+            <span>+{Math.floor(activity.todayCoins / 5)}</span>
+            <span className="hidden sm:inline text-[11px] font-semibold opacity-85">
+              {isZhUi ? "今日" : "today"}
             </span>
-            <ChevronDown className="w-3.5 h-3.5 text-emerald-500" />
+            <ChevronDown className="w-3.5 h-3.5 opacity-75" />
           </button>
 
           <ProgressStatsPopover
@@ -313,21 +325,21 @@ export function TopHeaderBar({
               setLangMenuOpen((v) => !v);
               setAddingLang(false);
             }}
-            className="h-9 px-3 sm:px-3.5 rounded-full bg-slate-50 dark:bg-[#1C1B19] hover:bg-slate-100 dark:hover:bg-stone-800 border border-slate-200/80 dark:border-stone-700 flex items-center gap-1.5 sm:gap-2 text-xs font-semibold text-slate-800 dark:text-[#E2DDD3] transition cursor-pointer tabular-nums"
+            className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.secondaryBtn}`}
           >
             <CountryFlag langCode={activeLang.code} size={18} />
             <span>{knownCount.toLocaleString()}</span>
-            <span className="hidden md:inline text-[11px] font-normal text-slate-400">
+            <span className={`hidden md:inline text-[11px] font-normal ${theme.mutedText}`}>
               {isZhUi ? "词" : "words"}
             </span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            <ChevronDown className={`w-3.5 h-3.5 ${theme.mutedText}`} />
           </button>
 
           {langMenuOpen && (
-            <div className="absolute end-0 mt-2 w-76 bg-[#FAFAF9] dark:bg-[#1C1B19] border border-stone-200/90 dark:border-stone-700 rounded-xl shadow-lg p-2 z-50">
+            <div className={`absolute end-0 mt-2 w-72 rounded-2xl p-2 z-50 ${theme.popover}`}>
               {!addingLang ? (
                 <>
-                  <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+                  <div className={`px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>
                     {t.myLanguages}
                   </div>
                   <div className="max-h-60 overflow-y-auto space-y-0.5 ling-scroll">
@@ -338,31 +350,29 @@ export function TopHeaderBar({
                           key={lang.code}
                           type="button"
                           onClick={() => pickLang(lang.code)}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm transition cursor-pointer ${
-                            isActive
-                              ? "bg-stone-100 dark:bg-stone-800 text-[#0C0A09] dark:text-[#E2DDD3] font-semibold"
-                              : "text-stone-700 dark:text-stone-300 hover:bg-stone-100/70 dark:hover:bg-stone-800/60 font-medium"
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm transition cursor-pointer ${
+                            isActive ? `${theme.navActive} font-semibold` : `${theme.navInactive} font-medium`
                           }`}
                         >
                           <span className="flex items-center gap-2.5">
                             <CountryFlag langCode={lang.code} size={20} />
                             <span>{lang.nativeName}</span>
                           </span>
-                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-stone-500 dark:text-stone-400 tabular-nums">
+                          <span className="inline-flex items-center gap-2 text-xs font-semibold tabular-nums">
                             <span>
                               {(knownByLang[lang.code] ?? (isActive ? knownCount : 0)).toLocaleString()}
                             </span>
-                            {isActive && <Check className="w-4 h-4 text-[#0C0A09] dark:text-[#E2DDD3]" />}
+                            {isActive && <Check className="w-4 h-4" />}
                           </span>
                         </button>
                       );
                     })}
                   </div>
-                  <div className="mt-2 pt-2 border-t border-stone-200/70 dark:border-stone-800">
+                  <div className={`mt-2 pt-2 border-t ${theme.divider}`}>
                     <button
                       type="button"
                       onClick={() => setAddingLang(true)}
-                      className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#0C0A09] text-[#FAFAF9] hover:bg-stone-800 dark:bg-[#E2DDD3] dark:text-[#1C1B19] dark:hover:bg-stone-200 text-xs font-semibold transition cursor-pointer"
+                      className={`w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${theme.primaryBtn}`}
                     >
                       <Plus className="w-3.5 h-3.5" />
                       {t.addLanguage}
@@ -371,15 +381,15 @@ export function TopHeaderBar({
                 </>
               ) : (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 px-2.5 py-2 bg-white dark:bg-[#252320] border border-stone-200 dark:border-stone-700 rounded-lg">
-                    <Search className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 shrink-0" />
+                  <div className={`flex items-center gap-2 px-2.5 py-2 rounded-xl ${theme.inputBg}`}>
+                    <Search className={`w-3.5 h-3.5 shrink-0 ${theme.mutedText}`} />
                     <input
                       type="text"
                       autoFocus
                       value={langQuery}
                       onChange={(e) => setLangQuery(e.target.value)}
                       placeholder={t.searchLanguage}
-                      className="w-full text-xs bg-transparent text-[#0C0A09] dark:text-[#E2DDD3] focus:outline-none"
+                      className="w-full text-xs bg-transparent focus:outline-none"
                     />
                   </div>
                   <div className="max-h-64 overflow-y-auto space-y-0.5 ling-scroll">
@@ -388,18 +398,18 @@ export function TopHeaderBar({
                         key={lang.code}
                         type="button"
                         onClick={() => pickLang(lang.code)}
-                        className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left text-xs hover:bg-stone-100 dark:hover:bg-stone-800 transition cursor-pointer"
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left text-xs transition cursor-pointer ${theme.navInactive}`}
                       >
                         <span className="flex items-center gap-2.5">
                           <CountryFlag langCode={lang.code} size={20} />
                           <span>
-                            <span className="font-semibold text-[#0C0A09] dark:text-[#E2DDD3] block">
+                            <span className={`font-semibold block ${theme.headingText}`}>
                               {lang.nativeName}
                             </span>
-                            <span className="text-[11px] text-stone-400 dark:text-stone-500">{lang.name}</span>
+                            <span className={`text-[11px] ${theme.mutedText}`}>{lang.name}</span>
                           </span>
                         </span>
-                        <Plus className="w-3.5 h-3.5 text-[#0C0A09] dark:text-[#E2DDD3]" />
+                        <Plus className="w-3.5 h-3.5" />
                       </button>
                     ))}
                   </div>
