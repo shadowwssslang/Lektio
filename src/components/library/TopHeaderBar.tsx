@@ -226,11 +226,11 @@ export function TopHeaderBar({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {item.shortLevel && (
-                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${theme.secondaryBtn}`}>
+                        <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold ${theme.secondaryBtn}`}>
                           {item.shortLevel}
                         </span>
                       )}
-                      <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${theme.accentPill}`}>
+                      <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold ${theme.accentPill}`}>
                         {sourceBadgeLabel(item.source)}
                       </span>
                     </div>
@@ -263,7 +263,7 @@ export function TopHeaderBar({
               {circleLabel || (isZhUi ? "私密书社" : "Book Club")}
             </span>
             {circleBookCount > 0 && (
-              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${theme.chipActive}`}>
+              <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums leading-none ${theme.chipActive}`}>
                 {circleBookCount}
               </span>
             )}

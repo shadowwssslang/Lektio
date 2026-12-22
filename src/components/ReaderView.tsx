@@ -73,11 +73,14 @@ import { getCachedLookup, setCachedLookup } from "@/lib/lookupCache";
 import {
   awardCoins,
   getActivityStats,
+  getWordFrequencyMultiplier,
+  hasClaimedLessonReading,
   LINGQ_COIN_RULES,
+  markLessonReadingClaimed,
   setDailyGoal,
   UserActivityStats,
 } from "@/lib/gamification";
-import { recordDailyStat } from "@/lib/dailyStats";
+import { getTodayDailyStat, recordDailyStat } from "@/lib/dailyStats";
 import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
 import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
@@ -1060,6 +1063,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [lookupLocaleOverride] = useState<UILocale | null>(null);
   const [customAiCfg, setCustomAiCfg] = useState(() => loadCustomAiConfig());
   const [legacyPresetDismissed, setLegacyPresetDismissed] = useState(false);
+  const [todayStats, setTodayStats] = useState(() =>
+    getTodayDailyStat(profile.id, lesson.language_code)
+  );
+  const [sessionLingqsCreated, setSessionLingqsCreated] = useState(0);
   const [settingsInitialTab, setSettingsInitialTab] = useState<"general" | "ai">("general");
   const preprocessAbortRef = useRef<AbortController | null>(null);
   const autoPreprocessTriggeredRef = useRef(false);
@@ -1994,6 +2001,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const hasLegacyEnglishDict =
       Boolean(existing?.meaning) &&
       (/^(?:proper noun|noun|verb|adj|adv|pron|prep)\s*:/i.test(existing!.meaning.trim()) ||
+        /核心义|[|｜]\s*█/.test(existing!.meaning) ||
         (profile.ui_locale.startsWith("zh") &&
           lesson.language_code === "en" &&
           !/[\u4e00-\u9fff]/.test(existing!.meaning)));
@@ -2101,19 +2109,22 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       // Instant optimistic UI update (0ms perceived latency; sync to DB in background)
       setVocabMap((prev) => ({ ...prev, [token.normalized]: optimistic }));
 
-      // Award LingQ-aligned coins & daily stats immediately
+      // Award LingQ-aligned coins (with 1..4 frequency multiplier) & daily stats immediately
       const prevStatus: VocabStatus = prevItem?.status ?? 0;
+      const freqMult = getWordFrequencyMultiplier(token.normalized, lesson.language_code);
       let coinDelta = 0;
       if (prevStatus === 0 && status >= 1 && status <= 4) {
-        coinDelta = LINGQ_COIN_RULES.CREATE_LINGQ;
+        coinDelta = LINGQ_COIN_RULES.CREATE_LINGQ * freqMult;
+        setSessionLingqsCreated((c) => c + 1);
       } else if (prevStatus >= 1 && prevStatus <= 3 && status > prevStatus && status <= 4) {
-        coinDelta = LINGQ_COIN_RULES.LEVEL_UP_LINGQ * (status - prevStatus);
+        coinDelta = LINGQ_COIN_RULES.LEVEL_UP_LINGQ * (status - prevStatus) * freqMult;
       } else if (prevStatus !== 5 && status === 5) {
-        coinDelta = LINGQ_COIN_RULES.MARK_KNOWN;
+        coinDelta = LINGQ_COIN_RULES.MARK_KNOWN * freqMult;
         recordDailyStat(profile.id, lesson.language_code, { lexemes_graduated: 1 });
       }
       if (coinDelta > 0) {
         setActivity(awardCoins(profile.id, lesson.language_code, coinDelta));
+        setTodayStats(getTodayDailyStat(profile.id, lesson.language_code));
       }
 
       if (status === -1) {
@@ -2712,9 +2723,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       mode === "page" ? (pages[pageIdx] ?? pages[0] ?? []) : sentences;
 
     const unknownWords: { term: string; normalized: string; contextSentence: string }[] = [];
+    let totalScopeWords = 0;
     for (const s of scopeSentences) {
       for (const tok of s.tokens) {
-        if (tok.isWordLike && !vocabMap[tok.normalized]) {
+        if (!tok.isWordLike) continue;
+        totalScopeWords += 1;
+        if (!vocabMap[tok.normalized]) {
           unknownWords.push({
             term: tok.text,
             normalized: tok.normalized,
@@ -2723,17 +2737,62 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         }
       }
     }
+
+    let totalCoinsEarned = 0;
+
+    // Award LingQ reading-word coins (1 coin / 10 words) once per lesson
+    const lessonTotalWords = sentences.reduce(
+      (sum, s) => sum + s.tokens.filter((tk) => tk.isWordLike).length,
+      0
+    );
+    const wordsToCredit = mode === "page" ? totalScopeWords : lessonTotalWords;
+    if (wordsToCredit > 0 && !hasClaimedLessonReading(profile.id, lesson.id)) {
+      markLessonReadingClaimed(profile.id, lesson.id);
+      const readCoins = Math.floor(wordsToCredit / LINGQ_COIN_RULES.WORDS_PER_COIN);
+      recordDailyStat(profile.id, lesson.language_code, { words_read: wordsToCredit });
+      totalCoinsEarned += readCoins;
+    }
+
     if (unknownWords.length === 0) {
-      showToast(t.pageWordsMarked);
+      if (totalCoinsEarned > 0) {
+        setActivity(awardCoins(profile.id, lesson.language_code, totalCoinsEarned));
+        setTodayStats(getTodayDailyStat(profile.id, lesson.language_code));
+      }
+      showToast(
+        totalCoinsEarned > 0
+          ? `${t.pageWordsMarked} (+${totalCoinsEarned} coins)`
+          : t.pageWordsMarked
+      );
       return;
     }
+
     const saved = await bulkMarkWordsKnown(profile.id, lesson.language_code, unknownWords);
     setVocabMap((prev) => {
       const next = { ...prev };
       for (const item of saved) next[item.normalized_term] = item;
       return next;
     });
-    showToast(`${t.pageWordsMarked} (+${saved.length})`);
+
+    if (saved.length > 0) {
+      let knownCoins = 0;
+      for (const item of saved) {
+        knownCoins +=
+          LINGQ_COIN_RULES.MARK_KNOWN *
+          getWordFrequencyMultiplier(item.normalized_term, lesson.language_code);
+      }
+      totalCoinsEarned += knownCoins;
+      recordDailyStat(profile.id, lesson.language_code, { lexemes_graduated: saved.length });
+    }
+
+    if (totalCoinsEarned > 0) {
+      setActivity(awardCoins(profile.id, lesson.language_code, totalCoinsEarned));
+    }
+    setTodayStats(getTodayDailyStat(profile.id, lesson.language_code));
+    showToast(
+      totalCoinsEarned > 0
+        ? `${t.pageWordsMarked} (+${saved.length}, +${totalCoinsEarned} coins)`
+        : `${t.pageWordsMarked} (+${saved.length})`
+    );
   }
 
   const totalKnownAll = useMemo(
@@ -3142,9 +3201,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 open={goalMenuOpen}
                 langCode={lesson.language_code}
                 knownCount={totalKnownAll}
-                lingqsCreated={0}
-                wordsRead={0}
-                newWordsPassed={0}
+                lingqsCreated={sessionLingqsCreated}
+                wordsRead={todayStats.words_read}
+                newWordsPassed={todayStats.lexemes_graduated}
                 activity={activity}
                 onChangeDailyGoal={(coins) => {
                   setActivity(setDailyGoal(profile.id, lesson.language_code, coins));

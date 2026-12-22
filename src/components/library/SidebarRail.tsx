@@ -323,7 +323,7 @@ export function SidebarRail({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectNav(item.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-[10px] font-semibold transition cursor-pointer ${
+                className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
                   isActive ? theme.accentText : theme.mutedText
                 }`}
               >
@@ -337,7 +337,7 @@ export function SidebarRail({
             onClick={() => onOpenImport("wizard")}
             title={t.create}
             aria-label={t.create}
-            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${theme.plusBtn}`}
+            className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${theme.plusBtn}`}
           >
             <Plus className="w-5 h-5 stroke-[2.25]" />
           </button>
@@ -349,7 +349,7 @@ export function SidebarRail({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectNav(item.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-[10px] font-semibold transition cursor-pointer ${
+                className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
                   isActive ? theme.accentText : theme.mutedText
                 }`}
               >

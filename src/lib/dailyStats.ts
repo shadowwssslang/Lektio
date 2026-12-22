@@ -71,6 +71,21 @@ function writeLocalDailyStats(userId: string, lang: string, map: Record<string, 
   }
 }
 
+/** Read today's local daily stats synchronously (used by ReaderView stats popover). */
+export function getTodayDailyStat(userId: string, lang: string): DailyStatRow {
+  const today = toDateKey(new Date());
+  const map = readLocalDailyStats(userId, lang);
+  return (
+    map[today] ?? {
+      stat_date: today,
+      words_read: 0,
+      listen_minutes: 0,
+      lexemes_graduated: 0,
+      coins_earned: 0,
+    }
+  );
+}
+
 /**
  * Record incremental learning activity for today (localStorage immediately +
  * best-effort async upsert to Supabase `user_daily_stats`).

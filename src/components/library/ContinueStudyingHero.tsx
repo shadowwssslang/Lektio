@@ -385,7 +385,7 @@ export function ContinueStudyingHero({
 
             {/* Top-left level badge & top-right ⋮ menu */}
             <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-2 pointer-events-none">
-              <span className="px-2 py-0.5 rounded-full bg-slate-950/65 text-white text-[10px] font-bold backdrop-blur-xs">
+              <span className="px-2 py-0.5 rounded-full bg-slate-950/65 text-white text-[11px] font-bold backdrop-blur-xs">
                 {featured.shortLevel}
               </span>
               <div className="pointer-events-auto">

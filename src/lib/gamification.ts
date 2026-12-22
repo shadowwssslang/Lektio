@@ -40,6 +40,91 @@ export const LINGQ_WORD_WEIGHTS: Record<VocabStatus, number> = {
   5: 5,
 };
 
+const TOP_FREQ_4_EN = new Set([
+  "the","be","to","of","and","a","in","that","have","i","it","for","not","on","with","he","as","you","do","at",
+  "this","but","his","by","from","they","we","say","her","she","or","an","will","my","one","all","would","there","their","what",
+  "so","up","out","if","about","who","get","which","go","me","when","make","can","like","time","no","just","him","know","take",
+  "people","into","year","your","good","some","could","them","see","other","than","then","now","look","only","come","its","over","think","also",
+  "back","after","use","two","how","our","work","first","well","way","even","new","want","because","any","these","give","day","most","us",
+  "very","through","much","before","right","too","mean","old","same","tell","boy","follow","came","show","around","form","three","small","set","put",
+  "end","does","another","large","must","big","such","turn","here","why","ask","went","men","read","need","land","different","home","move","try",
+  "kind","hand","picture","again","change","off","play","spell","air","away","animal","house","point","page","letter","mother","answer","found","study","still",
+  "learn","should","world","high","every","near","add","food","between","own","below","country","plant","last","school","father","keep","tree","never","start",
+  "city","earth","eye","light","thought","head","under","story","saw","left","few","while","along","might","close","something","seem","next","hard","open",
+  "example","begin","life","always","those","both","paper","together","got","group","often","run","important","until","children","side","feet","car","mile","night",
+  "walk","white","sea","began","grow","took","river","four","carry","state","once","book","hear","stop","without","second","later","miss","idea","enough",
+  "eat","face","watch","far","real","almost","let","above","girl","sometimes","mountain","cut","young","talk","soon","list","song","leave","family","body",
+  "music","color","stand","sun","question","fish","area","mark","dog","horse","bird","problem","complete","room","knew","since","ever","piece","told","usually",
+  "friend","easy","heard","order","red","door","sure","become","top","ship","across","today","during","short","better","best","however","low","hours","black",
+  "product","happened","whole","measure","remember","early","waves","reached","listen","wind","rock","space","covered","fast","several","hold","himself","toward","five","step",
+  "morning","passed","vowel","true","hundred","against","pattern","numeral","table","north","slowly","money","map","farm","pulled","draw","voice","seen","cold","cried",
+  "plan","notice","south","sing","war","ground","fall","king","town","unit","figure","certain","field","travel","wood","fire","upon","done","english","road",
+  "half","ten","fly","gave","box","finally","wait","correct","oh","quickly","person","became","shown","minutes","strong","verb","stars","front","feel","fact",
+  "street","decided","contain","course","surface","produce","building","ocean","class","note","nothing","rest","carefully","scientists","inside","wheels","stay","green","known","island",
+  "week","less","machine","base","ago","stood","plane","system","behind","ran","round","boat","game","force","brought","understand","warm","common","bring","explain",
+  "dry","though","language","shape","deep","thousands","yes","clear","equation","yet","government","filled","heat","full","hot","check","object","am","rule","among",
+]);
+
+const MID_FREQ_3_EN = new Set([
+  "attend","matter","moment","reason","result","change","return","remain","appear","create","expect","follow","happen","decide","choose","change","report","market","office","public",
+  "social","system","policy","health","school","family","friend","person","people","moment","future","nature","energy","growth","income","budget","credit","design","method","impact",
+  "effort","chance","choice","detail","factor","figure","format","global","handle","hidden","honest","ignore","import","inside","intent","invest","junior","launch","leader","likely",
+  "manage","manual","margin","master","mental","mirror","mobile","modern","module","mostly","motion","museum","mutual","narrow","nation","native","nearby","nearly","normal","notice",
+  "notion","object","obtain","occupy","offset","online","option","origin","output","parent","partly","patent","people","period","permit","phrase","planet","player","please","plenty",
+  "pocket","police","policy","polish","portal","poster","potato","powder","prefer","pretty","priest","prince","prison","profit","proper","proven","public","pursue","puzzle","python",
+  "rabbit","racial","radius","random","rarely","rather","rating","reader","really","reason","recall","recent","recipe","record","reduce","reform","refuse","regard","regime","region",
+  "regret","reject","relate","relief","remain","remark","remedy","remind","remote","remove","render","rental","repair","repeat","replace","reply","report","rescue","resist","resort",
+  "result","retail","retain","retire","return","reveal","review","reward","rhythm","ribbon","riding","rising","ritual","robust","rocket","roller","rubber","ruling","runner","sacred",
+]);
+
+/**
+ * LingQ-aligned word frequency multiplier (x = 1..4: 4 = highest frequency, 1 = rarest).
+ */
+export function getWordFrequencyMultiplier(term: string, langCode: string): 1 | 2 | 3 | 4 {
+  const clean = (term || "").trim().toLowerCase();
+  if (!clean) return 1;
+  if (langCode === "en") {
+    if (TOP_FREQ_4_EN.has(clean)) return 4;
+    if (MID_FREQ_3_EN.has(clean)) return 3;
+    if (clean.length <= 5 && /^[a-z]+$/.test(clean)) return 3;
+    if (clean.length <= 8 && /^[a-z]+$/.test(clean)) return 2;
+    return 1;
+  }
+  // Compact heuristic for non-EN languages (shorter common lemmas carry higher frequency)
+  if (clean.length <= 3) return 4;
+  if (clean.length <= 5) return 3;
+  if (clean.length <= 8) return 2;
+  return 1;
+}
+
+const CLAIMED_READ_LESSONS_PREFIX = "lektio_read_lessons_v1_";
+
+export function hasClaimedLessonReading(userId: string, lessonId: string): boolean {
+  if (typeof window === "undefined" || !userId || !lessonId) return false;
+  try {
+    const raw = window.localStorage.getItem(`${CLAIMED_READ_LESSONS_PREFIX}${userId}`);
+    if (!raw) return false;
+    const arr = JSON.parse(raw) as string[];
+    return Array.isArray(arr) && arr.includes(lessonId);
+  } catch {
+    return false;
+  }
+}
+
+export function markLessonReadingClaimed(userId: string, lessonId: string): void {
+  if (typeof window === "undefined" || !userId || !lessonId) return;
+  try {
+    const key = `${CLAIMED_READ_LESSONS_PREFIX}${userId}`;
+    const raw = window.localStorage.getItem(key);
+    const arr = raw ? (JSON.parse(raw) as string[]) : [];
+    const set = new Set(Array.isArray(arr) ? arr : []);
+    set.add(lessonId);
+    window.localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-500)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 /**
  * Match LingQ's official Known Words counter:
  * only count single words with status === 5 (exclude multi-word phrases).

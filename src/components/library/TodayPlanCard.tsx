@@ -204,7 +204,7 @@ export function TodayPlanCard({
                 <span
                   key={slot.date}
                   title={slot.date}
-                  className={`w-5 h-5 rounded-full text-[9.5px] font-bold flex items-center justify-center transition ${
+                  className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center transition ${
                     slot.active
                       ? theme.knownBadge
                       : slot.isToday

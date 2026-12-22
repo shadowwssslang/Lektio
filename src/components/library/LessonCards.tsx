@@ -461,26 +461,39 @@ export function ForYouShelf({
           if (!group.isSeries) {
             const item = group.items[0];
             return (
-              <Link
+              <div
                 key={group.key}
-                href={item.href}
-                className="group flex flex-col items-center justify-start w-full text-center cursor-pointer"
+                className="group relative flex flex-col items-center justify-start w-full text-center"
               >
-                <FannedSeriesCover group={group} />
-                <div className="mt-3 space-y-1 w-full">
-                  <h3 className={`font-bold text-[14px] h-[20px] leading-[20px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
-                    {group.seriesTitle}
-                  </h3>
-                  <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText}`}>
-                    {item.subtitle}
-                  </p>
-                  <div className="pt-0.5 h-[24px] flex items-center justify-center">
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
-                      {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
-                    </span>
-                  </div>
+                <div className="absolute top-2 right-2 z-20 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition">
+                  <CardOverflowMenu
+                    detailHref={item.href}
+                    shareUrl={item.href}
+                    shareTitle={group.seriesTitle}
+                    isZh={isZhLocale}
+                    tone="overlay"
+                  />
                 </div>
-              </Link>
+                <Link
+                  href={item.href}
+                  className="flex flex-col items-center justify-start w-full text-center cursor-pointer"
+                >
+                  <FannedSeriesCover group={group} />
+                  <div className="mt-3 space-y-1 w-full">
+                    <h3 className={`font-bold text-[14px] h-[20px] leading-[20px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
+                      {group.seriesTitle}
+                    </h3>
+                    <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText}`}>
+                      {item.subtitle}
+                    </p>
+                    <div className="pt-0.5 h-[24px] flex items-center justify-center">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
+                        {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              </div>
             );
           }
 
