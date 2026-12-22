@@ -71,16 +71,35 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
       setLoadingCourse(true);
       setCourseError("");
 
-      const [ls, vm] = await Promise.all([
-        listLessons(profile.id, langCode),
-        getVocabMap(profile.id, langCode),
-      ]);
-      if (!active) return;
-      setExistingLessons(ls);
-      setVocabMap(vm);
+      // Non-blocking background vocab load (9,000+ rows should NEVER block rendering the course page)
+      const vmPromise = getVocabMap(profile.id, langCode)
+        .then((vm) => {
+          if (active) setVocabMap(vm);
+          return vm;
+        })
+        .catch(() => ({} as Record<string, VocabItem>));
+
+      // Non-blocking single-course lesson lookup (avoids downloading 30-60MB full library on every course open)
+      if (courseKey !== "mini-stories" && courseKey !== "guided") {
+        void loadCourseLessonsFromCloud(profile.id, langCode, courseKey)
+          .then((rows) => {
+            if (active && rows.length > 0) {
+              setExistingLessons((prev) => {
+                const map = new Map<string, Lesson>(prev.map((l) => [l.id, l]));
+                for (const row of rows) map.set(row.id, row);
+                return Array.from(map.values());
+              });
+            }
+          })
+          .catch(() => {
+            // ignore background sync error
+          });
+      }
 
       // Collection overview pages (`/courses/mini-stories` & `/courses/guided`) render by Course, NOT 500+ flat lessons
       if (courseKey === "mini-stories" || courseKey === "guided") {
+        const vm = await vmPromise;
+        if (!active) return;
         const builtIn = getGradedCoursesForLang(langCode).map((c) => ({ ...c, isCircle: false }));
         const savedList = listSavedCourses(profile.id, langCode).map((c) => ({ ...c, isCircle: false }));
         let circleList: (CourseRecord & { isCircle?: boolean })[] = [];
