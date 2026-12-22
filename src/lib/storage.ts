@@ -667,7 +667,7 @@ export function hydrateSavedCoursesFromLessons(
       (dashIdx > 0
         ? firstTitle.slice(0, dashIdx).trim()
         : slug
-            .replace(/^private-/, "")
+            .replace(/^(?:pack-[a-z]{2}-private-(?:lq-)?|private-(?:lq-)?|lingq-private-|circle-|inbox-)/i, "")
             .replace(/-[a-z0-9]{4,8}$/i, "")
             .replace(/[-_]+/g, " ")
             .trim() || firstTitle);

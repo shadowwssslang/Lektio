@@ -692,7 +692,13 @@ export function MiniStoriesShelf({
         const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
         const knownPctOrNull = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
         const totalWords = course.chapters.reduce(
-          (acc, ch) => acc + Math.max(1, ch.content.trim().split(/\s+/).length),
+          (acc, ch) =>
+            acc +
+            (typeof ch.wordCount === "number" && ch.wordCount > 0
+              ? ch.wordCount
+              : ch.content.trim()
+                ? ch.content.trim().split(/\s+/).length
+                : 0),
           0
         );
         return {

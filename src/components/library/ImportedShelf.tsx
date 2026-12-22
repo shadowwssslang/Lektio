@@ -679,7 +679,13 @@ export function ImportedShelf({
                 (acc, c) =>
                   acc +
                   c.chapters.reduce(
-                    (w, ch) => w + Math.max(1, ch.content.trim().split(/\s+/).length),
+                    (w, ch) =>
+                      w +
+                      (typeof ch.wordCount === "number" && ch.wordCount > 0
+                        ? ch.wordCount
+                        : ch.content.trim()
+                          ? ch.content.trim().split(/\s+/).length
+                          : 0),
                     0
                   ),
                 0
@@ -748,7 +754,13 @@ export function ImportedShelf({
             const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
             const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
             const totalWords = course.chapters.reduce(
-              (acc, ch) => acc + Math.max(1, ch.content.trim().split(/\s+/).length),
+              (acc, ch) =>
+                acc +
+                (typeof ch.wordCount === "number" && ch.wordCount > 0
+                  ? ch.wordCount
+                  : ch.content.trim()
+                    ? ch.content.trim().split(/\s+/).length
+                    : 0),
               0
             );
             const wordsLabel =

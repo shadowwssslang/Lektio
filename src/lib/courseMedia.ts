@@ -80,10 +80,14 @@ export function formatCourseDisplayTitle(raw: string): string {
   const trimmed = (raw || "").trim();
   if (!trimmed) return "";
 
-  const packMatch = trimmed.match(/^pack[\s_-]+[a-z]{2}[\s_-]+private[\s_-]+(?:lq[\s_-]+)?(.+)$/i);
+  const packMatch = trimmed.match(
+    /^(?:pack[\s_-]+[a-z]{2}[\s_-]+private[\s_-]+(?:lq[\s_-]+)?|private[\s_-]+lq[\s_-]+|lingq[\s_-]+private[\s_-]+(?:[0-9]+[\s_-]+)?|circle[\s_-]+|inbox[\s_-]+)(.+)$/i
+  );
   if (!packMatch?.[1]) return trimmed;
 
   let body = packMatch[1].replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  // Strip trailing random hash suffix if present (e.g. "mxr0mfbr" / "4de503")
+  body = body.replace(/\s+[a-z0-9]{6,10}$/i, (m) => (/\d/.test(m) ? "" : m)).trim();
   // Rejoin split "1 500" -> "1,500"
   body = body.replace(/\b(\d)\s+(\d{3})\b/g, "$1,$2");
   body = body
@@ -95,6 +99,7 @@ export function formatCourseDisplayTitle(raw: string): string {
       if (lw === "bbc") return "BBC";
       if (lw === "tv") return "TV";
       if (lw === "lq") return "LingQ";
+      if (lw === "abc") return "ABC";
       if (["of", "in", "on", "at", "to", "for", "and", "or", "a", "an", "the"].includes(lw)) {
         return lw;
       }

@@ -210,7 +210,13 @@ export function PodcastsShelf({
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6 pt-1">
           {shownCoursePodcasts.map((pc) => {
             const totalWords = pc.chapters.reduce(
-              (acc, ch) => acc + Math.max(1, ch.content.trim().split(/\s+/).length),
+              (acc, ch) =>
+                acc +
+                (typeof ch.wordCount === "number" && ch.wordCount > 0
+                  ? ch.wordCount
+                  : ch.content.trim()
+                    ? ch.content.trim().split(/\s+/).length
+                    : 0),
               0
             );
             const wordsLabel =
