@@ -9,7 +9,6 @@ import {
   Copy,
   Image as ImageIcon,
   KeyRound,
-  Layers,
   Loader2,
   Lock,
   Plus,
@@ -20,7 +19,6 @@ import {
   X,
 } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
-import { BookCover } from "@/components/library/BookCover";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
@@ -29,6 +27,7 @@ import {
   extractVolumeNumber,
   type SeriesBookItem,
 } from "@/lib/seriesGrouping";
+import { buildSeriesPageHref, persistSeriesSnapshot } from "@/lib/seriesNav";
 import { useUiTheme } from "@/lib/uiTheme";
 import {
   CIRCLE_CATEGORIES,
@@ -131,7 +130,6 @@ export function PrivateCircleShelf({
   const [courses, setCourses] = useState<CircleCourseRecord[]>([]);
   const [shelfExpanded, setShelfExpanded] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<CircleCategoryId | "all">("all");
-  const [openSeriesByCat, setOpenSeriesByCat] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
   const [schemaMissing, setSchemaMissing] = useState(false);
 
@@ -653,10 +651,6 @@ export function PrivateCircleShelf({
                     };
                   });
                 const seriesStacks = buildSeriesStacks(stackItems);
-                const activeSeriesKey = openSeriesByCat[group.id] ?? null;
-                const activeSeriesGroup = activeSeriesKey
-                  ? seriesStacks.find((ss) => ss.key === activeSeriesKey) ?? null
-                  : null;
 
                 return (
                 <div key={group.id} className="space-y-3">
@@ -672,20 +666,14 @@ export function PrivateCircleShelf({
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                     {seriesStacks.map((ss) => {
                       if (ss.isSeries) {
-                        const isSelected = activeSeriesKey === ss.key;
+                        const seriesHref = buildSeriesPageHref(ss, activeLang.code);
                         return (
-                          <button
+                          <Link
                             key={`circle-series-${group.id}-${ss.key}`}
-                            type="button"
-                            onClick={() =>
-                              setOpenSeriesByCat((prev) => ({
-                                ...prev,
-                                [group.id]: prev[group.id] === ss.key ? null : ss.key,
-                              }))
-                            }
-                            className={`group text-left rounded-2xl overflow-hidden transition flex flex-col p-2.5 cursor-pointer ${theme.card} ${
-                              isSelected ? "ring-2 ring-emerald-500/60" : ""
-                            }`}
+                            href={seriesHref}
+                            prefetch={false}
+                            onClick={() => persistSeriesSnapshot(ss)}
+                            className={`group text-left rounded-2xl overflow-hidden transition flex flex-col p-2.5 cursor-pointer ${theme.card}`}
                           >
                             <SeriesCoverStack
                               variant="grid"
@@ -715,7 +703,7 @@ export function PrivateCircleShelf({
                                 <ArrowRight className={`w-3.5 h-3.5 shrink-0 ${theme.accentText}`} />
                               </div>
                             </div>
-                          </button>
+                          </Link>
                         );
                       }
 
@@ -807,64 +795,6 @@ export function PrivateCircleShelf({
                     })}
                   </div>
 
-                  {activeSeriesGroup && (
-                    <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5">
-                          <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
-                            <Layers className="w-4 h-4" />
-                          </span>
-                          <div>
-                            <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
-                              {activeSeriesGroup.seriesTitle}
-                            </h3>
-                            <p className={`text-xs ${theme.mutedText}`}>
-                              {useZhLabels
-                                ? `共 ${activeSeriesGroup.items.length} 册 · 按阅读顺序排列，点击直接开读`
-                                : `${activeSeriesGroup.items.length} books in reading order`}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenSeriesByCat((prev) => ({ ...prev, [group.id]: null }))
-                          }
-                          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
-                          aria-label="Close series drawer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
-                        {activeSeriesGroup.items.map((it, idx) => (
-                          <Link
-                            key={it.id}
-                            href={it.href}
-                            className="group flex flex-col text-left"
-                          >
-                            <div className="relative">
-                              <BookCover
-                                src={it.coverImage}
-                                title={it.title}
-                                author={it.author}
-                                shortLevel={it.shortLevel}
-                                seed={`circle-vol-${it.id}`}
-                                compact
-                                className="aspect-[2/3] w-full rounded-xl shadow-[0_6px_16px_rgba(15,23,42,0.12)] group-hover:-translate-y-1 transition duration-300"
-                              />
-                              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
-                                #{String(idx + 1).padStart(2, "0")}
-                              </span>
-                            </div>
-                            <div className={`mt-2 text-[12px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                              {it.title}
-                            </div>
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
                 );
               })}

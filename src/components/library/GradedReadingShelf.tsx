@@ -2,8 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Layers, X } from "lucide-react";
-import { BookCover } from "@/components/library/BookCover";
+import { ArrowRight, BookOpen } from "lucide-react";
 import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
@@ -23,8 +22,8 @@ import {
   buildSeriesStacks,
   extractVolumeNumber,
   type SeriesBookItem,
-  type SeriesStackGroup,
 } from "@/lib/seriesGrouping";
+import { buildSeriesPageHref, persistSeriesSnapshot } from "@/lib/seriesNav";
 import { CourseRecord, UILocale, VocabItem } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
@@ -100,7 +99,6 @@ export function GradedReadingShelf({
   const resolvedLocale = resolveShelfLocale(uiLocale, isZh, t.chipAll);
   const isZhLocale = resolvedLocale.startsWith("zh");
   const [selectedTab, setSelectedTab] = useState<GradedReadingTabId>("all");
-  const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
   const [expandedAll, setExpandedAll] = useState(false);
 
   const allReadableCourses = useMemo(() => {
@@ -228,9 +226,6 @@ export function GradedReadingShelf({
 
   const DEFAULT_VISIBLE = 10;
   const shown = expandedAll ? seriesGroups : seriesGroups.slice(0, DEFAULT_VISIBLE);
-  const activeSeriesGroup: SeriesStackGroup<SeriesBookItem> | null = selectedSeriesKey
-    ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
-    : null;
 
   if (allReadableCourses.length === 0) return null;
 
@@ -271,7 +266,6 @@ export function GradedReadingShelf({
             type="button"
             onClick={() => {
               setSelectedTab(tab.id);
-              setSelectedSeriesKey(null);
               setExpandedAll(false);
             }}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer tabular-nums ${
@@ -291,7 +285,6 @@ export function GradedReadingShelf({
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
           {shown.map((group) => {
-            const isSelected = selectedSeriesKey === group.key;
             if (!group.isSeries) {
               const first = group.items[0];
               const wordsLabel =
@@ -357,18 +350,16 @@ export function GradedReadingShelf({
               totalSeriesWords >= 1000
                 ? `${(totalSeriesWords / 1000).toFixed(1)}k`
                 : `${totalSeriesWords}`;
+            const seriesHref = buildSeriesPageHref(group, activeLang.code);
             return (
               <div
                 key={group.key}
-                className={`group flex flex-col text-center relative rounded-2xl transition ${
-                  isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
-                }`}
+                className="group flex flex-col text-center relative rounded-2xl transition"
               >
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
-                  }
+                <Link
+                  href={seriesHref}
+                  prefetch={false}
+                  onClick={() => persistSeriesSnapshot(group)}
                   className="text-center flex flex-col cursor-pointer"
                 >
                   <SeriesCoverStack
@@ -382,17 +373,16 @@ export function GradedReadingShelf({
                       seed: `graded-read-fan-${effectiveTab}-${book.id}`,
                     }))}
                   />
-                </button>
+                </Link>
                 <div className="mt-3 space-y-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
-                    }
+                  <Link
+                    href={seriesHref}
+                    prefetch={false}
+                    onClick={() => persistSeriesSnapshot(group)}
                     className={`block w-full text-center font-bold text-[14px] h-[20px] leading-[20px] transition line-clamp-1 cursor-pointer ${theme.headingText} ${theme.hoverAccentText}`}
                   >
                     {group.seriesTitle}
-                  </button>
+                  </Link>
                   <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText}`}>
                     {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
                     {group.author ? ` · ${group.author}` : ""}
@@ -408,8 +398,8 @@ export function GradedReadingShelf({
                     </div>
                     <div className="absolute right-0 top-1/2 -translate-y-1/2">
                       <CardOverflowMenu
-                        onOpenDetail={() => setSelectedSeriesKey(group.key)}
-                        shareUrl={group.items[0]?.href}
+                        detailHref={seriesHref}
+                        shareUrl={seriesHref}
                         shareTitle={group.seriesTitle}
                         onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${group.items[0]?.slug || group.key}`)}
                         isZh={isZhLocale}
@@ -420,69 +410,6 @@ export function GradedReadingShelf({
               </div>
             );
           })}
-        </div>
-      )}
-
-      {activeSeriesGroup && (
-        <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
-                <Layers className="w-4 h-4" />
-              </span>
-              <div>
-                <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
-                  {activeSeriesGroup.seriesTitle}
-                </h3>
-                <p className={`text-xs ${theme.mutedText}`}>
-                  {isZhLocale
-                    ? `共 ${activeSeriesGroup.items.length} 册 · 按阅读顺序排列，点击直接开读`
-                    : `${activeSeriesGroup.items.length} books in reading order`}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelectedSeriesKey(null)}
-              className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
-              aria-label="Close series drawer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
-            {activeSeriesGroup.items.map((book, idx) => (
-              <Link
-                key={book.id}
-                href={book.href}
-                className="group flex flex-col text-left"
-              >
-                <div className="relative">
-                  <BookCover
-                    src={book.coverImage}
-                    title={book.title}
-                    author={book.author}
-                    shortLevel={book.shortLevel}
-                    seed={`graded-vol-${book.id}`}
-                    compact
-                    className="aspect-[2/3] w-full rounded-xl shadow-[0_6px_16px_rgba(15,23,42,0.12)] group-hover:-translate-y-1 transition duration-300"
-                  />
-                  <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
-                    #{String(idx + 1).padStart(2, "0")}
-                  </span>
-                </div>
-                <div className="mt-2 space-y-0.5">
-                  <div className={`text-[12px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                    {book.title}
-                  </div>
-                  <div className={`text-[10.5px] font-semibold ${theme.accentText} tabular-nums`}>
-                    {book.knownPct}% {isZhLocale ? "已知" : "known"}
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
         </div>
       )}
 

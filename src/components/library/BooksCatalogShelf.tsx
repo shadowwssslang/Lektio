@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Layers, Loader2, Search, X } from "lucide-react";
-import { BookCover } from "@/components/library/BookCover";
+import { ArrowRight, Check, Loader2, Search } from "lucide-react";
 import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
@@ -13,6 +12,7 @@ import {
   extractVolumeNumber,
   type SeriesBookItem,
 } from "@/lib/seriesGrouping";
+import { buildSeriesPageHref, persistSeriesSnapshot } from "@/lib/seriesNav";
 import { localizeLevel, UIStrings } from "@/lib/i18n";
 import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
@@ -99,7 +99,6 @@ export function BooksCatalogShelf({
   const [importingId, setImportingId] = useState<number | null>(null);
   const [importError, setImportError] = useState("");
   const [savedSlugs, setSavedSlugs] = useState<Set<string>>(new Set());
-  const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
   const isZhLocale = resolveShelfLocale(uiLocale, undefined, t.chipAll).startsWith("zh");
 
   const resolvedLocale = resolveShelfLocale(uiLocale, undefined, t.chipAll);
@@ -282,9 +281,6 @@ export function BooksCatalogShelf({
   }, [books, vocabMap, activeLang.bcp47, activeLang.code]);
 
   const displayedGroups = expanded ? seriesGroups : seriesGroups.slice(0, 5);
-  const activeSeriesGroup = selectedSeriesKey
-    ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
-    : null;
   const displayed = displayedGroups;
 
   return (
@@ -403,19 +399,16 @@ export function BooksCatalogShelf({
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
             {displayedGroups.map((group) => {
               if (group.isSeries) {
-                const isSelected = selectedSeriesKey === group.key;
+                const seriesHref = buildSeriesPageHref(group, activeLang.code);
                 return (
                   <div
                     key={`series-${group.key}`}
-                    className={`group text-left flex flex-col relative rounded-2xl transition ${
-                      isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
-                    }`}
+                    className="group text-left flex flex-col relative rounded-2xl transition"
                   >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
-                      }
+                    <Link
+                      href={seriesHref}
+                      prefetch={false}
+                      onClick={() => persistSeriesSnapshot(group)}
                       className="text-left flex flex-col cursor-pointer"
                     >
                       <SeriesCoverStack
@@ -429,17 +422,16 @@ export function BooksCatalogShelf({
                           seed: `book-series-${it.id}-${it.title}`,
                         }))}
                       />
-                    </button>
+                    </Link>
                     <div className="mt-3 space-y-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
-                        }
+                      <Link
+                        href={seriesHref}
+                        prefetch={false}
+                        onClick={() => persistSeriesSnapshot(group)}
                         className={`block w-full text-left font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
                       >
                         {group.seriesTitle}
-                      </button>
+                      </Link>
                       <p className={`text-[12px] h-[18px] leading-[18px] ${theme.mutedText} truncate`}>
                         {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
                         {group.author ? ` · ${group.author}` : ""}
@@ -454,8 +446,8 @@ export function BooksCatalogShelf({
                           </span>
                         </div>
                         <CardOverflowMenu
-                          onOpenDetail={() => setSelectedSeriesKey(group.key)}
-                          shareUrl={group.items[0]?.href}
+                          detailHref={seriesHref}
+                          shareUrl={seriesHref}
                           shareTitle={group.seriesTitle}
                           onRemoveFromContinue={() => onRemoveFromContinue?.(`book:${group.key}`)}
                           isZh={isZhLocale}
@@ -559,69 +551,6 @@ export function BooksCatalogShelf({
             })}
           </div>
 
-          {activeSeriesGroup && (
-            <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
-                    <Layers className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
-                      {activeSeriesGroup.seriesTitle}
-                    </h3>
-                    <p className={`text-xs ${theme.mutedText}`}>
-                      {isZhLocale
-                        ? `共 ${activeSeriesGroup.items.length} 册 · 按阅读顺序排列，点击直接开读`
-                        : `${activeSeriesGroup.items.length} books in reading order`}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedSeriesKey(null)}
-                  className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
-                  aria-label="Close series drawer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
-                {activeSeriesGroup.items.map((it, idx) => {
-                  const book = it.book;
-                  return (
-                    <button
-                      key={it.id}
-                      type="button"
-                      disabled={importingId !== null}
-                      onClick={() => handleOpenBook(book, false)}
-                      className="group flex flex-col text-left cursor-pointer disabled:opacity-60"
-                    >
-                      <div className="relative">
-                        <BookCover
-                          src={book.coverUrl}
-                          title={book.title}
-                          author={book.author}
-                          shortLevel={book.shortLevel}
-                          seed={`book-series-vol-${book.id}`}
-                          compact
-                          className="aspect-[2/3] w-full rounded-xl shadow-[0_6px_16px_rgba(15,23,42,0.12)] group-hover:-translate-y-1 transition duration-300"
-                        />
-                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
-                          #{String(idx + 1).padStart(2, "0")}
-                        </span>
-                      </div>
-                      <div className="mt-2 text-[12px] font-semibold line-clamp-2 leading-snug">
-                        <span className={`${theme.headingText} ${theme.hoverAccentText} transition`}>
-                          {book.title}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
       )}
 

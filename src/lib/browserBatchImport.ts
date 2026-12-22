@@ -618,7 +618,7 @@ export async function runBrowserBatchImport(params: {
       } else {
         const rawText = await file.text();
         const bookTitle = file.name.replace(/\.[^.]+$/, "").trim() || "Imported Book";
-        const chapters =
+        const rawChapters =
           ext === ".md"
             ? buildMarkdownChapters(rawText, bookTitle, langCfg.bcp47)
             : splitBookIntoChapters({
@@ -627,9 +627,27 @@ export async function runBrowserBatchImport(params: {
                 level: "Intermediate 1",
                 maxChapters: MAX_CHAPTERS_PER_BOOK,
               });
-        if (!chapters || chapters.length === 0) {
+        if (!rawChapters || rawChapters.length === 0) {
           throw new Error("未检测到有效章节内容");
         }
+        const totalWords = rawChapters.reduce(
+          (sum, ch) => sum + (ch.wordCount ?? countWords(ch.content, langCfg.bcp47)),
+          0
+        );
+        const chapters: CourseChapter[] =
+          rawChapters.length > 1 && totalWords < 6000
+            ? [
+                {
+                  num: "01",
+                  title: `01 - ${bookTitle}`,
+                  content: rawChapters
+                    .map((ch) => ch.content.trim())
+                    .filter(Boolean)
+                    .join("\n\n"),
+                  wordCount: totalWords,
+                },
+              ]
+            : rawChapters;
         const slug = `book-${slugify(bookTitle)}-${fnv1aHex(`${languageCode}:${normalizeBookKey(bookTitle)}`, 6)}`;
         course = {
           slug,

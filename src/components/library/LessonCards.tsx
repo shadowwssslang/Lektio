@@ -33,6 +33,7 @@ import {
   type SeriesBookItem,
   type SeriesStackGroup,
 } from "@/lib/seriesGrouping";
+import { buildSeriesPageHref, persistSeriesSnapshot } from "@/lib/seriesNav";
 import { CourseRecord, Lesson, UILocale, VocabItem } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
@@ -492,40 +493,13 @@ export function ForYouShelf({
             );
           }
 
-          const seriesHref = `/courses/series?key=${encodeURIComponent(group.key)}&lang=${encodeURIComponent(activeLang.code)}&title=${encodeURIComponent(group.seriesTitle)}`;
+          const seriesHref = buildSeriesPageHref(group, activeLang.code);
           return (
             <Link
               key={group.key}
               href={seriesHref}
               prefetch={false}
-              onClick={() => {
-                if (typeof window !== "undefined") {
-                  try {
-                    window.sessionStorage.setItem(
-                      `lektio_series_view_v1_${group.key}`,
-                      JSON.stringify({
-                        key: group.key,
-                        seriesTitle: group.seriesTitle,
-                        author: group.author,
-                        avgKnownPct: group.avgKnownPct,
-                        items: group.items.map((it) => ({
-                          id: it.id,
-                          href: it.href,
-                          title: it.title,
-                          author: it.author,
-                          coverImage: it.coverImage,
-                          shortLevel: it.shortLevel,
-                          knownPct: it.knownPct,
-                          unknownTotalPct: it.unknownTotalPct,
-                          volumeNum: it.volumeNum,
-                        })),
-                      })
-                    );
-                  } catch {
-                    // ignore sessionStorage quota
-                  }
-                }
-              }}
+              onClick={() => persistSeriesSnapshot(group)}
               className="group flex flex-col items-center justify-start w-full text-center cursor-pointer rounded-2xl transition"
             >
               <FannedSeriesCover group={group} />
@@ -812,6 +786,7 @@ export function MiniStoriesShelf({
             >
               <Link
                 href={seriesHref}
+                prefetch={false}
                 onClick={() => persistSeriesSnapshot(group)}
                 className="text-center flex flex-col cursor-pointer"
               >
@@ -831,6 +806,7 @@ export function MiniStoriesShelf({
               <div className="mt-3 space-y-1">
                 <Link
                   href={seriesHref}
+                  prefetch={false}
                   onClick={() => persistSeriesSnapshot(group)}
                   className={`block w-full text-center font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
                 >
@@ -1069,6 +1045,7 @@ export function GuidedCoursesShelf({
               <Link
                 key={group.key}
                 href={buildSeriesPageHref(group, activeLang.code)}
+                prefetch={false}
                 onClick={() => persistSeriesSnapshot(group)}
                 className="group text-left flex flex-col cursor-pointer rounded-2xl transition"
               >
@@ -1111,37 +1088,6 @@ function uiLocaleFromStrings(chipAll: string): UILocale {
   return resolveShelfLocale(undefined, undefined, chipAll);
 }
 
-function buildSeriesPageHref(group: SeriesStackGroup<SeriesBookItem>, langCode: string): string {
-  return `/courses/series?key=${encodeURIComponent(group.key)}&lang=${encodeURIComponent(langCode)}&title=${encodeURIComponent(group.seriesTitle)}`;
-}
-
-function persistSeriesSnapshot(group: SeriesStackGroup<SeriesBookItem>): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.setItem(
-      `lektio_series_view_v1_${group.key}`,
-      JSON.stringify({
-        key: group.key,
-        seriesTitle: group.seriesTitle,
-        author: group.author,
-        avgKnownPct: group.avgKnownPct,
-        items: group.items.map((it) => ({
-          id: it.id,
-          href: it.href,
-          title: it.title,
-          author: it.author,
-          coverImage: it.coverImage,
-          shortLevel: it.shortLevel,
-          knownPct: it.knownPct,
-          unknownTotalPct: it.unknownTotalPct,
-          volumeNum: it.volumeNum,
-        })),
-      })
-    );
-  } catch {
-    // ignore sessionStorage quota
-  }
-}
 
 export function CompactLessonRow({
   lesson,
