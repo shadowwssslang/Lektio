@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Loader2,
   MoreVertical,
+  RefreshCw,
   Sparkles,
   Target,
   Volume2,
@@ -60,11 +61,13 @@ import {
 import { buildUserPhraseTrie, detectSentencePhrases } from "@/lib/phraseDetector";
 import { SettingsView } from "@/components/settings/SettingsView";
 import {
+  CORE_FRAMEWORK_PROMPT_TEMPLATE,
   isCustomAiReady,
   loadCustomAiConfig,
   loadV2UpgradedSet,
   markV2UpgradedTerms,
   resolveActivePromptTemplate,
+  saveCustomAiConfig,
 } from "@/lib/aiLookupConfig";
 import { getCachedLookup, setCachedLookup } from "@/lib/lookupCache";
 import {
@@ -1056,6 +1059,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [lookupSource, setLookupSource] = useState<LookupResult["source"] | null>(null);
   const [lookupLocaleOverride] = useState<UILocale | null>(null);
   const [customAiCfg, setCustomAiCfg] = useState(() => loadCustomAiConfig());
+  const [legacyPresetDismissed, setLegacyPresetDismissed] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<"general" | "ai">("general");
   const preprocessAbortRef = useRef<AbortController | null>(null);
   const autoPreprocessTriggeredRef = useRef(false);
@@ -1309,18 +1313,21 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     setPreprocessUi((prev) => ({ ...prev, running: false }));
   }, []);
 
-  const startLessonV2Preprocess = useCallback(async () => {
+  const startLessonV2Preprocess = useCallback(async (forceAll = false) => {
     const cfg = loadCustomAiConfig();
     setCustomAiCfg(cfg);
     if (preprocessAbortRef.current) return;
 
-    let snapshot = [...pendingPreprocessQueue];
-    // If queue is empty (all previously marked upgraded), allow manual re-fill of all blue + learning words in this lesson
-    if (snapshot.length === 0) {
+    let snapshot = forceAll ? [] : [...pendingPreprocessQueue];
+    // When forceAll is true OR queue is empty, rebuild snapshot with ALL blue + learning words in this lesson (ignoring upgradedSet)
+    if (forceAll || snapshot.length === 0) {
       const seen = new Set<string>();
       for (const s of sentences) {
         for (const tok of s.tokens) {
           if (!tok.isWordLike || seen.has(tok.normalized)) continue;
+          if (/^\d+$/.test(tok.normalized) || (tok.normalized.length <= 1 && /^[a-z]$/i.test(tok.normalized))) {
+            continue;
+          }
           seen.add(tok.normalized);
           const existing = vocabMap[tok.normalized];
           if (!existing || existing.status === 0) {
@@ -1335,7 +1342,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             snapshot.push({
               term: existing.term || tok.text,
               normalized: tok.normalized,
-              sentenceText: existing.context_sentence || s.text,
+              sentenceText: forceAll ? s.text : (existing.context_sentence || s.text),
               isBlue: false,
               existingStatus: existing.status,
             });
@@ -1495,6 +1502,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     }
   }, [
     pendingPreprocessQueue,
+    sentences,
+    vocabMap,
     lookupLocaleOverride,
     profile,
     lesson.language_code,
@@ -2971,7 +2980,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               if (preprocessUi.running) {
                 stopLessonV2Preprocess();
               } else {
-                void startLessonV2Preprocess();
+                void startLessonV2Preprocess(pendingPreprocessQueue.length === 0);
               }
             }}
             className={`h-8 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
@@ -2999,12 +3008,28 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 <Sparkles className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">
                   {pendingPreprocessQueue.length > 0
-                    ? `${r.panelAutoFillAi}${pendingPreprocessQueue.length > 0 ? ` (${pendingPreprocessQueue.length})` : ""}`
+                    ? `${r.panelAutoFillAi} (${pendingPreprocessQueue.length})`
                     : r.panelRefillAll}
                 </span>
               </>
             )}
           </button>
+
+          {!preprocessUi.running && pendingPreprocessQueue.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void startLessonV2Preprocess(true)}
+              className="h-8 w-8 rounded-full flex items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition cursor-pointer shrink-0"
+              title={
+                isZhUI
+                  ? "强制重刷本课全部生词与学习词（忽略已缓存，覆盖旧释义）"
+                  : "Force re-lookup all blue & learning words in this lesson"
+              }
+              aria-label={isZhUI ? "强制重刷全部" : "Force re-lookup all"}
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <button
             type="button"
@@ -3166,6 +3191,47 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           </div>
         )}
       </header>
+
+      {customAiCfg.enabled &&
+        customAiCfg.presetId !== "core_framework" &&
+        !legacyPresetDismissed && (
+          <div className="shrink-0 w-full bg-[var(--reader-surface-2)]/90 border-b border-[var(--reader-border)] px-4 py-1.5 flex items-center justify-center gap-3 text-xs text-[var(--reader-ink)]">
+            <span className="truncate">
+              {isZhUI
+                ? "当前 AI 查词预设仍为旧版（可能导致旧格式或长释义），建议切换至最新 V3.4 两层语境精读规范。"
+                : "Your AI lookup preset is using a legacy template. Switch to the latest V3.4 two-tier spec."}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const updated = {
+                  ...customAiCfg,
+                  presetId: "core_framework" as const,
+                  customPrompt: CORE_FRAMEWORK_PROMPT_TEMPLATE,
+                };
+                saveCustomAiConfig(updated);
+                setCustomAiCfg(updated);
+                setLegacyPresetDismissed(true);
+                showToast(
+                  isZhUI
+                    ? "已切换至最新 V3.4 两层语境精读规范"
+                    : "Switched to V3.4 two-tier spec"
+                );
+              }}
+              className="shrink-0 h-6 px-2.5 rounded-full bg-[var(--reader-accent)] text-white font-semibold hover:opacity-90 transition cursor-pointer"
+            >
+              {isZhUI ? "一键切换 V3.4" : "Switch to V3.4"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setLegacyPresetDismissed(true)}
+              className="shrink-0 p-1 rounded-full text-[var(--reader-muted)] hover:text-[var(--reader-ink)] transition cursor-pointer"
+              aria-label={isZhUI ? "关闭提示" : "Dismiss"}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
       {/* Main Reading Canvas (zero fixed right sidebar; bottom padding only when audio dock exists) */}
       <div

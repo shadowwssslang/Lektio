@@ -675,10 +675,14 @@ function extractReadableXhtml(xhtml) {
   const blockRe = /<(p|h[1-4]|blockquote|li)[^>]*>([\s\S]*?)<\/\1>/gi;
   let m;
   while ((m = blockRe.exec(cleaned)) !== null) {
+    const tag = m[1].toLowerCase();
     const t = decodeXmlEntities(m[2].replace(/<[^>]+>/g, " "))
       .replace(/\s+/g, " ")
       .trim();
-    if (t.length >= 15) blocks.push(t);
+    const isHeading = /^h[1-4]$/.test(tag);
+    if ((isHeading && t.length >= 1) || (!isHeading && t.length >= 15)) {
+      blocks.push(t);
+    }
   }
 
   let text = blocks.join("\n\n");
