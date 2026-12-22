@@ -909,23 +909,46 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [loopSentence, setLoopSentence] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState(true);
 
-  // Persist & restore reading position (pageIdx + activeSentenceIdx) per user + lesson
+  // Persist & restore reading position (pageIdx + activeSentenceIdx + audioTime) per user + lesson
   const readerPosKey = `lektio_reader_pos_v1_${profile.id}_${lesson.id}`;
   const vocabNotesKey = `lektio_vocab_notes_v1_${profile.id}_${lesson.language_code}`;
   const posRestoredRef = useRef(false);
+  const pendingAudioRestoreRef = useRef<number | null>(null);
+  const lastSavedPosRef = useRef<{ pageIdx: number; activeSentenceIdx: number; audioTime: number }>({
+    pageIdx: 0,
+    activeSentenceIdx: 0,
+    audioTime: 0,
+  });
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     posRestoredRef.current = false;
+    pendingAudioRestoreRef.current = null;
     try {
       const raw = window.localStorage.getItem(readerPosKey);
       if (raw) {
-        const parsed = JSON.parse(raw) as { pageIdx?: number; activeSentenceIdx?: number };
+        const parsed = JSON.parse(raw) as {
+          pageIdx?: number;
+          activeSentenceIdx?: number;
+          audioTime?: number;
+        };
         if (typeof parsed.pageIdx === "number" && parsed.pageIdx >= 0) {
           setPageIdx(Math.min(parsed.pageIdx, Math.max(0, totalPages - 1)));
         }
         if (typeof parsed.activeSentenceIdx === "number" && parsed.activeSentenceIdx >= 0) {
           setActiveSentenceIdx(Math.min(parsed.activeSentenceIdx, Math.max(0, sentences.length - 1)));
+        }
+        if (typeof parsed.audioTime === "number" && Number.isFinite(parsed.audioTime) && parsed.audioTime > 0) {
+          const el = chapterAudioRef.current;
+          if (el && el.readyState >= 1 && Number.isFinite(el.duration) && el.duration > 0) {
+            const clamped = Math.min(parsed.audioTime, Math.max(0, el.duration - 0.5));
+            el.currentTime = clamped;
+            setChapterCurrentTime(clamped);
+          } else {
+            pendingAudioRestoreRef.current = parsed.audioTime;
+            setChapterCurrentTime(parsed.audioTime);
+          }
+          lastSavedPosRef.current.audioTime = parsed.audioTime;
         }
       }
     } catch {
@@ -934,18 +957,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       posRestoredRef.current = true;
     }
   }, [readerPosKey, totalPages, sentences.length]);
-
-  useEffect(() => {
-    if (!posRestoredRef.current || typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(
-        readerPosKey,
-        JSON.stringify({ pageIdx, activeSentenceIdx, updatedAt: Date.now() })
-      );
-    } catch {
-      // ignore
-    }
-  }, [readerPosKey, pageIdx, activeSentenceIdx]);
 
   const readSavedVocabNote = useCallback(
     (normalizedTerm: string): string => {
@@ -1057,6 +1068,73 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [chapterDuration, setChapterDuration] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const effectiveAudioUrl = lesson.audio_url || generatedAudioUrl;
+
+  const audioTimeBucket = Math.floor(chapterCurrentTime / 2);
+
+  useEffect(() => {
+    if (!posRestoredRef.current || typeof window === "undefined") return;
+    const nextAudioTime =
+      chapterAudioRef.current && Number.isFinite(chapterAudioRef.current.currentTime)
+        ? chapterAudioRef.current.currentTime
+        : lastSavedPosRef.current.audioTime;
+    lastSavedPosRef.current = {
+      pageIdx,
+      activeSentenceIdx,
+      audioTime: Math.max(0, nextAudioTime),
+    };
+    try {
+      window.localStorage.setItem(
+        readerPosKey,
+        JSON.stringify({
+          pageIdx,
+          activeSentenceIdx,
+          audioTime: Math.round(Math.max(0, nextAudioTime) * 10) / 10,
+          updatedAt: Date.now(),
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [readerPosKey, pageIdx, activeSentenceIdx, audioTimeBucket]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const flushPos = () => {
+      if (!posRestoredRef.current) return;
+      const curTime =
+        chapterAudioRef.current && Number.isFinite(chapterAudioRef.current.currentTime)
+          ? chapterAudioRef.current.currentTime
+          : lastSavedPosRef.current.audioTime;
+      try {
+        window.localStorage.setItem(
+          readerPosKey,
+          JSON.stringify({
+            pageIdx: lastSavedPosRef.current.pageIdx,
+            activeSentenceIdx: lastSavedPosRef.current.activeSentenceIdx,
+            audioTime: Math.round(Math.max(0, curTime) * 10) / 10,
+            updatedAt: Date.now(),
+          })
+        );
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener("beforeunload", flushPos);
+    return () => {
+      flushPos();
+      window.removeEventListener("beforeunload", flushPos);
+    };
+  }, [readerPosKey]);
+
+  // Gently keep active sentence visible while original audio plays
+  useEffect(() => {
+    if (!chapterPlaying) return;
+    if ((appearance.audioFollowMode ?? "sentence") === "none") return;
+    const el = sentenceRefs.current[activeSentenceIdx];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [activeSentenceIdx, chapterPlaying, appearance.audioFollowMode]);
 
   // Auto-restore cached Neural Audiobook MP3 from IndexedDB (0ms on revisit!)
   useEffect(() => {
@@ -2434,16 +2512,25 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         return;
       }
 
+      if (lower === "s") {
+        if (!selectedToken) return;
+        e.preventDefault();
+        playNativeTTS(
+          selectedToken.token.text,
+          `word-${selectedToken.token.normalized}`
+        );
+        return;
+      }
+
       if (lower === "a") {
         e.preventDefault();
-        if (selectedToken) {
-          playNativeTTS(
-            selectedToken.token.text,
-            `word-${selectedToken.token.normalized}`
-          );
-        } else {
-          const cur = sentences[activeSentenceIdx];
-          if (cur) playNativeTTS(cur.text, `sent-${cur.index}`, { allowLoop: false, sentenceIndex: cur.index });
+        const targetIdx = selectedToken ? selectedToken.token.sentenceIndex : activeSentenceIdx;
+        const cur = sentences.find((sent) => sent.index === targetIdx) ?? sentences[activeSentenceIdx];
+        if (cur) {
+          playNativeTTS(cur.text, `sent-${cur.index}`, {
+            allowLoop: false,
+            sentenceIndex: cur.index,
+          });
         }
         return;
       }
@@ -2954,7 +3041,15 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             onLoadedMetadata={(e) => {
               e.currentTarget.volume = 1.0;
               const dur = e.currentTarget.duration;
-              if (Number.isFinite(dur) && dur > 0) setChapterDuration(dur);
+              if (Number.isFinite(dur) && dur > 0) {
+                setChapterDuration(dur);
+                if (pendingAudioRestoreRef.current !== null) {
+                  const target = Math.min(pendingAudioRestoreRef.current, Math.max(0, dur - 0.5));
+                  e.currentTarget.currentTime = target;
+                  setChapterCurrentTime(target);
+                  pendingAudioRestoreRef.current = null;
+                }
+              }
             }}
             onTimeUpdate={(e) => {
               const el = e.currentTarget;
@@ -3324,12 +3419,19 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                           paraGroups.push({ paraIdx: s.paragraphIndex, items: [s] });
                         }
                       }
+                      const followMode = appearance.audioFollowMode ?? "sentence";
                       return paraGroups.map((group) => {
                         const firstSent = group.items[0];
                         const isParaPlaying = group.items.some((s) => playingKey === `sent-${s.index}`);
                         const isParaActive = group.items.some((s) => activeSentenceIdx === s.index);
+                        const isParaHighlighted =
+                          hasFullAudio &&
+                          followMode === "paragraph" &&
+                          (isParaPlaying || (isParaActive && chapterPlaying));
                         const showAudioBar =
-                          hasFullAudio && (isParaPlaying || (isParaActive && chapterPlaying));
+                          hasFullAudio &&
+                          followMode !== "none" &&
+                          (isParaPlaying || (isParaActive && chapterPlaying));
                         return (
                           <div
                             key={`para-${group.paraIdx}`}
@@ -3358,8 +3460,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                               }
                             }}
                             className={`group relative break-inside-avoid pl-3 -ml-3 border-l-2 transition-colors duration-200 ${
-                              showAudioBar
-                                ? "border-[var(--reader-accent)]"
+                              isParaHighlighted
+                                ? "border-[var(--reader-accent)] bg-[var(--reader-accent-soft)]/55 rounded-r-lg py-0.5 pr-1"
                                 : "border-transparent"
                             }`}
                           >
@@ -3381,22 +3483,34 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                               </button>
                             )}
                             <p className="leading-[inherit]">
-                              {group.items.map((s, sIdx) => (
-                                <span
-                                  key={s.index}
-                                  data-sentence-idx={s.index}
-                                  data-peek={peekSentenceIdx === s.index ? "true" : "false"}
-                                  ref={(el) => {
-                                    sentenceRefs.current[s.index] = el as HTMLParagraphElement | null;
-                                  }}
-                                  className={
-                                    listeningLens && hasFullAudio ? "listening-lens-veil" : undefined
-                                  }
-                                >
-                                  {renderSentenceTokens(s)}
-                                  {sIdx < group.items.length - 1 ? " " : ""}
-                                </span>
-                              ))}
+                              {group.items.map((s, sIdx) => {
+                                const isSentHighlighted =
+                                  hasFullAudio &&
+                                  followMode === "sentence" &&
+                                  (playingKey === `sent-${s.index}` ||
+                                    (activeSentenceIdx === s.index && chapterPlaying));
+                                return (
+                                  <span
+                                    key={s.index}
+                                    data-sentence-idx={s.index}
+                                    data-peek={peekSentenceIdx === s.index ? "true" : "false"}
+                                    ref={(el) => {
+                                      sentenceRefs.current[s.index] = el as HTMLParagraphElement | null;
+                                    }}
+                                    className={[
+                                      listeningLens && hasFullAudio ? "listening-lens-veil" : "",
+                                      isSentHighlighted
+                                        ? "bg-[var(--reader-accent-soft)]/85 rounded-[6px] px-1 -mx-0.5 box-decoration-clone transition-colors duration-200"
+                                        : "",
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" ") || undefined}
+                                  >
+                                    {renderSentenceTokens(s)}
+                                    {sIdx < group.items.length - 1 ? " " : ""}
+                                  </span>
+                                );
+                              })}
                             </p>
                           </div>
                         );
@@ -3404,11 +3518,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                     })()
                   ) : (
                     visibleSentences.map((s) => {
+                      const followMode = appearance.audioFollowMode ?? "sentence";
                       const sKey = `sent-${s.index}`;
                       const isPlaying = playingKey === sKey;
                       const isFocused = activeSentenceIdx === s.index;
                       const showAudioBar =
-                        hasFullAudio && (isPlaying || (isFocused && chapterPlaying));
+                        hasFullAudio &&
+                        followMode !== "none" &&
+                        (isPlaying || (isFocused && chapterPlaying));
                       return (
                         <div
                           key={s.index}
@@ -3444,7 +3561,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                             }}
                             className={`group relative pl-3 -ml-3 border-l-2 transition-colors duration-200 ${
                               showAudioBar
-                                ? "border-[var(--reader-accent)]"
+                                ? "border-[var(--reader-accent)] bg-[var(--reader-accent-soft)]/70 rounded-r-lg py-0.5 pr-1"
                                 : "border-transparent"
                             } ${listeningLens && hasFullAudio ? "listening-lens-veil" : ""}`}
                           >
