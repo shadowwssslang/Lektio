@@ -1354,8 +1354,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     let skipped = 0;
 
     try {
-      const CONCURRENCY = 5;
+      const CONCURRENCY = 10;
       let cursor = 0;
+      const pendingDbWrites: Promise<unknown>[] = [];
 
       const worker = async () => {
         while (cursor < snapshot.length && !ctrl.signal.aborted) {
@@ -1363,7 +1364,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           if (!item) break;
 
           try {
-            const res = await fetch("/api/lookup", {
+            let res = await fetch("/api/lookup", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               signal: ctrl.signal,
@@ -1385,6 +1386,32 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               }),
             });
 
+            // Single gentle backoff retry if the provider rate-limits bursts
+            if (res.status === 429 && !ctrl.signal.aborted) {
+              await new Promise((resolve) => setTimeout(resolve, 650));
+              res = await fetch("/api/lookup", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: ctrl.signal,
+                body: JSON.stringify({
+                  term: item.term,
+                  sentence: item.sentenceText,
+                  targetLang: lesson.language_code,
+                  uiLocale: targetLookupLocale,
+                  mode: "ai",
+                  promptTemplate,
+                  customAi: aiReady
+                    ? {
+                        baseUrl: cfg.baseUrl,
+                        apiKey: cfg.apiKey,
+                        model: cfg.model,
+                        promptTemplate,
+                      }
+                    : undefined,
+                }),
+              });
+            }
+
             if (ctrl.signal.aborted) break;
             if (res.ok) {
               const data: LookupResult = await res.json();
@@ -1393,27 +1420,47 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 markV2UpgradedTerms(profile.id, lesson.language_code, [item.normalized]);
               } else if (data.meaning) {
                 const targetStatus: VocabStatus = item.isBlue ? 1 : item.existingStatus;
-                const saved = await upsertVocabItem(profile.id, {
+                const cleanMeaning = data.meaning.trim();
+                const cleanPhonetic = (data.phonetic || "").trim();
+                const optimisticItem: VocabItem = {
+                  user_id: profile.id,
                   language_code: lesson.language_code,
                   term: item.term,
                   normalized_term: item.normalized,
                   is_phrase: false,
                   status: targetStatus,
-                  meaning: data.meaning.trim(),
-                  phonetic: (data.phonetic || "").trim(),
+                  meaning: cleanMeaning,
+                  phonetic: cleanPhonetic,
                   context_sentence: item.sentenceText,
-                });
+                  updated_at: new Date().toISOString(),
+                };
                 if (data.grammarNote) {
                   writeSavedVocabNote(item.normalized, data.grammarNote);
                 }
                 markV2UpgradedTerms(profile.id, lesson.language_code, [item.normalized]);
-                setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+                setVocabMap((prev) => ({ ...prev, [item.normalized]: { ...(prev[item.normalized] ?? {}), ...optimisticItem } }));
                 if (selectedToken?.token.normalized === item.normalized) {
-                  setMeaningInput(data.meaning.trim());
-                  if (data.phonetic) setPhoneticInput(data.phonetic.trim());
+                  setMeaningInput(cleanMeaning);
+                  if (cleanPhonetic) setPhoneticInput(cleanPhonetic);
                   if (data.grammarNote) setGrammarNote(data.grammarNote);
                   setLookupSource("ai");
                 }
+                // Non-blocking DB write so the worker immediately picks up the next word
+                const writePromise = upsertVocabItem(profile.id, {
+                  language_code: lesson.language_code,
+                  term: item.term,
+                  normalized_term: item.normalized,
+                  is_phrase: false,
+                  status: targetStatus,
+                  meaning: cleanMeaning,
+                  phonetic: cleanPhonetic,
+                  context_sentence: item.sentenceText,
+                })
+                  .then((saved) => {
+                    setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+                  })
+                  .catch(() => {});
+                pendingDbWrites.push(writePromise);
               }
             }
           } catch (err) {
@@ -1422,16 +1469,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
           done++;
           setPreprocessUi({ running: true, done, total: snapshot.length });
-
-          // Brief breather per worker to smooth bursts without stalling batch throughput
-          if (cursor < snapshot.length && !ctrl.signal.aborted) {
-            await new Promise((r) => setTimeout(r, 120));
-          }
         }
       };
 
       const workerCount = Math.min(CONCURRENCY, snapshot.length);
       await Promise.all(Array.from({ length: workerCount }, () => worker()));
+      if (pendingDbWrites.length > 0) {
+        await Promise.allSettled(pendingDbWrites);
+      }
 
       if (!ctrl.signal.aborted) {
         showToast(r.readerPreprocessDone(done - skipped, skipped));
