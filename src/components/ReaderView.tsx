@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
+import { GlobalLanguageSwitcher } from "@/components/GlobalLanguageSwitcher";
 import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
 import {
   ALLOWED_PLAYBACK_RATES,
@@ -3177,8 +3178,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             />
           </div>
 
-          <div className="hidden sm:flex items-center gap-1.5 pl-1.5 ml-1 border-l border-[var(--reader-border)] shrink-0">
-            <div className="relative">
+          <div className="flex items-center gap-1.5 pl-1.5 ml-1 border-l border-[var(--reader-border)] shrink-0">
+            <div className="relative hidden sm:block">
               <button
                 type="button"
                 onClick={(e) => {
@@ -3216,22 +3217,18 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               />
             </div>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
+            <GlobalLanguageSwitcher
+              profile={profile}
+              activeLangCode={lesson.language_code}
+              badgeLabel={totalKnownAll.toLocaleString()}
+              variant="reader"
+              onOpenStats={() => {
                 setGoalMenuOpen(false);
                 setAaOpen(false);
                 setMoreMenuOpen(false);
                 setOverlayModal("stats");
               }}
-              className="h-8 px-2.5 rounded-full bg-[var(--reader-surface-2)]/80 hover:bg-[var(--reader-surface-2)] text-[var(--reader-ink)] text-xs font-bold tabular-nums inline-flex items-center gap-1.5 transition cursor-pointer"
-              title={isZhUI ? "查看已知词数与统计" : "View known words & stats"}
-            >
-              <CountryFlag langCode={lesson.language_code} size={16} />
-              <span>{totalKnownAll.toLocaleString()}</span>
-              <ChevronDown className="w-3 h-3 opacity-60" />
-            </button>
+            />
           </div>
         </div>
 

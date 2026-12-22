@@ -17,6 +17,7 @@ import {
   Search,
 } from "lucide-react";
 import { CountryFlag, getEditorialCover } from "@/components/CountryFlag";
+import { GlobalLanguageSwitcher } from "@/components/GlobalLanguageSwitcher";
 import { estimateDuration } from "@/components/library/LessonCards";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { getCircleCourseBySlug, listCircleCourses, listMyCircles } from "@/lib/circles";
@@ -452,10 +453,13 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                 ? r.courseGuidedTitle(langConfig.nativeName)
                 : r.courseAllTitle(langConfig.nativeName)}
             </div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-100 border border-stone-200/80 text-xs font-semibold text-stone-700 shrink-0">
-              <CountryFlag langCode={langCode} size={15} />
-              <span>{langConfig.nativeName}</span>
-            </span>
+            <GlobalLanguageSwitcher
+              profile={profile}
+              activeLangCode={langCode}
+              onSelectTargetLang={async (code) => {
+                router.push(`/courses/${courseKey}?lang=${encodeURIComponent(code)}`);
+              }}
+            />
           </div>
         </header>
 
@@ -581,10 +585,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-100 border border-stone-200/80 text-xs font-semibold text-stone-700">
-              <CountryFlag langCode={langCode} size={15} />
-              <span>{langConfig.nativeName}</span>
-            </span>
+            <GlobalLanguageSwitcher profile={profile} activeLangCode={langCode} />
             <span className="px-2.5 py-1 rounded-full bg-stone-900 text-white text-[11px] font-bold">
               {course.shortLevel}
             </span>

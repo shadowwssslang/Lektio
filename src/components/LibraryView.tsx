@@ -1196,6 +1196,7 @@ export default function LibraryView({
           }
           onOpenStats={() => setActiveNav("stats")}
           onSelectOrAddLang={handleSelectOrAddTargetLang}
+          onChangeUILocale={handleUILocaleChange}
           circleLabel={activeCircle?.name ?? cachedCircleLabel}
           circleBookCount={circleTotalCount ?? circleCourses.length}
           onOpenCircle={() => setCircleModalOpen(true)}
