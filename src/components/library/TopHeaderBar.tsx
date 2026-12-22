@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, ChevronDown, Coins, Globe, Plus, Search, Users, X, Zap } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
+import type { TrendMetricId } from "@/components/library/LearningTrendCharts";
 import { ThemeSwitcherPill } from "@/components/ThemeSwitcherPill";
 import { isCountedKnownWord, UserActivityStats } from "@/lib/gamification";
 import { getTodayDailyStat } from "@/lib/dailyStats";
@@ -34,7 +35,8 @@ interface TopHeaderBarProps {
   activity: UserActivityStats;
   knownCount: number;
   onChangeDailyGoal: (coins: number) => void;
-  onOpenStats: () => void;
+  onActivityUpdated?: (next: UserActivityStats) => void;
+  onOpenStats: (metric?: TrendMetricId) => void;
   onSelectOrAddLang: (code: string) => void;
   onChangeUILocale?: (locale: UILocale) => void;
   circleLabel?: string | null;
@@ -52,6 +54,7 @@ export function TopHeaderBar({
   activity,
   knownCount,
   onChangeDailyGoal,
+  onActivityUpdated,
   onOpenStats,
   onSelectOrAddLang,
   onChangeUILocale,
@@ -300,14 +303,17 @@ export function TopHeaderBar({
             return (
               <ProgressStatsPopover
                 open={goalMenuOpen}
+                userId={profile.id}
                 langCode={activeLang.code}
+                uiLocale={profile.ui_locale}
                 knownCount={knownCount}
-                lingqsCreated={0}
+                lingqsCreated={todayStats.lingqs_created}
                 wordsRead={todayStats.words_read}
                 newWordsPassed={todayStats.lexemes_graduated}
                 activity={activity}
                 onChangeDailyGoal={onChangeDailyGoal}
-                onViewAllStats={onOpenStats}
+                onActivityUpdated={onActivityUpdated}
+                onViewAllStats={(metric) => onOpenStats(metric)}
                 onClose={() => setGoalMenuOpen(false)}
               />
             );

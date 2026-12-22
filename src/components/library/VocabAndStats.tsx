@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
-import { LearningTrendCharts } from "@/components/library/LearningTrendCharts";
+import { LearningTrendCharts, type TrendMetricId } from "@/components/library/LearningTrendCharts";
 import { SrsReviewModal } from "@/components/review/SrsReviewModal";
 import {
   getLingqHistoryArchive,
@@ -1192,6 +1192,7 @@ export function StatsView({
   weightScore,
   t,
   uiLocale,
+  initialMetric,
   onHistoryImported,
 }: {
   userId?: string;
@@ -1201,6 +1202,7 @@ export function StatsView({
   weightScore: number;
   t: UIStrings;
   uiLocale?: UILocale;
+  initialMetric?: TrendMetricId;
   onHistoryImported?: () => void;
 }) {
   const s = getSettingsStrings(uiLocale);
@@ -1398,6 +1400,14 @@ export function StatsView({
           </div>
         </div>
       </div>
+
+      <LearningTrendCharts
+        userId={userId || ""}
+        langCode={activeLang.code}
+        t={t}
+        uiLocale={uiLocale}
+        initialMetric={initialMetric}
+      />
 
       {/* Imported LingQ Lifetime History Dashboard */}
       {archive && (
@@ -1735,8 +1745,6 @@ export function StatsView({
           <li>{s.statsRule4}</li>
         </ul>
       </div>
-
-      <LearningTrendCharts userId={userId || ""} langCode={activeLang.code} t={t} />
     </section>
   );
 }

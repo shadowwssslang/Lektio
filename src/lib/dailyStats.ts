@@ -6,6 +6,8 @@ export interface DailyStatRow {
   listen_minutes: number;
   lexemes_graduated: number;
   coins_earned: number;
+  lingqs_created: number;
+  words_learned: number;
 }
 
 export interface DailyStatDelta {
@@ -13,7 +15,11 @@ export interface DailyStatDelta {
   listen_minutes?: number;
   lexemes_graduated?: number;
   coins_earned?: number;
+  lingqs_created?: number;
+  words_learned?: number;
 }
+
+export type StatsTimeRange = "today" | "7d" | "30d" | "90d" | "all";
 
 const LOCAL_DAILY_STATS_PREFIX = "lektio_daily_stats_v1_";
 
@@ -35,6 +41,18 @@ export function buildDateKeys(days: number): string[] {
   return keys;
 }
 
+function emptyRow(dateKey: string): DailyStatRow {
+  return {
+    stat_date: dateKey,
+    words_read: 0,
+    listen_minutes: 0,
+    lexemes_graduated: 0,
+    coins_earned: 0,
+    lingqs_created: 0,
+    words_learned: 0,
+  };
+}
+
 function readLocalDailyStats(userId: string, lang: string): Record<string, DailyStatRow> {
   if (typeof window === "undefined" || !userId || !lang) return {};
   try {
@@ -50,6 +68,8 @@ function readLocalDailyStats(userId: string, lang: string): Record<string, Daily
         listen_minutes: Number(v?.listen_minutes) || 0,
         lexemes_graduated: Number(v?.lexemes_graduated) || 0,
         coins_earned: Number(v?.coins_earned) || 0,
+        lingqs_created: Number(v?.lingqs_created) || 0,
+        words_learned: Number(v?.words_learned) || 0,
       };
     }
     return out;
@@ -61,8 +81,8 @@ function readLocalDailyStats(userId: string, lang: string): Record<string, Daily
 function writeLocalDailyStats(userId: string, lang: string, map: Record<string, DailyStatRow>): void {
   if (typeof window === "undefined" || !userId || !lang) return;
   try {
-    // Keep last 120 calendar days to stay tiny in localStorage
-    const keys = Object.keys(map).sort().slice(-120);
+    // Keep last 365 calendar days to stay tiny in localStorage
+    const keys = Object.keys(map).sort().slice(-365);
     const trimmed: Record<string, DailyStatRow> = {};
     for (const k of keys) trimmed[k] = map[k];
     window.localStorage.setItem(`${LOCAL_DAILY_STATS_PREFIX}${userId}_${lang}`, JSON.stringify(trimmed));
@@ -71,19 +91,40 @@ function writeLocalDailyStats(userId: string, lang: string, map: Record<string, 
   }
 }
 
-/** Read today's local daily stats synchronously (used by ReaderView stats popover). */
+/** Read today's local daily stats synchronously (used by ReaderView / TopHeaderBar popover). */
 export function getTodayDailyStat(userId: string, lang: string): DailyStatRow {
   const today = toDateKey(new Date());
   const map = readLocalDailyStats(userId, lang);
-  return (
-    map[today] ?? {
-      stat_date: today,
-      words_read: 0,
-      listen_minutes: 0,
-      lexemes_graduated: 0,
-      coins_earned: 0,
-    }
-  );
+  return map[today] ?? emptyRow(today);
+}
+
+/** Aggregate local daily stats over a selected range ("today" | "7d" | "30d" | "90d" | "all"). */
+export function getAggregatedDailyStats(
+  userId: string,
+  lang: string,
+  range: StatsTimeRange
+): DailyStatRow {
+  const today = toDateKey(new Date());
+  const map = readLocalDailyStats(userId, lang);
+  if (range === "today") return map[today] ?? emptyRow(today);
+
+  const acc = emptyRow(today);
+  const allowedKeys =
+    range === "all"
+      ? null
+      : new Set(buildDateKeys(range === "7d" ? 7 : range === "30d" ? 30 : 90));
+
+  for (const [k, row] of Object.entries(map)) {
+    if (allowedKeys && !allowedKeys.has(k)) continue;
+    acc.words_read += Number(row.words_read) || 0;
+    acc.listen_minutes += Number(row.listen_minutes) || 0;
+    acc.lexemes_graduated += Number(row.lexemes_graduated) || 0;
+    acc.coins_earned += Number(row.coins_earned) || 0;
+    acc.lingqs_created += Number(row.lingqs_created) || 0;
+    acc.words_learned += Number(row.words_learned) || 0;
+  }
+  acc.listen_minutes = Math.round(acc.listen_minutes * 100) / 100;
+  return acc;
 }
 
 /**
@@ -100,23 +141,21 @@ export function recordDailyStat(
   const dl = Number(delta.listen_minutes) || 0;
   const dg = Number(delta.lexemes_graduated) || 0;
   const dc = Number(delta.coins_earned) || 0;
-  if (dw <= 0 && dl <= 0 && dg <= 0 && dc <= 0) return;
+  const dlingq = Number(delta.lingqs_created) || 0;
+  const dlearned = Number(delta.words_learned) || 0;
+  if (dw <= 0 && dl <= 0 && dg <= 0 && dc <= 0 && dlingq <= 0 && dlearned <= 0) return;
 
   const today = toDateKey(new Date());
   const localMap = readLocalDailyStats(userId, lang);
-  const existing = localMap[today] ?? {
-    stat_date: today,
-    words_read: 0,
-    listen_minutes: 0,
-    lexemes_graduated: 0,
-    coins_earned: 0,
-  };
+  const existing = localMap[today] ?? emptyRow(today);
   const next: DailyStatRow = {
     stat_date: today,
     words_read: Math.max(0, existing.words_read + dw),
     listen_minutes: Math.max(0, Math.round((existing.listen_minutes + dl) * 100) / 100),
     lexemes_graduated: Math.max(0, existing.lexemes_graduated + dg),
     coins_earned: Math.max(0, existing.coins_earned + dc),
+    lingqs_created: Math.max(0, existing.lingqs_created + dlingq),
+    words_learned: Math.max(0, existing.words_learned + dlearned),
   };
   localMap[today] = next;
   writeLocalDailyStats(userId, lang, localMap);
@@ -177,6 +216,8 @@ export async function fetchDailyStats(
         listen_minutes: Math.max(local?.listen_minutes ?? 0, Number(raw.listen_minutes) || 0),
         lexemes_graduated: Math.max(local?.lexemes_graduated ?? 0, Number(raw.lexemes_graduated) || 0),
         coins_earned: local?.coins_earned ?? 0,
+        lingqs_created: local?.lingqs_created ?? 0,
+        words_learned: local?.words_learned ?? 0,
       };
     }
     return merged;

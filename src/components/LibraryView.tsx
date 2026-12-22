@@ -45,6 +45,7 @@ import { OnboardingCard } from "@/components/OnboardingCard";
 import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
 import { TopicsFeedShelf } from "@/components/library/TopicsFeedShelf";
 import { VocabListView, StatsView } from "@/components/library/VocabAndStats";
+import type { TrendMetricId } from "@/components/library/LearningTrendCharts";
 import { WikiArticlesShelf } from "@/components/library/WikiArticlesShelf";
 import { YouTubeShelf } from "@/components/library/YouTubeShelf";
 import { OutputPocketModal } from "@/components/review/OutputPocketModal";
@@ -128,6 +129,7 @@ export default function LibraryView({
   const router = useRouter();
   const { theme } = useUiTheme();
   const [activeNav, setActiveNav] = useState<NavTab>("library");
+  const [statsInitialMetric, setStatsInitialMetric] = useState<TrendMetricId | undefined>(undefined);
   const [sourceChip, setSourceChip] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedAccent, setSelectedAccent] = useState<string>("");
@@ -1194,7 +1196,11 @@ export default function LibraryView({
           onChangeDailyGoal={(coins) =>
             setActivity(setDailyGoal(profile.id, profile.active_target_lang, coins))
           }
-          onOpenStats={() => setActiveNav("stats")}
+          onActivityUpdated={(next) => setActivity(next)}
+          onOpenStats={(metric) => {
+            setStatsInitialMetric(metric);
+            setActiveNav("stats");
+          }}
           onSelectOrAddLang={handleSelectOrAddTargetLang}
           onChangeUILocale={handleUILocaleChange}
           circleLabel={activeCircle?.name ?? cachedCircleLabel}
@@ -1740,6 +1746,7 @@ export default function LibraryView({
                 weightScore={weightScore}
                 t={t}
                 uiLocale={profile.ui_locale}
+                initialMetric={statsInitialMetric}
                 onHistoryImported={() =>
                   setActivity(getActivityStats(profile.id, profile.active_target_lang))
                 }

@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { TrendingUp } from "lucide-react";
+import { Pin, TrendingUp } from "lucide-react";
 import { UIStrings } from "@/lib/i18n";
 import { buildDateKeys, fetchDailyStats, type DailyStatRow } from "@/lib/dailyStats";
+import type { UILocale } from "@/lib/types";
 
-type MetricId = "reading" | "known" | "listening" | "coins";
+export type TrendMetricId = "reading" | "listening" | "lingqs" | "known" | "learned" | "coins";
 type RangeDays = 7 | 30 | 90;
+
+const PINNED_METRIC_KEY = "lektio_pinned_stats_metric_v1";
 
 const W = 720;
 const H = 196;
@@ -140,7 +143,6 @@ function TrendAreaChart({
           </linearGradient>
         </defs>
 
-        {/* Horizontal guides */}
         {[0, 0.5, 1].map((frac) => {
           const gy = PAD_TOP + PLOT_H * (1 - frac);
           return (
@@ -150,7 +152,7 @@ function TrendAreaChart({
               y1={gy}
               x2={W - PAD_X}
               y2={gy}
-              stroke="var(--chart-grid)"
+              stroke="var(--chart-grid, #e2e8f0)"
               strokeDasharray="3 4"
               strokeWidth="1"
             />
@@ -169,7 +171,6 @@ function TrendAreaChart({
           />
         )}
 
-        {/* Nodes */}
         {pts.map((p, i) => {
           const active = hoverIdx === i;
           return (
@@ -177,15 +178,14 @@ function TrendAreaChart({
               key={p.key || i}
               cx={p.x}
               cy={p.y}
-              r={active ? 4.4 : n > 45 ? 1.5 : 2.3}
-              fill={active ? "var(--bg-overlay)" : color}
+              r={active ? 4.4 : n > 45 ? 1.5 : 2.5}
+              fill={active ? "#ffffff" : color}
               stroke={color}
               strokeWidth={active ? 2.4 : 0}
             />
           );
         })}
 
-        {/* Value labels above nodes (sampled for dense ranges + hovered) */}
         {pts.map((p, i) => {
           const show = n <= 7 || i % labelStep === 0 || i === n - 1 || hoverIdx === i;
           if (!show) return null;
@@ -205,7 +205,6 @@ function TrendAreaChart({
           );
         })}
 
-        {/* X axis dates (aligned in both charts) */}
         {keys.map((k, i) => {
           if (i % xStep !== 0 && i !== n - 1) return null;
           const x = Math.max(20, Math.min(W - 20, pts[i]?.x ?? 0));
@@ -223,7 +222,6 @@ function TrendAreaChart({
           );
         })}
 
-        {/* Hover guide + synced bubble */}
         {hovered && (
           <g pointerEvents="none">
             <line
@@ -231,7 +229,7 @@ function TrendAreaChart({
               y1={PAD_TOP - 4}
               x2={hovered.x}
               y2={baseline}
-              stroke="var(--border-strong)"
+              stroke="#94a3b8"
               strokeWidth="1"
               strokeDasharray="3 3"
               opacity="0.6"
@@ -242,8 +240,8 @@ function TrendAreaChart({
               width={tipW}
               height={tipH}
               rx="9"
-              fill="var(--bg-overlay)"
-              stroke="var(--border-subtle)"
+              fill="#ffffff"
+              stroke="#e2e8f0"
               strokeWidth="1"
             />
             <text x={tipX + 11} y={tipY + 16} fontSize="10" fill="#64748b">
@@ -261,7 +259,6 @@ function TrendAreaChart({
           </g>
         )}
       </svg>
-      {/* Screen-reader friendly range hint */}
       <span className="sr-only">{`${label} · ${rangeDays}d`}</span>
     </div>
   );
@@ -271,15 +268,34 @@ export function LearningTrendCharts({
   userId,
   langCode,
   t,
+  uiLocale,
+  initialMetric,
 }: {
   userId: string;
   langCode: string;
   t: UIStrings;
+  uiLocale?: UILocale;
+  initialMetric?: TrendMetricId;
 }) {
-  const [metric, setMetric] = useState<MetricId>("reading");
+  const isZh = !uiLocale || uiLocale.startsWith("zh");
+  const [pinnedMetric, setPinnedMetric] = useState<TrendMetricId | null>(() => {
+    if (typeof window === "undefined") return null;
+    const saved = window.localStorage.getItem(PINNED_METRIC_KEY) as TrendMetricId | null;
+    return saved || null;
+  });
+  const [metric, setMetric] = useState<TrendMetricId>(
+    initialMetric || pinnedMetric || "known"
+  );
   const [rangeDays, setRangeDays] = useState<RangeDays>(7);
   const [rows, setRows] = useState<Record<string, DailyStatRow>>({});
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (initialMetric) {
+      setMetric(initialMetric);
+      setHoverIdx(null);
+    }
+  }, [initialMetric]);
 
   useEffect(() => {
     let active = true;
@@ -293,14 +309,18 @@ export function LearningTrendCharts({
 
   const { keys, dailyValues, cumulativeValues, total } = useMemo(() => {
     const dateKeys = buildDateKeys(rangeDays);
-    const field =
+    const field: keyof DailyStatRow =
       metric === "reading"
         ? "words_read"
-        : metric === "known"
-          ? "lexemes_graduated"
-          : metric === "coins"
-            ? "coins_earned"
-            : "listen_minutes";
+        : metric === "listening"
+          ? "listen_minutes"
+          : metric === "lingqs"
+            ? "lingqs_created"
+            : metric === "known"
+              ? "lexemes_graduated"
+              : metric === "learned"
+                ? "words_learned"
+                : "coins_earned";
     let running = 0;
     const daily: number[] = [];
     const cum: number[] = [];
@@ -316,75 +336,97 @@ export function LearningTrendCharts({
   }, [rows, metric, rangeDays]);
 
   const hasData = dailyValues.some((v) => v > 0);
-  const metricLabel =
-    metric === "reading"
-      ? t.trendMetricReading
-      : metric === "known"
-        ? t.trendMetricKnown
-        : metric === "coins"
-          ? "金币"
-          : t.trendMetricListening;
-  const unit =
-    metric === "listening"
-      ? t.trendUnitMinutes
-      : metric === "coins"
-        ? "coins"
-        : t.trendUnitWords;
+  const metricOptions: { id: TrendMetricId; label: string; unit: string }[] = [
+    { id: "known", label: isZh ? "新增已知词" : "Known Words", unit: isZh ? "词" : "words" },
+    { id: "reading", label: isZh ? "阅读字数" : "Words of Reading", unit: isZh ? "词" : "words" },
+    { id: "listening", label: isZh ? "听力时长" : "Listening Time", unit: isZh ? "分钟" : "min" },
+    { id: "lingqs", label: isZh ? "新建词卡" : "LingQs Created", unit: isZh ? "词卡" : "cards" },
+    { id: "learned", label: isZh ? "已掌握词" : "Words Learned", unit: isZh ? "词" : "words" },
+    { id: "coins", label: isZh ? "硬币" : "Coins", unit: isZh ? "币" : "coins" },
+  ];
+  const currentMeta = metricOptions.find((m) => m.id === metric) ?? metricOptions[0];
   const rangeLabel =
     rangeDays === 7 ? t.trendRange7 : rangeDays === 30 ? t.trendRange30 : t.trendRange90;
 
-  function pickMetric(next: MetricId) {
-    setMetric(next);
-    setHoverIdx(null);
-  }
-  function pickRange(next: RangeDays) {
-    setRangeDays(next);
-    setHoverIdx(null);
+  function togglePin() {
+    const next = pinnedMetric === metric ? null : metric;
+    setPinnedMetric(next);
+    if (typeof window !== "undefined") {
+      if (next) window.localStorage.setItem(PINNED_METRIC_KEY, next);
+      else window.localStorage.removeItem(PINNED_METRIC_KEY);
+    }
   }
 
   return (
     <div className="bg-white border border-stone-200/85 rounded-2xl p-5 space-y-4 shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <TrendingUp className="w-4 h-4 text-slate-600" />
-          <h2 className="font-serif text-lg font-bold text-slate-900">{t.trendTitle}</h2>
+          <TrendingUp className="w-4 h-4 text-emerald-600" />
+          <h2 className="font-serif text-lg font-bold text-slate-900">
+            {isZh ? "指标趋势详情" : t.trendTitle}
+          </h2>
         </div>
-        <label className="relative inline-flex items-center">
-          <span className="sr-only">{t.trendTitle}</span>
-          <select
-            value={metric}
-            onChange={(e) => pickMetric(e.target.value as MetricId)}
-            className="h-9 ps-3 pe-8 rounded-xl border border-stone-200/90 bg-stone-50 text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-500 cursor-pointer appearance-none"
+
+        <div className="flex items-center gap-2">
+          <label className="relative inline-flex items-center">
+            <span className="sr-only">{t.trendTitle}</span>
+            <select
+              value={metric}
+              onChange={(e) => {
+                setMetric(e.target.value as TrendMetricId);
+                setHoverIdx(null);
+              }}
+              className="h-9 ps-3 pe-8 rounded-xl border border-stone-200/90 bg-stone-50 text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500 cursor-pointer appearance-none"
+            >
+              {metricOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <svg
+              className="pointer-events-none absolute end-2.5 w-3.5 h-3.5 text-stone-500"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </label>
+
+          <button
+            type="button"
+            onClick={togglePin}
+            className={`h-9 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
+              pinnedMetric === metric
+                ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                : "bg-white border-stone-200 text-stone-600 hover:bg-stone-50"
+            }`}
+            title={isZh ? "置顶为默认展示指标" : "Pin as default metric"}
           >
-            <option value="reading">{t.trendMetricReading}</option>
-            <option value="known">{t.trendMetricKnown}</option>
-            <option value="listening">{t.trendMetricListening}</option>
-            <option value="coins">金币 / Coins</option>
-          </select>
-          <svg
-            className="pointer-events-none absolute end-2.5 w-3.5 h-3.5 text-stone-500"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </label>
+            <Pin className="w-3.5 h-3.5" />
+            <span>{pinnedMetric === metric ? (isZh ? "已置顶" : "Pinned") : isZh ? "置顶" : "Pin"}</span>
+          </button>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* Period Summary Banner (LingQ-style activity highlight) */}
+      <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-[11px] font-semibold text-stone-500">
-            {rangeLabel} · {metricLabel}
+          <div className="text-[11px] font-semibold text-emerald-800/80 uppercase tracking-wider">
+            {rangeLabel} · {currentMeta.label}
           </div>
-          <div className="font-serif text-3xl font-bold text-slate-900 tabular-nums leading-tight">
-            {total.toLocaleString()}
-            <span className="text-xs font-semibold text-stone-500 ms-1.5">{unit}</span>
+          <div className="font-serif text-2xl font-bold text-slate-900 tabular-nums leading-tight mt-0.5">
+            +{total.toLocaleString()}
+            <span className="text-xs font-semibold text-emerald-700 ms-1.5">
+              {currentMeta.unit}
+            </span>
           </div>
         </div>
-        <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-stone-100 border border-stone-200/70 text-[11px] font-semibold">
+
+        <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-white border border-emerald-200/70 text-[11px] font-semibold">
           {(
             [
               { days: 7 as const, label: t.trendRange7 },
@@ -395,10 +437,13 @@ export function LearningTrendCharts({
             <button
               key={r.days}
               type="button"
-              onClick={() => pickRange(r.days)}
+              onClick={() => {
+                setRangeDays(r.days);
+                setHoverIdx(null);
+              }}
               className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
                 rangeDays === r.days
-                  ? "bg-white text-slate-900 shadow-2xs"
+                  ? "bg-emerald-600 text-white shadow-2xs"
                   : "text-stone-500 hover:text-slate-900"
               }`}
             >
@@ -414,23 +459,23 @@ export function LearningTrendCharts({
 
       <div className="space-y-4 pt-1">
         <TrendAreaChart
-          label={t.trendCumulative}
+          label={isZh ? "累计趋势 (Cumulative)" : t.trendCumulative}
           keys={keys}
           values={cumulativeValues}
-          color="var(--accent-pine)"
+          color="#059669"
           gradientId="lektioTrendCumGrad"
-          unit={unit}
+          unit={currentMeta.unit}
           hoverIdx={hoverIdx}
           onHover={setHoverIdx}
           rangeDays={rangeDays}
         />
         <TrendAreaChart
-          label={t.trendDaily}
+          label={isZh ? "每日趋势 (Daily)" : t.trendDaily}
           keys={keys}
           values={dailyValues}
-          color="var(--chart-daily)"
+          color="#0284c7"
           gradientId="lektioTrendDailyGrad"
-          unit={unit}
+          unit={currentMeta.unit}
           hoverIdx={hoverIdx}
           onHover={setHoverIdx}
           rangeDays={rangeDays}

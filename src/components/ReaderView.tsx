@@ -3200,15 +3200,18 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
               <ProgressStatsPopover
                 open={goalMenuOpen}
+                userId={profile.id}
                 langCode={lesson.language_code}
+                uiLocale={profile.ui_locale}
                 knownCount={totalKnownAll}
-                lingqsCreated={sessionLingqsCreated}
+                lingqsCreated={Math.max(todayStats.lingqs_created, sessionLingqsCreated)}
                 wordsRead={todayStats.words_read}
                 newWordsPassed={todayStats.lexemes_graduated}
                 activity={activity}
                 onChangeDailyGoal={(coins) => {
                   setActivity(setDailyGoal(profile.id, lesson.language_code, coins));
                 }}
+                onActivityUpdated={(next) => setActivity(next)}
                 onViewAllStats={() => {
                   setGoalMenuOpen(false);
                   setOverlayModal("stats");
