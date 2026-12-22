@@ -127,33 +127,33 @@ export const UI_THEMES: Record<UiThemeId, UiThemeSpec> = {
     mobileNavBg: "bg-[#FFFBF7]/95 border-t border-orange-100",
     divider: "border-orange-100",
     heroCard:
-      "bg-gradient-to-br from-[#FFF3E8] via-[#FFE9D9] to-[#FFE1CE] border border-orange-200/70 hover:border-orange-300 shadow-[0_4px_18px_rgba(249,99,50,0.08)]",
-    card: "bg-white border border-orange-100/90 shadow-[0_2px_12px_rgba(249,99,50,0.05)]",
+      "bg-[#FFF8F3] border border-orange-200/80 hover:border-orange-300 shadow-xs",
+    card: "bg-white border border-orange-100/90 shadow-xs",
     subCard:
       "bg-orange-50/50 hover:bg-orange-50 border border-transparent hover:border-orange-200/80",
     popover: "bg-white border border-orange-200/80 shadow-xl",
     headingText: "text-slate-900",
     bodyText: "text-slate-700",
     mutedText: "text-slate-500",
-    accentText: "text-[#EA5422]",
-    hoverAccentText: "hover:text-[#EA5422]",
+    accentText: "text-[#C2410C]",
+    hoverAccentText: "hover:text-[#C2410C]",
     inputBg:
       "bg-white border border-orange-200/70 text-slate-900 placeholder:text-slate-400 focus:border-orange-400 focus:ring-2 focus:ring-orange-500/15",
     primaryBtn:
-      "bg-[#F96332] hover:bg-[#EA5422] text-white shadow-[0_6px_16px_rgba(249,99,50,0.28)]",
+      "bg-[#C2410C] hover:bg-[#9A3412] text-white shadow-xs",
     secondaryBtn:
       "bg-white hover:border-orange-300 text-slate-700 border border-orange-200/70",
     plusBtn:
-      "bg-[#F96332] hover:bg-[#EA5422] text-white shadow-[0_4px_12px_rgba(249,99,50,0.28)]",
+      "bg-[#C2410C] hover:bg-[#9A3412] text-white shadow-xs",
     accentPill:
       "bg-[#FEF3C7] hover:bg-[#FDE68A] text-[#B45309] border border-amber-200/80",
     coinPill:
       "bg-[#FFF0E8] hover:bg-[#FFE2D1] text-[#C2410C] border border-orange-200/80",
     knownBadge: "bg-[#FFEAE0] text-[#C2410C]",
-    chipActive: "bg-[#F96332] text-white shadow-xs",
+    chipActive: "bg-[#C2410C] text-white shadow-xs",
     chipInactive:
       "bg-white border border-orange-200/70 text-slate-600 hover:border-orange-400 hover:text-slate-900",
-    navActive: "bg-[#FFF0E8] text-[#EA5422]",
+    navActive: "bg-[#FFF0E8] text-[#C2410C]",
     navInactive: "text-slate-500 hover:bg-orange-50/70 hover:text-slate-900",
     ringStroke: "#F96332",
     ringTrack: "#FDE8DF",
@@ -179,8 +179,8 @@ export const UI_THEMES: Record<UiThemeId, UiThemeSpec> = {
     mobileNavBg: "bg-white/95 border-t border-indigo-100/80",
     divider: "border-indigo-100/80",
     heroCard:
-      "bg-gradient-to-br from-[#F1F2FF] via-[#E9ECFF] to-[#EEF0FF] border border-indigo-200/70 hover:border-indigo-300 shadow-[0_4px_18px_rgba(91,77,245,0.08)]",
-    card: "bg-white border border-indigo-100/90 shadow-[0_2px_12px_rgba(91,77,245,0.05)]",
+      "bg-[#F6F7FF] border border-indigo-200/80 hover:border-indigo-300 shadow-xs",
+    card: "bg-white border border-indigo-100/90 shadow-xs",
     subCard:
       "bg-indigo-50/40 hover:bg-indigo-50/80 border border-transparent hover:border-indigo-200/80",
     popover: "bg-white border border-indigo-200/80 shadow-xl",
@@ -231,8 +231,8 @@ export const UI_THEMES: Record<UiThemeId, UiThemeSpec> = {
     mobileNavBg: "bg-[#0B121C]/95 border-t border-[#1E2E42]",
     divider: "border-[#1E2E42]",
     heroCard:
-      "bg-gradient-to-br from-[#103437] via-[#122936] to-[#132230] border border-[#1E3B42] hover:border-[#2DD4BF]/50 shadow-[0_10px_30px_rgba(0,0,0,0.35)]",
-    card: "bg-[#141F2E] border border-[#223247] shadow-[0_4px_18px_rgba(0,0,0,0.25)]",
+      "bg-[#12202E] border border-[#223247] hover:border-[#2DD4BF]/50 shadow-xs",
+    card: "bg-[#141F2E] border border-[#223247] shadow-xs",
     subCard:
       "bg-[#192638] hover:bg-[#1E3046] border border-[#223247] hover:border-[#2DD4BF]/40",
     popover: "bg-[#141F2E] border border-[#26384F] shadow-2xl",
@@ -242,7 +242,7 @@ export const UI_THEMES: Record<UiThemeId, UiThemeSpec> = {
     accentText: "text-[#2DD4BF]",
     hoverAccentText: "hover:text-[#2DD4BF]",
     inputBg:
-      "bg-[#141F2E] border border-[#223247] text-slate-100 placeholder:text-slate-500 focus:border-[#2DD4BF] focus:ring-2 focus:ring-[#2DD4BF]/20",
+      "bg-[#141F2E] border border-[#223247] text-slate-100 placeholder:text-slate-400 focus:border-[#2DD4BF] focus:ring-2 focus:ring-[#2DD4BF]/20",
     primaryBtn:
       "bg-[#2DD4BF] hover:bg-[#14B8A6] text-[#071A1D] shadow-[0_6px_18px_rgba(45,212,191,0.28)]",
     secondaryBtn:
@@ -283,38 +283,38 @@ export const UI_THEMES: Record<UiThemeId, UiThemeSpec> = {
     mobileNavBg: "bg-white/95 border-t border-slate-200/80",
     divider: "border-slate-100",
     heroCard:
-      "bg-gradient-to-br from-[#ECFDF5] via-[#F4FDF9] to-white border border-emerald-100/90 hover:border-emerald-300/80 shadow-[0_2px_12px_rgba(16,185,129,0.06)]",
-    card: "bg-white border border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)]",
+      "bg-[#F7FCF9] border border-emerald-200/70 hover:border-emerald-300/90 shadow-xs",
+    card: "bg-white border border-slate-200/80 shadow-xs",
     subCard:
       "bg-slate-50/70 hover:bg-emerald-50/60 border border-transparent hover:border-emerald-200/70",
     popover: "bg-white border border-slate-200/90 shadow-xl",
     headingText: "text-slate-900",
     bodyText: "text-slate-700",
     mutedText: "text-slate-500",
-    accentText: "text-emerald-600",
-    hoverAccentText: "hover:text-emerald-600",
+    accentText: "text-emerald-700",
+    hoverAccentText: "hover:text-emerald-700",
     inputBg:
-      "bg-slate-50/80 border border-slate-200/80 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/15",
+      "bg-slate-50/80 border border-slate-200/80 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-600/15",
     primaryBtn:
-      "bg-emerald-500 hover:bg-emerald-600 text-white shadow-[0_6px_16px_rgba(16,185,129,0.28)]",
+      "bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs",
     secondaryBtn:
       "bg-white hover:border-emerald-300 text-slate-700 border border-slate-200/80",
     plusBtn:
-      "bg-emerald-500 hover:bg-emerald-600 text-white shadow-[0_4px_12px_rgba(16,185,129,0.28)]",
+      "bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs",
     accentPill:
-      "bg-emerald-50/90 hover:bg-emerald-100/80 text-emerald-700 border border-emerald-200/70",
+      "bg-emerald-50/90 hover:bg-emerald-100/80 text-emerald-800 border border-emerald-200/70",
     coinPill:
-      "bg-amber-50 hover:bg-amber-100/80 text-amber-700 border border-amber-200/70",
-    knownBadge: "bg-emerald-50 text-emerald-700",
-    chipActive: "bg-emerald-500 text-white shadow-xs",
+      "bg-amber-50 hover:bg-amber-100/80 text-amber-800 border border-amber-200/70",
+    knownBadge: "bg-emerald-50 text-emerald-800",
+    chipActive: "bg-emerald-700 text-white shadow-xs",
     chipInactive:
-      "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-300 hover:text-slate-900",
-    navActive: "bg-emerald-50 text-emerald-600",
+      "bg-slate-50 border border-slate-200/80 text-slate-600 hover:border-emerald-400 hover:text-slate-900",
+    navActive: "bg-emerald-50 text-emerald-700",
     navInactive: "text-slate-500 hover:bg-slate-100/80 hover:text-slate-900",
-    ringStroke: "#10B981",
+    ringStroke: "#047857",
     ringTrack: "#E2E8F0",
     barTrack: "bg-emerald-950/[0.07]",
-    barFill: "bg-emerald-500",
+    barFill: "bg-emerald-700",
     logoBg: "#10B981",
     logoBg2: "#059669",
     logoFg: "#FFFFFF",

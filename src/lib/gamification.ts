@@ -1,4 +1,5 @@
 import { VocabItem, VocabStatus } from "./types";
+import { recordDailyStat } from "./dailyStats";
 
 export interface UserActivityStats {
   totalCoins: number;
@@ -14,10 +15,19 @@ export interface UserActivityStats {
 export const ACTIVATE_TODAY_COIN_COST = 50;
 
 export const LINGQ_COIN_RULES = {
-  CREATE_LINGQ: 10, // Blue (0) -> Status 1..4
-  LEVEL_UP_LINGQ: 5, // Status 1->2, 2->3, 3->4
-  MARK_KNOWN: 5, // Any -> Status 5 (Known)
-  LISTEN_SENTENCE: 2, // Complete listening a sentence
+  // Exact LingQ coin formula:
+  // - Reading: 1 coin per 10 words
+  // - Listening: 300 coins/hour (1 coin per 12 seconds)
+  // - Learning words (multiplier x = 1..4):
+  //   * 5*x for creating a LingQ (0 -> 1..4)
+  //   * 1*x for each status increase (1->2, 2->3, 3->4)
+  //   * 5*x for moving a new word to known (0 -> 5)
+  WORDS_PER_COIN: 10,
+  LISTEN_SECONDS_PER_COIN: 12,
+  CREATE_LINGQ: 5,
+  LEVEL_UP_LINGQ: 1,
+  MARK_KNOWN: 5,
+  LISTEN_SENTENCE: 1,
 } as const;
 
 export const LINGQ_WORD_WEIGHTS: Record<VocabStatus, number> = {
@@ -204,6 +214,7 @@ export function awardCoins(
       JSON.stringify(next)
     );
   }
+  recordDailyStat(userId, langCode, { coins_earned: delta });
   return next;
 }
 

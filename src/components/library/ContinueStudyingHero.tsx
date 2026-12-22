@@ -273,11 +273,11 @@ export function ContinueStudyingHero({
   const compactRows = activeItems.slice(1, 4);
 
   const tabs: ReadonlyArray<{ id: ContinueTabId; label: string; count: number }> = [
-    { id: "lessons", label: isZh ? "Lessons" : "Lessons", count: lessonItems.length },
-    { id: "courses", label: isZh ? "Courses" : "Courses", count: courseItems.length },
+    { id: "lessons", label: isZh ? "课程" : "Lessons", count: lessonItems.length },
+    { id: "courses", label: isZh ? "系列" : "Courses", count: courseItems.length },
     {
       id: "imported",
-      label: isZh ? "Imported Lessons" : "Imported Lessons",
+      label: isZh ? "已导入" : "Imported Lessons",
       count: importedLessonItems.length,
     },
   ];
@@ -451,7 +451,7 @@ export function ContinueStudyingHero({
                 >
                   <Link
                     href={item.href}
-                    className="w-12 h-[64px] shrink-0 rounded-lg overflow-hidden shadow-xs block"
+                    className="w-12 h-[72px] shrink-0 rounded-lg overflow-hidden shadow-xs block"
                   >
                     <BookCover
                       src={item.coverImage}

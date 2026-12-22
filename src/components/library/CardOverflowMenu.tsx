@@ -104,8 +104,8 @@ export function CardOverflowMenu({
 
   const triggerClass =
     tone === "overlay"
-      ? "w-7 h-7 rounded-full bg-slate-950/55 hover:bg-slate-950/80 text-white backdrop-blur-xs inline-flex items-center justify-center transition cursor-pointer"
-      : `w-6 h-6 rounded-md inline-flex items-center justify-center transition cursor-pointer shrink-0 ${theme.mutedText} ${theme.navInactive}`;
+      ? "relative w-7 h-7 after:content-[''] after:absolute after:-inset-2 rounded-full bg-slate-950/55 hover:bg-slate-950/80 text-white backdrop-blur-xs inline-flex items-center justify-center transition cursor-pointer"
+      : `relative w-6 h-6 after:content-[''] after:absolute after:-inset-2 rounded-md inline-flex items-center justify-center transition cursor-pointer shrink-0 ${theme.mutedText} ${theme.navInactive}`;
 
   return (
     <div ref={containerRef} className="relative inline-flex shrink-0">

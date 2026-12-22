@@ -5,7 +5,7 @@ import { TrendingUp } from "lucide-react";
 import { UIStrings } from "@/lib/i18n";
 import { buildDateKeys, fetchDailyStats, type DailyStatRow } from "@/lib/dailyStats";
 
-type MetricId = "reading" | "known" | "listening";
+type MetricId = "reading" | "known" | "listening" | "coins";
 type RangeDays = 7 | 30 | 90;
 
 const W = 720;
@@ -298,7 +298,9 @@ export function LearningTrendCharts({
         ? "words_read"
         : metric === "known"
           ? "lexemes_graduated"
-          : "listen_minutes";
+          : metric === "coins"
+            ? "coins_earned"
+            : "listen_minutes";
     let running = 0;
     const daily: number[] = [];
     const cum: number[] = [];
@@ -319,8 +321,15 @@ export function LearningTrendCharts({
       ? t.trendMetricReading
       : metric === "known"
         ? t.trendMetricKnown
-        : t.trendMetricListening;
-  const unit = metric === "listening" ? t.trendUnitMinutes : t.trendUnitWords;
+        : metric === "coins"
+          ? "金币"
+          : t.trendMetricListening;
+  const unit =
+    metric === "listening"
+      ? t.trendUnitMinutes
+      : metric === "coins"
+        ? "coins"
+        : t.trendUnitWords;
   const rangeLabel =
     rangeDays === 7 ? t.trendRange7 : rangeDays === 30 ? t.trendRange30 : t.trendRange90;
 
@@ -350,6 +359,7 @@ export function LearningTrendCharts({
             <option value="reading">{t.trendMetricReading}</option>
             <option value="known">{t.trendMetricKnown}</option>
             <option value="listening">{t.trendMetricListening}</option>
+            <option value="coins">金币 / Coins</option>
           </select>
           <svg
             className="pointer-events-none absolute end-2.5 w-3.5 h-3.5 text-stone-500"

@@ -68,10 +68,13 @@ import {
 } from "@/lib/aiLookupConfig";
 import { getCachedLookup, setCachedLookup } from "@/lib/lookupCache";
 import {
+  awardCoins,
   getActivityStats,
+  LINGQ_COIN_RULES,
   setDailyGoal,
   UserActivityStats,
 } from "@/lib/gamification";
+import { recordDailyStat } from "@/lib/dailyStats";
 import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
 import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
@@ -1032,6 +1035,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [activity, setActivity] = useState<UserActivityStats>(() =>
     getActivityStats(profile.id, lesson.language_code)
   );
+  const listenLastTimeRef = useRef<number | null>(null);
+  const listenAccumSecRef = useRef<number>(0);
   const [selectedToken, setSelectedToken] = useState<{
     token: WordToken;
     sentenceText: string;
@@ -1278,6 +1283,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         } else if (existing.status >= 1 && existing.status <= 4) {
           const looksLegacyEnDict =
             /^(?:noun|verb|adj|adv|proper noun|pron|prep)\s*:/i.test((existing.meaning || "").trim()) ||
+            /核心义|[|｜]\s*█/.test(existing.meaning || "") ||
             (profile.ui_locale.startsWith("zh") &&
               lesson.language_code === "en" &&
               Boolean(existing.meaning) &&
@@ -2085,6 +2091,21 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
       // Instant optimistic UI update (0ms perceived latency; sync to DB in background)
       setVocabMap((prev) => ({ ...prev, [token.normalized]: optimistic }));
+
+      // Award LingQ-aligned coins & daily stats immediately
+      const prevStatus: VocabStatus = prevItem?.status ?? 0;
+      let coinDelta = 0;
+      if (prevStatus === 0 && status >= 1 && status <= 4) {
+        coinDelta = LINGQ_COIN_RULES.CREATE_LINGQ;
+      } else if (prevStatus >= 1 && prevStatus <= 3 && status > prevStatus && status <= 4) {
+        coinDelta = LINGQ_COIN_RULES.LEVEL_UP_LINGQ * (status - prevStatus);
+      } else if (prevStatus !== 5 && status === 5) {
+        coinDelta = LINGQ_COIN_RULES.MARK_KNOWN;
+        recordDailyStat(profile.id, lesson.language_code, { lexemes_graduated: 1 });
+      }
+      if (coinDelta > 0) {
+        setActivity(awardCoins(profile.id, lesson.language_code, coinDelta));
+      }
 
       if (status === -1) {
         setInlineAnchor(null);
@@ -3199,6 +3220,24 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               }
               const sec = Math.floor(curTime);
               setChapterCurrentTime((prev) => (Math.floor(prev) === sec ? prev : curTime));
+              // Real listening time tracking (LingQ formula: 1 coin per 12s = 300 coins/hour)
+              if (listenLastTimeRef.current !== null) {
+                const dt = curTime - listenLastTimeRef.current;
+                if (dt > 0 && dt < 3.0) {
+                  listenAccumSecRef.current += dt;
+                  if (listenAccumSecRef.current >= LINGQ_COIN_RULES.LISTEN_SECONDS_PER_COIN) {
+                    const earnedCoins = Math.floor(
+                      listenAccumSecRef.current / LINGQ_COIN_RULES.LISTEN_SECONDS_PER_COIN
+                    );
+                    listenAccumSecRef.current -= earnedCoins * LINGQ_COIN_RULES.LISTEN_SECONDS_PER_COIN;
+                    setActivity(awardCoins(profile.id, lesson.language_code, earnedCoins));
+                    recordDailyStat(profile.id, lesson.language_code, {
+                      listen_minutes: Math.round(((earnedCoins * LINGQ_COIN_RULES.LISTEN_SECONDS_PER_COIN) / 60) * 100) / 100,
+                    });
+                  }
+                }
+              }
+              listenLastTimeRef.current = curTime;
               const dur = el.duration;
               if (Number.isFinite(dur) && dur > 0 && sentences.length > 0) {
                 const lo = resolveSentenceAtTime(

@@ -61,7 +61,7 @@ export function PinShelfWrapper({
               disabled={pinnedIndex === 0}
               onClick={() => onMovePin(shelfId, -1)}
               title={s.pinMoveUp}
-              className={`p-1 rounded ${theme.mutedText} hover:opacity-100 disabled:opacity-20 cursor-pointer`}
+              className={`relative p-1.5 after:content-[''] after:absolute after:-inset-1.5 rounded ${theme.mutedText} hover:opacity-100 disabled:opacity-20 cursor-pointer`}
             >
               <ArrowUp className="w-3 h-3" />
             </button>
@@ -70,7 +70,7 @@ export function PinShelfWrapper({
               disabled={pinnedIndex >= pinnedTotal - 1}
               onClick={() => onMovePin(shelfId, 1)}
               title={s.pinMoveDown}
-              className={`p-1 rounded ${theme.mutedText} hover:opacity-100 disabled:opacity-20 cursor-pointer`}
+              className={`relative p-1.5 after:content-[''] after:absolute after:-inset-1.5 rounded ${theme.mutedText} hover:opacity-100 disabled:opacity-20 cursor-pointer`}
             >
               <ArrowDown className="w-3 h-3" />
             </button>
@@ -80,7 +80,7 @@ export function PinShelfWrapper({
           type="button"
           onClick={() => onTogglePin(shelfId)}
           title={isPinned ? s.pinPinnedTitle(pinnedIndex + 1) : s.pinToTopTitle}
-          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+          className={`relative w-7 h-7 after:content-[''] after:absolute after:-inset-1.5 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
             isPinned ? theme.navActive : theme.navInactive
           }`}
         >

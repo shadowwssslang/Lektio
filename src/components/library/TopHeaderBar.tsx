@@ -183,7 +183,7 @@ export function TopHeaderBar({
             type="button"
             onClick={() => onSearchChange("")}
             aria-label={isZhUi ? "清空搜索" : "Clear search"}
-            className={`absolute end-3 top-1/2 -translate-y-1/2 p-1 rounded-full cursor-pointer transition ${theme.mutedText} ${theme.hoverAccentText}`}
+            className={`absolute end-3 top-1/2 -translate-y-1/2 p-1.5 after:content-[''] after:absolute after:-inset-2 rounded-full cursor-pointer transition ${theme.mutedText} ${theme.hoverAccentText}`}
           >
             <X className="w-3.5 h-3.5" />
           </button>

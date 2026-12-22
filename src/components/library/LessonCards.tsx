@@ -464,17 +464,17 @@ export function ForYouShelf({
               <Link
                 key={group.key}
                 href={item.href}
-                className="group flex flex-col items-start justify-start w-full text-left cursor-pointer"
+                className="group flex flex-col items-center justify-start w-full text-center cursor-pointer"
               >
                 <FannedSeriesCover group={group} />
                 <div className="mt-3 space-y-1 w-full">
-                  <h3 className={`font-bold text-[14px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
+                  <h3 className={`font-bold text-[14px] h-[20px] leading-[20px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
                     {group.seriesTitle}
                   </h3>
-                  <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
+                  <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText}`}>
                     {item.subtitle}
                   </p>
-                  <div className="pt-0.5">
+                  <div className="pt-0.5 h-[24px] flex items-center justify-center">
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
                       {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
                     </span>
@@ -491,22 +491,22 @@ export function ForYouShelf({
               onClick={() =>
                 setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
               }
-              className={`group flex flex-col items-start justify-start w-full text-left cursor-pointer rounded-2xl transition ${
+              className={`group flex flex-col items-center justify-start w-full text-center cursor-pointer rounded-2xl transition ${
                 isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
               }`}
             >
               <FannedSeriesCover group={group} />
-              <div className="mt-3 space-y-1">
-                <h3 className={`font-bold text-[14px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
+              <div className="mt-3 space-y-1 w-full">
+                <h3 className={`font-bold text-[14px] h-[20px] leading-[20px] transition line-clamp-1 ${theme.headingText} ${theme.hoverAccentText}`}>
                   {group.seriesTitle}
                 </h3>
-                <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
+                <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText}`}>
                   {isZhLocale
                     ? `${group.items.length} 册系列`
                     : `${group.items.length} Books`}
                   {group.author ? ` · ${group.author}` : ""}
                 </p>
-                <div className="pt-0.5 flex items-center gap-1.5">
+                <div className="pt-0.5 h-[24px] flex items-center justify-center gap-1.5">
                   <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
                     {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
                   </span>
