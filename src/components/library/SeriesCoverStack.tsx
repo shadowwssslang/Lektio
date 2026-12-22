@@ -94,7 +94,7 @@ export function SeriesCoverStack({
     const first = visible[0];
     if (variant === "shelf") {
       return (
-        <div className={`relative h-[168px] sm:h-[180px] w-full flex items-center justify-start ${className}`}>
+        <div className={`relative h-[168px] sm:h-[180px] w-full flex items-center justify-center ${className}`}>
           <BookCover
             src={first.src}
             title={first.title}
@@ -162,31 +162,33 @@ export function SeriesCoverStack({
   // Multi-book fanned stacked cover (>= 2 items)
   if (variant === "shelf") {
     return (
-      <div className={`relative h-[168px] sm:h-[180px] w-full select-none ${className}`}>
-        {visible.map((book, idx) => {
-          const cfg = SHELF_FAN_SLOTS[idx] ?? SHELF_FAN_SLOTS[SHELF_FAN_SLOTS.length - 1];
-          return (
-            <div
-              key={book.id}
-              style={{
-                left: cfg.left,
-                top: cfg.top,
-                transform: `rotate(${cfg.rot})`,
-              }}
-              className={`absolute ${cfg.z} ${cfg.scale} h-[162px] sm:h-[172px] aspect-[2/3] rounded-2xl overflow-hidden shadow-[0_12px_26px_rgba(15,23,42,0.18)] ${ringClass} ${popBorderClass} transition duration-300 group-hover:-translate-y-1`}
-            >
-              <BookCover
-                src={book.src}
-                title={book.title}
-                author={book.author}
-                shortLevel={book.shortLevel}
-                seed={book.seed || `series-fan-${book.id}`}
-                compact
-                className="w-full h-full"
-              />
-            </div>
-          );
-        })}
+      <div className={`relative h-[168px] sm:h-[180px] w-full flex items-center justify-center select-none ${className}`}>
+        <div className="relative h-full w-[176px] sm:w-[190px]">
+          {visible.map((book, idx) => {
+            const cfg = SHELF_FAN_SLOTS[idx] ?? SHELF_FAN_SLOTS[SHELF_FAN_SLOTS.length - 1];
+            return (
+              <div
+                key={book.id}
+                style={{
+                  left: cfg.left,
+                  top: cfg.top,
+                  transform: `rotate(${cfg.rot})`,
+                }}
+                className={`absolute ${cfg.z} ${cfg.scale} h-[162px] sm:h-[172px] aspect-[2/3] rounded-2xl overflow-hidden shadow-[0_12px_26px_rgba(15,23,42,0.18)] ${ringClass} ${popBorderClass} transition duration-300 group-hover:-translate-y-1`}
+              >
+                <BookCover
+                  src={book.src}
+                  title={book.title}
+                  author={book.author}
+                  shortLevel={book.shortLevel}
+                  seed={book.seed || `series-fan-${book.id}`}
+                  compact
+                  className="w-full h-full"
+                />
+              </div>
+            );
+          })}
+        </div>
         {shouldShowBadge && (
           <span
             className={`absolute bottom-1 right-1 z-40 px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none shadow-sm ${theme.chipActive}`}
