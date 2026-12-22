@@ -1,0 +1,35 @@
+[2026-12-19T07:26:35.894Z] audioUrl=https://s3.amazonaws.com/media.lingq.com/resources/contents/audionorm/tmp/cut_audio_out_2b2318de.f51cd2d108d0.mp3
+
+MESSAGE: Command failed: python C:\Users\Lenovo\Documents\Lektio_Code\scripts\align_audio.py --input C:\Users\Lenovo\AppData\Local\Temp\lektio_align_in_de7685e6a81c38aea67fbe87_1797665190788.json
+Traceback (most recent call last):
+  File "C:\Users\Lenovo\Documents\Lektio_Code\scripts\align_audio.py", line 388, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "C:\Users\Lenovo\Documents\Lektio_Code\scripts\align_audio.py", line 363, in main
+    result = align_audio(audio_url, sentences, language=language, model_size=model_size)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\Documents\Lektio_Code\scripts\align_audio.py", line 325, in align_audio
+    hyp_words, duration, device_used, model_used, detected_lang = transcribe_words(
+                                                                  ^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\Documents\Lektio_Code\scripts\align_audio.py", line 184, in transcribe_words
+    raise RuntimeError(f"Whisper transcription failed: {last_err}")
+RuntimeError: Whisper transcription failed: open() got an unexpected keyword argument 'metadata_errors'
+
+
+STDERR:
+Traceback (most recent call last):
+  File "C:\Users\Lenovo\Documents\Lektio_Code\scripts\align_audio.py", line 388, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "C:\Users\Lenovo\Documents\Lektio_Code\scripts\align_audio.py", line 363, in main
+    result = align_audio(audio_url, sentences, language=language, model_size=model_size)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\Documents\Lektio_Code\scripts\align_audio.py", line 325, in align_audio
+    hyp_words, duration, device_used, model_used, detected_lang = transcribe_words(
+                                                                  ^^^^^^^^^^^^^^^^^
+  File "C:\Users\Lenovo\Documents\Lektio_Code\scripts\align_audio.py", line 184, in transcribe_words
+    raise RuntimeError(f"Whisper transcription failed: {last_err}")
+RuntimeError: Whisper transcription failed: open() got an unexpected keyword argument 'metadata_errors'
+
+
+STDOUT:
