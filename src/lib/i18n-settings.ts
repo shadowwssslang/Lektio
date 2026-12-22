@@ -518,10 +518,10 @@ const EN_SETTINGS: SettingsUIStrings = {
   statsReadShort: "Read",
   statsListenShort: "Listen",
   statsKnownShort: "known",
-  statsRulesTitle: "Scoring & Word Weight Rules",
-  statsRule1: "Create a LingQ (Blue → Status 1–4): +10 Coins",
-  statsRule2: "Level up a LingQ (1→2, 2→3, 3→4): +5 Coins",
-  statsRule3: "Mark a word Known (or Turn-Page Auto-Known): +5 Coins / word",
+  statsRulesTitle: "Lektio Coin & Scoring Rules",
+  statsRule1: "Reading & Listening: +1 Coin per 10 words read · +300 Coins per hour listened (5 Coins/min)",
+  statsRule2: "Create a LingQ or Mark Known: +5 × word-frequency multiplier (1×–4×)",
+  statsRule3: "Level up a LingQ (1→2, 2→3, 3→4): +1 × word-frequency multiplier (1×–4×)",
   statsRule4: "Word Weights: Status 1 = 1, Status 2 = 2, Status 3 = 3, Status 4 = 4, Known = 5",
 };
 
@@ -783,11 +783,11 @@ const ZH_CN_SETTINGS: SettingsUIStrings = {
   statsReadShort: "阅读",
   statsListenShort: "听力",
   statsKnownShort: "熟词",
-  statsRulesTitle: "金币与词汇权重规则",
-  statsRule1: "新建生词卡（蓝词 → 状态 1–4）：+10 金币",
-  statsRule2: "提升熟悉度（1→2、2→3、3→4）：+5 金币",
-  statsRule3: "标记已掌握（或翻页一键熟词）：每词 +5 金币",
-  statsRule4: "词汇权重分：状态 1 = 1 分，状态 2 = 2 分，状态 3 = 3 分，状态 4 = 4 分，已掌握 = 5 分",
+  statsRulesTitle: "Lektio 硬币与计分规则",
+  statsRule1: "阅读与听力：每读 10 词 +1 币 · 听力每小时 +300 币（每分钟 +5 币）",
+  statsRule2: "新建词卡 / 标记已知词：+5 × 词频倍率（1×–4×，高频词倍率更高）",
+  statsRule3: "提升词卡熟悉度（1→2、2→3、3→4）：+1 × 词频倍率（1×–4×）",
+  statsRule4: "词汇权重分：状态 1 = 1 分，状态 2 = 2 分，状态 3 = 3 分，状态 4 = 4 分，已知词 = 5 分",
 };
 
 const ZH_TW_SETTINGS: SettingsUIStrings = {

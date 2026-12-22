@@ -1296,8 +1296,13 @@ export function StatsView({
     recentMonths[recentMonths.length - 1] ??
     null;
 
+  const [selectedMetric, setSelectedMetric] = useState<TrendMetricId | undefined>(initialMetric);
+  useEffect(() => {
+    if (initialMetric) setSelectedMetric(initialMetric);
+  }, [initialMetric]);
+
   return (
-    <section className="space-y-6 pt-1 max-w-4xl">
+    <section className="space-y-6 pt-1 max-w-4xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <CountryFlag langCode={activeLang.code} size={26} />
@@ -1352,9 +1357,16 @@ export function StatsView({
       )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="bg-white border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs">
-          <div className="text-xs font-medium text-stone-500">
-            {s.statsTodayCoins}
+        <button
+          type="button"
+          onClick={() => setSelectedMetric("coins")}
+          className="text-left bg-white hover:border-amber-300 border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs transition cursor-pointer"
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-stone-500">
+            <span>{s.statsTodayCoins}</span>
+            <span className="text-[11px] font-bold text-amber-600 tabular-nums">
+              {useZhLabels ? `余额 ${activity.totalCoins}` : `${activity.totalCoins} total`}
+            </span>
           </div>
           <div className="text-2xl font-black text-amber-600 tabular-nums">
             {activity.todayCoins}
@@ -1368,11 +1380,15 @@ export function StatsView({
               style={{ width: `${goalPct}%` }}
             />
           </div>
-        </div>
+        </button>
 
-        <div className="bg-[#FAFAF9] dark:bg-[#1C1B19] border border-stone-200/85 dark:border-stone-800 rounded-2xl p-4 space-y-2 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setSelectedMetric("reading")}
+          className="text-left bg-[#FAFAF9] dark:bg-[#1C1B19] hover:border-emerald-300 border border-stone-200/85 dark:border-stone-800 rounded-2xl p-4 space-y-2 shadow-2xs transition cursor-pointer"
+        >
           <div className="text-xs font-medium text-stone-500 dark:text-stone-400">
-            {useZhLabels ? "累计阅读天数" : "Reading Days"}
+            {useZhLabels ? "连续学习天数" : "Streak Days"}
           </div>
           <div className="text-2xl font-black text-[#0C0A09] dark:text-[#E2DDD3] tabular-nums">
             <span>
@@ -1382,23 +1398,31 @@ export function StatsView({
               </span>
             </span>
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setSelectedMetric("known")}
+          className="text-left bg-white hover:border-emerald-300 border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs transition cursor-pointer"
+        >
           <div className="text-xs font-medium text-stone-500">{t.knownWords}</div>
           <div className="text-2xl font-black text-emerald-700 tabular-nums">
             {knownCount.toLocaleString()}
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setSelectedMetric("learned")}
+          className="text-left bg-white hover:border-sky-300 border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs transition cursor-pointer"
+        >
           <div className="text-xs font-medium text-stone-500">
             {s.statsVocabWeight}
           </div>
           <div className="text-2xl font-black text-sky-700 tabular-nums">
             {weightScore.toLocaleString()}
           </div>
-        </div>
+        </button>
       </div>
 
       <LearningTrendCharts
@@ -1406,7 +1430,7 @@ export function StatsView({
         langCode={activeLang.code}
         t={t}
         uiLocale={uiLocale}
-        initialMetric={initialMetric}
+        initialMetric={selectedMetric}
       />
 
       {/* Imported LingQ Lifetime History Dashboard */}
