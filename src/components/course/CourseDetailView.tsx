@@ -33,6 +33,7 @@ import {
   buildCourseSourceUrl,
   getSavedCourse,
   getVocabMap,
+  hydrateCourseChaptersFromCloud,
   listLessons,
   listSavedCourses,
   loadCourseLessonsFromCloud,
@@ -186,6 +187,30 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
         if (active && circleCourse) {
           setCourse(circleCourse);
           setLoadingCourse(false);
+          const hasMissingContent = circleCourse.chapters.some(
+            (ch) => !ch.content || !ch.content.trim()
+          );
+          if (hasMissingContent) {
+            try {
+              const hydrated = await hydrateCourseChaptersFromCloud(
+                profile.id,
+                langCode,
+                circleCourse
+              );
+              if (active) {
+                setCourse({ ...circleCourse, chapters: hydrated.chapters });
+                if (hydrated.matchedLessons.length > 0) {
+                  setExistingLessons((prev) => {
+                    const map = new Map<string, Lesson>(prev.map((l) => [l.id, l]));
+                    for (const row of hydrated.matchedLessons) map.set(row.id, row);
+                    return Array.from(map.values());
+                  });
+                }
+              }
+            } catch {
+              // keep circle metadata if cloud hydration fails
+            }
+          }
           return;
         }
       }
@@ -198,35 +223,16 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
         const hasMissingContent = saved.chapters.some((ch) => !ch.content || !ch.content.trim());
         if (hasMissingContent) {
           try {
-            const cloudRows = await loadCourseLessonsFromCloud(profile.id, langCode, saved.slug);
-            if (!active || cloudRows.length === 0) return;
-            const bySource = new Map<string, Lesson>();
-            for (const row of cloudRows) {
-              if (!row.source_url) continue;
-              const baseKey = stripSourceUrlQuery(row.source_url);
-              const prev = bySource.get(baseKey);
-              if (!prev || (row.word_count || 0) > (prev.word_count || 0)) {
-                bySource.set(baseKey, row);
-              }
+            const hydrated = await hydrateCourseChaptersFromCloud(profile.id, langCode, saved);
+            if (!active) return;
+            setCourse({ ...saved, chapters: hydrated.chapters });
+            if (hydrated.matchedLessons.length > 0) {
+              setExistingLessons((prev) => {
+                const map = new Map<string, Lesson>(prev.map((l) => [l.id, l]));
+                for (const row of hydrated.matchedLessons) map.set(row.id, row);
+                return Array.from(map.values());
+              });
             }
-            const hydratedChapters = saved.chapters.map((ch) => {
-              const matched = bySource.get(buildCourseSourceUrl(saved.slug, ch.num));
-              if (matched && matched.content && matched.content.trim()) {
-                return {
-                  ...ch,
-                  content: matched.content,
-                  wordCount: matched.word_count || ch.wordCount,
-                  audioUrl: matched.audio_url ?? ch.audioUrl ?? null,
-                };
-              }
-              return ch;
-            });
-            setCourse({ ...saved, chapters: hydratedChapters });
-            setExistingLessons((prev) => {
-              const map = new Map<string, Lesson>(prev.map((l) => [l.id, l]));
-              for (const row of cloudRows) map.set(row.id, row);
-              return Array.from(map.values());
-            });
           } catch {
             // keep local saved metadata if cloud hydration fails
           }
@@ -556,7 +562,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
     );
   }
 
-  if (!course || courseError) {
+  if (!course) {
     return (
       <div className="min-h-screen bg-[#fafaf9] flex flex-col items-center justify-center gap-3 text-sm text-stone-500">
         <p>{courseError || r.courseNotFound}</p>
@@ -602,6 +608,18 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
       </header>
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+        {courseError && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 flex items-center justify-between gap-3">
+            <span>{courseError}</span>
+            <button
+              type="button"
+              onClick={() => setCourseError("")}
+              className="shrink-0 font-semibold text-amber-800 hover:text-amber-950 cursor-pointer"
+            >
+              关闭
+            </button>
+          </div>
+        )}
         {/* Editorial Hero Banner */}
         <section
           className={`relative rounded-3xl overflow-hidden ${heroCover.bg} ${heroCover.text} border border-black/5 shadow-sm`}

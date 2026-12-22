@@ -7,7 +7,7 @@ import {
 } from "./preloadedCatalog";
 import { countWords, normalizeTerm } from "./tokenizer";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
-import { CourseRecord, Lesson, UILocale, UserProfile, VocabItem, VocabStatus } from "./types";
+import { CourseChapter, CourseRecord, Lesson, UILocale, UserProfile, VocabItem, VocabStatus } from "./types";
 
 const DEMO_USERS_KEY = "lingflow_demo_users_v1";
 const DEMO_CURRENT_USER_KEY = "lingflow_demo_current_user_v1";
@@ -758,6 +758,116 @@ export async function loadCourseLessonsFromCloud(
   return data as Lesson[];
 }
 
+/**
+ * Hydrate empty chapter bodies for a course (both `saved` and `circle-*` courses)
+ * by querying Supabase `lessons` via exact slug, stripped base slug, or book title match.
+ */
+export async function hydrateCourseChaptersFromCloud(
+  userId: string,
+  languageCode: string,
+  course: CourseRecord
+): Promise<{ chapters: CourseChapter[]; matchedLessons: Lesson[] }> {
+  const hasMissing = course.chapters.some((ch) => !ch.content || !ch.content.trim());
+  if (!hasMissing) return { chapters: course.chapters, matchedLessons: [] };
+
+  let cloudRows = await loadCourseLessonsFromCloud(userId, languageCode, course.slug);
+
+  // Fallback for `circle-*` courses whose original lessons were imported under a different slug
+  if (cloudRows.length === 0 && isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const strippedSlug = course.slug
+      .replace(/^circle-/i, "")
+      .replace(/-[a-z0-9]{6,10}$/i, "");
+    const cleanTitle = course.title
+      .replace(/^\d+[\s._-]+/, "")
+      .replace(/\([^)]*\)/g, "")
+      .trim();
+
+    if (strippedSlug.length >= 4) {
+      const { data } = await supabase
+        .from("lessons")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("language_code", languageCode)
+        .ilike("source_url", `%${strippedSlug}%`)
+        .limit(80);
+      if (Array.isArray(data) && data.length > 0) {
+        cloudRows = data as Lesson[];
+      }
+    }
+
+    if (cloudRows.length === 0 && cleanTitle.length >= 3) {
+      const prefixToken = cleanTitle.slice(0, 32).replace(/[%_]/g, "");
+      const { data } = await supabase
+        .from("lessons")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("language_code", languageCode)
+        .ilike("title", `%${prefixToken}%`)
+        .limit(80);
+      if (Array.isArray(data) && data.length > 0) {
+        cloudRows = data as Lesson[];
+      }
+    }
+  }
+
+  if (cloudRows.length === 0) {
+    return { chapters: course.chapters, matchedLessons: [] };
+  }
+
+  const bySource = new Map<string, Lesson>();
+  const byTitleNorm = new Map<string, Lesson>();
+  const byChapterNum = new Map<string, Lesson>();
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, " ").trim();
+
+  for (const row of cloudRows) {
+    if (!row.content || !row.content.trim()) continue;
+    if (row.source_url) {
+      const baseKey = stripSourceUrlQuery(row.source_url);
+      const prev = bySource.get(baseKey);
+      if (!prev || (row.word_count || 0) > (prev.word_count || 0)) {
+        bySource.set(baseKey, row);
+      }
+      const numMatch = /\/([^/?#]+)(?:\?.*)?$/.exec(row.source_url);
+      if (numMatch?.[1]) {
+        const numKey = decodeURIComponent(numMatch[1]);
+        const prevNum = byChapterNum.get(numKey);
+        if (!prevNum || (row.word_count || 0) > (prevNum.word_count || 0)) {
+          byChapterNum.set(numKey, row);
+        }
+      }
+    }
+    const nt = norm(row.title || "");
+    if (nt) {
+      const prevT = byTitleNorm.get(nt);
+      if (!prevT || (row.word_count || 0) > (prevT.word_count || 0)) {
+        byTitleNorm.set(nt, row);
+      }
+    }
+  }
+
+  const hydratedChapters = course.chapters.map((ch) => {
+    if (ch.content && ch.content.trim()) return ch;
+    const exactSource = bySource.get(buildCourseSourceUrl(course.slug, ch.num));
+    const numHit = byChapterNum.get(String(ch.num));
+    const titleHit =
+      byTitleNorm.get(norm(ch.title || "")) ||
+      byTitleNorm.get(norm(`${course.title} ${ch.title || ""}`));
+    const matched = exactSource || numHit || titleHit;
+    if (matched && matched.content && matched.content.trim()) {
+      return {
+        ...ch,
+        content: matched.content,
+        wordCount: matched.word_count || ch.wordCount,
+        audioUrl: matched.audio_url ?? ch.audioUrl ?? null,
+      };
+    }
+    return ch;
+  });
+
+  return { chapters: hydratedChapters, matchedLessons: cloudRows };
+}
+
 export async function openOrCreateCourseChapter(params: {
   userId: string;
   course: CourseRecord;
@@ -787,19 +897,36 @@ export async function openOrCreateCourseChapter(params: {
       .limit(10);
     if (Array.isArray(data)) {
       const exact = (data as Lesson[]).find(
-        (row) => stripSourceUrlQuery(row.source_url) === sourceUrl
+        (row) => stripSourceUrlQuery(row.source_url) === sourceUrl && row.content?.trim()
       );
       if (exact) return exact;
     }
   } else {
     const existingLessons = await listLessons(params.userId, params.course.language_code);
     const matches = existingLessons
-      .filter((l) => stripSourceUrlQuery(l.source_url) === sourceUrl)
+      .filter((l) => stripSourceUrlQuery(l.source_url) === sourceUrl && l.content?.trim())
       .sort((a, b) => (b.word_count || 0) - (a.word_count || 0));
     if (matches[0]) return matches[0];
   }
 
-  if (!chapter.content || !chapter.content.trim()) {
+  let resolvedContent = chapter.content;
+  let resolvedAudio = chapter.audioUrl ?? null;
+
+  // Fallback: hydrate from cloud lessons if chapter content is empty (e.g., circle-shared books)
+  if (!resolvedContent || !resolvedContent.trim()) {
+    const hydrated = await hydrateCourseChaptersFromCloud(
+      params.userId,
+      params.course.language_code,
+      params.course
+    );
+    const hydratedCh = hydrated.chapters.find((c) => c.num === chapter.num);
+    if (hydratedCh?.content && hydratedCh.content.trim()) {
+      resolvedContent = hydratedCh.content;
+      resolvedAudio = hydratedCh.audioUrl ?? resolvedAudio;
+    }
+  }
+
+  if (!resolvedContent || !resolvedContent.trim()) {
     throw new Error("该章节正文尚未同步到本地或云端（内容为空），请重新导入或刷新后重试。");
   }
 
@@ -812,9 +939,9 @@ export async function openOrCreateCourseChapter(params: {
     userId: params.userId,
     languageCode: params.course.language_code,
     title: displayTitle,
-    content: chapter.content,
+    content: resolvedContent,
     sourceUrl,
-    audioUrl: chapter.audioUrl ?? null,
+    audioUrl: resolvedAudio,
     voiceId: params.voiceId,
   });
 }
@@ -1374,10 +1501,11 @@ export async function upsertVocabItem(
   return fullItem;
 }
 
-export async function bulkMarkWordsKnown(
+export async function bulkSetWordsStatus(
   userId: string,
   languageCode: string,
-  words: { term: string; normalized: string; contextSentence: string }[]
+  words: { term: string; normalized: string; contextSentence: string }[],
+  targetStatus: VocabStatus
 ): Promise<VocabItem[]> {
   if (words.length === 0) return [];
   const uniqueMap = new Map<string, { term: string; normalized: string; contextSentence: string }>();
@@ -1388,6 +1516,7 @@ export async function bulkMarkWordsKnown(
   }
   const unique = Array.from(uniqueMap.values());
   const now = new Date().toISOString();
+  const nextReviewAt = computeNextReviewAt(targetStatus);
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
@@ -1397,7 +1526,7 @@ export async function bulkMarkWordsKnown(
     for (let i = 0; i < unique.length; i += BATCH) {
       const chunk = unique.slice(i, i + BATCH);
       const norms = chunk.map((w) => w.normalized);
-      // Preserve existing meaning/phonetic/is_phrase so marking known never wipes user notes
+      // Preserve existing meaning/phonetic/is_phrase so bulk status change never wipes user notes
       const { data: existingRows } = await supabase
         .from("user_vocab")
         .select("normalized_term,meaning,phonetic,is_phrase,context_sentence")
@@ -1421,10 +1550,11 @@ export async function bulkMarkWordsKnown(
           term: w.term,
           normalized_term: w.normalized,
           is_phrase: prev?.is_phrase ?? false,
-          status: 5 as VocabStatus,
+          status: targetStatus,
           meaning: prev?.meaning ?? "",
           phonetic: prev?.phonetic ?? "",
           context_sentence: prev?.context_sentence || w.contextSentence,
+          next_review_at: nextReviewAt,
           updated_at: now,
         };
       });
@@ -1454,10 +1584,11 @@ export async function bulkMarkWordsKnown(
       language_code: languageCode,
       term: w.term,
       normalized_term: w.normalized,
-      status: 5,
+      status: targetStatus,
       meaning: idx >= 0 ? all[idx].meaning : "",
       phonetic: idx >= 0 ? all[idx].phonetic : "",
       context_sentence: w.contextSentence,
+      next_review_at: nextReviewAt,
       updated_at: now,
     };
     if (idx >= 0) all[idx] = item;
@@ -1466,6 +1597,14 @@ export async function bulkMarkWordsKnown(
   }
   writeJson(DEMO_VOCAB_KEY, all);
   return saved;
+}
+
+export async function bulkMarkWordsKnown(
+  userId: string,
+  languageCode: string,
+  words: { term: string; normalized: string; contextSentence: string }[]
+): Promise<VocabItem[]> {
+  return bulkSetWordsStatus(userId, languageCode, words, 5);
 }
 
 export async function deleteVocabItem(

@@ -96,9 +96,11 @@ export function buildSpeechWeightedMap(
       // Unspoken metadata header: keep tiny positive weight so it never steals intro seconds
       weight = 1.5;
     } else {
-      const cjkMatches = text.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g);
+      // Strip unspoken script speaker labels like "Neil:", "Feifei:", "Both:", "Examples:"
+      const spokenText = text.replace(/^[A-Za-z][A-Za-z0-9 .'-]{0,20}:\s*/u, "");
+      const cjkMatches = spokenText.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g);
       const cjkCount = cjkMatches ? cjkMatches.length : 0;
-      const latinMatches = text.match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9]/g);
+      const latinMatches = spokenText.match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9]/g);
       const latinCount = latinMatches ? latinMatches.length : 0;
 
       // Spoken body duration proxy (~15 Latin chars/sec or ~6 CJK chars/sec)

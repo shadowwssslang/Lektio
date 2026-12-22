@@ -1,4 +1,5 @@
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
+import { hydrateCourseChaptersFromCloud } from "./storage";
 import { CourseChapter, CourseRecord, LevelName } from "./types";
 
 export type CircleCategoryId =
@@ -499,6 +500,12 @@ export async function publishCourseToCircle(params: {
     ])
   );
 
+  const hydrated = await hydrateCourseChaptersFromCloud(
+    params.uploaderId,
+    params.course.language_code,
+    params.course
+  ).catch(() => ({ chapters: params.course.chapters, matchedLessons: [] }));
+
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
     const { data, error } = await supabase
@@ -516,7 +523,7 @@ export async function publishCourseToCircle(params: {
         short_level: params.course.shortLevel || "Int 1",
         cover_image_url: finalCover,
         tags: mergedTags,
-        chapters: params.course.chapters,
+        chapters: hydrated.chapters,
       })
       .select("*")
       .single();

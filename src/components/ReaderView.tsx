@@ -62,6 +62,11 @@ import {
 import { buildUserPhraseTrie, detectSentencePhrases } from "@/lib/phraseDetector";
 import { SettingsView } from "@/components/settings/SettingsView";
 import {
+  BlueWordFinishAction,
+  LessonCompleteSummary,
+  LessonCompleteView,
+} from "@/components/reader/LessonCompleteView";
+import {
   CORE_FRAMEWORK_PROMPT_TEMPLATE,
   isCustomAiReady,
   loadCustomAiConfig,
@@ -76,6 +81,7 @@ import {
   getActivityStats,
   getWordFrequencyMultiplier,
   hasClaimedLessonReading,
+  isCountedKnownWord,
   LINGQ_COIN_RULES,
   markLessonReadingClaimed,
   setDailyGoal,
@@ -96,6 +102,7 @@ import {
   openOrCreateCourseChapter,
   parseCourseSourceUrl,
   readLibrarySnapshot,
+  bulkSetWordsStatus,
   recordLessonOpened,
   updateUserPreferences,
   upsertVocabItem,
@@ -2719,85 +2726,146 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     return () => el.removeEventListener("scroll", updateScroll);
   }, [mode, pageIdx, totalPages, activeSentenceIdx, sentences.length]);
 
-  async function handleMarkRemainingKnown() {
-    const scopeSentences =
-      mode === "page" ? (pages[pageIdx] ?? pages[0] ?? []) : sentences;
+  const lessonStartedAtRef = useRef<number>(Date.now());
+  const [blueWordFinishAction, setBlueWordFinishAction] = useState<BlueWordFinishAction>(() => {
+    if (typeof window === "undefined") return "known";
+    const saved = window.localStorage.getItem("lektio_finish_blue_action_v1");
+    return saved === "lingq1" || saved === "ignore" || saved === "known" ? saved : "known";
+  });
+  const [finishingLesson, setFinishingLesson] = useState(false);
+  const [lessonCompleteSummary, setLessonCompleteSummary] = useState<LessonCompleteSummary | null>(null);
 
-    const unknownWords: { term: string; normalized: string; contextSentence: string }[] = [];
-    let totalScopeWords = 0;
-    for (const s of scopeSentences) {
-      for (const tok of s.tokens) {
-        if (!tok.isWordLike) continue;
-        totalScopeWords += 1;
-        if (!vocabMap[tok.normalized]) {
-          unknownWords.push({
-            term: tok.text,
-            normalized: tok.normalized,
-            contextSentence: s.text,
-          });
+  useEffect(() => {
+    lessonStartedAtRef.current = Date.now();
+    setLessonCompleteSummary(null);
+  }, [lesson.id]);
+
+  function handleChangeBlueWordFinishAction(nextAction: BlueWordFinishAction) {
+    setBlueWordFinishAction(nextAction);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("lektio_finish_blue_action_v1", nextAction);
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  }
+
+  async function handleFinishLesson(action: BlueWordFinishAction) {
+    if (finishingLesson) return;
+    setFinishingLesson(true);
+    try {
+      const scopeSentences =
+        mode === "page" ? (pages[pageIdx] ?? pages[0] ?? []) : sentences;
+
+      const unknownWords: { term: string; normalized: string; contextSentence: string }[] = [];
+      let totalScopeWords = 0;
+      for (const s of scopeSentences) {
+        for (const tok of s.tokens) {
+          if (!tok.isWordLike) continue;
+          totalScopeWords += 1;
+          if (!vocabMap[tok.normalized]) {
+            unknownWords.push({
+              term: tok.text,
+              normalized: tok.normalized,
+              contextSentence: s.text,
+            });
+          }
         }
       }
-    }
 
-    let totalCoinsEarned = 0;
+      let totalCoinsEarned = 0;
+      const lessonTotalWords = sentences.reduce(
+        (sum, s) => sum + s.tokens.filter((tk) => tk.isWordLike).length,
+        0
+      );
+      const wordsToCredit = mode === "page" ? totalScopeWords : lessonTotalWords;
+      if (wordsToCredit > 0 && !hasClaimedLessonReading(profile.id, lesson.id)) {
+        markLessonReadingClaimed(profile.id, lesson.id);
+        const readCoins = Math.floor(wordsToCredit / LINGQ_COIN_RULES.WORDS_PER_COIN);
+        recordDailyStat(profile.id, lesson.language_code, { words_read: wordsToCredit });
+        totalCoinsEarned += readCoins;
+      }
 
-    // Award LingQ reading-word coins (1 coin / 10 words) once per lesson
-    const lessonTotalWords = sentences.reduce(
-      (sum, s) => sum + s.tokens.filter((tk) => tk.isWordLike).length,
-      0
-    );
-    const wordsToCredit = mode === "page" ? totalScopeWords : lessonTotalWords;
-    if (wordsToCredit > 0 && !hasClaimedLessonReading(profile.id, lesson.id)) {
-      markLessonReadingClaimed(profile.id, lesson.id);
-      const readCoins = Math.floor(wordsToCredit / LINGQ_COIN_RULES.WORDS_PER_COIN);
-      recordDailyStat(profile.id, lesson.language_code, { words_read: wordsToCredit });
-      totalCoinsEarned += readCoins;
-    }
+      let saved: VocabItem[] = [];
+      let knownAdded = 0;
+      let lingqsCreated = 0;
 
-    if (unknownWords.length === 0) {
+      if (unknownWords.length > 0) {
+        const targetStatus: VocabStatus =
+          action === "known" ? 5 : action === "lingq1" ? 1 : -1;
+        saved = await bulkSetWordsStatus(
+          profile.id,
+          lesson.language_code,
+          unknownWords,
+          targetStatus
+        );
+        setVocabMap((prev) => {
+          const next = { ...prev };
+          for (const item of saved) next[item.normalized_term] = item;
+          return next;
+        });
+
+        if (saved.length > 0 && action === "known") {
+          knownAdded = saved.length;
+          let knownCoins = 0;
+          for (const item of saved) {
+            knownCoins +=
+              LINGQ_COIN_RULES.MARK_KNOWN *
+              getWordFrequencyMultiplier(item.normalized_term, lesson.language_code);
+          }
+          totalCoinsEarned += knownCoins;
+          recordDailyStat(profile.id, lesson.language_code, { lexemes_graduated: saved.length });
+        } else if (saved.length > 0 && action === "lingq1") {
+          lingqsCreated = saved.length;
+          let lingqCoins = 0;
+          for (const item of saved) {
+            lingqCoins +=
+              LINGQ_COIN_RULES.CREATE_LINGQ *
+              getWordFrequencyMultiplier(item.normalized_term, lesson.language_code);
+          }
+          totalCoinsEarned += lingqCoins;
+          recordDailyStat(profile.id, lesson.language_code, { lingqs_created: saved.length });
+        }
+      }
+
       if (totalCoinsEarned > 0) {
         setActivity(awardCoins(profile.id, lesson.language_code, totalCoinsEarned));
-        setTodayStats(getTodayDailyStat(profile.id, lesson.language_code));
       }
-      showToast(
-        totalCoinsEarned > 0
-          ? `${t.pageWordsMarked} (+${totalCoinsEarned} coins)`
-          : t.pageWordsMarked
+      setTodayStats(getTodayDailyStat(profile.id, lesson.language_code));
+
+      const studySeconds = Math.max(
+        1,
+        Math.round((Date.now() - lessonStartedAtRef.current) / 1000)
       );
-      return;
-    }
+      const listenSeconds = Math.round(
+        chapterAudioRef.current?.currentTime || chapterCurrentTime || 0
+      );
 
-    const saved = await bulkMarkWordsKnown(profile.id, lesson.language_code, unknownWords);
-    setVocabMap((prev) => {
-      const next = { ...prev };
-      for (const item of saved) next[item.normalized_term] = item;
-      return next;
-    });
-
-    if (saved.length > 0) {
-      let knownCoins = 0;
-      for (const item of saved) {
-        knownCoins +=
-          LINGQ_COIN_RULES.MARK_KNOWN *
-          getWordFrequencyMultiplier(item.normalized_term, lesson.language_code);
-      }
-      totalCoinsEarned += knownCoins;
-      recordDailyStat(profile.id, lesson.language_code, { lexemes_graduated: saved.length });
+      setLessonCompleteSummary({
+        action,
+        settledCount: saved.length,
+        knownAdded,
+        lingqsCreated,
+        wordsRead: wordsToCredit,
+        listenSeconds,
+        studySeconds,
+        coinsEarned: totalCoinsEarned,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "结课结算失败，请重试";
+      showToast(msg);
+    } finally {
+      setFinishingLesson(false);
     }
+  }
 
-    if (totalCoinsEarned > 0) {
-      setActivity(awardCoins(profile.id, lesson.language_code, totalCoinsEarned));
-    }
-    setTodayStats(getTodayDailyStat(profile.id, lesson.language_code));
-    showToast(
-      totalCoinsEarned > 0
-        ? `${t.pageWordsMarked} (+${saved.length}, +${totalCoinsEarned} coins)`
-        : `${t.pageWordsMarked} (+${saved.length})`
-    );
+  async function handleMarkRemainingKnown() {
+    await handleFinishLesson(blueWordFinishAction);
   }
 
   const totalKnownAll = useMemo(
-    () => Object.values(vocabMap).filter((v) => v.status === 5).length,
+    () => Object.values(vocabMap).filter(isCountedKnownWord).length,
     [vocabMap]
   );
 
@@ -2948,6 +3016,32 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     fontFamily: fontOpt.fontFamily,
     fontWeight: fontOpt.fontWeight ?? 400,
   };
+
+  if (lessonCompleteSummary) {
+    return (
+      <LessonCompleteView
+        userId={profile.id}
+        langCode={lesson.language_code}
+        uiLocale={profile.ui_locale}
+        lessonTitle={lesson.title}
+        courseTitle={courseContext?.title}
+        courseSlug={courseContext?.slug}
+        coverImageUrl={courseContext?.coverImageUrl ?? null}
+        summary={lessonCompleteSummary}
+        knownCount={totalKnownAll}
+        activity={activity}
+        nextChapter={nextChapter}
+        switchingChapter={switchingChapter}
+        onBackToLesson={() => setLessonCompleteSummary(null)}
+        onOpenNextChapter={async () => {
+          if (!nextChapter) return;
+          setLessonCompleteSummary(null);
+          await handleGoToChapter(nextChapter.num);
+        }}
+        onBackToLibrary={() => router.push("/")}
+      />
+    );
+  }
 
   return (
     <div
@@ -3914,23 +4008,73 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   </div>
                 )}
 
-                {/* Calm Finish Lesson Footer */}
+                {/* Calm Finish Lesson Footer with 3-way blue-word settlement */}
                 {(mode !== "page" || pageIdx >= totalPages - 1) && (
-                  <div className="mt-12 pb-10 space-y-4">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await handleMarkRemainingKnown();
-                        if (nextChapter) {
-                          showToast(r.readerLessonFinishedOpeningNext);
-                          await handleGoToChapter(nextChapter.num);
-                        }
-                      }}
-                      className="w-full py-3 rounded-xl border border-[var(--reader-border-strong)] bg-[var(--reader-surface)] hover:bg-[var(--reader-surface-2)] text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-[var(--reader-accent)]" />
-                      <span>{r.readerFinishLessonBtn}</span>
-                    </button>
+                  <div className="mt-12 pb-10 space-y-3.5">
+                    <div className="rounded-2xl border border-[var(--reader-border)] bg-[var(--reader-surface)] p-4 space-y-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[var(--reader-muted)]">
+                          {isZhUI
+                            ? `剩余蓝词处理（当前 ${newWordsCount} 个）`
+                            : `Remaining blue words (${newWordsCount})`}
+                        </span>
+                        <div className="inline-flex items-center gap-1.5 flex-wrap">
+                          {(
+                            [
+                              { id: "known", zh: "设为已知", en: "Mark Known" },
+                              { id: "lingq1", zh: "全部移到 1", en: "Move to 1" },
+                              { id: "ignore", zh: "全部忽略", en: "Ignore All" },
+                            ] as const
+                          ).map((opt) => {
+                            const active = blueWordFinishAction === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => handleChangeBlueWordFinishAction(opt.id)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                                  active
+                                    ? opt.id === "lingq1"
+                                      ? "bg-amber-500/15 border-amber-500/50 text-amber-700"
+                                      : opt.id === "ignore"
+                                        ? "bg-stone-500/15 border-stone-500/50 text-[var(--reader-ink)]"
+                                        : "bg-[var(--reader-accent)] border-[var(--reader-accent)] text-white"
+                                    : "border-[var(--reader-border)] bg-transparent text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)]"
+                                }`}
+                              >
+                                {isZhUI ? opt.zh : opt.en}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={finishingLesson}
+                        onClick={() => handleFinishLesson(blueWordFinishAction)}
+                        className="w-full py-3 rounded-xl bg-[var(--reader-accent)] hover:opacity-92 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+                      >
+                        {finishingLesson ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-4 h-4" />
+                        )}
+                        <span>
+                          {isZhUI
+                            ? blueWordFinishAction === "known"
+                              ? "完成本课（剩余蓝词设为已知）"
+                              : blueWordFinishAction === "lingq1"
+                                ? "完成本课（剩余蓝词移到 1）"
+                                : "完成本课（忽略剩余蓝词）"
+                            : blueWordFinishAction === "known"
+                              ? "Complete Lesson (Mark Blue Known)"
+                              : blueWordFinishAction === "lingq1"
+                                ? "Complete Lesson (Move Blue to 1)"
+                                : "Complete Lesson (Ignore Blue)"}
+                        </span>
+                      </button>
+                    </div>
 
                     {courseContext && (prevChapter || nextChapter) && (
                       <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-medium pt-1 text-[var(--reader-muted)]">

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Headphones, Layers, Play, Trash2, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Headphones, Play, Trash2 } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
 import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
@@ -342,12 +342,8 @@ export function ForYouShelf({
   }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, t.chaptersUnit, t.wordsUnit]);
 
   const [expandedAll, setExpandedAll] = useState(false);
-  const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
   const DEFAULT_VISIBLE = 5;
   const visibleGroups = expandedAll ? seriesStacks : seriesStacks.slice(0, DEFAULT_VISIBLE);
-  const activeSeriesGroup = selectedSeriesKey
-    ? seriesStacks.find((g) => g.key === selectedSeriesKey) ?? null
-    : null;
 
   if (seriesStacks.length === 0) return null;
 
@@ -457,7 +453,6 @@ export function ForYouShelf({
       {/* Borderless 5-Column Fanned Multi-Book Series Row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
         {visibleGroups.map((group) => {
-          const isSelected = selectedSeriesKey === group.key;
           if (!group.isSeries) {
             const item = group.items[0];
             return (
@@ -497,16 +492,41 @@ export function ForYouShelf({
             );
           }
 
+          const seriesHref = `/courses/series?key=${encodeURIComponent(group.key)}&lang=${encodeURIComponent(activeLang.code)}&title=${encodeURIComponent(group.seriesTitle)}`;
           return (
-            <button
+            <Link
               key={group.key}
-              type="button"
-              onClick={() =>
-                setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
-              }
-              className={`group flex flex-col items-center justify-start w-full text-center cursor-pointer rounded-2xl transition ${
-                isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
-              }`}
+              href={seriesHref}
+              prefetch={false}
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  try {
+                    window.sessionStorage.setItem(
+                      `lektio_series_view_v1_${group.key}`,
+                      JSON.stringify({
+                        key: group.key,
+                        seriesTitle: group.seriesTitle,
+                        author: group.author,
+                        avgKnownPct: group.avgKnownPct,
+                        items: group.items.map((it) => ({
+                          id: it.id,
+                          href: it.href,
+                          title: it.title,
+                          author: it.author,
+                          coverImage: it.coverImage,
+                          shortLevel: it.shortLevel,
+                          knownPct: it.knownPct,
+                          unknownTotalPct: it.unknownTotalPct,
+                          volumeNum: it.volumeNum,
+                        })),
+                      })
+                    );
+                  } catch {
+                    // ignore sessionStorage quota
+                  }
+                }
+              }}
+              className="group flex flex-col items-center justify-start w-full text-center cursor-pointer rounded-2xl transition"
             >
               <FannedSeriesCover group={group} />
               <div className="mt-3 space-y-1 w-full">
@@ -525,74 +545,10 @@ export function ForYouShelf({
                   </span>
                 </div>
               </div>
-            </button>
+            </Link>
           );
         })}
       </div>
-
-      {/* Inline Expanded Series Volumes Drawer (Strict #01, #02, #03... order) */}
-      {activeSeriesGroup && (
-        <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
-                <Layers className="w-4 h-4" />
-              </span>
-              <div>
-                <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
-                  {activeSeriesGroup.seriesTitle}
-                </h3>
-                <p className={`text-xs ${theme.mutedText}`}>
-                  {isZhLocale
-                    ? `共 ${activeSeriesGroup.items.length} 册 · 按阅读顺序排列，点击直接开读`
-                    : `${activeSeriesGroup.items.length} books in reading order`}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelectedSeriesKey(null)}
-              className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
-              aria-label="Close series drawer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
-            {activeSeriesGroup.items.map((book, idx) => (
-              <Link
-                key={book.id}
-                href={book.href}
-                className="group flex flex-col text-left"
-              >
-                <div className="relative">
-                  <BookCover
-                    src={book.coverImage}
-                    title={book.title}
-                    author={book.author}
-                    shortLevel={book.shortLevel}
-                    seed={`series-vol-${book.id}`}
-                    compact
-                    className="aspect-[2/3] w-full rounded-xl shadow-[0_6px_16px_rgba(15,23,42,0.12)] group-hover:-translate-y-1 transition duration-300"
-                  />
-                  <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
-                    #{String(idx + 1).padStart(2, "0")}
-                  </span>
-                </div>
-                <div className="mt-2 space-y-0.5">
-                  <div className={`text-[12px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                    {book.title}
-                  </div>
-                  <div className={`text-[10.5px] font-semibold ${theme.accentText} tabular-nums`}>
-                    {book.knownPct}% {isZhLocale ? "已知" : "known"}
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
 
       {seriesStacks.length > DEFAULT_VISIBLE && (
         <div className="flex justify-center pt-1">
@@ -641,7 +597,6 @@ export function MiniStoriesShelf({
 }) {
   const { theme } = useUiTheme();
   const isZhLocale = resolveShelfLocale(uiLocaleFromStrings(t.chipAll)).startsWith("zh");
-  const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
   const courses = useMemo(() => {
     const graded = getGradedCoursesForLang(activeLang.code);
     const originals =
@@ -738,9 +693,6 @@ export function MiniStoriesShelf({
   }, [courses, vocabMap, activeLang.bcp47, activeLang.code]);
 
   const shown = seriesGroups.slice(0, 10);
-  const activeSeriesGroup = selectedSeriesKey
-    ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
-    : null;
   if (shown.length === 0) return null;
 
   return (
@@ -786,7 +738,6 @@ export function MiniStoriesShelf({
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
         {shown.map((group) => {
-          const isSelected = selectedSeriesKey === group.key;
           if (!group.isSeries) {
             const first = group.items[0];
             const wordsLabel =
@@ -853,18 +804,15 @@ export function MiniStoriesShelf({
             totalSeriesWords >= 1000
               ? `${(totalSeriesWords / 1000).toFixed(1)}k`
               : `${totalSeriesWords}`;
+          const seriesHref = buildSeriesPageHref(group, activeLang.code);
           return (
             <div
               key={group.key}
-              className={`group text-center flex flex-col relative rounded-2xl transition ${
-                isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
-              }`}
+              className="group text-center flex flex-col relative rounded-2xl transition"
             >
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
-                }
+              <Link
+                href={seriesHref}
+                onClick={() => persistSeriesSnapshot(group)}
                 className="text-center flex flex-col cursor-pointer"
               >
                 <SeriesCoverStack
@@ -878,18 +826,16 @@ export function MiniStoriesShelf({
                     seed: `mini-fan-${activeLang.code}-${book.id}`,
                   }))}
                 />
-              </button>
+              </Link>
 
               <div className="mt-3 space-y-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
-                  }
+                <Link
+                  href={seriesHref}
+                  onClick={() => persistSeriesSnapshot(group)}
                   className={`block w-full text-center font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
                 >
                   {group.seriesTitle}
-                </button>
+                </Link>
                 <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText}`}>
                   {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
                   {group.author ? ` · ${group.author}` : ""}
@@ -905,8 +851,8 @@ export function MiniStoriesShelf({
                   </div>
                   <div className="absolute right-0 top-1/2 -translate-y-1/2">
                     <CardOverflowMenu
-                      onOpenDetail={() => setSelectedSeriesKey(group.key)}
-                      shareUrl={group.items[0]?.href}
+                      detailHref={seriesHref}
+                      shareUrl={seriesHref}
                       shareTitle={group.seriesTitle}
                       onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${group.items[0]?.slug || group.key}`)}
                       isZh={isZhLocale}
@@ -918,14 +864,6 @@ export function MiniStoriesShelf({
           );
         })}
       </div>
-
-      {activeSeriesGroup && (
-        <SeriesDrawer
-          group={activeSeriesGroup}
-          isZhLocale={isZhLocale}
-          onClose={() => setSelectedSeriesKey(null)}
-        />
-      )}
     </section>
   );
 }
@@ -961,7 +899,6 @@ export function GuidedCoursesShelf({
   const isZhLocale = resolveShelfLocale(uiLocaleFromStrings(t.chipAll)).startsWith("zh");
   const levels = ALL_SIX_LEVELS.filter((lvl) => isWithinLevelRange(lvl, levelRange));
   const [selectedLevel, setSelectedLevel] = useState<string>("Beginner 1");
-  const [selectedSeriesKey, setSelectedSeriesKey] = useState<string | null>(null);
   const effectiveLevel = (levels as readonly string[]).includes(selectedLevel)
     ? selectedLevel
     : levels[0] || "Beginner 1";
@@ -1038,9 +975,6 @@ export function GuidedCoursesShelf({
   if (levels.length === 0) return null;
 
   const shown = seriesGroups.slice(0, 10);
-  const activeSeriesGroup = selectedSeriesKey
-    ? seriesGroups.find((g) => g.key === selectedSeriesKey) ?? null
-    : null;
 
   return (
     <section className="space-y-4">
@@ -1073,10 +1007,7 @@ export function GuidedCoursesShelf({
           <button
             key={lvl}
             type="button"
-            onClick={() => {
-              setSelectedLevel(lvl);
-              setSelectedSeriesKey(null);
-            }}
+            onClick={() => setSelectedLevel(lvl)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
               effectiveLevel === lvl ? theme.chipActive : theme.chipInactive
             }`}
@@ -1093,7 +1024,6 @@ export function GuidedCoursesShelf({
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">
           {shown.map((group) => {
-            const isSelected = selectedSeriesKey === group.key;
             if (!group.isSeries) {
               const first = group.items[0];
               return (
@@ -1136,15 +1066,11 @@ export function GuidedCoursesShelf({
             }
 
             return (
-              <button
+              <Link
                 key={group.key}
-                type="button"
-                onClick={() =>
-                  setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
-                }
-                className={`group text-left flex flex-col cursor-pointer rounded-2xl transition ${
-                  isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
-                }`}
+                href={buildSeriesPageHref(group, activeLang.code)}
+                onClick={() => persistSeriesSnapshot(group)}
+                className="group text-left flex flex-col cursor-pointer rounded-2xl transition"
               >
                 <SeriesCoverStack
                   variant="shelf"
@@ -1172,18 +1098,10 @@ export function GuidedCoursesShelf({
                     </span>
                   </div>
                 </div>
-              </button>
+              </Link>
             );
           })}
         </div>
-      )}
-
-      {activeSeriesGroup && (
-        <SeriesDrawer
-          group={activeSeriesGroup}
-          isZhLocale={isZhLocale}
-          onClose={() => setSelectedSeriesKey(null)}
-        />
       )}
     </section>
   );
@@ -1193,78 +1111,36 @@ function uiLocaleFromStrings(chipAll: string): UILocale {
   return resolveShelfLocale(undefined, undefined, chipAll);
 }
 
-function SeriesDrawer({
-  group,
-  isZhLocale,
-  onClose,
-}: {
-  group: SeriesStackGroup<SeriesBookItem>;
-  isZhLocale: boolean;
-  onClose: () => void;
-}) {
-  const { theme } = useUiTheme();
-  return (
-    <div className={`rounded-2xl p-5 space-y-4 ${theme.card}`}>
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}>
-            <Layers className="w-4 h-4" />
-          </span>
-          <div>
-            <h3 className={`text-[16px] font-bold ${theme.headingText}`}>
-              {group.seriesTitle}
-            </h3>
-            <p className={`text-xs ${theme.mutedText}`}>
-              {isZhLocale
-                ? `共 ${group.items.length} 册 · 按阅读顺序排列，点击直接开读`
-                : `${group.items.length} books in reading order`}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.secondaryBtn}`}
-          aria-label="Close series drawer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+function buildSeriesPageHref(group: SeriesStackGroup<SeriesBookItem>, langCode: string): string {
+  return `/courses/series?key=${encodeURIComponent(group.key)}&lang=${encodeURIComponent(langCode)}&title=${encodeURIComponent(group.seriesTitle)}`;
+}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4">
-        {group.items.map((book, idx) => (
-          <Link
-            key={book.id}
-            href={book.href}
-            className="group flex flex-col text-left"
-          >
-            <div className="relative">
-              <BookCover
-                src={book.coverImage}
-                title={book.title}
-                author={book.author}
-                shortLevel={book.shortLevel}
-                seed={`series-vol-${book.id}`}
-                compact
-                className="aspect-[2/3] w-full rounded-xl shadow-[0_6px_16px_rgba(15,23,42,0.12)] group-hover:-translate-y-1 transition duration-300"
-              />
-              <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold tabular-nums backdrop-blur-xs">
-                #{String(idx + 1).padStart(2, "0")}
-              </span>
-            </div>
-            <div className="mt-2 space-y-0.5">
-              <div className={`text-[12px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-2 leading-snug`}>
-                {book.title}
-              </div>
-              <div className={`text-[10.5px] font-semibold ${theme.accentText} tabular-nums`}>
-                {book.knownPct}% {isZhLocale ? "已知" : "known"}
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
+function persistSeriesSnapshot(group: SeriesStackGroup<SeriesBookItem>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(
+      `lektio_series_view_v1_${group.key}`,
+      JSON.stringify({
+        key: group.key,
+        seriesTitle: group.seriesTitle,
+        author: group.author,
+        avgKnownPct: group.avgKnownPct,
+        items: group.items.map((it) => ({
+          id: it.id,
+          href: it.href,
+          title: it.title,
+          author: it.author,
+          coverImage: it.coverImage,
+          shortLevel: it.shortLevel,
+          knownPct: it.knownPct,
+          unknownTotalPct: it.unknownTotalPct,
+          volumeNum: it.volumeNum,
+        })),
+      })
+    );
+  } catch {
+    // ignore sessionStorage quota
+  }
 }
 
 export function CompactLessonRow({

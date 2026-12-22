@@ -137,9 +137,10 @@ export function ContinueStudyingHero({
         const knownCount = m?.knownCount ?? Math.max(0, Math.round(lesson.word_count * 0.7));
         const knownPct = m ? Math.max(0, 100 - m.unknownTotalPct) : 90;
         const matchedCourse = parsedCourse
-          ? courseLookupBySlug.get(parsedCourse.courseSlug)
+          ? courseLookupBySlug.get(parsedCourse.courseSlug) ??
+            courseLookupBySlug.get(parsedCourse.courseSlug.replace(/^circle-/, ""))
           : undefined;
-        const coverImage = meta.coverImage || matchedCourse?.coverImageUrl || null;
+        const coverImage = matchedCourse?.coverImageUrl || meta.coverImage || null;
         return {
           key,
           href: `/lessons/${lesson.id}`,
@@ -148,7 +149,7 @@ export function ContinueStudyingHero({
           source: parsedCourse
             ? cleanCourseSourceLabel(parsedCourse.courseSlug)
             : activeLang.nativeName,
-          shortLevel: meta.shortLevel || (m ? estimateLevel(m.unknownTotalPct) : "Int 1"),
+          shortLevel: meta.shortLevel || matchedCourse?.shortLevel || (m ? estimateLevel(m.unknownTotalPct) : "Int 1"),
           durationOrMeta: `${estimateDuration(lesson.word_count)} · ${lesson.word_count} ${t.wordsUnit}`,
           coverImage,
           seed: `continue-lesson-${lesson.id}`,
@@ -159,7 +160,7 @@ export function ContinueStudyingHero({
         };
       })
       .filter((item) => !dismissedKeys.has(item.key));
-  }, [lessons, lessonMetrics, activeLang.code, activeLang.nativeName, t.wordsUnit, dismissedKeys]);
+  }, [lessons, lessonMetrics, activeLang.code, activeLang.nativeName, t.wordsUnit, dismissedKeys, courseLookupBySlug]);
 
   const importedLessonItems = useMemo<HeroContinueItem[]>(() => {
     return lessons
@@ -177,9 +178,10 @@ export function ContinueStudyingHero({
         const knownCount = m?.knownCount ?? Math.max(0, Math.round(lesson.word_count * 0.7));
         const knownPct = m ? Math.max(0, 100 - m.unknownTotalPct) : 90;
         const matchedCourse = parsedCourse
-          ? courseLookupBySlug.get(parsedCourse.courseSlug)
+          ? courseLookupBySlug.get(parsedCourse.courseSlug) ??
+            courseLookupBySlug.get(parsedCourse.courseSlug.replace(/^circle-/, ""))
           : undefined;
-        const coverImage = meta.coverImage || matchedCourse?.coverImageUrl || null;
+        const coverImage = matchedCourse?.coverImageUrl || meta.coverImage || null;
         return {
           key,
           href: `/lessons/${lesson.id}`,
@@ -190,7 +192,7 @@ export function ContinueStudyingHero({
             : isZh
               ? "我的导入"
               : "Imported",
-          shortLevel: meta.shortLevel || (m ? estimateLevel(m.unknownTotalPct) : "Int 1"),
+          shortLevel: meta.shortLevel || matchedCourse?.shortLevel || (m ? estimateLevel(m.unknownTotalPct) : "Int 1"),
           durationOrMeta: `${estimateDuration(lesson.word_count)} · ${lesson.word_count} ${t.wordsUnit}`,
           coverImage,
           seed: `continue-imp-${lesson.id}`,
@@ -201,7 +203,7 @@ export function ContinueStudyingHero({
         };
       })
       .filter((item) => !dismissedKeys.has(item.key));
-  }, [lessons, lessonMetrics, activeLang.code, isZh, t.wordsUnit, dismissedKeys]);
+  }, [lessons, lessonMetrics, activeLang.code, isZh, t.wordsUnit, dismissedKeys, courseLookupBySlug]);
 
   const courseItems = useMemo<HeroContinueItem[]>(() => {
     const seen = new Set<string>();
