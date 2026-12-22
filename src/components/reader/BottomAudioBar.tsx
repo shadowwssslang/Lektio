@@ -308,7 +308,7 @@ export function BottomAudioBar({
                   </span>
                 </div>
 
-                {onAutoAlignAudio && (
+                {process.env.NODE_ENV !== "production" && onAutoAlignAudio && (
                   <button
                     type="button"
                     onClick={() => onAutoAlignAudio(hasExactTimestamps)}
