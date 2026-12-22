@@ -1,5 +1,4 @@
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
-import { hydrateCourseChaptersFromCloud } from "./storage";
 import { CourseChapter, CourseRecord, LevelName } from "./types";
 
 export type CircleCategoryId =
@@ -500,11 +499,57 @@ export async function publishCourseToCircle(params: {
     ])
   );
 
-  const hydrated = await hydrateCourseChaptersFromCloud(
-    params.uploaderId,
-    params.course.language_code,
-    params.course
-  ).catch(() => ({ chapters: params.course.chapters, matchedLessons: [] }));
+  let hydratedChapters: CourseChapter[] = params.course.chapters;
+  if (
+    isSupabaseConfigured() &&
+    hydratedChapters.some((ch) => !ch.content || !ch.content.trim())
+  ) {
+    try {
+      const supabase = getSupabaseBrowserClient()!;
+      const rawSlug = params.course.slug.replace(/^circle-/, "");
+      const { data: lessonRows } = await supabase
+        .from("lessons")
+        .select("source_url,title,content,word_count,audio_url")
+        .eq("user_id", params.uploaderId)
+        .eq("language_code", params.course.language_code)
+        .or(`source_url.ilike.%${rawSlug}%,title.ilike.%${params.course.title}%`);
+      if (lessonRows && lessonRows.length > 0) {
+        const byBaseSource = new Map<
+          string,
+          { content: string; word_count?: number | null; audio_url?: string | null }
+        >();
+        for (const r of lessonRows) {
+          const content = String(r.content || "");
+          if (!content.trim() || !r.source_url) continue;
+          const base = String(r.source_url).split("?")[0];
+          const prev = byBaseSource.get(base);
+          if (!prev || (r.word_count || 0) > (prev.word_count || 0)) {
+            byBaseSource.set(base, {
+              content,
+              word_count: r.word_count,
+              audio_url: r.audio_url,
+            });
+          }
+        }
+        hydratedChapters = hydratedChapters.map((ch) => {
+          if (ch.content && ch.content.trim()) return ch;
+          const match =
+            byBaseSource.get(`lingflow://course/${params.course.slug}/${ch.num}`) ||
+            byBaseSource.get(`lingflow://course/${rawSlug}/${ch.num}`);
+          if (!match) return ch;
+          return {
+            ...ch,
+            content: match.content,
+            wordCount: match.word_count || ch.wordCount,
+            audioUrl: match.audio_url ?? ch.audioUrl ?? null,
+          };
+        });
+      }
+    } catch {
+      // keep existing chapters if cloud hydration fails
+    }
+  }
+  const hydrated = { chapters: hydratedChapters };
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;

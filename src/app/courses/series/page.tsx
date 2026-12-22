@@ -21,7 +21,7 @@ import {
 import { CourseRecord, UserProfile } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
-export interface StoredSeriesVolume {
+interface StoredSeriesVolume {
   id: string;
   href: string;
   title: string;
@@ -33,7 +33,7 @@ export interface StoredSeriesVolume {
   volumeNum?: number | null;
 }
 
-export interface StoredSeriesPayload {
+interface StoredSeriesPayload {
   key: string;
   seriesTitle: string;
   author?: string;
@@ -41,7 +41,7 @@ export interface StoredSeriesPayload {
   items: StoredSeriesVolume[];
 }
 
-export const SERIES_STORAGE_PREFIX = "lektio_series_view_v1_";
+const SERIES_STORAGE_PREFIX = "lektio_series_view_v1_";
 
 function extractVolumeNum(title: string): number | null {
   const m = /(?:^|\s|#|-|book\s*|vol\.?\s*)(\d{1,3})(?:\b|[:.\s-])/i.exec(title);
