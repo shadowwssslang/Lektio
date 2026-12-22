@@ -39,6 +39,7 @@ import {
   openOrCreateCourseChapter,
   saveUserCourse,
   stripSourceUrlQuery,
+  updateUserPreferences,
 } from "@/lib/storage";
 import { countWords, tokenizeText } from "@/lib/tokenizer";
 import { CourseChapter, CourseRecord, Lesson, UserProfile, VocabItem } from "@/lib/types";
@@ -457,6 +458,13 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
               profile={profile}
               activeLangCode={langCode}
               onSelectTargetLang={async (code) => {
+                const nextTargets = Array.from(
+                  new Set([...(profile.target_languages || []), code])
+                );
+                await updateUserPreferences(profile.id, {
+                  active_target_lang: code,
+                  target_languages: nextTargets,
+                }).catch(() => {});
                 router.push(`/courses/${courseKey}?lang=${encodeURIComponent(code)}`);
               }}
             />

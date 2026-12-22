@@ -7,6 +7,7 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
 import { ThemeSwitcherPill } from "@/components/ThemeSwitcherPill";
 import { isCountedKnownWord, UserActivityStats } from "@/lib/gamification";
+import { getTodayDailyStat } from "@/lib/dailyStats";
 import { UIStrings } from "@/lib/i18n";
 import { getLanguageConfig, LanguageConfig, TARGET_LANGUAGES, UI_LOCALES } from "@/lib/languages";
 import { getVocabMap } from "@/lib/storage";
@@ -242,7 +243,7 @@ export function TopHeaderBar({
         )}
       </div>
 
-      <div className="w-full sm:w-auto flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto sm:overflow-visible justify-between sm:justify-end min-w-0 py-0.5 sm:py-0">
+      <div className="w-full sm:w-auto flex items-center gap-1 sm:gap-2 flex-nowrap justify-between sm:justify-end min-w-0 py-0.5 sm:py-0">
         {/* 5-Theme Palette Switcher */}
         <ThemeSwitcherPill isZh={isZhUi} />
 
@@ -251,7 +252,7 @@ export function TopHeaderBar({
           <button
             type="button"
             onClick={onOpenCircle}
-            className={`h-10 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.secondaryBtn}`}
+            className={`h-9 px-2 sm:px-3 rounded-full flex items-center gap-1 sm:gap-1.5 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.secondaryBtn}`}
             title={
               isZhUi
                 ? "打开私密好友书社（管理书单、邀请码、上传 EPUB）"
@@ -274,7 +275,7 @@ export function TopHeaderBar({
         <button
           type="button"
           onClick={onOpenStats}
-          className={`h-10 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.coinPill}`}
+          className={`h-9 px-2 sm:px-3 rounded-full flex items-center gap-1 sm:gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.coinPill}`}
           title={
             isZhUi
               ? `硬币余额 ${activity.totalCoins.toLocaleString()} · 连续活跃 ${activity.streakDays} 天`
@@ -283,9 +284,9 @@ export function TopHeaderBar({
         >
           <Coins className="w-3.5 h-3.5 shrink-0" />
           <span>{activity.totalCoins.toLocaleString()}</span>
-          <span className="opacity-40">·</span>
-          <Zap className="w-3.5 h-3.5 shrink-0" />
-          <span>{activity.streakDays}d</span>
+          <span className="opacity-40 hidden sm:inline">·</span>
+          <Zap className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+          <span className="hidden sm:inline">{activity.streakDays}d</span>
         </button>
 
         {/* Capsule 1: Today Activity Pill */}
@@ -293,28 +294,32 @@ export function TopHeaderBar({
           <button
             type="button"
             onClick={() => setGoalMenuOpen((v) => !v)}
-            className={`h-10 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.accentPill}`}
-            title={isZhUi ? "查看阅读记录与统计" : "View reading record & statistics"}
+            className={`h-9 px-2 sm:px-3 rounded-full flex items-center gap-1 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.accentPill}`}
+            title={isZhUi ? "查看今日目标与阅读统计" : "View daily goal & reading statistics"}
           >
-            <span>+{Math.floor(activity.todayCoins / 5)}</span>
-            <span className="hidden sm:inline text-[11px] font-semibold opacity-85">
-              {isZhUi ? "今日" : "today"}
+            <span>
+              {activity.todayCoins}/{activity.dailyGoal}
             </span>
             <ChevronDown className="w-3.5 h-3.5 opacity-75" />
           </button>
 
-          <ProgressStatsPopover
-            open={goalMenuOpen}
-            langCode={activeLang.code}
-            knownCount={knownCount}
-            lingqsCreated={0}
-            wordsRead={0}
-            newWordsPassed={0}
-            activity={activity}
-            onChangeDailyGoal={onChangeDailyGoal}
-            onViewAllStats={onOpenStats}
-            onClose={() => setGoalMenuOpen(false)}
-          />
+          {(() => {
+            const todayStats = getTodayDailyStat(profile.id, activeLang.code);
+            return (
+              <ProgressStatsPopover
+                open={goalMenuOpen}
+                langCode={activeLang.code}
+                knownCount={knownCount}
+                lingqsCreated={0}
+                wordsRead={todayStats.words_read}
+                newWordsPassed={todayStats.lexemes_graduated}
+                activity={activity}
+                onChangeDailyGoal={onChangeDailyGoal}
+                onViewAllStats={onOpenStats}
+                onClose={() => setGoalMenuOpen(false)}
+              />
+            );
+          })()}
         </div>
 
         {/* Capsule 2: Flag + Known Words Count + Language Switcher */}
