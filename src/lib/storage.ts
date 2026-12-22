@@ -773,7 +773,19 @@ export async function hydrateCourseChaptersFromCloud(
   let cloudRows = await loadCourseLessonsFromCloud(userId, languageCode, course.slug);
 
   // Fallback for `circle-*` courses whose original lessons were imported under a different slug
-  if (cloudRows.length === 0 && isSupabaseConfigured()) {
+  // (or when only 1 chapter exists under `course.slug` while chapters 02+ live under the original slug/title)
+  const expectedUniqueCount = new Set(course.chapters.map((ch) => String(ch.num))).size;
+  const seenRowIds = new Set(cloudRows.map((r) => r.id));
+  const mergeRows = (rows: Lesson[]) => {
+    for (const r of rows) {
+      if (!seenRowIds.has(r.id)) {
+        seenRowIds.add(r.id);
+        cloudRows.push(r);
+      }
+    }
+  };
+
+  if (cloudRows.length < expectedUniqueCount && isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
     const strippedSlug = course.slug
       .replace(/^circle-/i, "")
@@ -792,11 +804,11 @@ export async function hydrateCourseChaptersFromCloud(
         .ilike("source_url", `%${strippedSlug}%`)
         .limit(80);
       if (Array.isArray(data) && data.length > 0) {
-        cloudRows = data as Lesson[];
+        mergeRows(data as Lesson[]);
       }
     }
 
-    if (cloudRows.length === 0 && cleanTitle.length >= 3) {
+    if (cloudRows.length < expectedUniqueCount && cleanTitle.length >= 3) {
       const prefixToken = cleanTitle.slice(0, 32).replace(/[%_]/g, "");
       const { data } = await supabase
         .from("lessons")
@@ -806,7 +818,7 @@ export async function hydrateCourseChaptersFromCloud(
         .ilike("title", `%${prefixToken}%`)
         .limit(80);
       if (Array.isArray(data) && data.length > 0) {
-        cloudRows = data as Lesson[];
+        mergeRows(data as Lesson[]);
       }
     }
   }

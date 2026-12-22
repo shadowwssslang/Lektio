@@ -131,6 +131,22 @@ export async function parseEpubToCourse(
     throw new Error("No readable chapters were found inside this .epub file.");
   }
 
+  // Keep short books (< 6,000 words total) as a single clean chapter instead of tiny slices
+  const totalBookWords = chapters.reduce((sum, ch) => sum + (ch.wordCount || 0), 0);
+  const finalChapters: CourseChapter[] =
+    chapters.length > 1 && totalBookWords > 0 && totalBookWords < 6000
+      ? [
+          {
+            num: "01",
+            title: bookTitle,
+            content: chapters.map((ch) => ch.content.trim()).filter(Boolean).join("\n\n"),
+            level: chapters[0].level,
+            shortLevel: chapters[0].shortLevel,
+            wordCount: totalBookWords,
+          },
+        ]
+      : chapters;
+
   const slug = `epub-${bookTitle
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -142,12 +158,12 @@ export async function parseEpubToCourse(
     language_code: languageCode,
     title: bookTitle,
     author: bookAuthor,
-    description: `Imported .epub ebook (${chapters.length} chapters) ready to read with Edge Neural TTS.`,
+    description: `Imported .epub ebook (${finalChapters.length} ${finalChapters.length === 1 ? "chapter" : "chapters"}) ready to read with Edge Neural TTS.`,
     level: "Intermediate 1",
     shortLevel: "Int 1",
     sourceType: "original",
     tags: ["epub", "imported-book", languageCode],
-    chapters,
+    chapters: finalChapters,
     created_at: new Date().toISOString(),
   };
 }

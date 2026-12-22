@@ -282,7 +282,23 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
     };
   }, [profile.id, langCode, courseKey, r.courseNotFound]);
 
-  const chapters = useMemo(() => course?.chapters || [], [course]);
+  const chapters = useMemo(() => {
+    const raw = course?.chapters || [];
+    if (raw.length <= 1) return raw;
+    const byNum = new Map<string, CourseChapter>();
+    for (const ch of raw) {
+      const key = String(ch.num);
+      const prev = byNum.get(key);
+      if (!prev) {
+        byNum.set(key, ch);
+        continue;
+      }
+      const prevScore = (prev.content?.trim().length || 0) + (prev.wordCount || 0) * 5;
+      const curScore = (ch.content?.trim().length || 0) + (ch.wordCount || 0) * 5;
+      if (curScore > prevScore) byNum.set(key, ch);
+    }
+    return Array.from(byNum.values());
+  }, [course]);
 
   const addedChapterNums = useMemo(() => {
     const set = new Set<string>();
