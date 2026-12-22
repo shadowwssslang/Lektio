@@ -1,6 +1,7 @@
 "use client";
 
-import { AlignCenter, AlignJustify, Check, Columns2, RotateCcw } from "lucide-react";
+import { AlignCenter, AlignJustify, Check, Columns2, RotateCcw, Volume2 } from "lucide-react";
+import type { VoiceOption } from "@/lib/languages";
 
 export type PaperTheme = "book" | "stone" | "sage" | "dark";
 export type PageWidthMode = "standard" | "wide" | "two-columns";
@@ -170,6 +171,11 @@ interface ReaderSettingsPopoverProps {
   rubyLang?: "zh" | "ja" | null;
   zhSegmentationF1?: number;
   isZh?: boolean;
+  voices?: VoiceOption[];
+  voiceId?: string;
+  onChangeVoice?: (voiceId: string) => void;
+  wordVolume?: number;
+  onChangeWordVolume?: (next: number) => void;
   onChange: (next: ReaderAppearance) => void;
 }
 
@@ -179,6 +185,11 @@ export function ReaderSettingsPopover({
   rubyLang = null,
   zhSegmentationF1 = 1,
   isZh = false,
+  voices,
+  voiceId,
+  onChangeVoice,
+  wordVolume,
+  onChangeWordVolume,
   onChange,
 }: ReaderSettingsPopoverProps) {
   if (!open) return null;
@@ -514,6 +525,71 @@ export function ReaderSettingsPopover({
           )}
         </div>
       </div>
+
+      {/* Voice & Word Volume Balancing */}
+      {((voices && voices.length > 0 && onChangeVoice) ||
+        (typeof wordVolume === "number" && onChangeWordVolume)) && (
+        <div className="p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--reader-muted)] inline-flex items-center gap-1.5">
+              <Volume2 className="w-3.5 h-3.5" />
+              {isZh ? "发音与音色" : "Voice & Volume"}
+            </span>
+          </div>
+
+          {typeof wordVolume === "number" && onChangeWordVolume && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-[var(--reader-muted)]">
+                  {isZh ? "单词发音音量（原版朗读固定 100%）" : "Word TTS volume (reading 100%)"}
+                </span>
+                <span className="font-mono tabular-nums font-medium">
+                  {Math.round(wordVolume * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.2}
+                max={1}
+                step={0.05}
+                value={Math.min(1, Math.max(0.2, wordVolume))}
+                onChange={(e) => onChangeWordVolume(Number(e.target.value))}
+                className="w-full accent-[var(--reader-accent)] h-1.5 bg-[var(--reader-surface-2)] rounded-full cursor-pointer"
+              />
+            </div>
+          )}
+
+          {voices && voices.length > 0 && onChangeVoice && (
+            <div className="space-y-1.5">
+              <span className="text-[11px] text-[var(--reader-muted)] block">
+                {isZh ? "选择朗读 / 查词音色" : "Select TTS voice"}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {voices.map((v) => {
+                  const active = v.id === voiceId;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => onChangeVoice(v.id)}
+                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-medium border transition cursor-pointer inline-flex items-center gap-1 ${
+                        active
+                          ? "bg-[var(--reader-accent-soft)] border-[var(--reader-accent)] text-[var(--reader-accent)] font-semibold"
+                          : "border-[var(--reader-border)] text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)]"
+                      }`}
+                    >
+                      <span>{v.label}</span>
+                      <span className="text-[10px] opacity-65">
+                        {v.gender === "Female" ? (isZh ? "女" : "F") : isZh ? "男" : "M"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

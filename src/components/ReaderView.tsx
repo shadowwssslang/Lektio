@@ -857,6 +857,54 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [voiceId, setVoiceId] = useState(
     lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural"
   );
+  const [wordVolume, setWordVolume] = useState(0.5);
+  const voiceStorageKey = `lektio_voice_v1_${lesson.language_code}`;
+  const wordVolumeStorageKey = "lektio_word_volume_v1";
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const savedVoice = window.localStorage.getItem(voiceStorageKey);
+      if (savedVoice && langConfig.voices.some((v) => v.id === savedVoice)) {
+        setVoiceId(savedVoice);
+      } else {
+        setVoiceId(lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural");
+      }
+      const savedVol = Number(window.localStorage.getItem(wordVolumeStorageKey));
+      if (Number.isFinite(savedVol) && savedVol >= 0.15 && savedVol <= 1) {
+        setWordVolume(savedVol);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [voiceStorageKey, lesson.voice_id, langConfig.voices]);
+
+  const handleChangeVoice = useCallback(
+    (nextVoiceId: string) => {
+      setVoiceId(nextVoiceId);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(voiceStorageKey, nextVoiceId);
+        } catch {
+          // ignore storage errors
+        }
+      }
+    },
+    [voiceStorageKey]
+  );
+
+  const handleChangeWordVolume = useCallback((nextVol: number) => {
+    const clamped = Math.min(1, Math.max(0.15, Number(nextVol)));
+    setWordVolume(clamped);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(wordVolumeStorageKey, String(clamped));
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, []);
+
   const [playbackRate, setPlaybackRate] = useState(1.0);
   const [loopSentence, setLoopSentence] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState(true);
@@ -1530,6 +1578,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         if (audioReqIdRef.current !== myReqId) return;
         const audio = new Audio(url);
         const isWordAudio = !options?.allowLoop && typeof options?.sentenceIndex !== "number";
+        audio.volume = isWordAudio ? Math.min(1, Math.max(0.15, wordVolume)) : 1.0;
         audio.playbackRate = options?.slow || isWordAudio ? 1.0 : Math.max(0.75, playbackRate);
         const pitchEl = audio as HTMLAudioElement & {
           preservesPitch?: boolean;
@@ -1588,13 +1637,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           const utter = new SpeechSynthesisUtterance(text);
           utter.lang = langConfig.bcp47;
           const isWordAudio = !options?.allowLoop && typeof options?.sentenceIndex !== "number";
+          utter.volume = isWordAudio ? Math.min(1, Math.max(0.15, wordVolume)) : 1.0;
           utter.rate = options?.slow ? 0.85 : isWordAudio ? 1.0 : Math.max(0.75, playbackRate);
           window.speechSynthesis.cancel();
           window.speechSynthesis.speak(utter);
         }
       }
     },
-    [langConfig.bcp47, lesson.language_code, playbackRate, sentences, stopAudio, voiceId]
+    [langConfig.bcp47, lesson.language_code, playbackRate, sentences, stopAudio, voiceId, wordVolume]
   );
 
   type ContextLookupMode = "fast" | "ai";
@@ -2796,6 +2846,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             rubyLang={rubyLang}
             zhSegmentationF1={zhSegmentationF1}
             isZh={isZhUI}
+            voices={langConfig.voices}
+            voiceId={voiceId}
+            onChangeVoice={handleChangeVoice}
+            wordVolume={wordVolume}
+            onChangeWordVolume={handleChangeWordVolume}
             onChange={setAppearance}
           />
 
@@ -2897,6 +2952,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             preload="metadata"
             loop={loopSentence}
             onLoadedMetadata={(e) => {
+              e.currentTarget.volume = 1.0;
               const dur = e.currentTarget.duration;
               if (Number.isFinite(dur) && dur > 0) setChapterDuration(dur);
             }}
