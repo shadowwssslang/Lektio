@@ -251,7 +251,7 @@ export function VocabListView({
 
   const phrasesList = useMemo(() => enrichedVocabList.filter((v) => v.is_phrase), [enrichedVocabList]);
   const learningList = useMemo(
-    () => enrichedVocabList.filter((v) => v.status >= 1 && v.status <= 4),
+    () => enrichedVocabList.filter((v) => !v.is_phrase && v.status >= 1 && v.status <= 4),
     [enrichedVocabList]
   );
   const knownList = useMemo(() => enrichedVocabList.filter(isCountedKnownWord), [enrichedVocabList]);

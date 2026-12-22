@@ -474,10 +474,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         };
         const startIdx = phrase.startTokenIdx;
         const endIdx = phrase.endTokenIdx;
+        const isUnsavedPhrase = phrase.status === 0;
         const statusClass =
           phrase.status >= 1 && phrase.status <= 4
             ? `ling-status-${phrase.status}`
-            : "ling-status-0";
+            : "";
+        const phraseGrayClass = isUnsavedPhrase
+          ? "bg-stone-200/70 text-stone-700 hover:bg-stone-300/75 rounded-[5px] border-b border-dashed border-stone-400/70 px-0.5"
+          : "";
         const innerTokens = s.tokens.slice(startIdx, endIdx + 1);
         nodes.push(
           <span
@@ -497,7 +501,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 startIdx
               );
             }}
-            className={`ling-word ${statusClass} ${isPhraseSelected ? "ling-selected" : ""}`}
+            className={`ling-word ${statusClass} ${phraseGrayClass} ${isPhraseSelected ? "ling-selected" : ""}`}
           >
             {innerTokens.map((innerTok, offset) => {
               const absIdx = startIdx + offset;
