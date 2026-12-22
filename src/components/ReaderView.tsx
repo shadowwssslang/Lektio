@@ -2021,46 +2021,68 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     async (status: VocabStatus) => {
       if (!selectedToken) return;
       const { token, sentenceText, isPhrase } = selectedToken;
-
-      if (status === -1) {
-        const saved = await upsertVocabItem(profile.id, {
-          language_code: lesson.language_code,
-          term: token.text,
-          normalized_term: token.normalized,
-          is_phrase: Boolean(isPhrase),
-          status: -1,
-          meaning: "",
-          phonetic: "",
-          context_sentence: sentenceText,
-        });
-        setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
-        setInlineAnchor(null);
-        setSelectedToken(null);
-        setActivePhraseSpan(null);
-        showToast(r.readerToastIgnored);
-        return;
-      }
-
-      writeSavedVocabNote(token.normalized, grammarNote);
-      const saved = await upsertVocabItem(profile.id, {
+      const prevItem = vocabMap[token.normalized];
+      const nextMeaning = status === -1 ? "" : meaningInput.trim();
+      const nextPhonetic = status === -1 ? "" : phoneticInput.trim();
+      const optimistic: VocabItem = {
+        ...(prevItem ?? {}),
+        user_id: profile.id,
         language_code: lesson.language_code,
         term: token.text,
         normalized_term: token.normalized,
         is_phrase: Boolean(isPhrase),
         status,
-        meaning: meaningInput.trim(),
-        phonetic: phoneticInput.trim(),
+        meaning: nextMeaning,
+        phonetic: nextPhonetic,
         context_sentence: sentenceText,
-      });
-      setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+        updated_at: new Date().toISOString(),
+      };
 
-      if (status === 5) {
+      // Instant optimistic UI update (0ms perceived latency; sync to DB in background)
+      setVocabMap((prev) => ({ ...prev, [token.normalized]: optimistic }));
+
+      if (status === -1) {
         setInlineAnchor(null);
+        setSelectedToken(null);
         setActivePhraseSpan(null);
-        showToast(r.readerToastKnown);
+        showToast(r.readerToastIgnored);
       } else {
-        showToast(`${t.saveWord} · ${status}`);
+        writeSavedVocabNote(token.normalized, grammarNote);
+        if (status === 5) {
+          setInlineAnchor(null);
+          setActivePhraseSpan(null);
+          showToast(r.readerToastKnown);
+        } else {
+          showToast(`${t.saveWord} · ${status}`);
+        }
       }
+
+      upsertVocabItem(profile.id, {
+        language_code: lesson.language_code,
+        term: token.text,
+        normalized_term: token.normalized,
+        is_phrase: Boolean(isPhrase),
+        status,
+        meaning: nextMeaning,
+        phonetic: nextPhonetic,
+        context_sentence: sentenceText,
+      })
+        .then((saved) => {
+          setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+        })
+        .catch(() => {
+          setVocabMap((prev) => {
+            const copy = { ...prev };
+            if (prevItem) copy[token.normalized] = prevItem;
+            else delete copy[token.normalized];
+            return copy;
+          });
+          showToast(
+            profile.ui_locale.startsWith("zh")
+              ? "词义同步失败，已回滚"
+              : "Failed to save word status, reverted"
+          );
+        });
     },
     [
       grammarNote,
@@ -2068,10 +2090,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       meaningInput,
       phoneticInput,
       profile.id,
+      profile.ui_locale,
       r.readerToastIgnored,
       r.readerToastKnown,
       selectedToken,
+      showToast,
       t.saveWord,
+      vocabMap,
       writeSavedVocabNote,
     ]
   );
