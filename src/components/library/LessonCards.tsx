@@ -783,7 +783,7 @@ export function MiniStoriesShelf({
             return (
               <div
                 key={group.key}
-                className="group text-left flex flex-col relative"
+                className="group text-center flex flex-col relative"
               >
                 <Link href={first.href} className="block">
                   <SeriesCoverStack
@@ -811,7 +811,7 @@ export function MiniStoriesShelf({
                   <p className={`text-[12px] h-[18px] leading-[18px] line-clamp-1 ${theme.mutedText}`}>
                     {first.author || activeLang.nativeName}
                   </p>
-                  <div className="h-[24px] flex items-center justify-between gap-1.5">
+                  <div className="relative h-[24px] flex items-center justify-center px-6">
                     <div className="flex items-center gap-1.5 min-w-0 truncate">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
                         {first.shortLevel}
@@ -820,13 +820,15 @@ export function MiniStoriesShelf({
                         {wordsLabel} {t.wordsUnit}
                       </span>
                     </div>
-                    <CardOverflowMenu
-                      detailHref={first.href}
-                      shareUrl={first.href}
-                      shareTitle={first.title}
-                      onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${first.slug}`)}
-                      isZh={isZhLocale}
-                    />
+                    <div className="absolute right-0 top-1/2 -translate-y-1/2">
+                      <CardOverflowMenu
+                        detailHref={first.href}
+                        shareUrl={first.href}
+                        shareTitle={first.title}
+                        onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${first.slug}`)}
+                        isZh={isZhLocale}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -841,7 +843,7 @@ export function MiniStoriesShelf({
           return (
             <div
               key={group.key}
-              className={`group text-left flex flex-col relative rounded-2xl transition ${
+              className={`group text-center flex flex-col relative rounded-2xl transition ${
                 isSelected ? `p-2 -m-2 ${theme.subCard}` : ""
               }`}
             >
@@ -850,7 +852,7 @@ export function MiniStoriesShelf({
                 onClick={() =>
                   setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
                 }
-                className="text-left flex flex-col cursor-pointer"
+                className="text-center flex flex-col cursor-pointer"
               >
                 <SeriesCoverStack
                   variant="shelf"
@@ -871,7 +873,7 @@ export function MiniStoriesShelf({
                   onClick={() =>
                     setSelectedSeriesKey((prev) => (prev === group.key ? null : group.key))
                   }
-                  className={`block w-full text-left font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
+                  className={`block w-full text-center font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
                 >
                   {group.seriesTitle}
                 </button>
@@ -879,7 +881,7 @@ export function MiniStoriesShelf({
                   {isZhLocale ? `${group.items.length} 册系列` : `${group.items.length} Books`}
                   {group.author ? ` · ${group.author}` : ""}
                 </p>
-                <div className="h-[24px] flex items-center justify-between gap-1.5">
+                <div className="relative h-[24px] flex items-center justify-center px-6">
                   <div className="flex items-center gap-1.5 min-w-0 truncate">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
                       {group.items[0]?.shortLevel || "Beg 1"}
@@ -888,13 +890,15 @@ export function MiniStoriesShelf({
                       {seriesWordsLabel} {t.wordsUnit}
                     </span>
                   </div>
-                  <CardOverflowMenu
-                    onOpenDetail={() => setSelectedSeriesKey(group.key)}
-                    shareUrl={group.items[0]?.href}
-                    shareTitle={group.seriesTitle}
-                    onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${group.items[0]?.slug || group.key}`)}
-                    isZh={isZhLocale}
-                  />
+                  <div className="absolute right-0 top-1/2 -translate-y-1/2">
+                    <CardOverflowMenu
+                      onOpenDetail={() => setSelectedSeriesKey(group.key)}
+                      shareUrl={group.items[0]?.href}
+                      shareTitle={group.seriesTitle}
+                      onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${group.items[0]?.slug || group.key}`)}
+                      isZh={isZhLocale}
+                    />
+                  </div>
                 </div>
               </div>
             </div>

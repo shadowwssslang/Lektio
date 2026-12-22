@@ -325,7 +325,6 @@ export const UI_THEMES: Record<UiThemeId, UiThemeSpec> = {
 
 export const UI_THEME_LIST: UiThemeSpec[] = [
   UI_THEMES.mint,
-  UI_THEMES.pop,
   UI_THEMES.coral,
   UI_THEMES.indigo,
   UI_THEMES.midnight,
@@ -335,6 +334,8 @@ export function readStoredUiTheme(): UiThemeId {
   if (typeof window === "undefined") return "mint";
   try {
     const raw = window.localStorage.getItem(UI_THEME_STORAGE_KEY);
+    // Teacher Zhou UI/UX alignment: unify inconsistent "pop" theme to default "mint"
+    if (raw === "pop") return "mint";
     if (raw && raw in UI_THEMES) {
       return raw as UiThemeId;
     }

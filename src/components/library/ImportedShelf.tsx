@@ -700,7 +700,7 @@ export function ImportedShelf({
                   <button
                     type="button"
                     onClick={() => setOpenSeriesKey(group.key)}
-                    className="text-left flex flex-col cursor-pointer"
+                    className="text-center flex flex-col cursor-pointer"
                   >
                     <SeriesCoverStack
                       variant="shelf"
@@ -715,11 +715,11 @@ export function ImportedShelf({
                       }))}
                     />
                   </button>
-                  <div className="mt-3 space-y-1">
+                  <div className="mt-3 space-y-1 text-center">
                     <button
                       type="button"
                       onClick={() => setOpenSeriesKey(group.key)}
-                      className={`block w-full text-left font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
+                      className={`block w-full text-center font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
                     >
                       {group.title}
                     </button>
@@ -728,7 +728,7 @@ export function ImportedShelf({
                         ? `${group.courses.length} 册系列 · ${group.totalChapters} ${t.chaptersUnit}`
                         : `${group.courses.length} Books · ${group.totalChapters} ${t.chaptersUnit}`}
                     </p>
-                    <div className="h-[24px] flex items-center justify-between gap-1.5">
+                    <div className="relative h-[24px] flex items-center justify-center px-6">
                       <div className="flex items-center gap-1.5 min-w-0 truncate">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
                           {group.shortLevel}
@@ -737,13 +737,15 @@ export function ImportedShelf({
                           {wordsLabel} {t.wordsUnit}
                         </span>
                       </div>
-                      <CardOverflowMenu
-                        onOpenDetail={() => setOpenSeriesKey(group.key)}
-                        shareUrl={`/courses/${first.slug}?lang=${activeLang.code}`}
-                        shareTitle={group.title}
-                        onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${first.slug}`)}
-                        isZh={isZhUi}
-                      />
+                      <div className="absolute right-0 top-1/2 -translate-y-1/2">
+                        <CardOverflowMenu
+                          onOpenDetail={() => setOpenSeriesKey(group.key)}
+                          shareUrl={`/courses/${first.slug}?lang=${activeLang.code}`}
+                          shareTitle={group.title}
+                          onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${first.slug}`)}
+                          isZh={isZhUi}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -769,7 +771,7 @@ export function ImportedShelf({
             return (
               <div
                 key={course.slug}
-                className="group flex flex-col text-left relative"
+                className="group flex flex-col text-center relative"
               >
                 <Link href={courseHref} className="block">
                   <SeriesCoverStack
@@ -800,7 +802,7 @@ export function ImportedShelf({
                         ? "我的导入"
                         : "My Imported"}
                   </p>
-                  <div className="h-[24px] flex items-center justify-between gap-1.5">
+                  <div className="relative h-[24px] flex items-center justify-center px-6">
                     <div className="flex items-center gap-1.5 min-w-0 truncate">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
                         {course.shortLevel || "Int 1"}
@@ -810,13 +812,15 @@ export function ImportedShelf({
                         {knownPct !== null ? ` · ${knownPct}%` : ""}
                       </span>
                     </div>
-                    <CardOverflowMenu
-                      detailHref={courseHref}
-                      shareUrl={courseHref}
-                      shareTitle={course.title}
-                      onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${course.slug}`)}
-                      isZh={isZhUi}
-                    />
+                    <div className="absolute right-0 top-1/2 -translate-y-1/2">
+                      <CardOverflowMenu
+                        detailHref={courseHref}
+                        shareUrl={courseHref}
+                        shareTitle={course.title}
+                        onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${course.slug}`)}
+                        isZh={isZhUi}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

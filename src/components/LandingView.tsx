@@ -857,13 +857,17 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
       {/* ================================================================= */}
       <section
         id="library"
-        className="scroll-mt-16 bg-[#FAFAF9] text-[#0C0A09] border-t border-stone-200/80 border-b py-24 lg:py-28 lg:min-h-[calc(100vh-4rem)] lg:flex lg:items-center"
+        className="scroll-mt-16 bg-[linear-gradient(180deg,_#F2FBF7_0%,_#FFFFFF_100%)] text-slate-900 border-t border-emerald-100 border-b border-emerald-100/80 py-24 lg:py-28 lg:min-h-[calc(100vh-4rem)] lg:flex lg:items-center"
       >
         <div className="max-w-7xl w-full mx-auto px-5 sm:px-8">
           <Reveal delay={0} className="grid lg:grid-cols-12 gap-6 items-end mb-12">
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-7 space-y-4">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100/80 border border-emerald-200/80 text-emerald-700 text-xs font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span>{isZh ? "分级书库 · 多模态资源" : "MULTIMEDIA LIBRARY"}</span>
+              </div>
               <h2
-                className="text-3xl sm:text-4xl lg:text-[42px] leading-[1.18] text-[#0C0A09] font-semibold"
+                className="text-3xl sm:text-4xl lg:text-[42px] leading-[1.18] text-slate-900 font-semibold"
                 style={{
                   fontFamily: isZh
                     ? "var(--font-noto-serif-sc), var(--font-noto-serif), \"Songti SC\", Georgia, serif"
@@ -1039,15 +1043,19 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
       {/* ================================================================= */}
       <section
         id="manifesto"
-        className="scroll-mt-16 bg-[#FAFAF9] text-[#0C0A09] py-24 lg:py-28 lg:min-h-[calc(100vh-4rem)] lg:flex lg:items-center"
+        className="scroll-mt-16 bg-[linear-gradient(180deg,_#FFFFFF_0%,_#F4FBF8_100%)] text-slate-900 border-b border-emerald-100/80 py-24 lg:py-28 lg:min-h-[calc(100vh-4rem)] lg:flex lg:items-center"
       >
         <div className="max-w-7xl w-full mx-auto px-5 sm:px-8">
           <div className="grid lg:grid-cols-12 gap-12 lg:gap-14 items-start">
             {/* LEFT 6 COLS: Origin Editorial Story */}
             <Reveal delay={0} className="lg:col-span-6 space-y-6">
-              <div>
+              <div className="space-y-4">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span>{isZh ? "设计初衷与常见问题" : "ORIGIN & FAQ"}</span>
+                </div>
                 <h2
-                  className="text-3xl sm:text-4xl lg:text-[40px] leading-[1.2] text-[#0C0A09] font-semibold"
+                  className="text-3xl sm:text-4xl lg:text-[40px] leading-[1.2] text-slate-900 font-semibold"
                   style={{
                     fontFamily: isZh
                       ? "var(--font-noto-serif-sc), var(--font-noto-serif), \"Songti SC\", Georgia, serif"
@@ -1146,13 +1154,17 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
       {/* ================================================================= */}
       <section
         id="closing"
-        className="scroll-mt-16 bg-[#0C0A09] text-[#FAFAF9] py-24 lg:py-28 lg:min-h-[calc(100vh-4rem)] flex flex-col justify-between gap-16"
+        className="scroll-mt-16 bg-[radial-gradient(ellipse_at_top,_#065F46_0%,_#0B2F26_50%,_#071A16_100%)] text-[#FAFAF9] py-24 lg:py-28 lg:min-h-[calc(100vh-4rem)] flex flex-col justify-between gap-16"
       >
         <div className="flex-1 flex items-center justify-center">
           <div className="max-w-3xl mx-auto px-5 sm:px-8 text-center">
             <Reveal delay={0}>
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 text-xs font-semibold mb-6">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                <span>{isZh ? "现在开始 · 每天 20 分钟" : "START TODAY · 20 MIN A DAY"}</span>
+              </div>
               <h2
-                className="text-3xl sm:text-5xl lg:text-[52px] leading-[1.18] font-bold text-[#FAFAF9]"
+                className="text-3xl sm:text-5xl lg:text-[52px] leading-[1.18] font-bold text-white"
                 style={{
                   fontFamily: isZh
                     ? "var(--font-noto-serif-sc), var(--font-noto-serif), \"Songti SC\", Georgia, serif"
@@ -1163,7 +1175,7 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               </h2>
             </Reveal>
             <Reveal delay={130}>
-              <p className="mt-6 text-base sm:text-lg text-stone-300 leading-relaxed max-w-xl mx-auto">
+              <p className="mt-6 text-base sm:text-lg text-emerald-100/80 leading-relaxed max-w-xl mx-auto">
                 {t.closingSub}
               </p>
             </Reveal>
@@ -1172,7 +1184,7 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                 <button
                   type="button"
                   onClick={() => onOpenAuth("signup", uiLocale)}
-                  className="inline-flex items-center justify-center gap-2 bg-[#FAFAF9] text-[#0C0A09] hover:bg-stone-200 transition-colors px-8 py-4 rounded-[3px] text-[15px] font-semibold cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 bg-emerald-500 text-white hover:bg-emerald-400 transition-colors px-8 py-4 rounded-full text-[15px] font-semibold shadow-[0_12px_32px_rgba(16,185,129,0.35)] cursor-pointer"
                 >
                   {t.heroCtaPrimary}
                   <ArrowRight className="w-4 h-4" />
@@ -1180,7 +1192,7 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                 <button
                   type="button"
                   onClick={() => setRequestOpen(true)}
-                  className="inline-flex items-center justify-center gap-2 bg-transparent border border-stone-600 text-[#FAFAF9] hover:border-[#FAFAF9] transition-colors px-7 py-4 rounded-[3px] text-[15px] font-medium cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 bg-white/5 border border-emerald-300/35 text-emerald-50 hover:bg-white/10 hover:border-emerald-200/60 transition-colors px-7 py-4 rounded-full text-[15px] font-medium cursor-pointer"
                 >
                   {accessCopy.entryApply}
                 </button>
@@ -1189,7 +1201,7 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                 <button
                   type="button"
                   onClick={() => onOpenAuth("signin", uiLocale)}
-                  className="text-sm text-stone-400 hover:text-[#FAFAF9] underline underline-offset-4 decoration-stone-700 hover:decoration-stone-400 transition-colors cursor-pointer"
+                  className="text-sm text-emerald-200/80 hover:text-white underline underline-offset-4 decoration-emerald-400/40 hover:decoration-emerald-200 transition-colors cursor-pointer"
                 >
                   {t.heroCtaSecondary}
                 </button>
@@ -1198,7 +1210,7 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
           </div>
         </div>
 
-        <footer className="max-w-7xl w-full mx-auto px-5 sm:px-8 pt-8 border-t border-stone-800/90 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-stone-400">
+        <footer className="max-w-7xl w-full mx-auto px-5 sm:px-8 pt-8 border-t border-emerald-800/70 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-emerald-200/70">
           <div className="flex items-center gap-3">
             <span
               className="text-xl font-bold text-[#FAFAF9]"
