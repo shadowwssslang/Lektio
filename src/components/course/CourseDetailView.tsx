@@ -37,6 +37,7 @@ import {
   loadCourseLessonsFromCloud,
   openOrCreateCourseChapter,
   saveUserCourse,
+  stripSourceUrlQuery,
 } from "@/lib/storage";
 import { countWords, tokenizeText } from "@/lib/tokenizer";
 import { CourseChapter, CourseRecord, Lesson, UserProfile, VocabItem } from "@/lib/types";
@@ -181,9 +182,10 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
             const bySource = new Map<string, Lesson>();
             for (const row of cloudRows) {
               if (!row.source_url) continue;
-              const prev = bySource.get(row.source_url);
+              const baseKey = stripSourceUrlQuery(row.source_url);
+              const prev = bySource.get(baseKey);
               if (!prev || (row.word_count || 0) > (prev.word_count || 0)) {
-                bySource.set(row.source_url, row);
+                bySource.set(baseKey, row);
               }
             }
             const hydratedChapters = saved.chapters.map((ch) => {
@@ -260,7 +262,9 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
     if (!course) return set;
     for (const ch of chapters) {
       const expectedSource = buildCourseSourceUrl(course.slug, ch.num);
-      const exists = existingLessons.some((l) => l.source_url === expectedSource);
+      const exists = existingLessons.some(
+        (l) => stripSourceUrlQuery(l.source_url) === expectedSource
+      );
       if (exists) set.add(ch.num);
     }
     return set;
@@ -365,9 +369,13 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
     if (!course || openingNum !== null) return;
     setCourseError("");
     const expectedSource = buildCourseSourceUrl(course.slug, ch.num);
-    const localHit = existingLessons.find(
-      (l) => l.source_url === expectedSource && (l.word_count > 0 || (l.content && l.content.trim()))
-    );
+    const localHit = existingLessons
+      .filter(
+        (l) =>
+          stripSourceUrlQuery(l.source_url) === expectedSource &&
+          (l.word_count > 0 || (l.content && l.content.trim()))
+      )
+      .sort((a, b) => (b.word_count || 0) - (a.word_count || 0))[0];
     if (localHit) {
       router.push(`/lessons/${localHit.id}`);
       return;

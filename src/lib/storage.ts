@@ -15,6 +15,12 @@ const DEMO_LESSONS_KEY = "lingflow_demo_lessons_v1";
 const DEMO_VOCAB_KEY = "lingflow_demo_vocab_v1";
 const DEMO_COURSES_KEY = "lingflow_demo_courses_v1";
 
+export function stripSourceUrlQuery(sourceUrl?: string | null): string {
+  if (!sourceUrl) return "";
+  const qIdx = sourceUrl.indexOf("?");
+  return qIdx >= 0 ? sourceUrl.slice(0, qIdx) : sourceUrl;
+}
+
 export function buildCourseSourceUrl(
   courseSlug: string,
   chapterNum: string,
@@ -767,7 +773,8 @@ export async function openOrCreateCourseChapter(params: {
 
   const sourceUrl = buildCourseSourceUrl(params.course.slug, chapter.num);
 
-  // Fast single-row lookup when Supabase is configured (avoids downloading 30-60MB full library)
+  // Fast single-row lookup when Supabase is configured (avoids downloading 30-60MB full library).
+  // Match ignoring query params (e.g. ?cover=...) and pick the row with the largest word_count.
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
     const { data } = await supabase
@@ -775,15 +782,21 @@ export async function openOrCreateCourseChapter(params: {
       .select("*")
       .eq("user_id", params.userId)
       .eq("language_code", params.course.language_code)
-      .eq("source_url", sourceUrl)
+      .like("source_url", `${sourceUrl}%`)
       .order("word_count", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (data) return data as Lesson;
+      .limit(10);
+    if (Array.isArray(data)) {
+      const exact = (data as Lesson[]).find(
+        (row) => stripSourceUrlQuery(row.source_url) === sourceUrl
+      );
+      if (exact) return exact;
+    }
   } else {
     const existingLessons = await listLessons(params.userId, params.course.language_code);
-    const found = existingLessons.find((l) => l.source_url === sourceUrl);
-    if (found) return found;
+    const matches = existingLessons
+      .filter((l) => stripSourceUrlQuery(l.source_url) === sourceUrl)
+      .sort((a, b) => (b.word_count || 0) - (a.word_count || 0));
+    if (matches[0]) return matches[0];
   }
 
   if (!chapter.content || !chapter.content.trim()) {

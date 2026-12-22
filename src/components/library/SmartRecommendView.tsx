@@ -26,7 +26,7 @@ import {
   getPreloadedTopicsForLang,
   usePreloadedCatalogVersion,
 } from "@/lib/preloadedCatalog";
-import { buildCourseSourceUrl, createLesson, listLessons } from "@/lib/storage";
+import { buildCourseSourceUrl, createLesson, listLessons, stripSourceUrlQuery } from "@/lib/storage";
 import { tokenizeText } from "@/lib/tokenizer";
 import { useUiTheme } from "@/lib/uiTheme";
 import { CourseRecord, Lesson, UILocale, VocabItem } from "@/lib/types";
@@ -333,8 +333,9 @@ export function SmartRecommendView({
       router.push(`/lessons/${item.existingLessonId}`);
       return;
     }
+    const targetBase = stripSourceUrlQuery(item.sourceUrl);
     const existing = (await listLessons(userId, activeLang.code)).find(
-      (l) => (item.sourceUrl && l.source_url === item.sourceUrl) || l.title === item.title
+      (l) => (targetBase && stripSourceUrlQuery(l.source_url) === targetBase) || l.title === item.title
     );
     if (existing) {
       router.push(`/lessons/${existing.id}`);
