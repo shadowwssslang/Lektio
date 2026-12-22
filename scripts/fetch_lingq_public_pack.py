@@ -19,7 +19,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ENV_PATH = Path(r"C:\Users\Lenovo\Documents\AI_协同共享\LingQ_英语词库\.env")
-OUT_DIR = Path(r"C:\Users\Lenovo\Documents\AI_协同共享\LingQ_英语词库\lektio_lingq_public_packs")
+OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "curated-courses"
 SSL_CTX = ssl.create_default_context()
 
 
@@ -47,10 +47,19 @@ def api_get(url: str, timeout: int = 20) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def tokens_to_text(tokenized_text) -> str:
-    """Reconstruct clean, natural UTF-8 paragraphs from LingQ v3 tokenizedText."""
+NO_SPACE_LANGS = {"zh", "ja", "th", "yue"}
+
+
+def tokens_to_text(tokenized_text, lang: str = "en") -> str:
+    """Reconstruct clean, natural UTF-8 paragraphs from LingQ v3 tokenizedText.
+
+    Prefer `sent['text']` first because LingQ's `tokens` list strips spaces and
+    punctuation in many lessons; fall back to joining tokens with spaces for
+    space-delimited languages only when `sent['text']` is missing.
+    """
     if not isinstance(tokenized_text, list):
         return ""
+    joiner = "" if lang in NO_SPACE_LANGS else " "
     paragraphs = []
     for para in tokenized_text:
         if not isinstance(para, list):
@@ -58,6 +67,10 @@ def tokens_to_text(tokenized_text) -> str:
         sent_texts = []
         for sent in para:
             if not isinstance(sent, dict):
+                continue
+            st = (sent.get("text") or "").strip()
+            if st:
+                sent_texts.append(re.sub(r"[ \t]+", " ", st))
                 continue
             tokens = sent.get("tokens")
             if isinstance(tokens, list) and tokens:
@@ -68,23 +81,36 @@ def tokens_to_text(tokenized_text) -> str:
                     t = tok.get("text")
                     if t is None:
                         continue
-                    parts.append(str(t))
-                raw_s = "".join(parts)
-                # Normalize weird double spaces while preserving punctuation
+                    t_str = str(t).strip()
+                    if t_str:
+                        parts.append(t_str)
+                raw_s = joiner.join(parts)
                 raw_s = re.sub(r"[ \t]+", " ", raw_s).strip()
                 if raw_s:
                     sent_texts.append(raw_s)
-            else:
-                st = (sent.get("text") or "").strip()
-                if st:
-                    sent_texts.append(st)
-        p_txt = " ".join(sent_texts).strip()
+        p_txt = ("" if lang in NO_SPACE_LANGS else " ").join(sent_texts).strip()
         p_txt = re.sub(r"\s+([,.!?;:\)\]”’])", r"\1", p_txt)
         p_txt = re.sub(r"([\(\[“‘])\s+", r"\1", p_txt)
+        if lang in {"zh", "ja", "yue"}:
+            cjk = r"\u4e00-\u9fff\u3000-\u303f\uff00-\uffef\u201c\u201d\u2018\u2019"
+            p_txt = re.sub(rf"(?<=[{cjk}])[ \t]+(?=[{cjk}])", "", p_txt)
+            p_txt = re.sub(rf"[ \t]+(?=[{cjk}])", "", p_txt)
+            p_txt = re.sub(rf"(?<=[{cjk}])[ \t]+", "", p_txt)
         p_txt = p_txt.replace("\ufffd", "")
         if p_txt:
             paragraphs.append(p_txt)
     return "\n\n".join(paragraphs).strip()
+
+
+def extract_lesson_text(les: dict, lang: str = "en") -> str:
+    """Extract readable lesson text with original spaces & punctuation."""
+    txt = tokens_to_text(les.get("tokenizedText"), lang=lang)
+    if txt and len(txt) >= 120:
+        return txt
+    plain = (les.get("text") or "").strip()
+    if plain:
+        return re.sub(r"[ \t]+", " ", plain.replace("\ufffd", ""))
+    return txt
 
 
 def normalize_level(lvl: str | None) -> tuple[str, str]:
@@ -158,7 +184,7 @@ def fetch_collection(lang: str, cid: int, fallback_title: str, author: str, fall
                 continue
             try:
                 les = api_get(f"https://www.lingq.com/api/v3/{lang}/lessons/{lid}/")
-                txt = tokens_to_text(les.get("tokenizedText"))
+                txt = extract_lesson_text(les, lang=lang)
                 if len(txt) < 120:
                     continue
                 cl, csl = normalize_level(les.get("level") or lvl_name)

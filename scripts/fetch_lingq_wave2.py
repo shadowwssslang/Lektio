@@ -10,13 +10,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-sys.path.insert(0, r"C:\Users\Lenovo\.gemini\antigravity\scratch\lingflow\scripts")
+SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIR))
 import fetch_lingq_public_pack as base
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-OUT_FILE = Path(r"C:\Users\Lenovo\.gemini\antigravity\scratch\lingflow\data\curated-courses\11_en_lingq_wave2_curated.json")
+OUT_FILE = SCRIPT_DIR.parent / "data" / "curated-courses" / "11_en_lingq_wave2_curated.json"
 
 WAVE2_EN = [
     (2377874, "LingQ Mini Stories — American English", "LingQ Official", "Beginner 2", 15, ["lingq", "official", "story", "audio"]),

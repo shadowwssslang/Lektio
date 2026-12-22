@@ -14,13 +14,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-sys.path.insert(0, r"C:\Users\Lenovo\.gemini\antigravity\scratch\lingflow\scripts")
+SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIR))
 import fetch_lingq_public_pack as base
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-OUT_DIR = Path(r"C:\Users\Lenovo\.gemini\antigravity\scratch\lingflow\data\curated-courses")
+OUT_DIR = SCRIPT_DIR.parent / "data" / "curated-courses"
 
 BATCH_EN = [
     (231316, "LingQ Academy — Tech Startup Course", "LingQ Official", "Intermediate 2", 15, ["lingq", "official", "startup", "business"]),
