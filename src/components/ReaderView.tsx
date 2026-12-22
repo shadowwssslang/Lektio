@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Loader2,
   MoreVertical,
+  Sparkles,
   Volume2,
   X,
 } from "lucide-react";
@@ -985,6 +986,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [settingsInitialTab, setSettingsInitialTab] = useState<"general" | "ai">("general");
   const preprocessAbortRef = useRef<AbortController | null>(null);
   const autoPreprocessTriggeredRef = useRef(false);
+  const [preprocessUi, setPreprocessUi] = useState<{
+    running: boolean;
+    done: number;
+    total: number;
+  }>({ running: false, done: 0, total: 0 });
   const [vocabLoaded, setVocabLoaded] = useState(false);
   const [toast, setToast] = useState("");
 
@@ -1159,6 +1165,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const stopLessonV2Preprocess = useCallback(() => {
     preprocessAbortRef.current?.abort();
     preprocessAbortRef.current = null;
+    setPreprocessUi((prev) => ({ ...prev, running: false }));
   }, []);
 
   const startLessonV2Preprocess = useCallback(async () => {
@@ -1202,6 +1209,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
     const ctrl = new AbortController();
     preprocessAbortRef.current = ctrl;
+    setPreprocessUi({ running: true, done: 0, total: snapshot.length });
 
     const targetLookupLocale =
       lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
@@ -1273,6 +1281,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         }
 
         done++;
+        setPreprocessUi({ running: true, done, total: snapshot.length });
 
         // Gentle throttle (750ms) to avoid upstream 429 rate-limits
         if (done < snapshot.length && !ctrl.signal.aborted) {
@@ -1287,6 +1296,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (preprocessAbortRef.current === ctrl) {
         preprocessAbortRef.current = null;
       }
+      setPreprocessUi((prev) => ({ ...prev, running: false }));
     }
   }, [
     pendingPreprocessQueue,
@@ -2708,6 +2718,47 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               <span>{rubyLang === "zh" ? "拼" : "仮名"}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (preprocessUi.running) {
+                stopLessonV2Preprocess();
+              } else {
+                void startLessonV2Preprocess();
+              }
+            }}
+            className={`h-8 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+              preprocessUi.running
+                ? "bg-[var(--reader-accent-soft)] text-[var(--reader-accent)]"
+                : "text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)]"
+            }`}
+            title={
+              preprocessUi.running
+                ? `${r.panelStop} (${preprocessUi.done}/${preprocessUi.total})`
+                : pendingPreprocessQueue.length > 0
+                ? `${r.panelAutoFillAi} (${pendingPreprocessQueue.length})`
+                : r.panelRefillAll
+            }
+          >
+            {preprocessUi.running ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span className="tabular-nums">
+                  {preprocessUi.done}/{preprocessUi.total}
+                </span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {pendingPreprocessQueue.length > 0
+                    ? `${r.panelAutoFillAi}${pendingPreprocessQueue.length > 0 ? ` (${pendingPreprocessQueue.length})` : ""}`
+                    : r.panelRefillAll}
+                </span>
+              </>
+            )}
+          </button>
 
           <button
             type="button"
