@@ -271,36 +271,28 @@ export function TopHeaderBar({
           </button>
         )}
 
-        {/* Coins & Streak Capsule (click opens detailed stats) */}
-        <button
-          type="button"
-          onClick={onOpenStats}
-          className={`h-9 px-2 sm:px-3 rounded-full flex items-center gap-1 sm:gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.coinPill}`}
-          title={
-            isZhUi
-              ? `硬币余额 ${activity.totalCoins.toLocaleString()} · 连续活跃 ${activity.streakDays} 天`
-              : `${activity.totalCoins.toLocaleString()} coins · ${activity.streakDays}-day streak`
-          }
-        >
-          <Coins className="w-3.5 h-3.5 shrink-0" />
-          <span>{activity.totalCoins.toLocaleString()}</span>
-          <span className="opacity-40 hidden sm:inline">·</span>
-          <Zap className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
-          <span className="hidden sm:inline">{activity.streakDays}d</span>
-        </button>
-
-        {/* Capsule 1: Today Activity Pill */}
+        {/* Unified Coins · Streak · Daily Goal Capsule */}
         <div className="relative shrink-0" ref={goalMenuRef}>
           <button
             type="button"
             onClick={() => setGoalMenuOpen((v) => !v)}
-            className={`h-9 px-2 sm:px-3 rounded-full flex items-center gap-1 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.accentPill}`}
-            title={isZhUi ? "查看今日目标与阅读统计" : "View daily goal & reading statistics"}
+            className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.coinPill}`}
+            title={
+              isZhUi
+                ? `硬币 ${activity.totalCoins.toLocaleString()} · 连续 ${activity.streakDays} 天 · 今日 ${activity.todayCoins}/${activity.dailyGoal}`
+                : `${activity.totalCoins.toLocaleString()} coins · ${activity.streakDays}-day streak · Today ${activity.todayCoins}/${activity.dailyGoal}`
+            }
           >
+            <Coins className="w-3.5 h-3.5 shrink-0" />
+            <span>{activity.totalCoins.toLocaleString()}</span>
+            <span className="opacity-35 hidden sm:inline">·</span>
+            <Zap className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
+            <span className="hidden sm:inline">{activity.streakDays}d</span>
+            <span className="opacity-35">·</span>
             <span>
               {activity.todayCoins}/{activity.dailyGoal}
             </span>
-            <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+            <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" />
           </button>
 
           {(() => {

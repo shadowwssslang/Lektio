@@ -34,7 +34,7 @@ export function computeQuickUnknownStats(
   minChars = 12
 ): QuickUnknownStats | null {
   if (!text || text.trim().length < minChars) return null;
-  const sample = safeSampleText(text.trim(), 1800);
+  const sample = safeSampleText(text.trim(), 3200);
   const blocks = tokenizeText(sample, bcp47);
 
   let newTokens = 0;
@@ -82,7 +82,7 @@ export function computeQuickUnknownStats(
 
 /**
  * Compute representative unknown/learning word stats across a multi-chapter course
- * by sampling up to the first 3 chapters (600 chars each, total <= 1,800 chars).
+ * by skipping short front-matter chapters and sampling up to 3 substantial chapters (1,000 chars each).
  */
 export function computeCourseQuickStats(
   chapters: CourseChapter[] | undefined,
@@ -90,10 +90,19 @@ export function computeCourseQuickStats(
   bcp47: string
 ): QuickUnknownStats | null {
   if (!chapters || chapters.length === 0) return null;
+  const substantial = chapters.filter((ch) => (ch.content || "").trim().length >= 300);
+  const source = substantial.length > 0 ? substantial : chapters;
+  const picks: CourseChapter[] = [];
+  if (source.length <= 3) {
+    picks.push(...source);
+  } else {
+    const mid = Math.floor(source.length / 2);
+    picks.push(source[0], source[mid], source[Math.min(source.length - 1, mid + 1)]);
+  }
   const sampleParts: string[] = [];
-  for (const ch of chapters.slice(0, 3)) {
+  for (const ch of picks) {
     if (ch.content && ch.content.trim().length > 0) {
-      sampleParts.push(safeSampleText(ch.content.trim(), 650));
+      sampleParts.push(safeSampleText(ch.content.trim(), 1000));
     }
   }
   if (sampleParts.length === 0) return null;
