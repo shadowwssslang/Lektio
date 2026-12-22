@@ -242,7 +242,7 @@ export function TopHeaderBar({
         )}
       </div>
 
-      <div className="w-full sm:w-auto flex items-center gap-1 sm:gap-2 flex-wrap justify-between sm:justify-end min-w-0">
+      <div className="w-full sm:w-auto flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto sm:overflow-visible justify-between sm:justify-end min-w-0 py-0.5 sm:py-0">
         {/* 5-Theme Palette Switcher */}
         <ThemeSwitcherPill isZh={isZhUi} />
 
@@ -251,7 +251,7 @@ export function TopHeaderBar({
           <button
             type="button"
             onClick={onOpenCircle}
-            className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.secondaryBtn}`}
+            className={`h-10 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.secondaryBtn}`}
             title={
               isZhUi
                 ? "打开私密好友书社（管理书单、邀请码、上传 EPUB）"
@@ -274,7 +274,7 @@ export function TopHeaderBar({
         <button
           type="button"
           onClick={onOpenStats}
-          className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.coinPill}`}
+          className={`h-10 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.coinPill}`}
           title={
             isZhUi
               ? `硬币余额 ${activity.totalCoins.toLocaleString()} · 连续活跃 ${activity.streakDays} 天`
@@ -289,11 +289,11 @@ export function TopHeaderBar({
         </button>
 
         {/* Capsule 1: Today Activity Pill */}
-        <div className="relative" ref={goalMenuRef}>
+        <div className="relative shrink-0" ref={goalMenuRef}>
           <button
             type="button"
             onClick={() => setGoalMenuOpen((v) => !v)}
-            className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.accentPill}`}
+            className={`h-10 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.accentPill}`}
             title={isZhUi ? "查看阅读记录与统计" : "View reading record & statistics"}
           >
             <span>+{Math.floor(activity.todayCoins / 5)}</span>
@@ -318,14 +318,14 @@ export function TopHeaderBar({
         </div>
 
         {/* Capsule 2: Flag + Known Words Count + Language Switcher */}
-        <div className="relative" ref={langMenuRef}>
+        <div className="relative shrink-0" ref={langMenuRef}>
           <button
             type="button"
             onClick={() => {
               setLangMenuOpen((v) => !v);
               setAddingLang(false);
             }}
-            className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.secondaryBtn}`}
+            className={`h-10 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.secondaryBtn}`}
           >
             <CountryFlag langCode={activeLang.code} size={18} />
             <span>{knownCount.toLocaleString()}</span>
@@ -339,7 +339,7 @@ export function TopHeaderBar({
             <div className={`absolute end-0 mt-2 w-72 rounded-2xl p-2 z-50 ${theme.popover}`}>
               {!addingLang ? (
                 <>
-                  <div className={`px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>
+                  <div className={`px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider ${theme.mutedText}`}>
                     {t.myLanguages}
                   </div>
                   <div className="max-h-60 overflow-y-auto space-y-0.5 ling-scroll">

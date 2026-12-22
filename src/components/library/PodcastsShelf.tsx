@@ -207,7 +207,7 @@ export function PodcastsShelf({
           {s.podcastEmptyLevel}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-x-5 gap-y-6 pt-1">
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 gap-x-3.5 sm:gap-x-4 gap-y-5 pt-1">
           {shownCoursePodcasts.map((pc) => {
             const totalWords = pc.chapters.reduce(
               (acc, ch) =>
@@ -225,9 +225,19 @@ export function PodcastsShelf({
             return (
               <div
                 key={`pod-course-${pc.slug}`}
-                className="group text-left flex flex-col relative"
+                className="group text-center flex flex-col items-center relative"
               >
-                <Link href={courseHref} className="block">
+                <div className="absolute top-1.5 right-1.5 z-20 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition">
+                  <CardOverflowMenu
+                    detailHref={courseHref}
+                    shareUrl={courseHref}
+                    shareTitle={pc.title}
+                    onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${pc.slug}`)}
+                    isZh={isZhLocale}
+                    tone="overlay"
+                  />
+                </div>
+                <Link href={courseHref} className="block w-full">
                   <div
                     className={`relative aspect-square w-full rounded-xl overflow-hidden shadow-[0_6px_16px_rgba(15,23,42,0.08)] group-hover:shadow-[0_12px_24px_rgba(15,23,42,0.14)] group-hover:-translate-y-0.5 transition duration-300 ${
                       theme.id === "pop" ? "border-[1.5px] border-[#18181B]" : ""
@@ -244,32 +254,23 @@ export function PodcastsShelf({
                     />
                   </div>
                 </Link>
-                <div className="mt-3 space-y-1">
+                <div className="mt-2.5 space-y-1 w-full">
                   <Link
                     href={courseHref}
-                    className={`block font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}
+                    className={`block font-bold text-[13px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1`}
                   >
                     {pc.title}
                   </Link>
                   <p className={`text-[12px] h-[18px] leading-[18px] ${theme.mutedText} truncate tabular-nums`}>
                     {pc.author || activeLang.nativeName}
                   </p>
-                  <div className="h-[24px] flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0 truncate">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                        {pc.shortLevel || "Int 1"}
-                      </span>
-                      <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
-                        {wordsLabel} {t.wordsUnit}
-                      </span>
-                    </div>
-                    <CardOverflowMenu
-                      detailHref={courseHref}
-                      shareUrl={courseHref}
-                      shareTitle={pc.title}
-                      onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${pc.slug}`)}
-                      isZh={isZhLocale}
-                    />
+                  <div className="h-[24px] flex items-center justify-center gap-1.5">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                      {pc.shortLevel || "Int 1"}
+                    </span>
+                    <span className={`hidden sm:inline text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                      {wordsLabel} {t.wordsUnit}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -285,13 +286,23 @@ export function PodcastsShelf({
             return (
               <div
                 key={ep.id}
-                className="group text-left flex flex-col relative"
+                className="group text-center flex flex-col items-center relative"
               >
+                <div className="absolute top-1.5 right-1.5 z-20 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition">
+                  <CardOverflowMenu
+                    onOpenDetail={() => handleOpenEpisode(ep)}
+                    shareUrl={ep.episodeUrl}
+                    shareTitle={ep.title}
+                    onRemoveFromContinue={() => onRemoveFromContinue?.(`podcast:${ep.id}`)}
+                    isZh={isZhLocale}
+                    tone="overlay"
+                  />
+                </div>
                 <button
                   type="button"
                   disabled={openingId !== null}
                   onClick={() => handleOpenEpisode(ep)}
-                  className="text-left block cursor-pointer disabled:opacity-60"
+                  className="w-full block cursor-pointer disabled:opacity-60"
                 >
                   <div
                     className={`relative aspect-square w-full ${cover.bg} rounded-xl overflow-hidden shadow-[0_6px_16px_rgba(15,23,42,0.08)] group-hover:shadow-[0_12px_24px_rgba(15,23,42,0.14)] group-hover:-translate-y-0.5 transition duration-300 ${
@@ -318,12 +329,12 @@ export function PodcastsShelf({
                   </div>
                 </button>
 
-                <div className="mt-3 space-y-1">
+                <div className="mt-2.5 space-y-1 w-full">
                   <button
                     type="button"
                     disabled={openingId !== null}
                     onClick={() => handleOpenEpisode(ep)}
-                    className={`block w-full text-left font-bold text-[14px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
+                    className={`block w-full text-center font-bold text-[13px] h-[20px] leading-[20px] ${theme.headingText} ${theme.hoverAccentText} transition line-clamp-1 cursor-pointer`}
                   >
                     {ep.title}
                   </button>
@@ -331,22 +342,13 @@ export function PodcastsShelf({
                     {ep.showName}
                     {ep.duration ? ` · ${ep.duration}` : ""}
                   </p>
-                  <div className="h-[24px] flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0 truncate">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                        {ep.shortLevel || "Int 1"}
-                      </span>
-                      <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
-                        {summaryWords} {t.wordsUnit}
-                      </span>
-                    </div>
-                    <CardOverflowMenu
-                      onOpenDetail={() => handleOpenEpisode(ep)}
-                      shareUrl={ep.episodeUrl}
-                      shareTitle={ep.title}
-                      onRemoveFromContinue={() => onRemoveFromContinue?.(`podcast:${ep.id}`)}
-                      isZh={isZhLocale}
-                    />
+                  <div className="h-[24px] flex items-center justify-center gap-1.5">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
+                      {ep.shortLevel || "Int 1"}
+                    </span>
+                    <span className={`hidden sm:inline text-[11px] truncate tabular-nums ${theme.mutedText}`}>
+                      {summaryWords} {t.wordsUnit}
+                    </span>
                   </div>
                 </div>
               </div>
