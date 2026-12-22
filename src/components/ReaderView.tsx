@@ -6,14 +6,17 @@ import { useRouter } from "next/navigation";
 import {
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Loader2,
   MoreVertical,
   Sparkles,
+  Target,
   Volume2,
   X,
 } from "lucide-react";
+import { CountryFlag } from "@/components/CountryFlag";
 import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
 import {
   ALLOWED_PLAYBACK_RATES,
@@ -22,6 +25,7 @@ import {
 } from "@/components/reader/BottomAudioBar";
 import { ChapterCapsule } from "@/components/reader/ChapterCapsule";
 import { InlineWordPopup } from "@/components/reader/InlineWordPopup";
+import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
 import { ReaderMoreMenu, TextLayoutMode } from "@/components/reader/ReaderMoreMenu";
 import {
   DEFAULT_READER_APPEARANCE,
@@ -656,6 +660,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     return nodes;
   }
   const [aaOpen, setAaOpen] = useState(false);
+  const [goalMenuOpen, setGoalMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [inlineAnchor, setInlineAnchor] = useState<{ x: number; y: number; bottom?: number } | null>(null);
   const [selectionPill, setSelectionPill] = useState<{
@@ -2995,6 +3000,63 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               onAddPlaylistToast={handleAddToPlaylist}
               onClose={() => setMoreMenuOpen(false)}
             />
+          </div>
+
+          <div className="hidden sm:flex items-center gap-1.5 pl-1.5 ml-1 border-l border-[var(--reader-border)] shrink-0">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setGoalMenuOpen((v) => !v);
+                  setAaOpen(false);
+                  setMoreMenuOpen(false);
+                }}
+                className="h-8 px-2.5 rounded-full bg-[var(--reader-surface-2)]/80 hover:bg-[var(--reader-surface-2)] text-[var(--reader-ink)] text-xs font-bold tabular-nums inline-flex items-center gap-1 transition cursor-pointer"
+                title={isZhUI ? "今日目标与阅读统计" : "Daily goal & reading statistics"}
+              >
+                <Target className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                <span>
+                  {activity.todayCoins}/{activity.dailyGoal}
+                </span>
+                <ChevronDown className="w-3 h-3 opacity-60" />
+              </button>
+
+              <ProgressStatsPopover
+                open={goalMenuOpen}
+                langCode={lesson.language_code}
+                knownCount={totalKnownAll}
+                lingqsCreated={0}
+                wordsRead={0}
+                newWordsPassed={0}
+                activity={activity}
+                onChangeDailyGoal={(coins) => {
+                  setActivity(setDailyGoal(profile.id, lesson.language_code, coins));
+                }}
+                onViewAllStats={() => {
+                  setGoalMenuOpen(false);
+                  setOverlayModal("stats");
+                }}
+                onClose={() => setGoalMenuOpen(false)}
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setGoalMenuOpen(false);
+                setAaOpen(false);
+                setMoreMenuOpen(false);
+                setOverlayModal("stats");
+              }}
+              className="h-8 px-2.5 rounded-full bg-[var(--reader-surface-2)]/80 hover:bg-[var(--reader-surface-2)] text-[var(--reader-ink)] text-xs font-bold tabular-nums inline-flex items-center gap-1.5 transition cursor-pointer"
+              title={isZhUI ? "查看已知词数与统计" : "View known words & stats"}
+            >
+              <CountryFlag langCode={lesson.language_code} size={16} />
+              <span>{totalKnownAll.toLocaleString()}</span>
+              <ChevronDown className="w-3 h-3 opacity-60" />
+            </button>
           </div>
         </div>
 
