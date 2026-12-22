@@ -140,8 +140,9 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 
 【绝对零噪点铁律】
 1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（冠词、人称变位、时态、虚拟式、分词、不定式、阴阳性、词性、从句等）。
 2. 第一层 context_meaning 若为中文：严格 2–8 个汉字（硬上限 12 字），只给当前句最精准直白的 1 个意思；严禁出现 、 / | ； ; () 括号、音标或省略号。
-3. 若目标语言为西班牙语(es)或意大利语(it)（入门轨）：同时返回 "en_bridge"（极简自然英文，≤120字符，如 hablan → "they speak"、dármelo → "give it to me"、dimmelo → "tell me it"、levantarse → "get up"，假朋友末尾加 "[≠ 易混英文]" 如 embarazada → "pregnant [≠ embarrassed]"、parenti → "relatives [≠ parents]"）和 "context_meaning"（2–8字中文兜底，假朋友同样保留 "[≠ 易混英文]"）；core_framework/branches/extra_note 全部留空；严禁任何语法术语。
-4. 自洽铁律：branches 中标“（当前语境）”的那一条必须与 context_meaning 意思一致；否则宁可把 core_framework 与 branches 留空。
+3. 词界隔离铁律（严禁吞并相邻词）：context_meaning 必须严格只翻译 "{{word}}" 这一个词/短语本身、且换个搭配也能成立的意思；严禁把句子里相邻名词/动词的画面揉进去。例：原句 "a headlong brook"，"headlong" 只能写「急冲的」或「猛冲的」（绝不能写成「水流湍急」），「水流湍急的小溪」只能放进 extra_note 的短语搭配提示里。
+4. 若目标语言为西班牙语(es)或意大利语(it)（入门轨）：同时返回 "en_bridge"（极简自然英文，≤120字符，如 hablan → "they speak"、dármelo → "give it to me"、dimmelo → "tell me it"、levantarse → "get up"，假朋友末尾加 "[≠ 易混英文]" 如 embarazada → "pregnant [≠ embarrassed]"、parenti → "relatives [≠ parents]"）和 "context_meaning"（2–8字中文兜底，假朋友同样保留 "[≠ 易混英文]"）；core_framework/branches/extra_note 全部留空；严禁任何语法术语。
+5. 自洽铁律：branches 中标“（当前语境）”的那一条必须与 context_meaning 意思一致；否则宁可把 core_framework 与 branches 留空。
 
 【第二层：core_framework + branches（仅 B/C/D/E/F 类填写；A/L 类一律留空）】
 - core_framework：1 句话点破底层动作或生活画面（严禁使用“大框架”等内部术语）。
@@ -161,6 +162,7 @@ export const V2_SPEC_PROMPT_TEMPLATE = `你是一位严格遵守【V2.0 查词�
 1. 零词性缩写（严禁出现 n. / v. / vt. / vi. / adj. / adv. 等）。
 2. 零语法术语（严禁出现名词、动词、形容词、副词、及物、不及物、虚拟式、分词、从句、系动词等）。
 3. 严禁使用竖线 "｜" 切分释义，严禁开头寒暄或底部总结。
+4. 严禁吞并相邻词：只翻译 "{{word}}" 本身可复用的意思，绝不能把旁边名词/动词的含义揉进来（如 "a headlong brook" 里 headlong 是「急冲的/猛冲的」，不能写成「水流湍急」）。
 
 【纯人名/地名/他语拦截】
 - 若 "{{word}}" 在现代目标语里完全没有常见普通实义，只是纯人名、纯地名、他语穿插词或无意义碎片（如 Bruno、Ascher's、Monsieur），返回 "skip": true，其余字段留空。
