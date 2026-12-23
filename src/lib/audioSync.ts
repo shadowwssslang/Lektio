@@ -3,6 +3,27 @@ import type { SentenceBlock } from "@/lib/tokenizer";
 export interface SentenceTimestamp {
   startSec: number;
   endSec?: number;
+  /** Legacy Whisper JSON field aliases from align_audio.py */
+  start?: number;
+  end?: number;
+}
+
+export function normalizeSentenceTimestamp(ts: SentenceTimestamp | undefined | null): {
+  startSec: number;
+  endSec?: number;
+} {
+  if (!ts) return { startSec: 0 };
+  const rawStart = typeof ts.startSec === "number" && Number.isFinite(ts.startSec) ? ts.startSec : Number(ts.start);
+  const rawEnd =
+    typeof ts.endSec === "number" && Number.isFinite(ts.endSec)
+      ? ts.endSec
+      : ts.end !== undefined && Number.isFinite(Number(ts.end))
+        ? Number(ts.end)
+        : undefined;
+  return {
+    startSec: Number.isFinite(rawStart) ? Math.max(0, rawStart) : 0,
+    ...(rawEnd !== undefined ? { endSec: Math.max(0, rawEnd) } : {}),
+  };
 }
 
 export interface SyncAnchor {
@@ -205,7 +226,7 @@ export function resolveSentenceAtTime(
     let hi = count - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (timestamps[mid].startSec <= adjustedTime) lo = mid;
+      if (normalizeSentenceTimestamp(timestamps[mid]).startSec <= adjustedTime) lo = mid;
       else hi = mid - 1;
     }
     return lo;
@@ -260,7 +281,8 @@ export function resolveTimeForSentence(
   const offset = calibration.offsetSec || 0;
 
   if (timestamps && timestamps.length === count) {
-    return Math.max(0, Math.min(duration - 0.1, timestamps[clamped].startSec + offset));
+    const startSec = normalizeSentenceTimestamp(timestamps[clamped]).startSec;
+    return Math.max(0, Math.min(duration - 0.1, startSec + offset));
   }
 
   const targetWeight = map.starts[clamped] ?? 0;

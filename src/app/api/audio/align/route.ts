@@ -62,6 +62,35 @@ function computeAlignCacheKey(audioUrl: string, sentences: string[]): string {
     .slice(0, 24);
 }
 
+function normalizeTimestampsPayload(
+  parsed: CachedAlignPayload | null,
+  expectedCount: number
+): CachedAlignPayload | null {
+  if (!parsed || !Array.isArray(parsed.timestamps) || parsed.timestamps.length !== expectedCount) {
+    return null;
+  }
+  const normalized: SentenceTimestamp[] = parsed.timestamps.map((item) => {
+    const rawStart =
+      typeof item?.startSec === "number" && Number.isFinite(item.startSec)
+        ? item.startSec
+        : Number(item?.start);
+    const rawEnd =
+      typeof item?.endSec === "number" && Number.isFinite(item.endSec)
+        ? item.endSec
+        : item?.end !== undefined && Number.isFinite(Number(item.end))
+          ? Number(item.end)
+          : undefined;
+    return {
+      startSec: Number.isFinite(rawStart) ? Math.max(0, rawStart) : 0,
+      ...(rawEnd !== undefined ? { endSec: Math.max(0, rawEnd) } : {}),
+    };
+  });
+  return {
+    ...parsed,
+    timestamps: normalized,
+  };
+}
+
 async function readCachedTimestamps(
   cachePath: string,
   expectedCount: number
@@ -69,17 +98,30 @@ async function readCachedTimestamps(
   try {
     const raw = await fs.readFile(cachePath, "utf-8");
     const parsed = JSON.parse(raw) as CachedAlignPayload;
-    if (
-      parsed &&
-      Array.isArray(parsed.timestamps) &&
-      parsed.timestamps.length === expectedCount
-    ) {
-      return parsed;
-    }
+    return normalizeTimestampsPayload(parsed, expectedCount);
   } catch {
     // Cache miss
   }
   return null;
+}
+
+async function readCloudCachedTimestamps(
+  cacheKey: string,
+  expectedCount: number
+): Promise<CachedAlignPayload | null> {
+  const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  if (!supabaseUrl) return null;
+  const publicUrl = `${supabaseUrl}/storage/v1/object/public/lektio-media/audio-timestamps/${cacheKey}.json`;
+  try {
+    const res = await fetch(publicUrl, {
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!res.ok) return null;
+    const parsed = (await res.json()) as CachedAlignPayload;
+    return normalizeTimestampsPayload(parsed, expectedCount);
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -110,7 +152,9 @@ export async function POST(request: NextRequest) {
   const cachePath = path.join(cacheDir, `${cacheKey}.json`);
 
   if (!force) {
-    const cached = await readCachedTimestamps(cachePath, sentences.length);
+    const cached =
+      (await readCachedTimestamps(cachePath, sentences.length)) ||
+      (await readCloudCachedTimestamps(cacheKey, sentences.length));
     if (cached) {
       return NextResponse.json({
         status: "ready",

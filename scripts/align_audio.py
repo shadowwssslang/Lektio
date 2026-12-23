@@ -119,26 +119,56 @@ def decode_audio_16k_mono(local_audio: str):
     import av
     import numpy as np
 
-    resampler = av.audio.resampler.AudioResampler(format="fltp", layout="mono", rate=16000)
-    chunks: list[np.ndarray] = []
+    try {
+        import av  # type: ignore
 
-    with av.open(local_audio, mode="r") as container:
-        audio_streams = [s for s in container.streams if s.type == "audio"]
-        if not audio_streams:
-            raise RuntimeError("No audio stream found in file")
-        stream = audio_streams[0]
-        for frame in container.decode(stream):
-            for resampled in resampler.resample(frame):
+        resampler = av.audio.resampler.AudioResampler(format="fltp", layout="mono", rate=16000)
+        chunks: list[np.ndarray] = []
+
+        with av.open(local_audio, mode="r") as container:
+            audio_streams = [s for s in container.streams if s.type == "audio"]
+            if not audio_streams:
+                raise RuntimeError("No audio stream found in file")
+            stream = audio_streams[0]
+            for frame in container.decode(stream):
+                for resampled in resampler.resample(frame):
+                    arr = resampled.to_ndarray()
+                    chunks.append(arr.reshape(-1).astype(np.float32, copy=False))
+            for resampled in resampler.resample(None):
                 arr = resampled.to_ndarray()
                 chunks.append(arr.reshape(-1).astype(np.float32, copy=False))
-        for resampled in resampler.resample(None):
-            arr = resampled.to_ndarray()
-            chunks.append(arr.reshape(-1).astype(np.float32, copy=False))
 
-    if not chunks:
-        return np.zeros(0, dtype=np.float32), 0.0
-    audio = np.concatenate(chunks, axis=0)
-    return audio, float(audio.shape[0]) / 16000.0
+        if not chunks:
+            return np.zeros(0, dtype=np.float32), 0.0
+        audio = np.concatenate(chunks, axis=0)
+        return audio, float(audio.shape[0]) / 16000.0
+    except Exception:
+        # Fallback to ffmpeg CLI when PyAV fails on specific MP3 containers/headers
+        import subprocess
+
+        proc = subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-i",
+                local_audio,
+                "-f",
+                "f32le",
+                "-acodec",
+                "pcm_f32le",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "pipe:1",
+            ],
+            capture_output=True,
+            check=True,
+        )
+        audio = np.frombuffer(proc.stdout, dtype=np.float32).copy()
+        return audio, float(audio.shape[0]) / 16000.0
 
 
 def transcribe_words(
