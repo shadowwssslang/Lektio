@@ -1,15 +1,20 @@
 {
   "manifest_version": 3,
-  "name": "Lektio Importer — YouTube & Web to Reader",
-  "version": "1.4.0",
-  "description": "YouTube live subtitle overlay with click/drag Lektio lookup, plus one-click import of YouTube subtitles and web articles.",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "name": "Lektio — YouTube Live Subtitles & Web Importer",
+  "version": "2.4.0",
+  "description": "Language Reactor-style YouTube live subtitles & sidebar synced with your Lektio vocabulary, plus one-click import of YouTube videos and web articles.",
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
   "host_permissions": [
     "https://lektio.top/*",
+    "https://*.lektio.top/*",
     "http://localhost:3000/*",
+    "https://*.youtube.com/*",
     "https://*/*",
     "http://*/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -17,7 +22,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Lektio Reader Tools",
+    "default_title": "Lektio Companion",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -27,7 +32,23 @@
   "content_scripts": [
     {
       "matches": ["*://*.youtube.com/*"],
-      "js": ["youtube-button.js", "youtube-subtitle-overlay.js"],
+      "js": ["youtube-page-bridge.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["youtube-companion.js"],
+      "css": ["youtube-companion.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://lektio.top/*",
+        "https://*.lektio.top/*",
+        "http://localhost:3000/*"
+      ],
+      "js": ["lektio-vocab-sync.js"],
       "run_at": "document_idle"
     }
   ]
