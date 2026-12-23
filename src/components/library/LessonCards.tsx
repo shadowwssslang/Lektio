@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Headphones, Play, Trash2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Headphones, Play, RefreshCw, Trash2 } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
 import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
@@ -79,6 +79,19 @@ interface ForYouCardItem extends SeriesBookItem {
   metric: LessonMetric;
 }
 
+/** Deterministic 0..1 pseudo-random unit for per-refresh recommendation rotation */
+function seededUnit(key: string, seed: number): number {
+  let h = (seed ^ 2166136261) >>> 0;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  h ^= h >>> 13;
+  h = Math.imul(h, 0x5bd1e995) >>> 0;
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
 /**
  * Fanned multi-book Series stack visual matching the approved Lektio modern mockup.
  * Shows 3-4 overlapping book covers fanning outward directly on the pure white canvas.
@@ -142,6 +155,10 @@ export function ForYouShelf({
   const isZhLocale = resolvedLocale.startsWith("zh");
   const s = getShelfStrings(resolvedLocale);
   const [showAllZone, setShowAllZone] = useState(false);
+  const [refreshSeed, setRefreshSeed] = useState(0);
+  useEffect(() => {
+    setRefreshSeed(Math.floor(Math.random() * 1_000_000) + 1);
+  }, []);
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
@@ -351,8 +368,19 @@ export function ForYouShelf({
     const strictFiltered = showAllZone
       ? pool
       : pool.filter((item) => item.unknownTotalPct >= minPct && item.unknownTotalPct <= maxPct);
-    return buildSeriesStacks(strictFiltered);
-  }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, t.chaptersUnit, t.wordsUnit]);
+    const stacks = buildSeriesStacks(strictFiltered);
+    if (refreshSeed === 0 || stacks.length <= 5) return stacks;
+    // Gently rotate within the top 30 best-matching books/series on every page refresh
+    const headCount = Math.min(stacks.length, 30);
+    const head = stacks.slice(0, headCount);
+    const tail = stacks.slice(headCount);
+    const rotatedHead = [...head].sort((a, b) => {
+      const sa = (a.isSeries ? 10 : 0) + a.bestScore * 0.35 + seededUnit(a.key, refreshSeed) * 45;
+      const sb = (b.isSeries ? 10 : 0) + b.bestScore * 0.35 + seededUnit(b.key, refreshSeed) * 45;
+      return sb - sa;
+    });
+    return [...rotatedHead, ...tail];
+  }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, refreshSeed, t.chaptersUnit, t.wordsUnit]);
 
   const [expandedAll, setExpandedAll] = useState(false);
   const DEFAULT_VISIBLE = 5;
@@ -450,6 +478,18 @@ export function ForYouShelf({
               />
               <span>%</span>
             </div>
+          )}
+
+          {seriesStacks.length > DEFAULT_VISIBLE && (
+            <button
+              type="button"
+              onClick={() => setRefreshSeed((prev) => prev + 1 + Math.floor(Math.random() * 997))}
+              title={isZhLocale ? "换一批推荐" : "Shuffle recommendations"}
+              className={`inline-flex items-center gap-1 ml-1 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${theme.chipInactive}`}
+            >
+              <RefreshCw className="w-3 h-3" />
+              {isZhLocale ? "换一批" : "Shuffle"}
+            </button>
           )}
 
           <button
