@@ -323,7 +323,9 @@
   }
 
   const lookupCache = new Map();
+  const inFlightLookups = new Map();
   const fastMeaningCache = new Map();
+  let cachedServerCfg = null;
   const HOVER_TIP_ID = "lektio-yt-hover-tip";
   let hoverTimer = null;
   let pausedByHover = false;
@@ -348,27 +350,44 @@
     return `${currentLang}::${translateLang}::${normalizeWord(term)}`;
   }
 
+  function getCachedConfig() {
+    if (cachedServerCfg) return Promise.resolve(cachedServerCfg);
+    return getConfig().then((cfg) => {
+      cachedServerCfg = cfg;
+      return cfg;
+    });
+  }
+
   function fetchWordLookupCached(term, sentence) {
     const key = wordCacheKey(term);
     if (lookupCache.has(key)) return Promise.resolve(lookupCache.get(key));
-    return getConfig().then(
-      (cfg) =>
-        new Promise((resolve, reject) => {
-          if (!chrome?.runtime?.sendMessage) return reject(new Error("runtime unavailable"));
-          chrome.runtime.sendMessage(
-            {
-              type: "LEKTIO_API_POST",
-              url: `${cfg.serverUrl}/api/lookup`,
-              body: { term, sentence, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang, mode: "fast" },
-            },
-            (resp) => {
-              if (chrome.runtime.lastError || !resp?.ok) return reject(new Error(resp?.error || "lookup failed"));
-              lookupCache.set(key, resp.data);
-              resolve(resp.data);
-            }
-          );
-        })
-    );
+    if (inFlightLookups.has(key)) return inFlightLookups.get(key);
+
+    const p = getCachedConfig()
+      .then(
+        (cfg) =>
+          new Promise((resolve, reject) => {
+            if (!chrome?.runtime?.sendMessage) return reject(new Error("runtime unavailable"));
+            chrome.runtime.sendMessage(
+              {
+                type: "LEKTIO_API_POST",
+                url: `${cfg.serverUrl}/api/lookup`,
+                body: { term, sentence, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang, mode: "fast" },
+              },
+              (resp) => {
+                if (chrome.runtime.lastError || !resp?.ok) return reject(new Error(resp?.error || "lookup failed"));
+                lookupCache.set(key, resp.data);
+                resolve(resp.data);
+              }
+            );
+          })
+      )
+      .finally(() => {
+        inFlightLookups.delete(key);
+      });
+
+    inFlightLookups.set(key, p);
+    return p;
   }
 
   let activeHoverWord = "";
@@ -457,9 +476,9 @@
         if (item.isWord) {
           const norm = normalizeWord(tok);
           const st = getWordStatus(tok);
-          if (enableHover && st >= 0 && st <= 4 && prewarmCount < 4) {
+          if (enableHover && st >= 0 && st <= 4 && prewarmCount < 3) {
             prewarmCount++;
-            fetchFastDict(tok);
+            fetchWordLookupCached(tok, sentence).catch(() => {});
           }
           const span = document.createElement("span");
           span.className = `lektio-word ${statusClass(st)}`;
