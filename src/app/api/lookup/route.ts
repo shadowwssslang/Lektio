@@ -326,6 +326,128 @@ async function lookupFastProperNounDict(
   return null;
 }
 
+/**
+ * Gate 2: Deterministic English inflection -> base lemma candidates.
+ * Only reused when the base lemma is ALREADY cached in lookup_cache as a certified Class-A word (empty grammar_note).
+ */
+function getEnglishLemmaCandidates(norm: string): string[] {
+  if (!/^[a-z]{4,32}$/.test(norm)) return [];
+  const out: string[] = [];
+  const push = (w: string) => {
+    if (w.length >= 3 && w !== norm && !out.includes(w)) out.push(w);
+  };
+  if (norm.endsWith("ies") && norm.length >= 5) push(`${norm.slice(0, -3)}y`);
+  if (norm.endsWith("es") && norm.length >= 5) {
+    push(norm.slice(0, -2));
+    push(norm.slice(0, -1));
+  }
+  if (norm.endsWith("s") && !norm.endsWith("ss") && !norm.endsWith("us") && !norm.endsWith("is")) {
+    push(norm.slice(0, -1));
+  }
+  if (norm.endsWith("ied") && norm.length >= 5) push(`${norm.slice(0, -3)}y`);
+  if (norm.endsWith("ed") && norm.length >= 5) {
+    const stem = norm.slice(0, -2);
+    push(stem);
+    push(norm.slice(0, -1));
+    if (stem.length >= 4 && stem[stem.length - 1] === stem[stem.length - 2]) {
+      push(stem.slice(0, -1));
+    }
+  }
+  if (norm.endsWith("ing") && norm.length >= 6) {
+    const stem = norm.slice(0, -3);
+    push(stem);
+    push(`${stem}e`);
+    if (stem.length >= 4 && stem[stem.length - 1] === stem[stem.length - 2]) {
+      push(stem.slice(0, -1));
+    }
+  }
+  return out;
+}
+
+async function readSimpleLemmaCacheRow(
+  ctx: RequestAuthContext | null,
+  languageCode: string,
+  uiLocale: string,
+  normalizedTerm: string
+): Promise<LookupCacheRow | null> {
+  if (!ctx || languageCode.split("-")[0].toLowerCase() !== "en") return null;
+  const candidates = getEnglishLemmaCandidates(normalizedTerm);
+  if (candidates.length === 0) return null;
+  try {
+    const { data, error } = await ctx.supabase
+      .from("lookup_cache")
+      .select("normalized_term,phonetic,meaning,grammar_note")
+      .eq("language_code", languageCode)
+      .eq("ui_locale", uiLocale)
+      .in("normalized_term", candidates)
+      .eq("grammar_note", "")
+      .limit(5);
+    if (error || !Array.isArray(data) || data.length === 0) return null;
+    for (const cand of candidates) {
+      const hit = data.find(
+        (r: { normalized_term?: string; meaning?: string | null }) =>
+          r.normalized_term === cand &&
+          Boolean(String(r.meaning || "").trim()) &&
+          !String(r.meaning || "").includes("专有名词 / 品牌") &&
+          !String(r.meaning || "").includes("Proper noun / brand")
+      );
+      if (hit) {
+        return {
+          phonetic: String(hit.phonetic || ""),
+          meaning: String(hit.meaning || "").trim(),
+          grammar_note: "",
+        };
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Gate 3: Strictly monosemous English Class-A concrete words (len >= 6, exactly 1 non-verb POS, <= 2 glosses).
+ * Fail-safe to AI on ANY ambiguity, polysemy, verb, or short word.
+ */
+async function lookupStrictMonosemousClassA(
+  term: string,
+  shortLang: string,
+  uiLocale: string
+): Promise<string | null> {
+  if (shortLang !== "en") return null;
+  const clean = term.trim().toLowerCase();
+  if (!/^[a-z]{6,28}$/.test(clean)) return null;
+  const tl = uiLocale === "zh-TW" ? "zh-TW" : uiLocale.startsWith("zh") ? "zh-CN" : uiLocale.split("-")[0];
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(
+      tl
+    )}&dt=t&dt=bd&q=${encodeURIComponent(clean)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(1500) });
+    if (!res.ok) return null;
+    const d = await res.json();
+    // Must have EXACTLY 1 dictionary POS group (empty or >=2 POS groups -> fail-safe to AI)
+    if (!Array.isArray(d?.[1]) || d[1].length !== 1) return null;
+    const group = d[1][0];
+    const pos = typeof group?.[0] === "string" ? group[0].toLowerCase() : "";
+    if (!["noun", "adjective", "adverb"].includes(pos)) return null;
+    const glosses = Array.isArray(group?.[1]) ? group[1].filter((x: unknown) => typeof x === "string") : [];
+    if (glosses.length === 0 || glosses.length > 2) return null;
+
+    const tr = Array.isArray(d?.[0])
+      ? d[0]
+          .map((seg: unknown) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
+          .join("")
+          .trim()
+      : "";
+    if (!tr || tr.toLowerCase() === clean) return null;
+    const sanitized = sanitizeLayer1Meaning(tr, uiLocale) || tr.trim();
+    if (!sanitized || sanitized.length > 14) return null;
+    return sanitized;
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -404,6 +526,61 @@ export async function POST(req: NextRequest) {
             grammarNote: "",
             context_meaning: fastProper.meaning,
             skip: true,
+            dictionaries: [],
+            source: "dictionary",
+            mode: "fast",
+            cached: false,
+          } satisfies LookupResult);
+        }
+      }
+
+      // Gate 2 (~20ms): Reuse certified Class-A base lemma from lookup_cache for regular English inflections
+      if (shortLang === "en" && !/\s/.test(term)) {
+        const lemmaRow = await withBudget(
+          readSimpleLemmaCacheRow(ctx, targetLang, uiLocale, normalizedTerm),
+          null,
+          CACHE_READ_BUDGET_MS
+        );
+        if (lemmaRow?.meaning) {
+          return NextResponse.json({
+            term,
+            phonetic: lemmaRow.phonetic,
+            meaning: lemmaRow.meaning,
+            grammarNote: "",
+            context_meaning: lemmaRow.meaning,
+            entry_class: "A",
+            skip: false,
+            dictionaries: [],
+            source: "ai",
+            mode: "fast",
+            cached: true,
+          } satisfies LookupResult);
+        }
+
+        // Gate 3 (~120ms): Strictly monosemous Class-A English concrete words (len >= 6, 1 non-verb POS, <= 2 glosses)
+        const fastClassA = await lookupStrictMonosemousClassA(term, shortLang, uiLocale);
+        if (fastClassA) {
+          await withBudget(
+            writeLookupCacheRow(ctx, {
+              languageCode: targetLang,
+              uiLocale,
+              normalizedTerm,
+              sentenceHash,
+              phonetic: "",
+              meaning: fastClassA,
+              grammarNote: "",
+            }),
+            undefined,
+            CACHE_WRITE_BUDGET_MS
+          );
+          return NextResponse.json({
+            term,
+            phonetic: "",
+            meaning: fastClassA,
+            grammarNote: "",
+            context_meaning: fastClassA,
+            entry_class: "A",
+            skip: false,
             dictionaries: [],
             source: "dictionary",
             mode: "fast",
