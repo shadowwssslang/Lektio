@@ -21,15 +21,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const tl = toGoogleLang(msg.uiLocale || "zh-CN");
         const cacheKey = `${sl}:${tl}:${term.toLowerCase()}`;
         if (fastDictCache.has(cacheKey)) {
-          return sendResponse({ ok: true, meaning: fastDictCache.get(cacheKey), cached: true });
+          const cached = fastDictCache.get(cacheKey);
+          return sendResponse({ ok: true, meaning: cached.meaning, dictLines: cached.dictLines, cached: true });
         }
 
         let meaning = "";
-        // Primary: translate.googleapis.com (fast, reliable across all language pairs & sentences)
+        const dictLines = [];
+        // Primary: translate.googleapis.com with dt=t (translation) + dt=bd (instant dictionary branches)
         try {
+          const isSingleWord = term.length <= 36 && !/\s/.test(term);
+          const dtParams = isSingleWord ? "&dt=t&dt=bd" : "&dt=t";
           const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
             sl
-          )}&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(term)}`;
+          )}&tl=${encodeURIComponent(tl)}${dtParams}&q=${encodeURIComponent(term)}`;
           const r1 = await fetch(gtxUrl);
           if (r1.ok) {
             const d1 = await r1.json();
@@ -38,6 +42,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                 .map((seg) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
                 .join("")
                 .trim();
+            }
+            if (Array.isArray(d1?.[1])) {
+              for (const group of d1[1].slice(0, 3)) {
+                const pos = typeof group?.[0] === "string" ? group[0] : "";
+                const terms = Array.isArray(group?.[1]) ? group[1].slice(0, 5).filter((x) => typeof x === "string") : [];
+                if (terms.length > 0) {
+                  dictLines.push(pos ? `${pos}：${terms.join(" · ")}` : terms.join(" · "));
+                }
+              }
             }
           }
         } catch {
@@ -61,8 +74,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           }
         }
 
-        if (meaning) fastDictCache.set(cacheKey, meaning);
-        sendResponse({ ok: Boolean(meaning), meaning });
+        if (meaning) fastDictCache.set(cacheKey, { meaning, dictLines });
+        sendResponse({ ok: Boolean(meaning), meaning, dictLines });
       } catch (err) {
         sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) });
       }

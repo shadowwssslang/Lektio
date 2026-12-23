@@ -12,7 +12,7 @@ async function AdminInvitesGate() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (!adminEmail || !isSupabaseConfigured() || !supabaseUrl || !anonKey) {
+  if (!isSupabaseConfigured() || !supabaseUrl || !anonKey) {
     notFound();
   }
 
@@ -27,13 +27,35 @@ async function AdminInvitesGate() {
   });
 
   const { data: userRes, error: authErr } = await authClient.auth.getUser();
-  const userEmail = userRes?.user?.email?.trim().toLowerCase() || "";
+  const user = userRes?.user;
+  const userEmail = user?.email?.trim().toLowerCase() || "";
 
-  if (authErr || !userEmail || userEmail !== adminEmail) {
+  if (authErr || !user) {
     notFound();
   }
 
-  if (!serviceKey) {
+  const db = serviceKey
+    ? createClient(supabaseUrl, serviceKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      })
+    : null;
+
+  let isAdmin = Boolean(adminEmail && userEmail === adminEmail);
+  if (!isAdmin) {
+    const profileClient = db || authClient;
+    const { data: profile } = await profileClient
+      .from("user_profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+    isAdmin = profile?.role === "admin";
+  }
+
+  if (!isAdmin) {
+    notFound();
+  }
+
+  if (!db) {
     return (
       <div className="min-h-screen bg-[#FAFAF9] text-[#0C0A09] flex items-center justify-center p-6">
         <div className="max-w-md border border-stone-300 bg-white rounded-[3px] p-6 text-sm leading-relaxed">
@@ -42,10 +64,6 @@ async function AdminInvitesGate() {
       </div>
     );
   }
-
-  const db = createClient(supabaseUrl, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
 
   const [listRes, pendingCount, approvedCount, archivedCount] = await Promise.all([
     db

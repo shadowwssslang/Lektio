@@ -562,6 +562,8 @@
     }
   }
 
+  const fastDictLinesCache = new Map();
+
   function fetchFastDict(term) {
     const key = wordCacheKey(term);
     const fullCached = lookupCache.get(key);
@@ -578,6 +580,9 @@
             (resp) => {
               if (!chrome.runtime.lastError && resp?.ok && resp.meaning) {
                 fastMeaningCache.set(key, resp.meaning);
+                if (Array.isArray(resp.dictLines) && resp.dictLines.length > 0) {
+                  fastDictLinesCache.set(key, resp.dictLines);
+                }
                 resolve(resp.meaning);
               } else {
                 resolve("");
@@ -645,15 +650,66 @@
 
     const detailsBox = document.createElement("div");
     detailsBox.className = "lektio-pop-details";
+    let hasAiDetails = false;
+    let initialLookupDone = false;
+    let forceDetailFetching = false;
+
+    const renderFastLinesIfEmpty = () => {
+      if (hasAiDetails) return;
+      const fastLines = fastDictLinesCache.get(wordCacheKey(term)) || [];
+      if (fastLines.length > 0) {
+        detailsBox.innerHTML = "";
+        fastLines.forEach((txt) => {
+          const d = document.createElement("div");
+          d.className = "lektio-pop-detail-line";
+          d.textContent = txt;
+          detailsBox.appendChild(d);
+        });
+      }
+    };
 
     const expandBtn = document.createElement("button");
     expandBtn.type = "button";
     expandBtn.className = "lektio-pop-icon-btn";
     expandBtn.title = "展开 / 收起详细释义";
-    expandBtn.textContent = "⌄";
+    expandBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" style="transition:transform 0.16s ease"><path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const setChevronOpen = (isOpen) => {
+      const svg = expandBtn.querySelector("svg");
+      if (svg) svg.style.transform = isOpen ? "rotate(180deg)" : "rotate(0deg)";
+    };
     const toggleDetails = () => {
       const open = detailsBox.classList.toggle("is-open");
-      expandBtn.textContent = open ? "⌃" : "⌄";
+      setChevronOpen(open);
+      if (!open || isPhrase) return;
+      // Show instant dictionary branches immediately (0ms) while Lektio AI finishes in background
+      renderFastLinesIfEmpty();
+      if (!hasAiDetails && !detailsBox.children.length) {
+        detailsBox.innerHTML = `<div class="lektio-pop-detail-line" style="color:#64748b">正在加载详细解析...</div>`;
+      }
+      // Only trigger noCache AI regeneration if initial cached lookup already finished without Layer-2 details
+      if (initialLookupDone && !hasAiDetails && !forceDetailFetching) {
+        forceDetailFetching = true;
+        getConfig().then((cfg) => {
+          chrome.runtime.sendMessage(
+            {
+              type: "LEKTIO_API_POST",
+              url: `${cfg.serverUrl}/api/lookup`,
+              body: { term, sentence, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang, noCache: true },
+            },
+            (resp) => {
+              forceDetailFetching = false;
+              if (!detailsBox.isConnected) return;
+              if (!chrome.runtime.lastError && resp?.ok && resp.data) {
+                lookupCache.set(wordCacheKey(term), resp.data);
+                fillDetails(resp.data);
+              }
+              if (!hasAiDetails && !detailsBox.children.length) {
+                detailsBox.innerHTML = `<div class="lektio-pop-detail-line" style="color:#64748b">暂无更多拓展释义</div>`;
+              }
+            }
+          );
+        });
+      }
     };
     expandBtn.onclick = toggleDetails;
     mainCol.onclick = toggleDetails;
@@ -738,7 +794,16 @@
         lines.push(`常见搭配：${data.collocations.slice(0, 3).join(" · ")}`);
       }
       if (data.extra_note) lines.push(data.extra_note);
+      if (lines.length === 0 && typeof data.grammarNote === "string" && data.grammarNote.trim()) {
+        data.grammarNote
+          .split(/\r?\n+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 6)
+          .forEach((s) => lines.push(s));
+      }
       if (lines.length > 0) {
+        hasAiDetails = true;
         detailsBox.innerHTML = "";
         lines.forEach((txt) => {
           const d = document.createElement("div");
@@ -756,19 +821,27 @@
     } else {
       const cacheKey = wordCacheKey(term);
       if (lookupCache.has(cacheKey)) {
+        initialLookupDone = true;
         fillDetails(lookupCache.get(cacheKey));
+        renderFastLinesIfEmpty();
       } else {
-        // Fire 100ms instant dict + Lektio AI enrichment in parallel
+        // Fire ~100ms instant dict (meaning + branches) & Lektio cached/AI enrichment in parallel
         fetchFastDict(term).then((fast) => {
-          if (fast && meaningEl.isConnected && meaningEl.textContent === "查询中...") {
+          if (!meaningEl.isConnected) return;
+          if (fast && meaningEl.textContent === "查询中...") {
             meaningEl.textContent = fast;
           }
+          renderFastLinesIfEmpty();
         });
         fetchWordLookupCached(term, sentence)
           .then((data) => {
-            if (meaningEl.isConnected) fillDetails(data);
+            initialLookupDone = true;
+            if (!meaningEl.isConnected) return;
+            fillDetails(data);
+            renderFastLinesIfEmpty();
           })
           .catch(() => {
+            initialLookupDone = true;
             if (meaningEl.isConnected && meaningEl.textContent === "查询中...") {
               meaningEl.textContent = "暂未获取到释义";
             }
