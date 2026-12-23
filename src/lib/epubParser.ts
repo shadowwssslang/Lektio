@@ -131,10 +131,10 @@ export async function parseEpubToCourse(
     throw new Error("No readable chapters were found inside this .epub file.");
   }
 
-  // Keep short books (< 6,000 words total) as a single clean chapter instead of tiny slices
+  // Keep short books (<= 10,000 words total) as a single clean chapter instead of tiny slices
   const totalBookWords = chapters.reduce((sum, ch) => sum + (ch.wordCount || 0), 0);
   const finalChapters: CourseChapter[] =
-    chapters.length > 1 && totalBookWords > 0 && totalBookWords < 6000
+    chapters.length > 1 && totalBookWords > 0 && totalBookWords <= 10000
       ? [
           {
             num: "01",

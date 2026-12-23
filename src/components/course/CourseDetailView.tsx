@@ -49,9 +49,17 @@ interface CourseDetailViewProps {
   profile: UserProfile;
   courseKey: string;
   langCode: string;
+  backHref?: string;
+  backLabel?: string;
 }
 
-export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailViewProps) {
+export function CourseDetailView({
+  profile,
+  courseKey,
+  langCode,
+  backHref,
+  backLabel,
+}: CourseDetailViewProps) {
   const router = useRouter();
   const langConfig = getLanguageConfig(langCode);
   const t = getUIStrings(profile.ui_locale);
@@ -297,8 +305,34 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
       const curScore = (ch.content?.trim().length || 0) + (ch.wordCount || 0) * 5;
       if (curScore > prevScore) byNum.set(key, ch);
     }
-    return Array.from(byNum.values());
-  }, [course]);
+    const deduped = Array.from(byNum.values());
+    if (deduped.length <= 1 || !course) return deduped;
+    // Auto-merge short already-imported books (<= 10,000 words) without distinct per-chapter audio
+    const withContent = deduped.filter((ch) => ch.content && ch.content.trim().length > 0);
+    if (withContent.length === 0) return deduped;
+    const totalWords = withContent.reduce(
+      (sum, ch) => sum + (ch.wordCount || countWords(ch.content, langConfig.bcp47)),
+      0
+    );
+    const distinctAudios = new Set(
+      deduped.map((ch) => ch.audioUrl?.trim()).filter((u): u is string => Boolean(u))
+    );
+    if (totalWords > 0 && totalWords <= 10000 && distinctAudios.size <= 1) {
+      const firstAudio = distinctAudios.size === 1 ? Array.from(distinctAudios)[0] : undefined;
+      return [
+        {
+          num: "full",
+          title: course.title,
+          content: withContent.map((ch) => ch.content.trim()).join("\n\n"),
+          level: deduped[0].level || course.level,
+          shortLevel: deduped[0].shortLevel || course.shortLevel,
+          wordCount: totalWords,
+          ...(firstAudio ? { audioUrl: firstAudio } : {}),
+        },
+      ];
+    }
+    return deduped;
+  }, [course, langConfig.bcp47]);
 
   const addedChapterNums = useMemo(() => {
     const set = new Set<string>();
@@ -425,9 +459,10 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
     }
     setOpeningNum(ch.num);
     try {
+      const targetCourse = ch.num === "full" ? { ...course, chapters } : course;
       const lesson = await openOrCreateCourseChapter({
         userId: profile.id,
-        course,
+        course: targetCourse,
         chapterNum: ch.num,
       });
       router.push(`/lessons/${lesson.id}`);
@@ -584,10 +619,10 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
         <p>{courseError || r.courseNotFound}</p>
         <button
           type="button"
-          onClick={() => router.push("/")}
+          onClick={() => router.push(backHref || "/")}
           className="px-4 py-2 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-semibold transition cursor-pointer"
         >
-          {t.backToLibrary}
+          {backLabel || t.backToLibrary}
         </button>
       </div>
     );
@@ -603,11 +638,11 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-13 flex items-center justify-between gap-4">
           <button
             type="button"
-            onClick={() => router.push("/")}
+            onClick={() => router.push(backHref || "/")}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-600 hover:text-stone-950 transition cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>{t.backToLibrary}</span>
+            <span>{backLabel || t.backToLibrary}</span>
           </button>
 
           <div className="font-serif text-sm font-bold text-stone-900 truncate hidden sm:block">
@@ -893,7 +928,7 @@ export function CourseDetailView({ profile, courseKey, langCode }: CourseDetailV
                         className={`w-12 h-12 rounded-xl ${thumbCover.bg} shrink-0 flex items-center justify-center shadow-2xs`}
                       >
                         <span className="font-serif text-amber-300 font-bold text-base tabular-nums">
-                          {ch.num}
+                          {ch.num === "full" ? "01" : ch.num}
                         </span>
                       </div>
 

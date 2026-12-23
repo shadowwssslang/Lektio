@@ -287,10 +287,18 @@ function SeriesDetailInner() {
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-5 gap-y-7">
-            {visibleItems.map((book, idx) => (
+            {visibleItems.map((book, idx) => {
+              const sep = book.href.includes("?") ? "&" : "?";
+              const backParams = new URLSearchParams({
+                from: "series",
+                seriesKey: seriesKey || payload?.key || "",
+                seriesTitle: payload?.seriesTitle || paramTitle || "",
+              });
+              const volHref = `${book.href}${sep}${backParams.toString()}`;
+              return (
               <Link
                 key={book.id}
-                href={book.href}
+                href={volHref}
                 prefetch={false}
                 className="group flex flex-col items-center text-center"
               >
@@ -319,7 +327,8 @@ function SeriesDetailInner() {
                   </div>
                 </div>
               </Link>
-            ))}
+              );
+            })}
           </div>
         )}
       </main>

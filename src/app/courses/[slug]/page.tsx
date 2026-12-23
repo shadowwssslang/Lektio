@@ -33,7 +33,34 @@ function CoursePageInner() {
   }
 
   const langCode = searchParams.get("lang") || profile.active_target_lang;
-  return <CourseDetailView profile={profile} courseKey={params.slug} langCode={langCode} />;
+  const from = searchParams.get("from");
+  const seriesKey = searchParams.get("seriesKey") || "";
+  const seriesTitle = searchParams.get("seriesTitle") || "";
+  const isZh = profile.ui_locale.startsWith("zh");
+
+  let backHref: string | undefined;
+  let backLabel: string | undefined;
+  if (from === "series" && seriesKey) {
+    const qs = new URLSearchParams({
+      key: seriesKey,
+      lang: langCode,
+      ...(seriesTitle ? { title: seriesTitle } : {}),
+    });
+    backHref = `/courses/series?${qs.toString()}`;
+    backLabel = isZh
+      ? `返回 ${seriesTitle || "系列"}`
+      : `Back to ${seriesTitle || "Series"}`;
+  }
+
+  return (
+    <CourseDetailView
+      profile={profile}
+      courseKey={params.slug}
+      langCode={langCode}
+      backHref={backHref}
+      backLabel={backLabel}
+    />
+  );
 }
 
 export default function CoursePage() {

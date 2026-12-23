@@ -635,7 +635,7 @@ export async function runBrowserBatchImport(params: {
           0
         );
         const chapters: CourseChapter[] =
-          rawChapters.length > 1 && totalWords < 6000
+          rawChapters.length > 1 && totalWords <= 10000
             ? [
                 {
                   num: "01",
