@@ -82,6 +82,77 @@ interface GradedReadingShelfProps {
   onRemoveFromContinue?: (key: string) => void;
 }
 
+function resolveEffectiveGradedLevel(
+  course: CourseRecord & { isCircle?: boolean }
+): { level: CourseRecord["level"]; shortLevel: string } {
+  const rawLevel = `${course.level || ""} ${course.shortLevel || ""}`.trim();
+  const titleAndTags = `${course.title || ""} ${(course.tags || []).join(" ")}`.toLowerCase();
+
+  // Always trust explicit non-default levels (Beg 1, Beg 2, Int 2, Adv 1/2) and built-in Lexile/original courses
+  const isDefaultInt1 =
+    !rawLevel ||
+    (/^(intermediate\s*1|int\s*1|\bb1\b)(\s+(intermediate\s*1|int\s*1|\bb1\b))*$/i.test(rawLevel) &&
+      !/lexile/i.test(course.slug || ""));
+
+  if (!isDefaultInt1) {
+    return {
+      level: course.level || "Intermediate 1",
+      shortLevel: course.shortLevel || "Int 1",
+    };
+  }
+
+  // 1. Explicit title/tag level hints for bulk-imported courses stuck on default "Int 1"
+  if (/\b(a1|beg\s*1|beginner\s*1|starter|absolute\s+beginners?|level\s*1)\b/i.test(titleAndTags)) {
+    return { level: "Beginner 1", shortLevel: "Beg 1" };
+  }
+  if (
+    /\b(a2|beg\s*2|beginner\s*2|for\s+beginners?|elementary|mini\s+stor|magic\s+tree\s+house|everyday\s+conversations?|esl\s+efl|easy\s+stories|first\s+reader|level\s*2)\b/i.test(
+      titleAndTags
+    )
+  ) {
+    return { level: "Beginner 2", shortLevel: "Beg 2" };
+  }
+  if (
+    /\b(c1|c2|adv\s*1|adv\s*2|advanced|shakespeare|dickens|jane\s+austen|george\s+orwell|philosophy|economics|academic)\b/i.test(
+      titleAndTags
+    )
+  ) {
+    return { level: "Advanced 1", shortLevel: "Adv 1" };
+  }
+  if (
+    /\b(b2|int\s*2|intermediate\s*2|upper[\s-]?intermediate|agatha\s+christie|sherlock|harry\s+potter|hunger\s+games|percy\s+jackson|study\s+guide|murder\s+on\s+the)\b/i.test(
+      titleAndTags
+    )
+  ) {
+    return { level: "Intermediate 2", shortLevel: "Int 2" };
+  }
+
+  // 2. Lightweight readability proxy on chapter sample when title has no level cue
+  const sample = (course.chapters[0]?.content || "").slice(0, 3500).trim();
+  if (sample.length >= 160) {
+    const words = sample.match(/[A-Za-zÀ-ÖØ-öø-ÿ']+/g) || [];
+    const sentences = sample.split(/[.!?。！？\n]+/).filter((s) => s.trim().length > 8);
+    if (words.length >= 40 && sentences.length >= 3) {
+      const avgWordsPerSentence = words.length / sentences.length;
+      const avgWordLen = words.reduce((acc, w) => acc + w.length, 0) / words.length;
+      if (avgWordsPerSentence <= 9.5 && avgWordLen <= 4.35) {
+        return { level: "Beginner 1", shortLevel: "Beg 1" };
+      }
+      if (avgWordsPerSentence <= 13.5 && avgWordLen <= 4.65) {
+        return { level: "Beginner 2", shortLevel: "Beg 2" };
+      }
+      if (avgWordsPerSentence >= 22 || avgWordLen >= 5.35) {
+        return { level: "Advanced 1", shortLevel: "Adv 1" };
+      }
+      if (avgWordsPerSentence >= 17.5 || avgWordLen >= 4.95) {
+        return { level: "Intermediate 2", shortLevel: "Int 2" };
+      }
+    }
+  }
+
+  return { level: "Intermediate 1", shortLevel: "Int 1" };
+}
+
 export function GradedReadingShelf({
   activeLang,
   circleCourses = [],
@@ -108,14 +179,17 @@ export function GradedReadingShelf({
 
     const tryPush = (course: CourseRecord, isCircle: boolean) => {
       if (!course.chapters.length) return;
-      if (!isWithinLevelRange(course.level || course.shortLevel, levelRange)) return;
       if (!isReadableBookCourse(course)) return;
+      const resolved = resolveEffectiveGradedLevel({ ...course, isCircle });
+      if (!isWithinLevelRange(resolved.level || resolved.shortLevel, levelRange)) return;
       const key = getCourseDedupeKey(course.title);
       if (!key || seen.has(key)) return;
       if (excludeKeys?.has(key)) return;
       seen.add(key);
       combined.push({
         ...course,
+        level: resolved.level,
+        shortLevel: resolved.shortLevel,
         title: formatCourseDisplayTitle(course.title),
         isCircle,
       });
@@ -150,45 +224,9 @@ export function GradedReadingShelf({
     });
   }, [activeLang.code, activeLang.bcp47, circleCourses, savedCourses, levelRange, excludeKeys, vocabMap]);
 
-  const tabBuckets = useMemo(() => {
-    const counts: Record<GradedReadingTabId, number> = {
-      all: allReadableCourses.length,
-      a1: 0,
-      a2: 0,
-      b1: 0,
-      b2: 0,
-      c1: 0,
-    };
-    for (const c of allReadableCourses) {
-      const lvl = `${c.level || ""} ${c.shortLevel || ""}`;
-      for (const tab of LEVEL_TABS) {
-        if (tab.id !== "all" && tab.match(lvl)) {
-          counts[tab.id]++;
-        }
-      }
-    }
-    return counts;
-  }, [allReadableCourses]);
-
-  const visibleTabs = useMemo(
-    () => LEVEL_TABS.filter((tab) => tab.id === "all" || tabBuckets[tab.id] > 0),
-    [tabBuckets]
-  );
-
-  const effectiveTab = visibleTabs.some((tItem) => tItem.id === selectedTab)
-    ? selectedTab
-    : "all";
-
-  const activeTabDef = LEVEL_TABS.find((tItem) => tItem.id === effectiveTab) || LEVEL_TABS[0];
-
-  const seriesGroups = useMemo(() => {
-    const filtered =
-      effectiveTab === "all"
-        ? allReadableCourses
-        : allReadableCourses.filter((c) => activeTabDef.match(`${c.level || ""} ${c.shortLevel || ""}`));
-
-    const items: (SeriesBookItem & { chaptersCount: number; knownPctOrNull: number | null; slug: string; totalWords: number })[] =
-      filtered.map((course, idx) => {
+  const allSeriesGroups = useMemo(() => {
+    const items: (SeriesBookItem & { chaptersCount: number; knownPctOrNull: number | null; slug: string; totalWords: number; levelStr: string })[] =
+      allReadableCourses.map((course, idx) => {
         const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
         const knownPctOrNull = st ? Math.max(0, 100 - st.unknownTotalPct) : null;
         const totalWords = course.chapters.reduce(
@@ -205,6 +243,7 @@ export function GradedReadingShelf({
           id: `gr-${course.slug}-${idx}`,
           slug: course.slug,
           totalWords,
+          levelStr: `${course.level || ""} ${course.shortLevel || ""}`,
           href: `/courses/${course.slug}?lang=${activeLang.code}`,
           title: course.title,
           author: course.author,
@@ -215,14 +254,53 @@ export function GradedReadingShelf({
           knownPct: knownPctOrNull ?? 90,
           knownPctOrNull,
           chaptersCount: course.chapters.length,
-          score: filtered.length - idx,
+          score: allReadableCourses.length - idx,
           isCircle: course.isCircle,
           tags: course.tags,
           volumeNum: extractVolumeNumber(course.title),
         };
       });
     return buildSeriesStacks(items);
-  }, [allReadableCourses, effectiveTab, activeTabDef, vocabMap, activeLang.bcp47, activeLang.code, t.chaptersUnit]);
+  }, [allReadableCourses, vocabMap, activeLang.bcp47, activeLang.code, t.chaptersUnit]);
+
+  const tabBuckets = useMemo(() => {
+    const counts: Record<GradedReadingTabId, number> = {
+      all: allSeriesGroups.length,
+      a1: 0,
+      a2: 0,
+      b1: 0,
+      b2: 0,
+      c1: 0,
+    };
+    for (const group of allSeriesGroups) {
+      const lvl = group.items[0]?.levelStr || group.items[0]?.shortLevel || "";
+      for (const tab of LEVEL_TABS) {
+        if (tab.id !== "all" && tab.match(lvl)) {
+          counts[tab.id]++;
+          break;
+        }
+      }
+    }
+    return counts;
+  }, [allSeriesGroups]);
+
+  const visibleTabs = useMemo(
+    () => LEVEL_TABS.filter((tab) => tab.id === "all" || tabBuckets[tab.id] > 0),
+    [tabBuckets]
+  );
+
+  const effectiveTab = visibleTabs.some((tItem) => tItem.id === selectedTab)
+    ? selectedTab
+    : "all";
+
+  const activeTabDef = LEVEL_TABS.find((tItem) => tItem.id === effectiveTab) || LEVEL_TABS[0];
+
+  const seriesGroups = useMemo(() => {
+    if (effectiveTab === "all") return allSeriesGroups;
+    return allSeriesGroups.filter((group) =>
+      activeTabDef.match(group.items[0]?.levelStr || group.items[0]?.shortLevel || "")
+    );
+  }, [allSeriesGroups, effectiveTab, activeTabDef]);
 
   const DEFAULT_VISIBLE = 10;
   const shown = expandedAll ? seriesGroups : seriesGroups.slice(0, DEFAULT_VISIBLE);
