@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   BookOpen,
@@ -12,6 +13,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { CountryFlag, getEditorialCover } from "@/components/CountryFlag";
+import { parseCourseSourceUrl } from "@/lib/storage";
 import { CourseRecord, Lesson } from "@/lib/types";
 
 interface ChapterCapsuleProps {
@@ -39,10 +41,23 @@ export function ChapterCapsule({
   backTitle,
   onGoToChapter,
 }: ChapterCapsuleProps) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const cover = getEditorialCover(lesson.id + lesson.title);
+  const parsedCourse = parseCourseSourceUrl(lesson.source_url);
+  const parentCourseSlug = courseContext?.slug || parsedCourse?.courseSlug || null;
+  const parentCourseHref = parentCourseSlug
+    ? `/courses/${parentCourseSlug}?lang=${encodeURIComponent(lesson.language_code)}`
+    : null;
+  const resolvedBackTitle = courseContext?.title
+    ? isZh
+      ? `返回《${courseContext.title}》`
+      : `Back to ${courseContext.title}`
+    : isZh
+      ? "返回上一级"
+      : backTitle;
 
   const totalChapters = courseContext?.chapters.length ?? 0;
   const prevChapter =
@@ -90,15 +105,33 @@ export function ChapterCapsule({
       }}
       onMouseLeave={scheduleClose}
     >
-      {/* Subtle Back to Library button */}
-      <Link
-        href="/"
-        title={backTitle}
-        aria-label={backTitle}
-        className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition shrink-0"
-      >
-        <ArrowLeft className="w-4 h-4" />
-      </Link>
+      {/* Back to parent course level (or previous page for standalone lessons) */}
+      {parentCourseHref ? (
+        <Link
+          href={parentCourseHref}
+          title={resolvedBackTitle}
+          aria-label={resolvedBackTitle}
+          className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition shrink-0"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </Link>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            if (typeof window !== "undefined" && window.history.length > 1) {
+              router.back();
+            } else {
+              router.push("/");
+            }
+          }}
+          title={resolvedBackTitle}
+          aria-label={resolvedBackTitle}
+          className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition cursor-pointer shrink-0"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+      )}
 
       {/* LingQ-inspired Chapter Capsule */}
       <button
