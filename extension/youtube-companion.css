@@ -282,11 +282,35 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   text-underline-offset: 4px;
 }
 
-.lektio-sub-primary .lektio-word.st-learning {
+.lektio-sub-primary .lektio-word.st-l1 {
+  color: #fbbf24;
+  text-decoration: underline;
+  text-decoration-color: rgba(245, 158, 11, 0.95);
+  text-decoration-thickness: 2.5px;
+  text-underline-offset: 4px;
+}
+
+.lektio-sub-primary .lektio-word.st-l2 {
   color: #fde047;
   text-decoration: underline;
-  text-decoration-color: rgba(250, 204, 21, 0.85);
+  text-decoration-color: rgba(250, 204, 21, 0.88);
   text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.lektio-sub-primary .lektio-word.st-l3 {
+  color: #fef08a;
+  text-decoration: underline;
+  text-decoration-color: rgba(254, 240, 138, 0.7);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.lektio-sub-primary .lektio-word.st-l4 {
+  color: #fef9c3;
+  text-decoration: underline dashed;
+  text-decoration-color: rgba(254, 249, 195, 0.52);
+  text-decoration-thickness: 1.5px;
   text-underline-offset: 4px;
 }
 
@@ -627,9 +651,25 @@ html[dark] .lektio-sb-row.is-current {
   color: #1e3a8a;
 }
 
-.lektio-sb-text .lektio-word.st-learning {
-  background: #fef3c7;
-  color: #92400e;
+.lektio-sb-text .lektio-word.st-l1 {
+  background: #fde68a;
+  color: #78350f;
+}
+
+.lektio-sb-text .lektio-word.st-l2 {
+  background: #fef08a;
+  color: #854d0e;
+}
+
+.lektio-sb-text .lektio-word.st-l3 {
+  background: #fef9c3;
+  color: #a16207;
+}
+
+.lektio-sb-text .lektio-word.st-l4 {
+  background: #fefce8;
+  color: #a16207;
+  box-shadow: inset 0 0 0 1px #fde68a;
 }
 
 .lektio-sb-text .lektio-word.st-known {
@@ -641,9 +681,25 @@ html[dark] .lektio-sb-text .lektio-word.st-new {
   color: #dbeafe;
 }
 
-html[dark] .lektio-sb-text .lektio-word.st-learning {
-  background: rgba(250, 204, 21, 0.26);
+html[dark] .lektio-sb-text .lektio-word.st-l1 {
+  background: rgba(245, 158, 11, 0.38);
+  color: #fde68a;
+}
+
+html[dark] .lektio-sb-text .lektio-word.st-l2 {
+  background: rgba(250, 204, 21, 0.28);
   color: #fef08a;
+}
+
+html[dark] .lektio-sb-text .lektio-word.st-l3 {
+  background: rgba(254, 240, 138, 0.18);
+  color: #fef9c3;
+}
+
+html[dark] .lektio-sb-text .lektio-word.st-l4 {
+  background: rgba(254, 249, 195, 0.1);
+  color: #fefce8;
+  box-shadow: inset 0 0 0 1px rgba(254, 240, 138, 0.28);
 }
 
 /* Lektio Reader-Matched Word Popup (Layer 1 Capsule + 1/2/3/4/K/Ignore Strip + Expandable Layer 2) */
