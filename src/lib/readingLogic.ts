@@ -28,7 +28,7 @@ export interface RluWindowStats {
  *   2.1–5.0% -> Sweet spot (relaxed to <= 6.0% when audio is present)
  *   > 5.0%  -> Challenge (soft hint only; never locks any article)
  */
-const PROPER_NOUN_LATIN_RE = /^[A-Z][\p{L}'-]*$/u;
+const PROPER_NOUN_LATIN_RE = /^\p{Lu}[\p{L}'’-]*$/u;
 
 export function computeRluWindowStats(
   sentences: SentenceBlock[],

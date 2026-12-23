@@ -155,6 +155,7 @@ export function ForYouShelf({
     for (const l of lessons) {
       const lm = metrics[l.id];
       if (!lm) continue;
+      if ((l.word_count || 0) < 70 && (l.content || "").trim().length < 350) continue;
       const parsed = parseCourseSourceUrl(l.source_url);
       if (parsed?.courseSlug && !lessonMetricByCourseSlug.has(parsed.courseSlug)) {
         lessonMetricByCourseSlug.set(parsed.courseSlug, lm);

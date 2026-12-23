@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -75,6 +75,8 @@ export function CourseDetailView({
   const [query, setQuery] = useState("");
   const [chapterFilter, setChapterFilter] = useState<"all" | "added">("all");
   const [openingNum, setOpeningNum] = useState<string | null>(null);
+  const [autoOpeningSingle, setAutoOpeningSingle] = useState(false);
+  const autoOpenedSlugRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -415,7 +417,7 @@ export function CourseDetailView({
             resolvedStatus === 0 &&
             isLatinLang &&
             !isSentenceStart &&
-            /^[A-Z][a-z'’-]+$/.test(tok.text)
+            /^\p{Lu}[\p{L}'’-]*$/u.test(tok.text)
           ) {
             continue;
           }
@@ -474,9 +476,10 @@ export function CourseDetailView({
     });
   }, [chapters, query, chapterFilter, addedChapterNums]);
 
-  async function handleOpenChapter(ch: CourseChapter) {
+  async function handleOpenChapter(ch: CourseChapter, useReplace = false) {
     if (!course || openingNum !== null) return;
     setCourseError("");
+    const navigate = (href: string) => (useReplace ? router.replace(href) : router.push(href));
     const expectedSource = buildCourseSourceUrl(course.slug, ch.num);
     const localHit = existingLessons
       .filter(
@@ -486,7 +489,7 @@ export function CourseDetailView({
       )
       .sort((a, b) => (b.word_count || 0) - (a.word_count || 0))[0];
     if (localHit) {
-      router.push(`/lessons/${localHit.id}`);
+      navigate(`/lessons/${localHit.id}`);
       return;
     }
     setOpeningNum(ch.num);
@@ -497,16 +500,27 @@ export function CourseDetailView({
         course: targetCourse,
         chapterNum: ch.num,
       });
-      router.push(`/lessons/${lesson.id}`);
+      navigate(`/lessons/${lesson.id}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "打开章节失败，请重试。";
       setCourseError(msg);
+      setAutoOpeningSingle(false);
     } finally {
       setOpeningNum(null);
     }
   }
 
-  if (loadingCourse) {
+  // Single-chapter courses skip the intermediate course detail page and jump straight into the reader
+  useEffect(() => {
+    if (loadingCourse || isCollectionPage || !course || chapters.length !== 1) return;
+    if (autoOpenedSlugRef.current === course.slug) return;
+    autoOpenedSlugRef.current = course.slug;
+    setAutoOpeningSingle(true);
+    void handleOpenChapter(chapters[0], true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadingCourse, isCollectionPage, course, chapters]);
+
+  if (loadingCourse || (autoOpeningSingle && !courseError)) {
     return (
       <div className="min-h-screen bg-[#fafaf9] flex flex-col items-center justify-center gap-2.5 text-sm text-stone-500">
         <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />

@@ -48,18 +48,20 @@ export function ChapterCapsule({
   const cover = getEditorialCover(lesson.id + lesson.title);
   const parsedCourse = parseCourseSourceUrl(lesson.source_url);
   const parentCourseSlug = courseContext?.slug || parsedCourse?.courseSlug || null;
-  const parentCourseHref = parentCourseSlug
-    ? `/courses/${parentCourseSlug}?lang=${encodeURIComponent(lesson.language_code)}`
-    : null;
-  const resolvedBackTitle = courseContext?.title
-    ? isZh
-      ? `返回《${courseContext.title}》`
-      : `Back to ${courseContext.title}`
-    : isZh
-      ? "返回上一级"
-      : backTitle;
-
   const totalChapters = courseContext?.chapters.length ?? 0;
+  // Single-chapter courses skip their course detail page, so back uses router.back() to avoid a redirect loop
+  const parentCourseHref =
+    parentCourseSlug && totalChapters > 1
+      ? `/courses/${parentCourseSlug}?lang=${encodeURIComponent(lesson.language_code)}`
+      : null;
+  const resolvedBackTitle =
+    parentCourseHref && courseContext?.title
+      ? isZh
+        ? `返回《${courseContext.title}》`
+        : `Back to ${courseContext.title}`
+      : isZh
+        ? "返回上一级"
+        : backTitle;
   const prevChapter =
     courseContext && currentChapterIdx > 0 ? courseContext.chapters[currentChapterIdx - 1] : null;
   const nextChapter =

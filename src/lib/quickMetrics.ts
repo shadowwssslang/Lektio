@@ -74,12 +74,12 @@ export function computeQuickUnknownStats(
       const st = lookupVocabStatus(tok.normalized, vocabMap);
       if (st === -1) continue; // ignored
 
-      // Skip mid-sentence capitalized proper nouns (character/author/place names) when unrecorded
+      // Skip mid-sentence capitalized proper nouns (Title-Case & ALL-CAPS names/places) when unrecorded
       if (
         st === 0 &&
         isLatinLang &&
         !isSentenceStart &&
-        /^[A-Z][a-z'’-]+$/.test(tok.text)
+        /^\p{Lu}[\p{L}'’-]*$/u.test(tok.text)
       ) {
         continue;
       }
@@ -126,6 +126,9 @@ export function computeCourseQuickStats(
   bcp47: string
 ): QuickUnknownStats | null {
   if (!chapters || chapters.length === 0) return null;
+  const totalChars = chapters.reduce((sum, ch) => sum + (ch.content || "").trim().length, 0);
+  // Skip tiny stub / copyright-only courses (< ~70 English words) so they never pollute difficulty shelves
+  if (totalChars < 400) return null;
   const substantial = chapters.filter((ch) => (ch.content || "").trim().length >= 300);
   const nonFrontMatter = substantial.filter(
     (ch) => !FRONT_MATTER_TITLE_RE.test((ch.title || "").trim())
