@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Coins,
   Pencil,
+  SlidersHorizontal,
   Sparkles,
   Wrench,
   X,
@@ -60,6 +61,57 @@ const RANGE_OPTIONS: { id: StatsTimeRange; zh: string; en: string }[] = [
 const ZH_DAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const EN_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+interface CustomDailyTargets {
+  reading?: number;
+  listeningHours?: number;
+  lingqs?: number;
+  known?: number;
+}
+
+const CUSTOM_TARGETS_PREFIX = "lektio_custom_daily_targets_v1_";
+
+function readCustomTargets(userId: string, lang: string): CustomDailyTargets {
+  if (typeof window === "undefined" || !userId || !lang) return {};
+  try {
+    const raw = window.localStorage.getItem(`${CUSTOM_TARGETS_PREFIX}${userId}_${lang}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as CustomDailyTargets;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCustomTargets(userId: string, lang: string, targets: CustomDailyTargets | null): void {
+  if (typeof window === "undefined" || !userId || !lang) return;
+  try {
+    const key = `${CUSTOM_TARGETS_PREFIX}${userId}_${lang}`;
+    if (!targets || Object.keys(targets).length === 0) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(targets));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+/** Level-adaptive daily defaults: beginners gain more new words per page, advanced readers read higher volume with lower new-word density. */
+function computeAdaptiveDailyTargets(knownCount: number, dailyGoal: number) {
+  const goalScale = Math.max(0.5, dailyGoal / 100);
+  const isBeginner = knownCount < 2000;
+  const isAdvanced = knownCount >= 12000;
+  const readingPer100 = isBeginner ? 350 : isAdvanced ? 750 : 500;
+  const lingqsPer100 = isBeginner ? 8 : isAdvanced ? 3 : 5;
+  const knownPer100 = isBeginner ? 10 : isAdvanced ? 4 : 6;
+  return {
+    reading: Math.max(100, Math.round(readingPer100 * goalScale)),
+    listeningHours: Math.max(0.25, Math.round(0.25 * goalScale * 100) / 100),
+    lingqs: Math.max(3, Math.round(lingqsPer100 * goalScale)),
+    known: Math.max(3, Math.round(knownPer100 * goalScale)),
+  };
+}
+
 export function ProgressStatsPopover({
   open,
   userId = "",
@@ -83,6 +135,8 @@ export function ProgressStatsPopover({
   const [metricsExpanded, setMetricsExpanded] = useState(true);
   const [manualEdit, setManualEdit] = useState<"reading" | "listening" | null>(null);
   const [manualInput, setManualInput] = useState("");
+  const [targetsEditOpen, setTargetsEditOpen] = useState(false);
+  const [draftTargets, setDraftTargets] = useState({ reading: "", listeningHours: "", lingqs: "", known: "" });
   const [feedback, setFeedback] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -138,14 +192,64 @@ export function ProgressStatsPopover({
   const currentTier = levelInfo.current;
   const tierProgressPct = levelInfo.progressPct;
 
-  // Dynamic daily/range targets calibrated realistically to daily coin goal
+  // Level-adaptive defaults + optional per-language custom daily targets
   const rangeMult =
     timeRange === "today" ? 1 : timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : timeRange === "90d" ? 90 : 30;
-  const goalScale = Math.max(0.5, activity.dailyGoal / 100);
-  const readingGoal = Math.round(500 * goalScale * rangeMult);
-  const listeningHoursGoal = Math.round(0.25 * goalScale * rangeMult * 100) / 100;
-  const lingqsGoal = Math.max(5, Math.round(5 * goalScale * rangeMult));
-  const knownDeltaGoal = Math.max(5, Math.round(6 * goalScale * rangeMult));
+  const adaptiveDaily = computeAdaptiveDailyTargets(knownCount, activity.dailyGoal);
+  const savedCustom = readCustomTargets(userId, langCode);
+  const hasCustomTargets = Object.keys(savedCustom).length > 0;
+  const baseDailyReading = savedCustom.reading && savedCustom.reading > 0 ? savedCustom.reading : adaptiveDaily.reading;
+  const baseDailyListening = savedCustom.listeningHours && savedCustom.listeningHours > 0 ? savedCustom.listeningHours : adaptiveDaily.listeningHours;
+  const baseDailyLingqs = savedCustom.lingqs && savedCustom.lingqs > 0 ? savedCustom.lingqs : adaptiveDaily.lingqs;
+  const baseDailyKnown = savedCustom.known && savedCustom.known > 0 ? savedCustom.known : adaptiveDaily.known;
+
+  const readingGoal = Math.round(baseDailyReading * rangeMult);
+  const listeningHoursGoal = Math.round(baseDailyListening * rangeMult * 100) / 100;
+  const lingqsGoal = Math.max(1, Math.round(baseDailyLingqs * rangeMult));
+  const knownDeltaGoal = Math.max(1, Math.round(baseDailyKnown * rangeMult));
+
+  function openTargetsEditor() {
+    if (targetsEditOpen) {
+      setTargetsEditOpen(false);
+      return;
+    }
+    setManualEdit(null);
+    setDraftTargets({
+      reading: String(baseDailyReading),
+      listeningHours: String(baseDailyListening),
+      lingqs: String(baseDailyLingqs),
+      known: String(baseDailyKnown),
+    });
+    setTargetsEditOpen(true);
+  }
+
+  function handleSaveTargets(e: React.FormEvent) {
+    e.preventDefault();
+    if (!userId) return;
+    const next: CustomDailyTargets = {};
+    const rVal = Math.round(Number(draftTargets.reading));
+    const lVal = Math.round(Number(draftTargets.listeningHours) * 100) / 100;
+    const cVal = Math.round(Number(draftTargets.lingqs));
+    const kVal = Math.round(Number(draftTargets.known));
+    if (Number.isFinite(rVal) && rVal > 0) next.reading = rVal;
+    if (Number.isFinite(lVal) && lVal > 0) next.listeningHours = lVal;
+    if (Number.isFinite(cVal) && cVal > 0) next.lingqs = cVal;
+    if (Number.isFinite(kVal) && kVal > 0) next.known = kVal;
+    writeCustomTargets(userId, langCode, next);
+    setTargetsEditOpen(false);
+    setRefreshTick((v) => v + 1);
+    setFeedback(isZh ? "已更新每日活动目标" : "Daily activity goals updated");
+    setTimeout(() => setFeedback(null), 2400);
+  }
+
+  function handleResetTargets() {
+    if (!userId) return;
+    writeCustomTargets(userId, langCode, null);
+    setTargetsEditOpen(false);
+    setRefreshTick((v) => v + 1);
+    setFeedback(isZh ? "已恢复按当前词汇阶段智能推荐目标" : "Reset to level-adaptive goals");
+    setTimeout(() => setFeedback(null), 2400);
+  }
 
   const listenHours = Math.round((aggregated.listen_minutes / 60) * 100) / 100;
 
@@ -440,14 +544,31 @@ export function ProgressStatsPopover({
             <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => setMetricsExpanded((v) => !v)}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-          >
-            <span>{metricsExpanded ? (isZh ? "收起" : "See less") : isZh ? "展开" : "See more"}</span>
-            {metricsExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-          </button>
+          <div className="flex items-center gap-1.5">
+            {userId && (
+              <button
+                type="button"
+                onClick={openTargetsEditor}
+                title={isZh ? "自定义各项每日目标" : "Customize daily goals"}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition ${
+                  targetsEditOpen || hasCustomTargets
+                    ? "border-emerald-300 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
+                    : "border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                }`}
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>{isZh ? "目标" : "Goals"}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setMetricsExpanded((v) => !v)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+            >
+              <span>{metricsExpanded ? (isZh ? "收起" : "See less") : isZh ? "展开" : "See more"}</span>
+              {metricsExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </button>
+          </div>
 
           {rangeMenuOpen && (
             <div className="absolute left-0 top-7 w-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1 z-50">
@@ -471,6 +592,94 @@ export function ProgressStatsPopover({
             </div>
           )}
         </div>
+
+        {/* Inline Custom Daily Targets Editor */}
+        {targetsEditOpen && userId && (
+          <form
+            onSubmit={handleSaveTargets}
+            className="rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5"
+          >
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
+              <span>{isZh ? "每日目标（可随时调整）" : "Daily Goals (Customizable)"}</span>
+              <button
+                type="button"
+                onClick={handleResetTargets}
+                className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+              >
+                {isZh ? "按当前等级推荐" : "Reset to adaptive"}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-1">
+                <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                  {isZh ? "阅读字数 / 天" : "Words read / day"}
+                </span>
+                <input
+                  type="number"
+                  min="50"
+                  step="50"
+                  value={draftTargets.reading}
+                  onChange={(e) => setDraftTargets((p) => ({ ...p, reading: e.target.value }))}
+                  className="w-full h-7 px-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-500"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                  {isZh ? "听力小时 / 天" : "Listening hrs / day"}
+                </span>
+                <input
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  value={draftTargets.listeningHours}
+                  onChange={(e) => setDraftTargets((p) => ({ ...p, listeningHours: e.target.value }))}
+                  className="w-full h-7 px-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-500"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                  {isZh ? "新建词卡 / 天" : "LingQs / day"}
+                </span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={draftTargets.lingqs}
+                  onChange={(e) => setDraftTargets((p) => ({ ...p, lingqs: e.target.value }))}
+                  className="w-full h-7 px-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-500"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                  {isZh ? "新增已知词 / 天" : "Known words / day"}
+                </span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={draftTargets.known}
+                  onChange={(e) => setDraftTargets((p) => ({ ...p, known: e.target.value }))}
+                  className="w-full h-7 px-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-500"
+                />
+              </label>
+            </div>
+            <div className="flex items-center justify-end gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setTargetsEditOpen(false)}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+              >
+                {isZh ? "取消" : "Cancel"}
+              </button>
+              <button
+                type="submit"
+                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+              >
+                {isZh ? "保存" : "Save"}
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* Inline Manual Entry Form (Pencil Edit) */}
         {manualEdit && (
