@@ -116,10 +116,9 @@ def download_audio(url: str, dest_path: Path) -> None:
 
 def decode_audio_16k_mono(local_audio: str):
     """Decode any MP3/M4A/WAV to a 16kHz mono float32 numpy array via PyAV without metadata_errors."""
-    import av
     import numpy as np
 
-    try {
+    try:
         import av  # type: ignore
 
         resampler = av.audio.resampler.AudioResampler(format="fltp", layout="mono", rate=16000)

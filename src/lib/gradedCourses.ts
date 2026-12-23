@@ -1,4 +1,5 @@
 import { ENGLISH_GRADED_COURSES } from "./gradedCoursesEn";
+import { LEXILE_GRADED_COURSES_EN } from "./lexileGradedCoursesEn";
 import { SPANISH_GRADED_COURSES } from "./gradedCoursesEs";
 import { CHINESE_GRADED_COURSES } from "./gradedCoursesZh";
 import { TRADITIONAL_CHINESE_GRADED_COURSES } from "./gradedCoursesZhTw";
@@ -18,7 +19,7 @@ export const LEVEL_SHORT_MAP: Record<LevelName, string> = {
 };
 
 export function getGradedCoursesForLang(langCode: string): CourseRecord[] {
-  if (langCode === "en") return ENGLISH_GRADED_COURSES;
+  if (langCode === "en") return [...LEXILE_GRADED_COURSES_EN, ...ENGLISH_GRADED_COURSES];
   if (langCode === "es") return SPANISH_GRADED_COURSES;
   if (langCode === "zh") return CHINESE_GRADED_COURSES;
   if (langCode === "zh-TW") return TRADITIONAL_CHINESE_GRADED_COURSES;
