@@ -51,11 +51,13 @@ interface ProgressStatsPopoverProps {
 }
 
 const RANGE_OPTIONS: { id: StatsTimeRange; zh: string; en: string }[] = [
-  { id: "today", zh: "今日活动", en: "Today Activity" },
-  { id: "7d", zh: "近 7 天活动", en: "Last 7 Days" },
-  { id: "30d", zh: "近 30 天活动", en: "Last 30 Days" },
-  { id: "90d", zh: "近 90 天活动", en: "Last 90 Days" },
-  { id: "all", zh: "全部累计", en: "All Time" },
+  { id: "today", zh: "今日活动", en: "Today" },
+  { id: "7d", zh: "近 7 天", en: "Last 7 days" },
+  { id: "30d", zh: "近 30 天", en: "Last 30 days" },
+  { id: "month", zh: "本月", en: "This month" },
+  { id: "90d", zh: "近 3 个月", en: "Last 3 months" },
+  { id: "180d", zh: "近 6 个月", en: "Last 6 months" },
+  { id: "all", zh: "全部时间", en: "All Time" },
 ];
 
 const ZH_DAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -194,7 +196,19 @@ export function ProgressStatsPopover({
 
   // Level-adaptive defaults + optional per-language custom daily targets
   const rangeMult =
-    timeRange === "today" ? 1 : timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : timeRange === "90d" ? 90 : 30;
+    timeRange === "today"
+      ? 1
+      : timeRange === "7d"
+        ? 7
+        : timeRange === "30d"
+          ? 30
+          : timeRange === "month"
+            ? new Date().getDate()
+            : timeRange === "90d"
+              ? 90
+              : timeRange === "180d"
+                ? 180
+                : 30;
   const adaptiveDaily = computeAdaptiveDailyTargets(knownCount, activity.dailyGoal);
   const savedCustom = readCustomTargets(userId, langCode);
   const hasCustomTargets = Object.keys(savedCustom).length > 0;

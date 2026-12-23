@@ -3,11 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pin, TrendingUp } from "lucide-react";
 import { UIStrings } from "@/lib/i18n";
-import { buildDateKeys, fetchDailyStats, type DailyStatRow } from "@/lib/dailyStats";
+import {
+  buildDateKeysForRange,
+  fetchDailyStats,
+  type DailyStatRow,
+  type StatsTimeRange,
+} from "@/lib/dailyStats";
 import type { UILocale } from "@/lib/types";
 
 export type TrendMetricId = "reading" | "listening" | "lingqs" | "known" | "coins";
-type RangeDays = 7 | 30 | 90;
 
 const PINNED_METRIC_KEY = "lektio_pinned_stats_metric_v1";
 
@@ -411,7 +415,7 @@ export function LearningTrendCharts({
   const [metric, setMetric] = useState<TrendMetricId>(
     initialMetric || pinnedMetric || "known"
   );
-  const [rangeDays, setRangeDays] = useState<RangeDays>(7);
+  const [timeRange, setTimeRange] = useState<StatsTimeRange>("7d");
   const [rows, setRows] = useState<Record<string, DailyStatRow>>({});
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
@@ -424,7 +428,7 @@ export function LearningTrendCharts({
 
   useEffect(() => {
     let active = true;
-    fetchDailyStats(userId, langCode, 90).then((map) => {
+    fetchDailyStats(userId, langCode, 0).then((map) => {
       if (active) setRows(map);
     });
     return () => {
@@ -433,7 +437,7 @@ export function LearningTrendCharts({
   }, [userId, langCode]);
 
   const { keys, dailyValues, cumulativeValues, total } = useMemo(() => {
-    const dateKeys = buildDateKeys(rangeDays);
+    const dateKeys = buildDateKeysForRange(timeRange, Object.keys(rows));
     const field: keyof DailyStatRow =
       metric === "reading"
         ? "words_read"
@@ -456,7 +460,7 @@ export function LearningTrendCharts({
       cum.push(running);
     }
     return { keys: dateKeys, dailyValues: daily, cumulativeValues: cum, total: running };
-  }, [rows, metric, rangeDays]);
+  }, [rows, metric, timeRange]);
 
   const hasData = dailyValues.some((v) => v > 0);
   const metricOptions: { id: TrendMetricId; label: string; unit: string }[] = [
@@ -466,9 +470,17 @@ export function LearningTrendCharts({
     { id: "lingqs", label: isZh ? "新建词卡" : "LingQs Created", unit: isZh ? "词卡" : "cards" },
     { id: "coins", label: isZh ? "硬币" : "Coins", unit: isZh ? "币" : "coins" },
   ];
+  const rangeOptions: { id: StatsTimeRange; label: string }[] = [
+    { id: "today", label: isZh ? "今日" : "Today" },
+    { id: "7d", label: isZh ? "近 7 天" : "Last 7 days" },
+    { id: "30d", label: isZh ? "近 30 天" : "Last 30 days" },
+    { id: "month", label: isZh ? "本月" : "This month" },
+    { id: "90d", label: isZh ? "近 3 个月" : "Last 3 months" },
+    { id: "180d", label: isZh ? "近 6 个月" : "Last 6 months" },
+    { id: "all", label: isZh ? "全部时间" : "All Time" },
+  ];
   const currentMeta = metricOptions.find((m) => m.id === metric) ?? metricOptions[0];
-  const rangeLabel =
-    rangeDays === 7 ? t.trendRange7 : rangeDays === 30 ? t.trendRange30 : t.trendRange90;
+  const rangeLabel = rangeOptions.find((r) => r.id === timeRange)?.label ?? t.trendRange7;
   const methodCopy = getMetricMethodCopy(metric, isZh);
 
   function togglePin() {
@@ -551,23 +563,17 @@ export function LearningTrendCharts({
             </div>
           </div>
 
-          <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-white border border-emerald-200/70 text-[11px] font-semibold">
-            {(
-              [
-                { days: 7 as const, label: t.trendRange7 },
-                { days: 30 as const, label: t.trendRange30 },
-                { days: 90 as const, label: t.trendRange90 },
-              ]
-            ).map((r) => (
+          <div className="flex flex-wrap items-center gap-0.5 p-0.5 rounded-xl bg-white border border-emerald-200/70 text-[11px] font-semibold">
+            {rangeOptions.map((r) => (
               <button
-                key={r.days}
+                key={r.id}
                 type="button"
                 onClick={() => {
-                  setRangeDays(r.days);
+                  setTimeRange(r.id);
                   setHoverIdx(null);
                 }}
-                className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
-                  rangeDays === r.days
+                className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                  timeRange === r.id
                     ? "bg-emerald-600 text-white shadow-2xs"
                     : "text-stone-500 hover:text-slate-900"
                 }`}
@@ -596,7 +602,7 @@ export function LearningTrendCharts({
             unit={currentMeta.unit}
             hoverIdx={hoverIdx}
             onHover={setHoverIdx}
-            rangeDays={rangeDays}
+            rangeDays={keys.length}
           />
           <TrendAreaChart
             legendLabel={isZh ? "每日趋势 (Daily)" : "Daily"}
@@ -607,7 +613,7 @@ export function LearningTrendCharts({
             unit={currentMeta.unit}
             hoverIdx={hoverIdx}
             onHover={setHoverIdx}
-            rangeDays={rangeDays}
+            rangeDays={keys.length}
           />
         </div>
       </div>
