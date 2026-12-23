@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { CourseRecord } from "./types";
 
-const CACHE_KEY = "lektio_resolved_covers_v3";
+const CACHE_KEY = "lektio_resolved_covers_v4";
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
 const MAX_CONCURRENT = 4;
 
@@ -102,6 +102,7 @@ export function isUsableCoverUrl(url?: string | null): boolean {
   const trimmed = url.trim();
   if (!trimmed) return false;
   if (trimmed.startsWith("/covers/topic-")) return false;
+  if (trimmed.startsWith("data:image/svg+xml")) return false;
   return true;
 }
 

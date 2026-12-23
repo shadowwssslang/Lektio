@@ -43,6 +43,7 @@ import { SmartRecommendView } from "@/components/library/SmartRecommendView";
 import { TodayPlanCard } from "@/components/library/TodayPlanCard";
 import { SearchableCourseItem, TopHeaderBar } from "@/components/library/TopHeaderBar";
 import { OnboardingCard } from "@/components/OnboardingCard";
+import { WelcomeGuideModal } from "@/components/WelcomeGuideModal";
 import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
 import { TopicsFeedShelf } from "@/components/library/TopicsFeedShelf";
 import { VocabListView, StatsView } from "@/components/library/VocabAndStats";
@@ -142,6 +143,7 @@ export default function LibraryView({
   const [todayProgress, setTodayProgress] = useState<TodayProgressRecord | null>(null);
   const [todayReviewOpen, setTodayReviewOpen] = useState(false);
   const [pocketModalOpen, setPocketModalOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [importLangToast, setImportLangToast] = useState<string | null>(null);
 
   const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
@@ -1163,6 +1165,7 @@ export default function LibraryView({
           }
         }}
         onOpenImport={(mode) => setImportModal({ open: true, mode })}
+        onOpenGuide={() => setGuideOpen(true)}
         onChangeUILocale={handleUILocaleChange}
         onSignOut={handleSignOut}
       />
@@ -1190,6 +1193,7 @@ export default function LibraryView({
           circleLabel={activeCircle?.name ?? cachedCircleLabel}
           circleBookCount={circleTotalCount ?? circleCourses.length}
           onOpenCircle={() => setCircleModalOpen(true)}
+          onOpenGuide={() => setGuideOpen(true)}
         />
 
         <main className="flex-1 px-4 md:px-6 lg:px-8 pb-24 md:pb-16 pt-4 w-full max-w-[1440px] mx-auto">
@@ -1903,6 +1907,12 @@ export default function LibraryView({
               target_languages: choice.target_languages,
               onboarding_done: true,
             });
+            if (
+              typeof window !== "undefined" &&
+              window.localStorage.getItem("lektio_welcome_guide_seen_v1") !== "1"
+            ) {
+              setGuideOpen(true);
+            }
           }}
           onSkip={async () => {
             await completeOnboarding(profile.id);
@@ -1913,6 +1923,17 @@ export default function LibraryView({
           }}
         />
       )}
+
+      <WelcomeGuideModal
+        open={guideOpen}
+        uiLocale={profile.ui_locale}
+        onClose={() => {
+          setGuideOpen(false);
+          if (typeof window !== "undefined") {
+            window.localStorage.setItem("lektio_welcome_guide_seen_v1", "1");
+          }
+        }}
+      />
     </div>
   );
 }

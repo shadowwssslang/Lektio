@@ -7,6 +7,7 @@ import {
   Clock,
   FileText,
   Globe,
+  HelpCircle,
   Layers,
   Library,
   LogOut,
@@ -31,6 +32,7 @@ interface SidebarRailProps {
   recentLessons: Lesson[];
   onSelectNav: (nav: NavTab) => void;
   onOpenImport: (mode: "wizard" | "bulk") => void;
+  onOpenGuide?: () => void;
   onChangeUILocale?: (locale: UILocale) => void;
   onSignOut: () => void;
 }
@@ -42,6 +44,7 @@ export function SidebarRail({
   recentLessons,
   onSelectNav,
   onOpenImport,
+  onOpenGuide,
   onChangeUILocale,
   onSignOut,
 }: SidebarRailProps) {
@@ -214,6 +217,25 @@ export function SidebarRail({
 
         {/* Bottom Utility Cluster */}
         <div className={`flex flex-col gap-2 pb-1 ${expanded ? "w-full" : "items-center"}`}>
+          {/* New-User Quick Tour / Guide */}
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              title={profile.ui_locale?.startsWith("zh") ? "新手指引" : "Quick Tour"}
+              className={`rounded-xl flex items-center transition cursor-pointer ${theme.navInactive} ${
+                expanded ? "w-full px-3 h-9 gap-2.5 text-xs font-semibold" : "w-10 h-10 justify-center"
+              }`}
+            >
+              <HelpCircle className="w-[18px] h-[18px] shrink-0" />
+              {expanded && (
+                <span className="truncate">
+                  {profile.ui_locale?.startsWith("zh") ? "新手指引" : "Quick Tour"}
+                </span>
+              )}
+            </button>
+          )}
+
           {/* UI Language Switcher */}
           {onChangeUILocale && (
             <div className="relative" ref={localeRef}>

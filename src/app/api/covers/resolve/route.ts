@@ -7,7 +7,7 @@ const OL_COVER_BASE = ["https:/", "covers.openlibrary.org", "b", "id"].join("/")
 
 interface ResolveResult {
   coverUrl: string | null;
-  source: "itunes" | "openlibrary" | "generated";
+  source: "itunes" | "itunes-books" | "openlibrary" | "generated";
 }
 
 function cleanQueryTitle(raw: string): string {
@@ -185,6 +185,48 @@ async function searchItunesPodcastCover(title: string, author: string): Promise<
   return null;
 }
 
+/**
+ * Search Apple Books (iTunes eBook API) for the latest crisp 600x600 modern publisher cover.
+ * Prioritized over Open Library because Open Library frequently returns low-res vintage scans.
+ */
+async function searchItunesBookCover(title: string, author: string): Promise<string | null> {
+  const clean = cleanQueryTitle(title);
+  if (!clean || clean.length < 2) return null;
+  const cleanAuthor = author
+    .replace(/imported course|imported ebook|club|circle|lektio|unknown/gi, "")
+    .trim();
+  const query = cleanAuthor.length >= 3 ? `${clean} ${cleanAuthor}` : clean;
+  const url = `${ITUNES_API}?media=ebook&limit=8&term=${encodeURIComponent(query)}`;
+  const data = (await fetchJsonWithTimeout(url)) as {
+    results?: Array<{
+      trackName?: string;
+      artistName?: string;
+      artworkUrl100?: string;
+      releaseDate?: string;
+    }>;
+  } | null;
+  const results = data?.results || [];
+  if (results.length === 0) return null;
+
+  let bestUrl: string | null = null;
+  let bestScore = 0;
+  let bestReleaseTs = 0;
+  for (const item of results) {
+    const art = item.artworkUrl100;
+    if (!art || !item.trackName) continue;
+    const score = openLibraryMatchScore(clean, item.trackName);
+    if (score < 0.6) continue;
+    const releaseTs = item.releaseDate ? Date.parse(item.releaseDate) || 0 : 0;
+    // Prefer highest title match; on ties, prefer the newest/latest edition cover
+    if (score > bestScore + 0.05 || (Math.abs(score - bestScore) <= 0.05 && releaseTs > bestReleaseTs)) {
+      bestScore = score;
+      bestReleaseTs = releaseTs;
+      bestUrl = art.replace(/100x100bb/i, "600x600bb");
+    }
+  }
+  return bestUrl;
+}
+
 async function searchOpenLibraryCover(title: string, author: string): Promise<string | null> {
   const clean = cleanQueryTitle(title);
   if (!clean || clean.length < 2) return null;
@@ -253,6 +295,13 @@ export async function GET(request: Request) {
     const itunes = await searchItunesPodcastCover(title, author);
     if (itunes) {
       result = { coverUrl: itunes, source: "itunes" };
+    }
+  }
+
+  if (!result.coverUrl) {
+    const appleBook = await searchItunesBookCover(title, author);
+    if (appleBook) {
+      result = { coverUrl: appleBook, source: "itunes-books" };
     }
   }
 
