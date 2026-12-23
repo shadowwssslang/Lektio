@@ -1675,58 +1675,89 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   }, []);
 
   // Persistent disk + memory TTS cache (survives refresh & cross-lesson encounters)
+  // + client-side in-flight Promise dedup (hover/pre-warm + click share one HTTP request).
   const ttsPrefetchingRef = useRef<Set<string>>(new Set());
+  const ttsInFlightRef = useRef<Map<string, Promise<string>>>(new Map());
+  const ttsCacheHandleRef = useRef<Promise<Cache | null> | null>(null);
+  const getTtsDiskCache = useCallback((): Promise<Cache | null> => {
+    if (typeof window === "undefined" || !("caches" in window)) return Promise.resolve(null);
+    if (!ttsCacheHandleRef.current) {
+      ttsCacheHandleRef.current = window.caches.open("lektio-tts-v1").catch(() => null);
+    }
+    return ttsCacheHandleRef.current;
+  }, []);
+
   const fetchAndCacheTtsUrl = useCallback(
-    async (text: string, rateParam: string, ttsText: string): Promise<string> => {
-      const cacheKey = `${voiceId}::${rateParam}::${text}`;
+    async (
+      text: string,
+      rateParam: string,
+      ttsText: string,
+      options?: { timeoutMs?: number }
+    ): Promise<string> => {
+      const normKeyText = text.trim().toLowerCase();
+      const cacheKey = `${voiceId}::${rateParam}::${normKeyText}`;
       const mem = audioCacheRef.current.get(cacheKey);
       if (mem) return mem;
 
-      const diskKey = `https://lektio-tts-cache.local/${encodeURIComponent(voiceId)}/${encodeURIComponent(rateParam)}/${encodeURIComponent(text)}`;
-      if (typeof window !== "undefined" && "caches" in window) {
-        try {
-          const cache = await window.caches.open("lektio-tts-v1");
-          const hit = await cache.match(diskKey);
-          if (hit) {
-            const blob = await hit.blob();
-            const objUrl = URL.createObjectURL(blob);
-            audioCacheRef.current.set(cacheKey, objUrl);
-            return objUrl;
+      const existingInFlight = ttsInFlightRef.current.get(cacheKey);
+      if (existingInFlight) return existingInFlight;
+
+      const work = (async (): Promise<string> => {
+        const diskKey = `https://lektio-tts-cache.local/${encodeURIComponent(voiceId)}/${encodeURIComponent(rateParam)}/${encodeURIComponent(normKeyText)}`;
+        const cache = await getTtsDiskCache();
+        if (cache) {
+          try {
+            const hit = await cache.match(diskKey);
+            if (hit) {
+              const blob = await hit.blob();
+              const objUrl = URL.createObjectURL(blob);
+              audioCacheRef.current.set(cacheKey, objUrl);
+              return objUrl;
+            }
+          } catch {
+            // ignore cache read errors
           }
-        } catch {
-          // ignore cache read errors
         }
-      }
 
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: ttsText,
-          lang: lesson.language_code,
-          voice: voiceId,
-          rate: rateParam,
-        }),
-      });
-      if (!res.ok) throw new Error("TTS failed");
-      const blob = await res.blob();
-      const objUrl = URL.createObjectURL(blob);
-      audioCacheRef.current.set(cacheKey, objUrl);
-
-      if (typeof window !== "undefined" && "caches" in window) {
+        const ctrl = options?.timeoutMs ? new AbortController() : null;
+        const timer =
+          ctrl && options?.timeoutMs
+            ? setTimeout(() => ctrl.abort(), options.timeoutMs)
+            : null;
         try {
-          const cache = await window.caches.open("lektio-tts-v1");
-          await cache.put(
-            diskKey,
-            new Response(blob, { headers: { "Content-Type": "audio/mpeg" } })
-          );
-        } catch {
-          // ignore quota errors
+          const res = await fetch("/api/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: ctrl?.signal,
+            body: JSON.stringify({
+              text: ttsText,
+              lang: lesson.language_code,
+              voice: voiceId,
+              rate: rateParam,
+            }),
+          });
+          if (!res.ok) throw new Error("TTS failed");
+          const blob = await res.blob();
+          const objUrl = URL.createObjectURL(blob);
+          audioCacheRef.current.set(cacheKey, objUrl);
+
+          if (cache) {
+            void cache
+              .put(diskKey, new Response(blob, { headers: { "Content-Type": "audio/mpeg" } }))
+              .catch(() => {});
+          }
+          return objUrl;
+        } finally {
+          if (timer) clearTimeout(timer);
         }
-      }
-      return objUrl;
+      })().finally(() => {
+        ttsInFlightRef.current.delete(cacheKey);
+      });
+
+      ttsInFlightRef.current.set(cacheKey, work);
+      return work;
     },
-    [lesson.language_code, voiceId]
+    [getTtsDiskCache, lesson.language_code, voiceId]
   );
 
   // Silent hover-prefetch (also reused by visible-page background pre-warmer)
@@ -1734,8 +1765,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     (rawText: string) => {
       const text = rawText.trim();
       if (!text || text.length > 48) return;
-      const cacheKey = `${voiceId}::+0%::${text}`;
-      if (audioCacheRef.current.has(cacheKey) || ttsPrefetchingRef.current.has(cacheKey)) return;
+      const cacheKey = `${voiceId}::+0%::${text.toLowerCase()}`;
+      if (
+        audioCacheRef.current.has(cacheKey) ||
+        ttsInFlightRef.current.has(cacheKey) ||
+        ttsPrefetchingRef.current.has(cacheKey)
+      ) {
+        return;
+      }
       if (ttsPrefetchingRef.current.size >= 8) return;
       ttsPrefetchingRef.current.add(cacheKey);
       void fetchAndCacheTtsUrl(text, "+0%", text)
@@ -1749,6 +1786,138 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     [fetchAndCacheTtsUrl, voiceId]
   );
 
+  // Background pre-warmer: silently cache blue & learning words on the current visible page
+  // (2-way low-priority concurrency) so clicking highlighted words plays in 0ms.
+  useEffect(() => {
+    const pageSents = pages[pageIdx] ?? [];
+    if (pageSents.length === 0) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      const seen = new Set<string>();
+      const queue: string[] = [];
+      for (const s of pageSents) {
+        for (const tok of s.tokens) {
+          if (!tok.isWordLike || tok.text.length > 48) continue;
+          const lower = tok.text.trim().toLowerCase();
+          if (!lower || seen.has(lower)) continue;
+          const st = vocabMapRef.current[tok.normalized]?.status;
+          // Prioritize blue (new) and learning (1-3) words the user is most likely to click
+          if (st === 4 || st === 5 || st === -1) continue;
+          const cacheKey = `${voiceId}::+0%::${lower}`;
+          if (audioCacheRef.current.has(cacheKey) || ttsInFlightRef.current.has(cacheKey)) continue;
+          seen.add(lower);
+          queue.push(tok.text.trim());
+          if (queue.length >= 24) break;
+        }
+        if (queue.length >= 24) break;
+      }
+      if (queue.length === 0) return;
+
+      let cursor = 0;
+      const runWorker = async () => {
+        while (!cancelled && cursor < queue.length) {
+          const word = queue[cursor++];
+          if (!word) break;
+          try {
+            await fetchAndCacheTtsUrl(word, "+0%", word, { timeoutMs: 4500 });
+          } catch {
+            // silent pre-warm miss
+          }
+        }
+      };
+      void Promise.all([runWorker(), runWorker()]);
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [fetchAndCacheTtsUrl, lesson.id, pageIdx, pages, voiceId]);
+
+  // Background AI lookup pre-warmer: silently pre-fetch AI explanations for up to 12 uncached
+  // blue words on the current visible page (2-way low-priority concurrency) into memory/sessionStorage
+  // so clicking blue words while reading opens AI explanations in 0ms.
+  useEffect(() => {
+    const pageSents = pages[pageIdx] ?? [];
+    if (pageSents.length === 0) return;
+    let cancelled = false;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      const targetLookupLocale =
+        lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
+      const lang = lesson.language_code;
+      const seen = new Set<string>();
+      const queue: { term: string; norm: string; sentenceText: string }[] = [];
+
+      for (const s of pageSents) {
+        for (const tok of s.tokens) {
+          if (!tok.isWordLike || tok.text.length > 40) continue;
+          const norm = tok.normalized;
+          if (!norm || seen.has(norm)) continue;
+          const existing = vocabMapRef.current[norm];
+          // Only pre-warm blue (unseen) words without a saved meaning
+          if (existing && (existing.status !== 0 || existing.meaning)) continue;
+          const cached = getCachedLookup(lang, norm, s.text, targetLookupLocale);
+          if (cached && cached.source === "ai") continue;
+          seen.add(norm);
+          queue.push({ term: tok.text.trim(), norm, sentenceText: s.text });
+          if (queue.length >= 12) break;
+        }
+        if (queue.length >= 12) break;
+      }
+      if (queue.length === 0) return;
+
+      const aiReady = isCustomAiReady(customAiCfg);
+      const promptTemplate = resolveActivePromptTemplate(customAiCfg);
+      let cursor = 0;
+      const runWorker = async () => {
+        while (!cancelled && cursor < queue.length) {
+          const item = queue[cursor++];
+          if (!item) break;
+          try {
+            const res = await fetch("/api/lookup", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: ctrl.signal,
+              body: JSON.stringify({
+                term: item.term,
+                sentence: item.sentenceText,
+                targetLang: lang,
+                uiLocale: targetLookupLocale,
+                mode: "ai",
+                promptTemplate,
+                customAi: aiReady
+                  ? {
+                      baseUrl: customAiCfg.baseUrl,
+                      apiKey: customAiCfg.apiKey,
+                      model: customAiCfg.model,
+                      promptTemplate,
+                    }
+                  : undefined,
+              }),
+            });
+            if (!res.ok || cancelled) continue;
+            const data: LookupResult = await res.json();
+            if (data.source === "ai" && data.meaning) {
+              setCachedLookup(lang, item.norm, item.sentenceText, targetLookupLocale, data);
+            }
+          } catch {
+            // silent background pre-warm miss
+          }
+        }
+      };
+      void Promise.all([runWorker(), runWorker()]);
+    }, 550);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [customAiCfg, lesson.id, lesson.language_code, lookupLocaleOverride, pageIdx, pages, profile]);
+
   const playNativeTTS = useCallback(
     async (
       text: string,
@@ -1758,7 +1927,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       stopAudio();
       const myReqId = ++audioReqIdRef.current;
       const rateParam = options?.slow ? "-15%" : "+0%";
-      const cacheKey = `${voiceId}::${rateParam}::${text}`;
+      const cacheKey = `${voiceId}::${rateParam}::${text.trim().toLowerCase()}`;
       // Keep natural spoken mapping for casual slang (e.g. LOL -> "loll") while routing ALL words & phrases
       // through unified /api/tts Microsoft Neural voices (speechSynthesis is only used as offline fallback below).
       const cleanWord = text.trim();
@@ -1783,7 +1952,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         let url = audioCacheRef.current.get(cacheKey);
         if (!url) {
           setAudioLoadingKey(key);
-          url = await fetchAndCacheTtsUrl(text, rateParam, ttsText);
+          const isWordAudio = !options?.allowLoop && typeof options?.sentenceIndex !== "number";
+          url = await fetchAndCacheTtsUrl(text, rateParam, ttsText, {
+            timeoutMs: isWordAudio ? 3500 : undefined,
+          });
           if (audioReqIdRef.current !== myReqId) return;
           setAudioLoadingKey(null);
         }

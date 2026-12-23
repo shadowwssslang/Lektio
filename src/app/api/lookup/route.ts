@@ -59,7 +59,7 @@ async function isEnglishBridgeKnown(
  * Checks lookup_cache first for instant reuse, otherwise runs the V3.0/V3.5 AI prompt
  * and persists successful explanations into lookup_cache.
  */
-const CACHE_READ_BUDGET_MS = 1200;
+const CACHE_READ_BUDGET_MS = 500;
 const CACHE_WRITE_BUDGET_MS = 900;
 
 interface LookupCacheRow {
@@ -319,10 +319,15 @@ export async function POST(req: NextRequest) {
             "Content-Type": "application/json",
             Authorization: `Bearer ${effectiveApiKey}`,
           },
-          signal: AbortSignal.timeout(18000),
+          signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
             model: effectiveModel,
             temperature: 0.2,
+            max_tokens: 260,
+            ...(effectiveBaseUrl.includes("generativelanguage.googleapis.com") &&
+            /gemini-2\.5|gemini-3/i.test(effectiveModel)
+              ? { reasoning_effort: "none" }
+              : {}),
             messages: [
               { role: "system", content: systemRule },
               { role: "user", content: prompt },
@@ -413,8 +418,8 @@ export async function POST(req: NextRequest) {
       const skippedMeaning =
         aiRes.skip && !aiRes.meaning
           ? uiLocale.startsWith("zh")
-            ? "人名 / 地名（可按 X 忽略）"
-            : "Proper noun (press X to ignore)"
+            ? "专有名词 / 品牌（可按 X 忽略）"
+            : "Proper noun / brand (press X to ignore)"
           : aiRes.meaning || "";
       const grammarNoteOut = aiRes.skip ? "" : aiRes.grammarNote || "";
       const phoneticOut = aiRes.phonetic || "";
