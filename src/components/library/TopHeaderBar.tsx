@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Coins, Plus, Search, Users, X, Zap } from "lucide-react";
+import { Check, ChevronDown, Coins, HelpCircle, Plus, Search, Users, X, Zap } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
 import type { TrendMetricId } from "@/components/library/LearningTrendCharts";
@@ -42,6 +42,7 @@ interface TopHeaderBarProps {
   circleLabel?: string | null;
   circleBookCount?: number;
   onOpenCircle?: () => void;
+  onOpenGuide?: () => void;
 }
 
 export function TopHeaderBar({
@@ -60,6 +61,7 @@ export function TopHeaderBar({
   circleLabel,
   circleBookCount = 0,
   onOpenCircle,
+  onOpenGuide,
 }: TopHeaderBarProps) {
   const { theme } = useUiTheme();
   const [searchFocused, setSearchFocused] = useState(false);
@@ -245,6 +247,19 @@ export function TopHeaderBar({
       </div>
 
       <div className="w-full sm:w-auto flex items-center gap-1 sm:gap-2 flex-nowrap justify-between sm:justify-end min-w-0 py-0.5 sm:py-0">
+        {/* Mobile Quick Tour / New-User Guide Trigger */}
+        {onOpenGuide && (
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            title={isZhUi ? "新手指引" : "Quick Tour"}
+            aria-label={isZhUi ? "新手指引" : "Quick Tour"}
+            className={`md:hidden h-9 w-9 rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${theme.secondaryBtn}`}
+          >
+            <HelpCircle className={`w-4 h-4 ${theme.accentText}`} />
+          </button>
+        )}
+
         {/* 5-Theme Palette Switcher */}
         <ThemeSwitcherPill isZh={isZhUi} />
 

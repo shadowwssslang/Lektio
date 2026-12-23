@@ -120,6 +120,95 @@ const EDITORIAL_PALETTES: readonly EditorialArtPalette[] = [
     metaColor: "text-purple-100/85",
     ruleColor: "border-white/18",
   },
+  // Fresh modern Risograph / Swiss Editorial bright palettes
+  {
+    bg: "#FCEAE3",
+    surface: "#F5C6B3",
+    accent1: "#E46A4B",
+    accent2: "#F6B93B",
+    accent3: "#F9D6C8",
+    pillBg: "bg-[#7C2D12]/10 text-[#7C2D12] border border-[#7C2D12]/15",
+    titleColor: "text-[#2A1610]",
+    metaColor: "text-[#7C3B2B]",
+    ruleColor: "border-[#7C2D12]/15",
+  },
+  {
+    bg: "#E1F3EA",
+    surface: "#B7E4CE",
+    accent1: "#2E8B6E",
+    accent2: "#F59E0B",
+    accent3: "#75C9A8",
+    pillBg: "bg-[#0F3D34]/10 text-[#0F3D34] border border-[#0F3D34]/15",
+    titleColor: "text-[#0F2F28]",
+    metaColor: "text-[#256355]",
+    ruleColor: "border-[#0F3D34]/15",
+  },
+  {
+    bg: "#FEF3C7",
+    surface: "#FDE08A",
+    accent1: "#EA8C2A",
+    accent2: "#2563EB",
+    accent3: "#FBBF24",
+    pillBg: "bg-[#78350F]/10 text-[#78350F] border border-[#78350F]/15",
+    titleColor: "text-[#2D1A06]",
+    metaColor: "text-[#854D0E]",
+    ruleColor: "border-[#78350F]/15",
+  },
+  {
+    bg: "#ECE7FE",
+    surface: "#D5C8FA",
+    accent1: "#6D4AFF",
+    accent2: "#F472B6",
+    accent3: "#A78BFA",
+    pillBg: "bg-[#3B1E8A]/10 text-[#3B1E8A] border border-[#3B1E8A]/15",
+    titleColor: "text-[#1E1342]",
+    metaColor: "text-[#5B3E9E]",
+    ruleColor: "border-[#3B1E8A]/15",
+  },
+  {
+    bg: "#FFE8D6",
+    surface: "#FFCB9E",
+    accent1: "#E85D2F",
+    accent2: "#0EA5E9",
+    accent3: "#FB923C",
+    pillBg: "bg-[#7C2D12]/10 text-[#7C2D12] border border-[#7C2D12]/15",
+    titleColor: "text-[#2E1308]",
+    metaColor: "text-[#9A3412]",
+    ruleColor: "border-[#7C2D12]/15",
+  },
+  {
+    bg: "#E0F2FE",
+    surface: "#BAE6FD",
+    accent1: "#0284C7",
+    accent2: "#F59E0B",
+    accent3: "#38BDF8",
+    pillBg: "bg-[#0C4A6E]/10 text-[#0C4A6E] border border-[#0C4A6E]/15",
+    titleColor: "text-[#082F49]",
+    metaColor: "text-[#0369A1]",
+    ruleColor: "border-[#0C4A6E]/15",
+  },
+  {
+    bg: "#FCE7F3",
+    surface: "#FBCFE8",
+    accent1: "#DB2777",
+    accent2: "#F59E0B",
+    accent3: "#F472B6",
+    pillBg: "bg-[#831843]/10 text-[#831843] border border-[#831843]/15",
+    titleColor: "text-[#3B0A22]",
+    metaColor: "text-[#9D174D]",
+    ruleColor: "border-[#831843]/15",
+  },
+  {
+    bg: "#ECFCCB",
+    surface: "#D9F99D",
+    accent1: "#4D7C0F",
+    accent2: "#EA580C",
+    accent3: "#84CC16",
+    pillBg: "bg-[#365314]/10 text-[#365314] border border-[#365314]/15",
+    titleColor: "text-[#1A2E05]",
+    metaColor: "text-[#3F6212]",
+    ruleColor: "border-[#365314]/15",
+  },
 ];
 
 function hashSeed(seed: string): number {
@@ -290,9 +379,19 @@ export function BookCover({
       <GeneratedEditorialArt variant={h} palette={palette} />
 
       {/* Subtle book spine crease & top sheen */}
-      <div className="pointer-events-none absolute inset-y-0 left-0 w-[4px] bg-black/22" />
-      <div className="pointer-events-none absolute inset-y-0 left-[4px] w-px bg-white/25" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-white/[0.06]" />
+      <div
+        className={`pointer-events-none absolute inset-y-0 left-0 w-[4px] ${
+          palette.titleColor === "text-white" ? "bg-black/22" : "bg-black/10"
+        }`}
+      />
+      <div className="pointer-events-none absolute inset-y-0 left-[4px] w-px bg-white/30" />
+      <div
+        className={`pointer-events-none absolute inset-0 ${
+          palette.titleColor === "text-white"
+            ? "bg-gradient-to-t from-black/35 via-transparent to-white/[0.06]"
+            : "bg-gradient-to-t from-white/40 via-transparent to-white/15"
+        }`}
+      />
 
       {/* Top level pill */}
       <div className="relative z-10 flex items-center justify-between">

@@ -496,7 +496,11 @@ export async function POST(req: NextRequest) {
     const ctx = await getAuthCtx();
     if (!noCache) {
       const cachedRow = await readCache();
-      if (cachedRow && !cachedRow.meaning.includes("专有名词 / 品牌")) {
+      if (
+        cachedRow &&
+        !cachedRow.meaning.includes("专有名词 / 品牌") &&
+        !cachedRow.meaning.includes("Proper noun / brand")
+      ) {
         return NextResponse.json(cachedRowToAiResult(term, cachedRow));
       }
 
