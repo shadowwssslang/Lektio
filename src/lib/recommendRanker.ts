@@ -1,6 +1,6 @@
 import { CircleCourseRecord } from "./circles";
-import { computeQuickUnknownStats } from "./quickMetrics";
-import { VocabItem } from "./types";
+import { computeCourseQuickStats, computeQuickUnknownStats } from "./quickMetrics";
+import { CourseChapter, VocabItem } from "./types";
 
 /**
  * Unified "Fun, Modern & Easy-to-Read" ranking helper used across
@@ -46,7 +46,11 @@ export function computeForYouScore(
   minPct: number,
   maxPct: number
 ): number {
-  const midPct = (minPct + maxPct) / 2;
+  // For open-ended high buckets like 5.5%+ (maxPct=100), anchor ideal center near minPct+3
+  // instead of (5.5+100)/2 = 52.75%, which previously ranked 30%-unknown broken books #1!
+  const isOpenHighBucket = maxPct >= 25;
+  const effectiveCap = isOpenHighBucket ? Math.min(maxPct, minPct + 6) : maxPct;
+  const midPct = (minPct + effectiveCap) / 2;
   const pct = item.unknownTotalPct;
   const hay = `${item.title} ${item.subtitle || ""} ${(item.tags || []).join(" ")}`;
 
@@ -55,7 +59,14 @@ export function computeForYouScore(
   // 1. Target zone match & gentle ease preference
   const inZone = pct >= minPct && pct <= maxPct;
   if (inZone) {
-    score += 45 - Math.abs(pct - midPct) * 2;
+    if (isOpenHighBucket && pct > effectiveCap) {
+      // Still in 5.5%+, but penalize steeply as it gets unreadably hard (>11.5%)
+      score += 30 - (pct - effectiveCap) * 3.5;
+      if (pct >= 15) score -= 25;
+      if (pct >= 22) score -= 40;
+    } else {
+      score += 45 - Math.abs(pct - midPct) * 2;
+    }
   } else if (pct < minPct) {
     // Slightly easier than target is still pleasant to read
     score += 22 - (minPct - pct) * 2.5;
@@ -94,6 +105,7 @@ export function computeShelfEaseAndFunScore(params: {
   summary?: string;
   tags?: string[];
   contentSample?: string;
+  chapters?: CourseChapter[];
   vocabMap?: Record<string, VocabItem>;
   bcp47?: string;
   isCircle?: boolean;
@@ -112,9 +124,13 @@ export function computeShelfEaseAndFunScore(params: {
   else if (lvl.includes("int 2")) score += 2;
   else if (lvl.includes("adv")) score -= 16;
 
-  // Live unknown-word rate from user's vocabulary
-  if (params.contentSample && params.vocabMap && params.bcp47) {
-    const st = computeQuickUnknownStats(params.contentSample, params.vocabMap, params.bcp47);
+  // Live unknown-word rate from user's vocabulary (prefer multi-chapter story sampling)
+  if (params.vocabMap && params.bcp47) {
+    const st = params.chapters?.length
+      ? computeCourseQuickStats(params.chapters, params.vocabMap, params.bcp47)
+      : params.contentSample
+        ? computeQuickUnknownStats(params.contentSample, params.vocabMap, params.bcp47)
+        : null;
     if (st) {
       const pct = st.unknownTotalPct;
       if (pct <= 8) {
@@ -143,7 +159,7 @@ export function sortCircleCoursesFunFirst(
       title: a.title,
       summary: a.description,
       tags: a.tags,
-      contentSample: a.chapters[0]?.content,
+      chapters: a.chapters,
       vocabMap,
       bcp47,
       isCircle: true,
@@ -153,7 +169,7 @@ export function sortCircleCoursesFunFirst(
       title: b.title,
       summary: b.description,
       tags: b.tags,
-      contentSample: b.chapters[0]?.content,
+      chapters: b.chapters,
       vocabMap,
       bcp47,
       isCircle: true,

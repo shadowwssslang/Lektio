@@ -41,6 +41,9 @@ function lookupVocabStatus(
 const FRONT_MATTER_TITLE_RE =
   /^(?:cover|title\s*page|copyright|dedication|acknowledg\w*|praise|reviews?|about\s+the\s+author|contents?|table\s+of\s+contents|preface|foreword|front\s*matter|epigraph|blurbs?|also\s+by)\b/i;
 
+const FRONT_MATTER_CONTENT_RE =
+  /(?:all rights reserved|isbn[-\s]*1[03]|published by|george routledge|literally translated from|project gutenberg|table of contents\s*$)/i;
+
 /**
  * Ultra-fast unknown-word rate estimator for visible library cards (<0.3ms per card).
  * Samples up to 3,600 chars, skips mid-sentence proper nouns & ignored words,
@@ -130,9 +133,13 @@ export function computeCourseQuickStats(
   // Skip tiny stub / copyright-only courses (< ~70 English words) so they never pollute difficulty shelves
   if (totalChars < 400) return null;
   const substantial = chapters.filter((ch) => (ch.content || "").trim().length >= 300);
-  const nonFrontMatter = substantial.filter(
-    (ch) => !FRONT_MATTER_TITLE_RE.test((ch.title || "").trim())
-  );
+  const nonFrontMatter = substantial.filter((ch) => {
+    const title = (ch.title || "").trim();
+    const body = (ch.content || "").trim();
+    if (FRONT_MATTER_TITLE_RE.test(title)) return false;
+    if (body.length < 1000 && FRONT_MATTER_CONTENT_RE.test(body)) return false;
+    return true;
+  });
   const base = nonFrontMatter.length > 0 ? nonFrontMatter : substantial.length > 0 ? substantial : chapters;
   // When a multi-chapter book has 4+ chapters, skip index 0 (often blurbs/praise/foreword)
   const source = base.length >= 4 ? base.slice(1) : base;

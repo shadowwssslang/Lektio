@@ -28,7 +28,7 @@ import {
   usePreloadedCatalogVersion,
 } from "@/lib/preloadedCatalog";
 import { buildCourseSourceUrl, createLesson, listLessons, stripSourceUrlQuery } from "@/lib/storage";
-import { computeQuickUnknownStats } from "@/lib/quickMetrics";
+import { computeCourseQuickStats, computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { useUiTheme } from "@/lib/uiTheme";
 import { CourseRecord, Lesson, UILocale, VocabItem } from "@/lib/types";
 
@@ -158,13 +158,13 @@ export function SmartRecommendView({
     // 0. Private Circle exclusive courses (Course-level, never split into raw lessons)
     for (const cc of circleCourses) {
       const ch = cc.chapters[0];
-      if (!ch || !ch.content) continue;
+      if (!ch) continue;
       const title = cc.title.trim();
       const normKey = title.toLowerCase();
       if (seenTitles.has(normKey)) continue;
       seenTitles.add(normKey);
-      const sample = cc.chapters.slice(0, 3).map((c) => c.content).join("\n").slice(0, 4000);
-      const stats = scoreText(sample, activeLang.bcp47, vocabMap);
+      const st = computeCourseQuickStats(cc.chapters, vocabMap, activeLang.bcp47);
+      if (!st) continue;
       items.push({
         id: `circle-${cc.slug}`,
         title,
@@ -178,20 +178,26 @@ export function SmartRecommendView({
         shortLevel: cc.shortLevel || ch.shortLevel || "Int 1",
         sourceUrl: buildCourseSourceUrl(cc.slug, ch.num),
         courseHref: `/courses/${cc.slug}?lang=${activeLang.code}`,
-        ...stats,
+        wordCount: st.totalUnique,
+        newCount: st.newCount,
+        learningCount: st.learningCount,
+        knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
+        newPct: st.newPct,
+        learningPct: st.learningPct,
+        unknownTotalPct: st.unknownTotalPct,
       });
     }
 
     // 2. Built-in Graded Courses (Course-level)
     for (const bc of getGradedCoursesForLang(activeLang.code)) {
       const ch = bc.chapters[0];
-      if (!ch || !ch.content) continue;
+      if (!ch) continue;
       const title = bc.title.trim();
       const normKey = title.toLowerCase();
       if (seenTitles.has(normKey)) continue;
       seenTitles.add(normKey);
-      const sample = bc.chapters.slice(0, 3).map((c) => c.content).join("\n").slice(0, 4000);
-      const stats = scoreText(sample, activeLang.bcp47, vocabMap);
+      const st = computeCourseQuickStats(bc.chapters, vocabMap, activeLang.bcp47);
+      if (!st) continue;
       items.push({
         id: `course-${bc.slug}`,
         title,
@@ -204,20 +210,27 @@ export function SmartRecommendView({
         shortLevel: bc.shortLevel || "Beg 1",
         sourceUrl: buildCourseSourceUrl(bc.slug, ch.num),
         courseHref: `/courses/${bc.slug}?lang=${activeLang.code}`,
-        ...stats,
+        wordCount: st.totalUnique,
+        newCount: st.newCount,
+        learningCount: st.learningCount,
+        knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
+        newPct: st.newPct,
+        learningPct: st.learningPct,
+        unknownTotalPct: st.unknownTotalPct,
       });
     }
 
     // 3b. User's private imported courses (Course-level, skip raw pack-slug duplicates)
     for (const sc of savedCourses) {
       const ch = sc.chapters[0];
-      if (!ch || !ch.content) continue;
+      if (!ch) continue;
       const title = sc.title.trim();
       const normKey = title.toLowerCase();
       if (/^pack[\s_-]+[a-z]{2}[\s_-]+private\b/i.test(normKey)) continue;
       if (seenTitles.has(normKey)) continue;
       seenTitles.add(normKey);
-      const stats = scoreText(ch.content, activeLang.bcp47, vocabMap);
+      const st = computeCourseQuickStats(sc.chapters, vocabMap, activeLang.bcp47);
+      if (!st) continue;
       items.push({
         id: `saved-course-${sc.slug}`,
         title,
@@ -227,10 +240,16 @@ export function SmartRecommendView({
         tags: sc.tags,
         content: ch.content,
         coverUrl: sc.coverImageUrl || getDistinctCoverImage(`rec-saved-${sc.slug}`),
-        shortLevel: sc.shortLevel || (stats.unknownTotalPct <= 8 ? "Int 1" : "Int 2"),
+        shortLevel: sc.shortLevel || (st.unknownTotalPct <= 8 ? "Int 1" : "Int 2"),
         sourceUrl: buildCourseSourceUrl(sc.slug, ch.num),
         courseHref: `/courses/${sc.slug}?lang=${activeLang.code}`,
-        ...stats,
+        wordCount: st.totalUnique,
+        newCount: st.newCount,
+        learningCount: st.learningCount,
+        knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
+        newPct: st.newPct,
+        learningPct: st.learningPct,
+        unknownTotalPct: st.unknownTotalPct,
       });
     }
 
