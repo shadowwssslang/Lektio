@@ -1021,10 +1021,21 @@
       }
     };
 
+    const runLastResortFallback = () => {
+      if (!meaningEl.isConnected || meaningEl.textContent !== "查询中...") return;
+      fetchFastDict(term).then((fast) => {
+        if (!meaningEl.isConnected) return;
+        if (meaningEl.textContent === "查询中..." || meaningEl.textContent === "暂未获取到释义") {
+          meaningEl.textContent = fast || "暂未获取到释义";
+        }
+      });
+    };
+
     const cacheKey = wordCacheKey(term);
     if (lookupCache.has(cacheKey)) {
       initialLookupDone = true;
       fillDetails(lookupCache.get(cacheKey));
+      if (meaningEl.textContent === "查询中...") runLastResortFallback();
     } else {
       meaningEl.textContent = "查询中...";
       fetchWordLookupCached(term, sentence)
@@ -1033,7 +1044,7 @@
           if (!meaningEl.isConnected) return;
           fillDetails(data);
           if (meaningEl.textContent === "查询中...") {
-            meaningEl.textContent = "暂未获取到释义";
+            runLastResortFallback();
           }
           if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
             setDetailsStatusText("暂无更多 AI 深度解析");
@@ -1041,9 +1052,7 @@
         })
         .catch(() => {
           initialLookupDone = true;
-          if (meaningEl.isConnected && meaningEl.textContent === "查询中...") {
-            meaningEl.textContent = "暂未获取到释义";
-          }
+          runLastResortFallback();
           if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
             setDetailsStatusText("暂无更多 AI 深度解析");
           }
@@ -1334,10 +1343,33 @@
 
       box.addEventListener("mouseup", (e) => {
         const sel = window.getSelection();
-        const phrase = sel ? sel.toString().trim() : "";
+        if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+        const rawText = sel.toString().trim();
+        if (!rawText) return;
+
+        // Auto-expand partial drag selections (e.g. "ore stor") to full enclosing .lektio-word spans ("more story")
+        const range = sel.getRangeAt(0).cloneRange();
+        const wordSpanFor = (node) => {
+          const el = node && node.nodeType === 1 ? node : node?.parentElement;
+          return el && typeof el.closest === "function" ? el.closest(".lektio-word") : null;
+        };
+        const startWord = wordSpanFor(range.startContainer);
+        const endWord = wordSpanFor(range.endContainer);
+        if (startWord && box.contains(startWord)) {
+          range.setStartBefore(startWord);
+        }
+        if (endWord && box.contains(endWord)) {
+          range.setEndAfter(endWord);
+        }
+        const phrase = range.toString().replace(/\s+/g, " ").trim();
         if (phrase && phrase.includes(" ")) {
+          try {
+            sel.removeAllRanges();
+            sel.addRange(range);
+          } catch {
+            // ignore selection update errors
+          }
           hideHoverTip(false);
-          const range = sel.getRangeAt(0);
           showLookupPopup(phrase, bar.dataset.sentence || phrase, range.getBoundingClientRect(), true);
           e.stopPropagation();
         }
