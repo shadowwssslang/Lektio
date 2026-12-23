@@ -380,55 +380,87 @@ export function CourseDetailView({
       }
     > = {};
 
+    let totalNewTokens = 0;
+    let totalLingqTokens = 0;
+    let totalKnownTokens = 0;
+    const isLatinLang = /^(?:en|es|fr|de|it|pt|nl|sv|pl|tr)/i.test(langConfig.bcp47);
+
     for (const ch of chapters) {
       const blocks = tokenizeText(ch.content, langConfig.bcp47);
       const sNew = new Set<string>();
       const sLingq = new Set<string>();
       const sKnown = new Set<string>();
       let sTotal = 0;
+      let sNewTokens = 0;
+      let sLingqTokens = 0;
+      let sKnownTokens = 0;
 
       for (const b of blocks) {
+        let seenWordInSentence = false;
         for (const tok of b.tokens) {
           if (!tok.isWordLike) continue;
+          const isSentenceStart = !seenWordInSentence;
+          seenWordInSentence = true;
           sTotal++;
           totalWords++;
           uniqueAll.add(tok.normalized);
-          const status = vocabMap[tok.normalized]?.status ?? 0;
-          if (status === 0) {
+
+          let status = vocabMap[tok.normalized]?.status;
+          if (typeof status !== "number" && (tok.normalized.endsWith("'s") || tok.normalized.endsWith("’s"))) {
+            status = vocabMap[tok.normalized.slice(0, -2)]?.status;
+          }
+          const resolvedStatus = typeof status === "number" ? status : 0;
+          if (resolvedStatus === -1) continue;
+          if (
+            resolvedStatus === 0 &&
+            isLatinLang &&
+            !isSentenceStart &&
+            /^[A-Z][a-z'’-]+$/.test(tok.text)
+          ) {
+            continue;
+          }
+
+          if (resolvedStatus === 0) {
             uniqueNew.add(tok.normalized);
             sNew.add(tok.normalized);
-          } else if (status >= 1 && status <= 4) {
+            sNewTokens++;
+            totalNewTokens++;
+          } else if (resolvedStatus >= 1 && resolvedStatus <= 3) {
             uniqueLingq.add(tok.normalized);
             sLingq.add(tok.normalized);
-          } else if (status === 5) {
+            sLingqTokens++;
+            totalLingqTokens++;
+          } else if (resolvedStatus >= 4) {
             uniqueKnown.add(tok.normalized);
             sKnown.add(tok.normalized);
+            sKnownTokens++;
+            totalKnownTokens++;
           }
         }
       }
-      const u = Math.max(1, sNew.size + sLingq.size + sKnown.size);
+      const sTokDenom = Math.max(1, sNewTokens + sLingqTokens + sKnownTokens);
       perChapter[ch.num] = {
         wordCount: sTotal,
         newCount: sNew.size,
-        newPct: Math.round((sNew.size / u) * 100),
+        newPct: Math.round((sNewTokens / sTokDenom) * 1000) / 10,
         lingqCount: sLingq.size,
-        lingqPct: Math.round((sLingq.size / u) * 100),
-        unknownTotalPct: Math.round(((sNew.size + sLingq.size) / u) * 100),
+        lingqPct: Math.round((sLingqTokens / sTokDenom) * 1000) / 10,
+        unknownTotalPct: Math.round(((sNewTokens + sLingqTokens) / sTokDenom) * 1000) / 10,
         knownCount: sKnown.size,
       };
     }
 
-    const totalU = Math.max(1, uniqueAll.size);
+    const totalTokDenom = Math.max(1, totalNewTokens + totalLingqTokens + totalKnownTokens);
     return {
       totalWords,
       uniqueWords: uniqueAll.size,
       newWords: uniqueNew.size,
-      newPct: Math.round((uniqueNew.size / totalU) * 100),
+      newPct: Math.round((totalNewTokens / totalTokDenom) * 1000) / 10,
       lingqs: uniqueLingq.size,
-      lingqPct: Math.round((uniqueLingq.size / totalU) * 100),
-      unknownTotalPct: Math.round(((uniqueNew.size + uniqueLingq.size) / totalU) * 100),
+      lingqPct: Math.round((totalLingqTokens / totalTokDenom) * 1000) / 10,
+      unknownTotalPct: Math.round(((totalNewTokens + totalLingqTokens) / totalTokDenom) * 1000) / 10,
       knownWords: uniqueKnown.size,
-      knownPct: Math.round((uniqueKnown.size / totalU) * 100),
+      knownPct: Math.round((totalKnownTokens / totalTokDenom) * 1000) / 10,
       perChapter,
     };
   }, [chapters, langConfig.bcp47, vocabMap]);

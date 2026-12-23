@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { resolveLessonMeta } from "@/lib/coverHelper";
 import { resolveAndAttachCourseCover } from "@/lib/courseCoverResolver";
+import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { detectImportedLanguageHint } from "@/lib/readingLogic";
 import { BookCover } from "@/components/library/BookCover";
 import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
@@ -557,34 +558,17 @@ export default function LibraryView({
 
   const lessonMetrics = useMemo(() => {
     const map: Record<string, LessonMetric> = {};
-    // Compute metrics for top 40 recent lessons (capped at 3500 chars each) so main thread stays < 20ms
-    for (const lesson of lessons.slice(0, 40)) {
-      const sampleText =
-        lesson.content.length > 3500 ? lesson.content.slice(0, 3500) : lesson.content;
-      const blocks = tokenizeText(sampleText, activeLang.bcp47);
-      const seenNew = new Set<string>();
-      const seenLearn = new Set<string>();
-      const seenKnown = new Set<string>();
-      for (const b of blocks) {
-        for (const tok of b.tokens) {
-          if (!tok.isWordLike) continue;
-          const st = vocabMap[tok.normalized]?.status ?? 0;
-          if (st === 0) seenNew.add(tok.normalized);
-          else if (st >= 1 && st <= 4) seenLearn.add(tok.normalized);
-          else if (st === 5) seenKnown.add(tok.normalized);
-        }
-      }
-      const total = Math.max(1, seenNew.size + seenLearn.size + seenKnown.size);
-      const newPct = Math.round((seenNew.size / total) * 100);
-      const learningPct = Math.round((seenLearn.size / total) * 100);
-      const unknownTotalPct = Math.round(((seenNew.size + seenLearn.size) / total) * 100);
+    // Unified token-density metrics across recent lessons (matching quickMetrics.ts)
+    for (const lesson of lessons.slice(0, 80)) {
+      const st = computeQuickUnknownStats(lesson.content, vocabMap, activeLang.bcp47);
+      if (!st) continue;
       map[lesson.id] = {
-        newCount: seenNew.size,
-        learningCount: seenLearn.size,
-        knownCount: seenKnown.size,
-        newPct,
-        learningPct,
-        unknownTotalPct,
+        newCount: st.newCount,
+        learningCount: st.learningCount,
+        knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
+        newPct: st.newPct,
+        learningPct: st.learningPct,
+        unknownTotalPct: st.unknownTotalPct,
       };
     }
     return map;

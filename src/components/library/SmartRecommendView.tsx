@@ -28,7 +28,7 @@ import {
   usePreloadedCatalogVersion,
 } from "@/lib/preloadedCatalog";
 import { buildCourseSourceUrl, createLesson, listLessons, stripSourceUrlQuery } from "@/lib/storage";
-import { tokenizeText } from "@/lib/tokenizer";
+import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { useUiTheme } from "@/lib/uiTheme";
 import { CourseRecord, Lesson, UILocale, VocabItem } from "@/lib/types";
 
@@ -77,30 +77,27 @@ interface SmartRecommendViewProps {
 }
 
 function scoreText(content: string, bcp47: string, vocabMap: Record<string, VocabItem>) {
-  const blocks = tokenizeText(content, bcp47);
-  const seenNew = new Set<string>();
-  const seenLearn = new Set<string>();
-  const seenKnown = new Set<string>();
-  let wordCount = 0;
-  for (const b of blocks) {
-    for (const tok of b.tokens) {
-      if (!tok.isWordLike) continue;
-      wordCount++;
-      const st = vocabMap[tok.normalized]?.status ?? 0;
-      if (st === 0) seenNew.add(tok.normalized);
-      else if (st >= 1 && st <= 4) seenLearn.add(tok.normalized);
-      else if (st === 5) seenKnown.add(tok.normalized);
-    }
+  const st = computeQuickUnknownStats(content, vocabMap, bcp47);
+  const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
+  if (!st) {
+    return {
+      wordCount,
+      newCount: 0,
+      learningCount: 0,
+      knownCount: 0,
+      newPct: 0,
+      learningPct: 0,
+      unknownTotalPct: 0,
+    };
   }
-  const total = Math.max(1, seenNew.size + seenLearn.size + seenKnown.size);
   return {
     wordCount,
-    newCount: seenNew.size,
-    learningCount: seenLearn.size,
-    knownCount: seenKnown.size,
-    newPct: Math.round((seenNew.size / total) * 100),
-    learningPct: Math.round((seenLearn.size / total) * 100),
-    unknownTotalPct: Math.round(((seenNew.size + seenLearn.size) / total) * 100),
+    newCount: st.newCount,
+    learningCount: st.learningCount,
+    knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
+    newPct: st.newPct,
+    learningPct: st.learningPct,
+    unknownTotalPct: st.unknownTotalPct,
   };
 }
 

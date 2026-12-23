@@ -221,15 +221,18 @@ export function ForYouShelf({
       if (seenCourseTitles.has(normTitle)) continue;
       seenCourseTitles.add(normTitle);
       const st = computeCourseQuickStats(sc.chapters, vocabMap, activeLang.bcp47);
-      if (!st) continue;
-      const metric: LessonMetric = {
-        newCount: st.newCount,
-        learningCount: st.learningCount,
-        knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
-        newPct: st.newPct,
-        learningPct: st.learningPct,
-        unknownTotalPct: st.unknownTotalPct,
-      };
+      const fallbackLessonMetric = !st ? lessonMetricByCourseSlug.get(sc.slug) : undefined;
+      if (!st && !fallbackLessonMetric) continue;
+      const metric: LessonMetric = st
+        ? {
+            newCount: st.newCount,
+            learningCount: st.learningCount,
+            knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
+            newPct: st.newPct,
+            learningPct: st.learningPct,
+            unknownTotalPct: st.unknownTotalPct,
+          }
+        : fallbackLessonMetric!;
       const score = computeForYouScore(
         {
           title: sc.title,
