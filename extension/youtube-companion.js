@@ -422,25 +422,18 @@
     tip.textContent = "...";
     const tokenId = `${term}:${Date.now()}`;
     activeHoverToken = tokenId;
-    // Fast ~100ms dictionary first so hover tip pops up almost instantly!
-    fetchFastDict(term).then((fast) => {
-      if (activeHoverToken !== tokenId) return;
-      const el = document.getElementById(HOVER_TIP_ID);
-      if (el && fast) el.textContent = fast;
-      else if (el) {
-        fetchWordLookupCached(term, sentence)
-          .then((data) => {
-            if (activeHoverToken !== tokenId) return;
-            const cur = document.getElementById(HOVER_TIP_ID);
-            if (cur) cur.textContent = data?.meaning || data?.primary || "暂未查到";
-          })
-          .catch(() => {
-            if (activeHoverToken !== tokenId) return;
-            const cur = document.getElementById(HOVER_TIP_ID);
-            if (cur) cur.textContent = "查询失败";
-          });
-      }
-    });
+    // Use Lektio /api/lookup directly (exact same rules as article reader: cache + proper noun/brand/place dict + fast AI)
+    fetchWordLookupCached(term, sentence)
+      .then((data) => {
+        if (activeHoverToken !== tokenId) return;
+        const cur = document.getElementById(HOVER_TIP_ID);
+        if (cur) cur.textContent = data?.meaning || data?.primary || "暂未获取到释义";
+      })
+      .catch(() => {
+        if (activeHoverToken !== tokenId) return;
+        const cur = document.getElementById(HOVER_TIP_ID);
+        if (cur) cur.textContent = "查询失败";
+      });
   }
 
   function tokenizeIntoFragment(text, sentence, enableHover = false) {
@@ -803,7 +796,7 @@
 
     document.body.appendChild(popup);
 
-    // Stage 1 (~100ms): Instant fast dictionary so meaning appears immediately!
+    // Fill Layer 1 & Layer 2 exclusively from Lektio /api/lookup (cache + proper noun/brand/place dict + fast AI)
     const fillDetails = (data) => {
       if (!data) return;
       if (data.phonetic) phonEl.textContent = `[${data.phonetic}]`;
@@ -821,8 +814,6 @@
           if (extracted.length > best.length) best = extracted;
         }
       }
-      const fallbackFast = fastMeaningCache.get(wordCacheKey(term)) || "";
-      if (best.length <= 1 && fallbackFast.length > 1) best = fallbackFast;
       if (best) meaningEl.textContent = best;
       const lines = [];
       if (data.core_framework) lines.push(`核心：${data.core_framework}`);
@@ -853,55 +844,33 @@
       }
     };
 
-    if (isPhrase) {
-      fetchFastDict(term).then((fast) => {
-        if (fast && meaningEl.isConnected) meaningEl.textContent = fast;
-      });
+    const cacheKey = wordCacheKey(term);
+    if (lookupCache.has(cacheKey)) {
+      initialLookupDone = true;
+      fillDetails(lookupCache.get(cacheKey));
     } else {
-      const cacheKey = wordCacheKey(term);
-      if (lookupCache.has(cacheKey)) {
-        initialLookupDone = true;
-        fillDetails(lookupCache.get(cacheKey));
-      } else {
-        // Fire ~100ms instant Layer-1 gloss & Lektio cached/AI Layer-2 enrichment in parallel
-        let fastDone = false;
-        let apiDone = false;
-        const finalizeIfEmpty = () => {
+      meaningEl.textContent = "查询中...";
+      fetchWordLookupCached(term, sentence)
+        .then((data) => {
+          initialLookupDone = true;
           if (!meaningEl.isConnected) return;
-          if (fastDone && apiDone && meaningEl.textContent === "查询中...") {
-            const cachedFast = fastMeaningCache.get(cacheKey);
-            meaningEl.textContent = cachedFast || "暂未获取到释义";
+          fillDetails(data);
+          if (meaningEl.textContent === "查询中...") {
+            meaningEl.textContent = "暂未获取到释义";
           }
-        };
-
-        fetchFastDict(term).then((fast) => {
-          fastDone = true;
-          if (!meaningEl.isConnected) return;
-          if (fast && (meaningEl.textContent === "查询中..." || meaningEl.textContent === "暂未获取到释义")) {
-            meaningEl.textContent = fast;
+          if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
+            setDetailsStatusText("暂无更多 AI 深度解析");
           }
-          finalizeIfEmpty();
+        })
+        .catch(() => {
+          initialLookupDone = true;
+          if (meaningEl.isConnected && meaningEl.textContent === "查询中...") {
+            meaningEl.textContent = "暂未获取到释义";
+          }
+          if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
+            setDetailsStatusText("暂无更多 AI 深度解析");
+          }
         });
-        fetchWordLookupCached(term, sentence)
-          .then((data) => {
-            apiDone = true;
-            initialLookupDone = true;
-            if (!meaningEl.isConnected) return;
-            fillDetails(data);
-            if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
-              setDetailsStatusText("暂无更多 AI 深度解析");
-            }
-            finalizeIfEmpty();
-          })
-          .catch(() => {
-            apiDone = true;
-            initialLookupDone = true;
-            if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
-              setDetailsStatusText("暂无更多 AI 深度解析");
-            }
-            finalizeIfEmpty();
-          });
-      }
     }
   }
 

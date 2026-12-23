@@ -148,12 +148,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "LEKTIO_API_POST") {
     (async () => {
       try {
-        const res = await fetch(msg.url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(msg.body || {}),
-          credentials: "include",
-        });
+        const res = await fetchWithTimeout(
+          msg.url,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(msg.body || {}),
+            credentials: "include",
+          },
+          12000
+        );
         const text = await res.text();
         let data = null;
         try {
