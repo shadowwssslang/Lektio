@@ -39,6 +39,7 @@ import {
   saveReaderAppearance,
 } from "@/components/reader/ReaderSettingsPopover";
 import {
+  generateFullLessonAudio,
   getCachedLessonAudio,
 } from "@/lib/audioGenerator";
 import {
@@ -1092,6 +1093,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [audioCurrentTime, setAudioCurrentTime] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const [generatedAudioUrl, setGeneratedAudioUrl] = useState<string | null>(null);
+  const [generatingAudio, setGeneratingAudio] = useState(false);
+  const [audioGenProgress, setAudioGenProgress] = useState<{ done: number; total: number } | null>(null);
   const [chapterPlaying, setChapterPlaying] = useState(false);
   const [chapterCurrentTime, setChapterCurrentTime] = useState(0);
   const [chapterDuration, setChapterDuration] = useState(0);
@@ -1182,6 +1185,58 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   }, [lesson.id, lesson.audio_url, voiceId]);
 
   const audioGenCtrlRef = useRef<AbortController | null>(null);
+
+  const handleGenerateLessonAudio = useCallback(async () => {
+    if (generatingAudio) {
+      audioGenCtrlRef.current?.abort();
+      audioGenCtrlRef.current = null;
+      setGeneratingAudio(false);
+      setAudioGenProgress(null);
+      return;
+    }
+    if (!lesson.content?.trim()) return;
+    const ctrl = new AbortController();
+    audioGenCtrlRef.current = ctrl;
+    setGeneratingAudio(true);
+    setAudioGenProgress({ done: 0, total: 1 });
+    try {
+      const blob = await generateFullLessonAudio({
+        lessonId: lesson.id,
+        text: lesson.content,
+        langCode: lesson.language_code,
+        voiceId,
+        signal: ctrl.signal,
+        onProgress: (done, total) => setAudioGenProgress({ done, total }),
+      });
+      if (ctrl.signal.aborted) return;
+      const objUrl = URL.createObjectURL(blob);
+      setGeneratedAudioUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return objUrl;
+      });
+      showToast(
+        profile.ui_locale.startsWith("zh")
+          ? "整章音频已生成并缓存，底部可直接播放"
+          : "Full audio generated and cached"
+      );
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        showToast(profile.ui_locale.startsWith("zh") ? "已取消生成音频" : "Audio generation cancelled");
+      } else {
+        showToast(
+          profile.ui_locale.startsWith("zh")
+            ? "音频生成失败，请稍后重试"
+            : "Audio generation failed, please retry"
+        );
+      }
+    } finally {
+      if (audioGenCtrlRef.current === ctrl) {
+        audioGenCtrlRef.current = null;
+      }
+      setGeneratingAudio(false);
+      setAudioGenProgress(null);
+    }
+  }, [generatingAudio, lesson.content, lesson.id, lesson.language_code, profile.ui_locale, showToast, voiceId]);
 
   const chapterAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -1822,7 +1877,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     term: string,
     sentenceText: string,
     overrideLocale?: UILocale,
-    mode: ContextLookupMode = "fast",
+    mode: ContextLookupMode = "ai",
     options?: { forceRefresh?: boolean }
   ) {
     const targetLookupLocale =
@@ -1832,11 +1887,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const norm = normalizeTerm(term);
     const lang = lesson.language_code;
     const forceRefresh = Boolean(options?.forceRefresh);
+    const effectiveMode: ContextLookupMode = "ai";
 
-    // 0ms path: client memory / sessionStorage cache hit → instant paint, zero network.
+    // 0ms path: client memory / sessionStorage AI cache hit → instant paint, zero network.
     if (!forceRefresh && norm) {
       const cached = getCachedLookup(lang, norm, sentenceText, targetLookupLocale);
-      if (cached && (mode === "fast" || cached.source === "ai")) {
+      if (cached && cached.source === "ai") {
         lookupReqIdRef.current += 1; // cancel any older in-flight request
         setLookupLoading(false);
         setLookupPhase("idle");
@@ -1846,42 +1902,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     }
 
     const reqId = ++lookupReqIdRef.current;
-    setLookupPhase(mode);
+    setLookupPhase(effectiveMode);
     setLookupLoading(true);
     try {
-      const sendAi = mode === "ai";
+      const sendAi = true;
       const isMultiWordPhrase = term.trim().includes(" ");
-
-      // Fast path for dragged multi-word phrases: translate immediately via /api/translate (no single-word dict roundtrip)
-      if (!sendAi && isMultiWordPhrase) {
-        const trRes = await fetch("/api/translate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sentence: term.trim(),
-            targetLang: lang,
-            uiLocale: targetLookupLocale,
-          }),
-        });
-        if (lookupReqIdRef.current !== reqId) return;
-        if (trRes.ok) {
-          const trData = (await trRes.json()) as { translation?: string };
-          const translated = (trData.translation || "").trim();
-          if (translated) {
-            const phraseResult: LookupResult = {
-              term: term.trim(),
-              meaning: translated,
-              phonetic: "",
-              grammarNote: "",
-              dictionaries: [],
-              source: "dictionary",
-            };
-            applyLookupResultToUi(phraseResult);
-            if (norm) setCachedLookup(lang, norm, sentenceText, targetLookupLocale, phraseResult);
-            return;
-          }
-        }
-      }
+      void mode;
 
       const aiReady = sendAi && isCustomAiReady(customAiCfg);
       const res = await fetch("/api/lookup", {
@@ -1892,7 +1918,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           sentence: sentenceText,
           targetLang: lang,
           uiLocale: targetLookupLocale,
-          mode,
+          mode: effectiveMode,
           noCache: forceRefresh || undefined,
           promptTemplate: sendAi ? resolveActivePromptTemplate(customAiCfg) : undefined,
           customAi: aiReady
@@ -1954,7 +1980,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   function handleRunAiLookup() {
     if (!selectedToken) return;
-    void runContextualLookup(selectedToken.token.text, selectedToken.sentenceText, undefined, "ai");
+    void runContextualLookup(
+      selectedToken.token.text,
+      selectedToken.sentenceText,
+      undefined,
+      "ai",
+      { forceRefresh: true }
+    );
   }
 
   function handleRefreshDictionary() {
@@ -1963,7 +1995,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       selectedToken.token.text,
       selectedToken.sentenceText,
       undefined,
-      "fast",
+      "ai",
       { forceRefresh: true }
     );
   }
@@ -2017,18 +2049,19 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const targetLocale =
       lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
     const savedMeaning = existing?.meaning && !hasLegacyEnglishDict ? existing.meaning : "";
-    const cachedResult = getCachedLookup(
+    const rawCached = getCachedLookup(
       lesson.language_code,
       token.normalized,
       sentenceText,
       targetLocale
     );
+    const cachedResult = rawCached?.source === "ai" ? rawCached : null;
 
     setLookupMeta(cachedResult ?? null);
     setMeaningInput(savedMeaning || cachedResult?.meaning || "");
     setPhoneticInput(existing?.phonetic || cachedResult?.phonetic || "");
     setGrammarNote(readSavedVocabNote(token.normalized) || cachedResult?.grammarNote || "");
-    setLookupDictionaries(cachedResult?.dictionaries ?? []);
+    setLookupDictionaries([]);
     setLookupSource(savedMeaning ? (cachedResult?.source ?? null) : cachedResult?.source ?? null);
     setLookupPhase("idle");
     setLookupLoading(false);
@@ -2037,7 +2070,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     if (savedMeaning || cachedResult) {
       return;
     }
-    await runContextualLookup(token.text, sentenceText, undefined, "fast");
+    await runContextualLookup(token.text, sentenceText, undefined, "ai");
   }
 
   // Compute next word candidate for MWE "+ 合并下词" button (never hijacks native selection)
@@ -3126,6 +3159,42 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : null}
               <span>{rubyLang === "zh" ? "拼" : "仮名"}</span>
+            </button>
+          )}
+
+          {!effectiveAudioUrl && (
+            <button
+              type="button"
+              onClick={() => void handleGenerateLessonAudio()}
+              className={`h-8 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                generatingAudio
+                  ? "bg-[var(--reader-accent-soft)] text-[var(--reader-accent)]"
+                  : "text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)]"
+              }`}
+              title={
+                generatingAudio
+                  ? isZhUI
+                    ? "点击取消生成音频"
+                    : "Click to cancel audio generation"
+                  : isZhUI
+                  ? "为当前无音频课文生成整章 AI 语音并缓存"
+                  : "Generate & cache full AI audio for this lesson"
+              }
+            >
+              {generatingAudio ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span className="tabular-nums">
+                    {isZhUI ? "生成中" : "Audio"}{" "}
+                    {audioGenProgress ? `${audioGenProgress.done}/${audioGenProgress.total}` : ""}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{isZhUI ? "生成音频" : "Generate Audio"}</span>
+                </>
+              )}
             </button>
           )}
 

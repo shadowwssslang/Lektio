@@ -7,7 +7,6 @@ import {
 } from "@/lib/aiLookupConfig";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import {
-  cleanFreeDictMeaning,
   extractBridgeContentWords,
   normalizeEntryClass,
   sanitizeLayer1Meaning,
@@ -15,7 +14,7 @@ import {
   V34_GRAMMAR_JARGON,
 } from "@/lib/lookup/v34Spec";
 import { normalizeTerm } from "@/lib/tokenizer";
-import { DictionaryCandidate, LookupResult } from "@/lib/types";
+import { LookupResult } from "@/lib/types";
 import {
   getRequestAuthContext,
   rateLimit,
@@ -56,38 +55,18 @@ async function isEnglishBridgeKnown(
 }
 
 /**
- * Lookup latency budget.
- * - "fast" (default): lookup_cache first, otherwise race only the fastest 1–2 free
- *   dictionaries. Every single source is hard-capped at 800ms; no AI is ever called.
- * - "ai" (on demand): check AI cache first, else run the V3.0 framework AI prompt and
- *   persist a successful result into lookup_cache for everyone to reuse.
+ * All-AI lookup path with shared lookup_cache.
+ * Checks lookup_cache first for instant reuse, otherwise runs the V3.0/V3.5 AI prompt
+ * and persists successful explanations into lookup_cache.
  */
-const FAST_SOURCE_TIMEOUT_MS = 800;
 const CACHE_READ_BUDGET_MS = 1200;
 const CACHE_WRITE_BUDGET_MS = 900;
-
-type LookupMode = "fast" | "ai";
-type FastSource = "youdao" | "google" | "freedict" | "mymemory" | "jisho";
-
-interface FastDictOutcome {
-  primary: string;
-  phonetic: string;
-  dictionaries: DictionaryCandidate[];
-  useful: boolean;
-}
 
 interface LookupCacheRow {
   phonetic: string;
   meaning: string;
   grammar_note: string;
 }
-
-const EMPTY_FAST_OUTCOME: FastDictOutcome = {
-  primary: "",
-  phonetic: "",
-  dictionaries: [],
-  useful: false,
-};
 
 function withBudget<T>(p: Promise<T>, fallback: T, ms: number): Promise<T> {
   return Promise.race([
@@ -108,176 +87,10 @@ function getLocaleName(code: string): string {
   return UI_LOCALES.find((l) => l.code === code)?.label ?? "Simplified Chinese";
 }
 
-function toGoogleLang(code: string): string {
-  if (code === "zh-CN") return "zh-CN";
-  if (code === "zh-TW") return "zh-TW";
-  return code.split("-")[0].toLowerCase();
-}
-
 /** Deterministic hash of the context sentence, shared with the lookup_cache table. */
 function hashSentence(sentence: string): string {
   const norm = (sentence || "").trim().replace(/\s+/g, " ");
   return createHash("sha256").update(norm).digest("hex").slice(0, 32);
-}
-
-/**
- * Free Google Translate Dictionary mode (`dt=t&dt=bd`):
- * Returns both primary contextual translation and multi-meaning dictionary entries.
- */
-async function fetchGoogleDictionary(
-  text: string,
-  fromLang: string,
-  toLang: string,
-  timeoutMs = FAST_SOURCE_TIMEOUT_MS
-): Promise<{ primary: string; entries: string[] }> {
-  try {
-    const sl = toGoogleLang(fromLang);
-    const tl = toGoogleLang(toLang);
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
-      sl
-    )}&tl=${encodeURIComponent(tl)}&dt=t&dt=bd&q=${encodeURIComponent(text)}`;
-    const res = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0" },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) return { primary: "", entries: [] };
-    const data = await res.json();
-
-    let primary = "";
-    if (Array.isArray(data?.[0])) {
-      primary = data[0]
-        .map((seg: unknown) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
-        .join("")
-        .trim();
-    }
-
-    const entries: string[] = [];
-    if (primary) entries.push(primary);
-
-    // data[1] holds POS-grouped dictionary meanings: [[pos, [word1, word2, ...]], ...]
-    if (Array.isArray(data?.[1])) {
-      for (const group of data[1]) {
-        if (!Array.isArray(group)) continue;
-        const pos = typeof group[0] === "string" ? group[0] : "";
-        const terms = Array.isArray(group[1])
-          ? (group[1] as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 6)
-          : [];
-        if (terms.length > 0) {
-          const line = pos ? `${pos}: ${terms.join("、")}` : terms.join("、");
-          if (!entries.includes(line)) entries.push(line);
-        }
-      }
-    }
-    return { primary, entries };
-  } catch {
-    return { primary: "", entries: [] };
-  }
-}
-
-/** Free Youdao Dictionary API (best for English -> Chinese) */
-async function fetchYoudaoZh(term: string, timeoutMs = FAST_SOURCE_TIMEOUT_MS): Promise<string[]> {
-  try {
-    const res = await fetch(
-      `https://dict.youdao.com/suggest?num=3&doctype=json&q=${encodeURIComponent(term)}`,
-      { signal: AbortSignal.timeout(timeoutMs) }
-    );
-    if (!res.ok) return [];
-    const data = await res.json();
-    const list: string[] = [];
-    for (const entry of data?.data?.entries || []) {
-      if (entry?.entry?.toLowerCase() === term.toLowerCase() && entry?.explain) {
-        const exp = String(entry.explain).trim();
-        if (exp && !list.includes(exp)) list.push(exp);
-      }
-    }
-    return list;
-  } catch {
-    return [];
-  }
-}
-
-/** Free Dictionary API (English IPA + English-to-English definitions) */
-async function fetchFreeEnglishDictionary(
-  term: string,
-  timeoutMs = FAST_SOURCE_TIMEOUT_MS
-): Promise<{ phonetic: string; entries: string[] }> {
-  try {
-    const res = await fetch(
-      `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(term.toLowerCase())}`,
-      { signal: AbortSignal.timeout(timeoutMs) }
-    );
-    if (!res.ok) return { phonetic: "", entries: [] };
-    const data = await res.json();
-    const first = data?.[0];
-    const phonetic =
-      first?.phonetic ||
-      first?.phonetics?.find((p: { text?: string }) => p.text)?.text ||
-      "";
-    const entries: string[] = [];
-    for (const m of first?.meanings || []) {
-      const pos = m.partOfSpeech ? `${m.partOfSpeech}: ` : "";
-      for (const d of (m.definitions || []).slice(0, 2)) {
-        if (d.definition) {
-          entries.push(`${pos}${String(d.definition).trim()}`);
-        }
-      }
-      if (entries.length >= 4) break;
-    }
-    return { phonetic, entries };
-  } catch {
-    return { phonetic: "", entries: [] };
-  }
-}
-
-/** Free MyMemory multi-language dictionary fallback (EN/ES/DE/FR/IT/JA) */
-async function fetchMyMemory(
-  term: string,
-  fromLang: string,
-  toLang: string,
-  timeoutMs = FAST_SOURCE_TIMEOUT_MS
-): Promise<string[]> {
-  try {
-    const sl = toGoogleLang(fromLang);
-    const tl = toGoogleLang(toLang);
-    if (sl === tl) return [];
-    const res = await fetch(
-      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(term)}&langpair=${encodeURIComponent(sl)}|${encodeURIComponent(tl)}`,
-      { signal: AbortSignal.timeout(timeoutMs) }
-    );
-    if (!res.ok) return [];
-    const data = await res.json();
-    const t = String(data?.responseData?.translatedText || "").trim();
-    if (!t || t.toLowerCase() === term.toLowerCase()) return [];
-    return [t];
-  } catch {
-    return [];
-  }
-}
-
-/** Free Jisho.org API (Japanese readings + meanings) */
-async function fetchJisho(
-  term: string,
-  timeoutMs = FAST_SOURCE_TIMEOUT_MS
-): Promise<{ phonetic: string; entries: string[] }> {
-  try {
-    const res = await fetch(
-      `https://jisho.org/api/v1/search/words?keyword=${encodeURIComponent(term)}`,
-      { signal: AbortSignal.timeout(timeoutMs) }
-    );
-    if (!res.ok) return { phonetic: "", entries: [] };
-    const data = await res.json();
-    const first = data?.data?.[0];
-    if (!first) return { phonetic: "", entries: [] };
-    const phonetic = first?.japanese?.[0]?.reading || "";
-    const entries: string[] = [];
-    for (const sense of (first.senses || []).slice(0, 4)) {
-      const defs = (sense.english_definitions || []).slice(0, 4).join(", ");
-      if (defs) entries.push(defs);
-    }
-    return { phonetic, entries };
-  } catch {
-    return { phonetic: "", entries: [] };
-  }
 }
 
 const GRAMMAR_JARGON =
@@ -292,18 +105,6 @@ function renderCustomPrompt(
     .replace(/\{\{\s*sentence\s*\}\}/gi, vars.sentence)
     .replace(/\{\{\s*targetLang\s*\}\}/gi, vars.targetLang)
     .replace(/\{\{\s*meaningLang\s*\}\}/gi, vars.meaningLang);
-}
-
-/** Strip POS abbreviations and grammar prefixes from free dictionary fallbacks */
-function stripPosNoise(raw: string): string {
-  return (raw || "")
-    .replace(
-      /^(?:(?:abbr|n|v|vt|vi|adj|adv|pron|prep|conj|int|interj|art|num|aux|pl|noun|verb|adjective|adverb|contraction|preposition|conjunction|interjection|pronoun)\s*[:.]\s*)+/gi,
-      ""
-    )
-    .replace(/^(?:Contraction of\s+)/i, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 // ---------- Shared lookup_cache helpers ----------
@@ -379,8 +180,7 @@ async function writeLookupCacheRow(
 
 function cachedRowToAiResult(
   term: string,
-  row: LookupCacheRow,
-  mode: LookupMode
+  row: LookupCacheRow
 ): LookupResult {
   const cleanNote = scrubInternalTerms(row.grammar_note);
   const cleanMeaning = scrubInternalTerms(row.meaning);
@@ -400,167 +200,12 @@ function cachedRowToAiResult(
     skip: false,
     dictionaries: [],
     source: "ai",
-    mode,
+    mode: "ai",
     cached: true,
   };
 }
 
-// ---------- Fast path: only the fastest 1–2 free dictionaries ----------
 
-function pickFastSources(term: string, targetLang: string, uiLocale: string): FastSource[] {
-  const shortLang = targetLang.split("-")[0].toLowerCase();
-  const isSingleWord = !term.includes(" ");
-  if (shortLang === "en") {
-    if (uiLocale.startsWith("zh") && isSingleWord) return ["youdao", "google"];
-    return ["google", isSingleWord ? "freedict" : "mymemory"];
-  }
-  if (shortLang === "ja" && isSingleWord) return ["google", "jisho"];
-  return ["google", "mymemory"];
-}
-
-function runFastSource(
-  source: FastSource,
-  term: string,
-  targetLang: string,
-  uiLocale: string
-): Promise<FastDictOutcome> {
-  const work = (async (): Promise<FastDictOutcome> => {
-    switch (source) {
-      case "youdao": {
-        const yd = await fetchYoudaoZh(term, FAST_SOURCE_TIMEOUT_MS);
-        if (yd.length === 0) return EMPTY_FAST_OUTCOME;
-        return {
-          primary: yd[0],
-          phonetic: "",
-          dictionaries: [{ source: "youdao", label: "有道词典 (Youdao)", entries: yd }],
-          useful: true,
-        };
-      }
-      case "google": {
-        const gt = await fetchGoogleDictionary(term, targetLang, uiLocale, FAST_SOURCE_TIMEOUT_MS);
-        if (!gt.primary && gt.entries.length === 0) return EMPTY_FAST_OUTCOME;
-        const dictionaries: DictionaryCandidate[] =
-          gt.entries.length > 0
-            ? [
-                {
-                  source: "google",
-                  label: uiLocale.startsWith("zh") ? "Google 多义词典" : "Google Dictionary",
-                  entries: gt.entries,
-                },
-              ]
-            : [];
-        return {
-          primary: gt.primary || gt.entries[0] || "",
-          phonetic: "",
-          dictionaries,
-          useful: true,
-        };
-      }
-      case "freedict": {
-        const free = await fetchFreeEnglishDictionary(term, FAST_SOURCE_TIMEOUT_MS);
-        if (free.entries.length === 0) return EMPTY_FAST_OUTCOME;
-        return {
-          primary: free.entries[0],
-          phonetic: free.phonetic,
-          dictionaries: [
-            {
-              source: "freedict",
-              label: "Free Dictionary (EN-EN)",
-              entries: free.entries,
-              phonetic: free.phonetic,
-            },
-          ],
-          useful: true,
-        };
-      }
-      case "mymemory": {
-        const mem = await fetchMyMemory(term, targetLang, uiLocale, FAST_SOURCE_TIMEOUT_MS);
-        if (mem.length === 0) return EMPTY_FAST_OUTCOME;
-        return {
-          primary: mem[0],
-          phonetic: "",
-          dictionaries: [{ source: "mymemory", label: "MyMemory 语境词典", entries: mem }],
-          useful: true,
-        };
-      }
-      case "jisho": {
-        const jisho = await fetchJisho(term, FAST_SOURCE_TIMEOUT_MS);
-        if (jisho.entries.length === 0) return EMPTY_FAST_OUTCOME;
-        return {
-          primary: jisho.entries[0],
-          phonetic: jisho.phonetic,
-          dictionaries: [
-            {
-              source: "jisho",
-              label: "Jisho 日语词典",
-              entries: jisho.entries,
-              phonetic: jisho.phonetic,
-            },
-          ],
-          useful: true,
-        };
-      }
-    }
-  })();
-  return withBudget(
-    work.catch(() => EMPTY_FAST_OUTCOME),
-    EMPTY_FAST_OUTCOME,
-    FAST_SOURCE_TIMEOUT_MS
-  );
-}
-
-/** Race the selected 1–2 dictionaries and resolve with the first useful one (≤800ms). */
-function runFastDictionaryLookup(
-  term: string,
-  targetLang: string,
-  uiLocale: string
-): Promise<FastDictOutcome> {
-  const sources = pickFastSources(term, targetLang, uiLocale);
-  const jobs = sources.map((s) => runFastSource(s, term, targetLang, uiLocale));
-  if (jobs.length === 0) return Promise.resolve(EMPTY_FAST_OUTCOME);
-  return new Promise<FastDictOutcome>((resolve) => {
-    let settled = 0;
-    let done = false;
-    for (const job of jobs) {
-      job
-        .then((outcome) => {
-          settled++;
-          if (done) return;
-          if (outcome.useful) {
-            done = true;
-            resolve(outcome);
-          } else if (settled === jobs.length) {
-            done = true;
-            resolve(EMPTY_FAST_OUTCOME);
-          }
-        })
-        .catch(() => {
-          settled++;
-          if (!done && settled === jobs.length) {
-            done = true;
-            resolve(EMPTY_FAST_OUTCOME);
-          }
-        });
-    }
-  });
-}
-
-function fastOutcomeToResult(
-  term: string,
-  outcome: FastDictOutcome
-): LookupResult {
-  const raw = outcome.primary || "";
-  const primaryMeaning = cleanFreeDictMeaning(raw) || stripPosNoise(raw) || raw;
-  return {
-    term,
-    phonetic: outcome.phonetic,
-    meaning: primaryMeaning,
-    grammarNote: "",
-    dictionaries: outcome.dictionaries,
-    source: primaryMeaning ? "dictionary" : "fallback",
-    mode: "fast",
-  };
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -570,10 +215,6 @@ export async function POST(req: NextRequest) {
     const targetLang = String(body.targetLang || "en");
     const uiLocale = String(body.uiLocale || "zh-CN");
     const noCache = body.noCache === true;
-    // Default = fast. Explicit mode wins; legacy callers that only sent useAi:true get AI.
-    const rawMode = typeof body.mode === "string" ? body.mode.toLowerCase() : "";
-    const mode: LookupMode =
-      rawMode === "ai" || (rawMode !== "fast" && body.useAi === true) ? "ai" : "fast";
     const bodyPromptTemplate =
       typeof body.promptTemplate === "string" ? body.promptTemplate.trim() : "";
     const customAi = body.customAi as
@@ -610,41 +251,14 @@ export async function POST(req: NextRequest) {
         CACHE_READ_BUDGET_MS
       );
 
-    // ---------- mode: "fast" (default) ----------
-    if (mode === "fast") {
-      const dictPromise = runFastDictionaryLookup(term, targetLang, uiLocale);
-
-      if (!noCache) {
-        // Race the cache read against the dictionaries: whichever gives an answer first wins.
-        // A cache miss leaves the cache arm pending so the dictionary result is returned as-is.
-        const dictArm = dictPromise.then((d) => ({ kind: "dict" as const, d }));
-        const cacheArm = readCache().then((row) =>
-          row ? ({ kind: "cache" as const, row }) : new Promise<never>(() => {})
-        );
-        const winner = await Promise.race([cacheArm, dictArm]);
-        if (winner.kind === "cache") {
-          return NextResponse.json(cachedRowToAiResult(term, winner.row, "fast"));
-        }
-        return NextResponse.json(fastOutcomeToResult(term, winner.d));
-      }
-
-      const d = await dictPromise;
-      return NextResponse.json(fastOutcomeToResult(term, d));
-    }
-
-    // ---------- mode: "ai" (on demand, V3.0 framework) ----------
+    // ---------- All lookups go through AI (with shared lookup_cache first) ----------
     const ctx = await getAuthCtx();
     if (!noCache) {
       const cachedRow = await readCache();
       if (cachedRow) {
-        return NextResponse.json(cachedRowToAiResult(term, cachedRow, "ai"));
+        return NextResponse.json(cachedRowToAiResult(term, cachedRow));
       }
     }
-
-    // Keep one light dictionary call running in parallel for supplementary dictionary entries.
-    const dictPromise = runFastDictionaryLookup(term, targetLang, uiLocale).catch(
-      () => EMPTY_FAST_OUTCOME
-    );
 
     // User BYOK customAi takes top priority, then server env AI_API_KEY
     const byokKey = (customAi?.apiKey || "").trim();
@@ -795,8 +409,6 @@ export async function POST(req: NextRequest) {
       }
     })();
 
-    const dictOutcome = await dictPromise;
-
     if (aiRes && aiRes.source === "ai") {
       const skippedMeaning =
         aiRes.skip && !aiRes.meaning
@@ -805,9 +417,9 @@ export async function POST(req: NextRequest) {
             : "Proper noun (press X to ignore)"
           : aiRes.meaning || "";
       const grammarNoteOut = aiRes.skip ? "" : aiRes.grammarNote || "";
-      const phoneticOut = aiRes.phonetic || dictOutcome.phonetic || "";
+      const phoneticOut = aiRes.phonetic || "";
 
-      // Persist successful AI explanations into shared lookup_cache (fast path reads it later).
+      // Persist successful AI explanations into shared lookup_cache for instant reuse.
       // Skip shared cache for ES/IT dynamic-bridge lookups on non-EN UI locales so a user's
       // personal Known (status = 5) EN bridge never leaks to users who don't know those EN words.
       const isDynamicBridgeTrack =
@@ -840,15 +452,23 @@ export async function POST(req: NextRequest) {
         branches: aiRes.skip ? [] : aiRes.branches || [],
         extra_note: aiRes.skip ? "" : aiRes.extra_note || "",
         skip: Boolean(aiRes.skip),
-        dictionaries: dictOutcome.dictionaries,
+        dictionaries: [],
         source: "ai",
         mode: "ai",
         cached: false,
       } satisfies LookupResult);
     }
 
-    // AI unavailable / failed / rate-limited → degrade gracefully to the fast dictionary result.
-    return NextResponse.json(fastOutcomeToResult(term, dictOutcome));
+    // AI unavailable / failed / rate-limited → return empty fallback (never free dictionary echo).
+    return NextResponse.json({
+      term,
+      phonetic: "",
+      meaning: "",
+      grammarNote: "",
+      dictionaries: [],
+      source: "fallback",
+      mode: "ai",
+    } satisfies LookupResult);
   } catch (err) {
     console.error("Lookup error:", err);
     return NextResponse.json({ error: "Lookup failed" }, { status: 500 });

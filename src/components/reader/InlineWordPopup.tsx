@@ -329,8 +329,12 @@ export function InlineWordPopup({
                   <Loader2 className="w-3 h-3 animate-spin" />
                   {t.popupAiExplaining}
                 </span>
+              ) : cleanMeaning ? (
+                cleanMeaning
               ) : (
-                cleanMeaning || term
+                <span className="text-[var(--reader-muted)] font-normal text-xs">
+                  {isZh ? "AI 暂未返回释义，点下方重试" : "No AI meaning yet — retry below"}
+                </span>
               )}
             </div>
           </button>
