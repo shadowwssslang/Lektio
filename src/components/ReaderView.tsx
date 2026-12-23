@@ -1389,19 +1389,35 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     if (preprocessAbortRef.current) return;
 
     let snapshot = forceAll ? [] : [...pendingPreprocessQueue];
-    // When forceAll is true OR queue is empty, rebuild snapshot with ALL blue + learning words in this lesson (ignoring upgradedSet)
+    // Tiered priority rebuild: (1) blue new + yellow learning > (2) hard (>=8 chars) or recently-Known (<=14d) > skip easy/old-K
     if (forceAll || snapshot.length === 0) {
+      const READER_STOPWORDS = new Set([
+        "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "am",
+        "to", "of", "in", "on", "at", "for", "with", "by", "from", "as", "into", "up",
+        "out", "it", "he", "she", "we", "they", "you", "me", "him", "her", "us", "them",
+        "my", "your", "our", "his", "its", "their", "do", "did", "does", "have", "has",
+        "had", "and", "or", "but", "so", "if", "no", "not", "yes", "ok", "oh", "go",
+        "get", "got", "make", "made", "see", "saw", "say", "said", "know", "knew",
+        "can", "will", "would", "could", "should", "this", "that", "these", "those",
+      ]);
+      const RECENT_KNOWN_CUTOFF_MS = Date.now() - 14 * 24 * 60 * 60 * 1000;
       const seen = new Set<string>();
+      const tier1: typeof snapshot = [];
+      const tier2: typeof snapshot = [];
       for (const s of sentences) {
         for (const tok of s.tokens) {
           if (!tok.isWordLike || seen.has(tok.normalized)) continue;
-          if (/^\d+$/.test(tok.normalized) || (tok.normalized.length <= 1 && /^[a-z]$/i.test(tok.normalized))) {
+          if (
+            /^\d+$/.test(tok.normalized) ||
+            (tok.normalized.length <= 1 && /^[a-z]$/i.test(tok.normalized)) ||
+            READER_STOPWORDS.has(tok.normalized)
+          ) {
             continue;
           }
           seen.add(tok.normalized);
           const existing = vocabMap[tok.normalized];
           if (!existing || existing.status === 0) {
-            snapshot.push({
+            tier1.push({
               term: tok.text,
               normalized: tok.normalized,
               sentenceText: s.text,
@@ -1409,16 +1425,30 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               existingStatus: 0,
             });
           } else if (existing.status >= 1 && existing.status <= 4) {
-            snapshot.push({
+            tier1.push({
               term: existing.term || tok.text,
               normalized: tok.normalized,
               sentenceText: forceAll ? s.text : (existing.context_sentence || s.text),
               isBlue: false,
               existingStatus: existing.status,
             });
+          } else if (existing.status === 5 && (!existing.meaning || forceAll)) {
+            const updatedMs = existing.updated_at ? Date.parse(existing.updated_at) : 0;
+            const isRecentKnown = Number.isFinite(updatedMs) && updatedMs >= RECENT_KNOWN_CUTOFF_MS;
+            const isHardWord = tok.normalized.length >= 8;
+            if ((isRecentKnown || isHardWord) && tier2.length < 40) {
+              tier2.push({
+                term: existing.term || tok.text,
+                normalized: tok.normalized,
+                sentenceText: existing.context_sentence || s.text,
+                isBlue: false,
+                existingStatus: 5,
+              });
+            }
           }
         }
       }
+      snapshot = [...tier1, ...tier2];
     }
     if (snapshot.length === 0) {
       showToast(r.readerPreprocessEmpty);
