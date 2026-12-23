@@ -280,6 +280,25 @@
   }
 
   const RECENT_YT_EDITS_KEY = "lektio_recent_yt_edits_v1";
+  const RECENT_KNOWN_KEY = "lektio_recent_known_v1";
+  const RECENT_KNOWN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+  const recentKnownMap = new Map();
+
+  try {
+    if (chrome?.storage?.local) {
+      chrome.storage.local.get(RECENT_KNOWN_KEY, (res) => {
+        const raw = res?.[RECENT_KNOWN_KEY];
+        const cutoff = Date.now() - RECENT_KNOWN_TTL_MS;
+        if (raw && typeof raw === "object") {
+          for (const [k, ts] of Object.entries(raw)) {
+            if (Number(ts) >= cutoff) recentKnownMap.set(k, Number(ts));
+          }
+        }
+      });
+    }
+  } catch {
+    // ignore
+  }
 
   function updateWordStatusEverywhere(rawWord, newStatus, meta = {}) {
     const norm = normalizeWord(rawWord);
@@ -292,6 +311,13 @@
     vocabCache[baseLang].updatedAt = nowTs;
     refreshActiveVocabMap();
 
+    const rkKey = `${baseLang}::${norm}`;
+    if (newStatus === 5) {
+      recentKnownMap.set(rkKey, nowTs);
+    } else {
+      recentKnownMap.delete(rkKey);
+    }
+
     if (chrome?.storage?.local) {
       chrome.storage.local.get({ [RECENT_YT_EDITS_KEY]: {} }, (res) => {
         const edits = res[RECENT_YT_EDITS_KEY] && typeof res[RECENT_YT_EDITS_KEY] === "object" ? { ...res[RECENT_YT_EDITS_KEY] } : {};
@@ -299,8 +325,13 @@
         for (const k of Object.keys(edits)) {
           if (!edits[k] || Number(edits[k].ts || 0) < cutoff) delete edits[k];
         }
-        edits[`${baseLang}::${norm}`] = { language_code: baseLang, normalized_term: norm, status: newStatus, ts: nowTs };
-        chrome.storage.local.set({ [VOCAB_CACHE_KEY]: vocabCache, [RECENT_YT_EDITS_KEY]: edits });
+        edits[rkKey] = { language_code: baseLang, normalized_term: norm, status: newStatus, ts: nowTs };
+        const rkObj = {};
+        const rkCutoff = nowTs - RECENT_KNOWN_TTL_MS;
+        for (const [k, ts] of recentKnownMap.entries()) {
+          if (ts >= rkCutoff) rkObj[k] = ts;
+        }
+        chrome.storage.local.set({ [VOCAB_CACHE_KEY]: vocabCache, [RECENT_YT_EDITS_KEY]: edits, [RECENT_KNOWN_KEY]: rkObj });
       });
     }
 
@@ -493,11 +524,106 @@
       });
   }
 
+  const SIMPLE_STOPWORDS = new Set([
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "am",
+    "to", "of", "in", "on", "at", "for", "with", "by", "from", "as", "into", "up",
+    "out", "it", "he", "she", "we", "they", "i", "you", "me", "him", "her", "us",
+    "them", "my", "your", "our", "his", "its", "their", "do", "did", "does", "have",
+    "has", "had", "and", "or", "but", "so", "if", "no", "not", "yes", "ok", "okay",
+    "oh", "uh", "um", "like", "just", "very", "too", "also", "go", "get", "got",
+    "make", "made", "see", "saw", "say", "said", "know", "knew", "can", "will",
+    "would", "could", "should", "this", "that", "these", "those", "what", "who",
+    "how", "when", "where", "why", "all", "some", "any", "one", "two", "more", "now",
+    "here", "there", "then", "than", "about", "really", "well", "good", "bad",
+  ]);
+
+  const SPOKEN_PHRASE_RE = /\b(bite the bullet|piece of cake|under the weather|break a leg|once in a blue moon|spill the beans|blow off steam|call it a day|cost an arm and a leg|get out of hand|on the same page|take it easy|at the end of the day|out of nowhere|in the long run|on the other hand|all of a sudden|beat around the bush|cut to the chase|make a long story short|off the top of my head|read between the lines|see eye to eye|speak of the devil|give it a shot|pull it together|snap out of|get my bearings|get your bearings|get his bearings|get her bearings|get their bearings|look forward to|run out of|keep up with|put up with|get away with|get back to|face up to|read up on|talk out of|get used to|in order to|to be honest|the thing is|a bunch of|a lot of|as soon as|by the way|even though|even if|no longer|pretty much|right away|in fact|for real|fair enough|good call|big deal|my bad|no way|kind of|sort of|used to|figure out|blow away|freak out|put it off|put off|keep up|end up|hang out|give up|run into|turn out|check out|catch up|come on|go ahead|hold on|make sense|mess up|on purpose|pick up|point out|show up|take care of|work out|get over|get rid of|pass out|break down|cut off|calm down|get along|pay off|pull off|set up|wrap up|zone out|call off|drop by|fall apart|get by|give in|go through|head out|hit up|kick back|knock out|let down|live up to|look up to|move on|narrow down|open up|pass on|shake off|speak up|stand out|stick with|throw off|turn down|walk out|wind up|chill out|space out|burn out|call out|fess up|geared up|hyped up|mixed up|pumped up|ripped off|screwed up|stressed out|worked up|blown away|fed up|sold out|stand by|step up|take off|take over|take up|throw up|watch out|wear off|wipe out|back off|back up|bail out|bring up|brush off|bump into|carry on|chip in|clear up|count on|crack up|deal with|die down|doze off|dress up|drift off|drop out|eat out|fade away|fall for|fall out|fill in|fill out|find out|fit in|flip out|follow up|give away|go off|go over|grow up|hand in|hand out|hang up|head back|hold back|hold up|hurry up|iron out|join in|keep on|kick off|lay off|leave out|look into|look out|make up|nod off|opt out|pan out|pass away|phase out|pitch in|play along|pull over|put down|reach out|rule out|run over|save up|scrape by|sell out|settle down|shake up|shrug off|shut down|sign up|slip up|sort out|speed up|split up|start over|stay up|stick around|stop by|sum up|take back|talk into|tear up|tell off|think over|throw away|tidy up|track down|try out|turn up|wake up|warm up|wear out|wind down|write off|ring a bell|rule of thumb|hit the road|hit the sack|in a nutshell|low[- ]key|high[- ]key|tons of|loads of|so far|you bet|tbh|ngl)\b/gi;
+
+  function findPhraseRanges(text) {
+    const ranges = [];
+    if (!String(currentLang || "en").toLowerCase().startsWith("en")) return ranges;
+    SPOKEN_PHRASE_RE.lastIndex = 0;
+    let m;
+    while ((m = SPOKEN_PHRASE_RE.exec(text)) !== null) {
+      const start = m.index;
+      const end = start + m[0].length;
+      if (!ranges.some((r) => start < r.end && end > r.start)) {
+        ranges.push({ start, end, phrase: m[0] });
+      }
+    }
+    return ranges;
+  }
+
+  function getPrewarmPriority(tok, norm, st) {
+    if (!norm || norm.length < 3 || SIMPLE_STOPWORDS.has(norm)) return 0;
+    const key = wordCacheKey(tok);
+    if (lookupCache.has(key) || inFlightLookups.has(key)) return 0;
+    // Tier 2 (highest): Blue new words (0) & Yellow learning words (1-4)
+    if (st >= 0 && st <= 4) return 2;
+    // Tier 1 (second): Recently transitioned to Known (<=14d) OR harder/longer words (>=8 chars)
+    const baseLang = (currentLang && currentLang !== "auto" ? currentLang : "en").split("-")[0].toLowerCase();
+    if (st === 5 && (recentKnownMap.has(`${baseLang}::${norm}`) || norm.length >= 8)) return 1;
+    // Skip easy / long-known words
+    return 0;
+  }
+
   function tokenizeIntoFragment(text, sentence, enableHover = false) {
     const frag = document.createDocumentFragment();
     // Separate sound-effect / stage-direction cues ([screaming], [music], ♪ ... ♪) from spoken words
     const parts = String(text || "").split(/(\[[^\]]+\]|♪[^♪]*♪)/g);
-    let prewarmCount = 0;
+    let bestPrewarm = null;
+
+    const renderWordSpan = (tok, norm, st) => {
+      if (enableHover) {
+        const prio = getPrewarmPriority(tok, norm, st);
+        if (prio > 0 && (!bestPrewarm || prio > bestPrewarm.priority)) {
+          bestPrewarm = { tok, priority: prio };
+        }
+      }
+      const span = document.createElement("span");
+      span.className = `lektio-word ${statusClass(st)}`;
+      span.dataset.norm = norm;
+      span.textContent = tok;
+      if (enableHover) {
+        span.addEventListener("mouseenter", () => {
+          if (document.getElementById(POPUP_ID)) return;
+          if (!lookupCache.has(wordCacheKey(tok))) {
+            fetchWordLookupCached(tok, sentence).catch(() => {});
+          }
+          if (hoverTimer) clearTimeout(hoverTimer);
+          hoverTimer = setTimeout(() => showHoverTip(tok, sentence, span), 140);
+        });
+        span.addEventListener("mouseleave", () => {
+          if (hoverTimer) {
+            clearTimeout(hoverTimer);
+            hoverTimer = null;
+          }
+        });
+      }
+      span.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const sel = window.getSelection();
+        if (sel && sel.toString().trim().includes(" ")) return;
+        hideHoverTip(false);
+        speakWord(tok);
+        showLookupPopup(tok, sentence, span.getBoundingClientRect(), false);
+      });
+      return span;
+    };
+
+    const renderPlainOrWords = (chunk, targetEl) => {
+      const tokens = segmentSpokenTokens(chunk, currentLang);
+      for (const item of tokens) {
+        const tok = item.text;
+        if (!tok) continue;
+        if (item.isWord) {
+          targetEl.appendChild(renderWordSpan(tok, normalizeWord(tok), getWordStatus(tok)));
+        } else {
+          targetEl.appendChild(document.createTextNode(tok));
+        }
+      }
+    };
+
     for (const part of parts) {
       if (!part) continue;
       if (/^(\[[^\]]+\]|♪[^♪]*♪)$/.test(part)) {
@@ -507,54 +633,41 @@
         frag.appendChild(sfx);
         continue;
       }
-      const tokens = segmentSpokenTokens(part, currentLang);
-      for (const item of tokens) {
-        const tok = item.text;
-        if (!tok) continue;
-        if (item.isWord) {
-          const norm = normalizeWord(tok);
-          const st = getWordStatus(tok);
-          // Balanced prewarm: at most 1 brand-new blue word every 3.5s (never burns quota on rapid scrolling)
-          const nowMs = Date.now();
-          if (enableHover && st === 0 && prewarmCount < 1 && nowMs - lastAutoPrewarmAt >= 3500 && !lookupCache.has(wordCacheKey(tok))) {
-            prewarmCount++;
-            lastAutoPrewarmAt = nowMs;
-            fetchWordLookupCached(tok, sentence).catch(() => {});
-          }
-          const span = document.createElement("span");
-          span.className = `lektio-word ${statusClass(st)}`;
-          span.dataset.norm = norm;
-          span.textContent = tok;
-          if (enableHover) {
-            span.addEventListener("mouseenter", () => {
-              if (document.getElementById(POPUP_ID)) return;
-              // Hover-intent prewarm: start /api/lookup immediately on mouseenter so click reuses the in-flight Promise
-              if (!lookupCache.has(wordCacheKey(tok))) {
-                fetchWordLookupCached(tok, sentence).catch(() => {});
-              }
-              if (hoverTimer) clearTimeout(hoverTimer);
-              hoverTimer = setTimeout(() => showHoverTip(tok, sentence, span), 140);
-            });
-            span.addEventListener("mouseleave", () => {
-              if (hoverTimer) {
-                clearTimeout(hoverTimer);
-                hoverTimer = null;
-              }
-            });
-          }
-          span.addEventListener("click", (e) => {
-            e.stopPropagation();
-            const sel = window.getSelection();
-            if (sel && sel.toString().trim().includes(" ")) return;
-            hideHoverTip(false);
-            speakWord(tok);
-            showLookupPopup(tok, sentence, span.getBoundingClientRect(), false);
-          });
-          frag.appendChild(span);
-        } else {
-          frag.appendChild(document.createTextNode(tok));
-        }
+      const ranges = findPhraseRanges(part);
+      if (ranges.length === 0) {
+        renderPlainOrWords(part, frag);
+        continue;
       }
+      let cursor = 0;
+      for (const r of ranges) {
+        if (r.start > cursor) {
+          renderPlainOrWords(part.slice(cursor, r.start), frag);
+        }
+        const pWrap = document.createElement("span");
+        pWrap.className = "lektio-phrase-hint";
+        pWrap.title = `短语/俚语：${r.phrase}（点击灰线查看整句短语释义）`;
+        pWrap.addEventListener("click", (e) => {
+          if (e.target === pWrap) {
+            e.stopPropagation();
+            hideHoverTip(false);
+            speakWord(r.phrase);
+            showLookupPopup(r.phrase, sentence, pWrap.getBoundingClientRect(), true);
+          }
+        });
+        renderPlainOrWords(part.slice(r.start, r.end), pWrap);
+        frag.appendChild(pWrap);
+        cursor = r.end;
+      }
+      if (cursor < part.length) {
+        renderPlainOrWords(part.slice(cursor), frag);
+      }
+    }
+
+    // Trigger at most 1 smart priority prewarm per 2.8s on the active subtitle line
+    const nowMs = Date.now();
+    if (enableHover && bestPrewarm && nowMs - lastAutoPrewarmAt >= 2800) {
+      lastAutoPrewarmAt = nowMs;
+      fetchWordLookupCached(bestPrewarm.tok, sentence).catch(() => {});
     }
     return frag;
   }
