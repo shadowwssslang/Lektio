@@ -19,7 +19,7 @@ export interface DailyStatDelta {
   words_learned?: number;
 }
 
-export type StatsTimeRange = "today" | "7d" | "30d" | "90d" | "all";
+export type StatsTimeRange = "today" | "7d" | "30d" | "month" | "90d" | "180d" | "all";
 
 const LOCAL_DAILY_STATS_PREFIX = "lektio_daily_stats_v1_";
 
@@ -39,6 +39,39 @@ export function buildDateKeys(days: number): string[] {
     keys.push(toDateKey(d));
   }
   return keys;
+}
+
+/** Local calendar date keys for any StatsTimeRange (oldest → today). */
+export function buildDateKeysForRange(
+  range: StatsTimeRange,
+  existingKeys?: string[]
+): string[] {
+  const now = new Date();
+  if (range === "today") return [toDateKey(now)];
+  if (range === "7d") return buildDateKeys(7);
+  if (range === "30d") return buildDateKeys(30);
+  if (range === "month") {
+    const keys: string[] = [];
+    const dayOfMonth = now.getDate();
+    for (let day = 1; day <= dayOfMonth; day++) {
+      keys.push(toDateKey(new Date(now.getFullYear(), now.getMonth(), day)));
+    }
+    return keys;
+  }
+  if (range === "90d") return buildDateKeys(90);
+  if (range === "180d") return buildDateKeys(180);
+
+  // "all": span from earliest recorded day (at least 7 days window, capped at 365 days)
+  const validSorted = (existingKeys || [])
+    .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))
+    .sort();
+  if (validSorted.length === 0) return buildDateKeys(30);
+  const [ey, em, ed] = validSorted[0].split("-").map(Number);
+  const earliest = new Date(ey, (em || 1) - 1, ed || 1);
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.floor((todayStart.getTime() - earliest.getTime()) / 86_400_000) + 1;
+  const span = Math.max(7, Math.min(365, diffDays));
+  return buildDateKeys(span);
 }
 
 function emptyRow(dateKey: string): DailyStatRow {
@@ -98,7 +131,7 @@ export function getTodayDailyStat(userId: string, lang: string): DailyStatRow {
   return map[today] ?? emptyRow(today);
 }
 
-/** Aggregate local daily stats over a selected range ("today" | "7d" | "30d" | "90d" | "all"). */
+/** Aggregate local daily stats over a selected range ("today" | "7d" | "30d" | "month" | "90d" | "180d" | "all"). */
 export function getAggregatedDailyStats(
   userId: string,
   lang: string,
@@ -112,7 +145,7 @@ export function getAggregatedDailyStats(
   const allowedKeys =
     range === "all"
       ? null
-      : new Set(buildDateKeys(range === "7d" ? 7 : range === "30d" ? 30 : 90));
+      : new Set(buildDateKeysForRange(range));
 
   for (const [k, row] of Object.entries(map)) {
     if (allowedKeys && !allowedKeys.has(k)) continue;
@@ -193,18 +226,18 @@ export async function fetchDailyStats(
   const merged: Record<string, DailyStatRow> = { ...localMap };
   if (!userId || !lang || !isSupabaseConfigured()) return merged;
   try {
-    const keys = buildDateKeys(days);
-    const start = keys[0];
-    const end = keys[keys.length - 1];
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return merged;
-    const res = await supabase
+    let query = supabase
       .from("user_daily_stats")
       .select("stat_date,words_read,listen_minutes,lexemes_graduated")
       .eq("user_id", userId)
-      .eq("lang", lang)
-      .gte("stat_date", start)
-      .lte("stat_date", end);
+      .eq("lang", lang);
+    if (days > 0) {
+      const keys = buildDateKeys(days);
+      query = query.gte("stat_date", keys[0]).lte("stat_date", keys[keys.length - 1]);
+    }
+    const res = await query;
     if (res.error || !Array.isArray(res.data)) return merged;
     for (const raw of res.data as Record<string, unknown>[]) {
       const key = String(raw.stat_date || "").slice(0, 10);
