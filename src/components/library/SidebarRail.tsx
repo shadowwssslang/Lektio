@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  Check,
   Clock,
   FileText,
+  Globe,
   Layers,
   Library,
   LogOut,
@@ -16,6 +18,7 @@ import {
 import { getEditorialCover } from "@/components/CountryFlag";
 import { BrandLogo } from "@/components/BrandLogo";
 import { UIStrings } from "@/lib/i18n";
+import { UI_LOCALES } from "@/lib/languages";
 import { Lesson, UILocale, UserProfile } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
@@ -39,20 +42,24 @@ export function SidebarRail({
   recentLessons,
   onSelectNav,
   onOpenImport,
+  onChangeUILocale,
   onSignOut,
 }: SidebarRailProps) {
   const { theme } = useUiTheme();
   const [expanded, setExpanded] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [localeOpen, setLocaleOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const createRef = useRef<HTMLDivElement | null>(null);
+  const localeRef = useRef<HTMLDivElement | null>(null);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
       const target = e.target as Node;
       if (createRef.current && !createRef.current.contains(target)) setCreateOpen(false);
+      if (localeRef.current && !localeRef.current.contains(target)) setLocaleOpen(false);
       if (userMenuRef.current && !userMenuRef.current.contains(target)) setUserMenuOpen(false);
     }
     document.addEventListener("mousedown", handleOutside);
@@ -207,6 +214,52 @@ export function SidebarRail({
 
         {/* Bottom Utility Cluster */}
         <div className={`flex flex-col gap-2 pb-1 ${expanded ? "w-full" : "items-center"}`}>
+          {/* UI Language Switcher */}
+          {onChangeUILocale && (
+            <div className="relative" ref={localeRef}>
+              <button
+                type="button"
+                onClick={() => setLocaleOpen((v) => !v)}
+                title={t.uiLanguageShort}
+                className={`rounded-xl flex items-center transition cursor-pointer ${theme.navInactive} ${
+                  expanded ? "w-full px-3 h-9 gap-2.5 text-xs font-semibold" : "w-10 h-10 justify-center"
+                }`}
+              >
+                <Globe className="w-[18px] h-[18px] shrink-0" />
+                {expanded && <span className="truncate">{t.uiLanguageShort}</span>}
+              </button>
+
+              {localeOpen && (
+                <div className={`absolute bottom-0 start-full ms-2.5 w-48 rounded-2xl p-1.5 z-50 ${theme.popover}`}>
+                  <div className={`px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider ${theme.mutedText}`}>
+                    {t.uiLanguageShort}
+                  </div>
+                  <div className="max-h-64 overflow-y-auto space-y-0.5 ling-scroll">
+                    {UI_LOCALES.map((loc) => {
+                      const isActive = profile.ui_locale === loc.code;
+                      return (
+                        <button
+                          key={loc.code}
+                          type="button"
+                          onClick={() => {
+                            onChangeUILocale(loc.code);
+                            setLocaleOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs cursor-pointer transition ${
+                            isActive ? `${theme.navActive} font-semibold` : theme.navInactive
+                          }`}
+                        >
+                          <span>{loc.nativeLabel}</span>
+                          {isActive && <Check className="w-3.5 h-3.5" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* User Avatar & Profile Popover */}
           <div className="relative" ref={userMenuRef}>
             <button
