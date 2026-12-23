@@ -218,7 +218,10 @@
 
   function statusClass(status) {
     if (status === 5 || status === -1) return "st-known";
-    if (status >= 1 && status <= 4) return "st-learning";
+    if (status === 1) return "st-l1";
+    if (status === 2) return "st-l2";
+    if (status === 3) return "st-l3";
+    if (status === 4) return "st-l4";
     return "st-new";
   }
 
@@ -293,7 +296,7 @@
 
     const cls = statusClass(newStatus);
     document.querySelectorAll(`.lektio-word[data-norm="${CSS.escape(norm)}"]`).forEach((el) => {
-      el.classList.remove("st-new", "st-learning", "st-known");
+      el.classList.remove("st-new", "st-l1", "st-l2", "st-l3", "st-l4", "st-known");
       el.classList.add(cls);
     });
     updateSidebarStats();
