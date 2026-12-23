@@ -694,24 +694,15 @@
     let initialLookupDone = false;
     let forceDetailFetching = false;
 
-    const renderFastLinesIfEmpty = () => {
-      if (hasAiDetails) return;
-      const fastLines = fastDictLinesCache.get(wordCacheKey(term)) || [];
-      if (fastLines.length > 0) {
-        detailsBox.innerHTML = "";
-        fastLines.forEach((txt) => {
-          const d = document.createElement("div");
-          d.className = "lektio-pop-detail-line";
-          d.textContent = txt;
-          detailsBox.appendChild(d);
-        });
-      }
+    const setDetailsStatusText = (msg) => {
+      if (hasAiDetails || !detailsBox.isConnected) return;
+      detailsBox.innerHTML = `<div class="lektio-pop-detail-line" style="color:#64748b">${msg}</div>`;
     };
 
     const expandBtn = document.createElement("button");
     expandBtn.type = "button";
     expandBtn.className = "lektio-pop-icon-btn";
-    expandBtn.title = "展开 / 收起详细释义";
+    expandBtn.title = "展开 / 收起 AI 深度解析";
     expandBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" style="transition:transform 0.16s ease"><path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     const setChevronOpen = (isOpen) => {
       const svg = expandBtn.querySelector("svg");
@@ -721,10 +712,9 @@
       const open = detailsBox.classList.toggle("is-open");
       setChevronOpen(open);
       if (!open || isPhrase) return;
-      // Show instant dictionary branches immediately (0ms) while Lektio AI finishes in background
-      renderFastLinesIfEmpty();
-      if (!hasAiDetails && !detailsBox.children.length) {
-        detailsBox.innerHTML = `<div class="lektio-pop-detail-line" style="color:#64748b">正在加载详细解析...</div>`;
+      // Never dump noisy raw dictionary lists into Layer 2 — show clean loading state until Lektio AI returns
+      if (!hasAiDetails) {
+        setDetailsStatusText("AI 深度解析生成中...");
       }
       // Only trigger noCache AI regeneration if initial cached lookup already finished without Layer-2 details
       if (initialLookupDone && !hasAiDetails && !forceDetailFetching) {
@@ -743,8 +733,8 @@
                 lookupCache.set(wordCacheKey(term), resp.data);
                 fillDetails(resp.data);
               }
-              if (!hasAiDetails && !detailsBox.children.length) {
-                detailsBox.innerHTML = `<div class="lektio-pop-detail-line" style="color:#64748b">暂无更多拓展释义</div>`;
+              if (!hasAiDetails) {
+                setDetailsStatusText("暂无更多 AI 深度解析");
               }
             }
           );
@@ -872,9 +862,8 @@
       if (lookupCache.has(cacheKey)) {
         initialLookupDone = true;
         fillDetails(lookupCache.get(cacheKey));
-        renderFastLinesIfEmpty();
       } else {
-        // Fire ~100ms instant dict (meaning + branches) & Lektio cached/AI enrichment in parallel
+        // Fire ~100ms instant Layer-1 gloss & Lektio cached/AI Layer-2 enrichment in parallel
         let fastDone = false;
         let apiDone = false;
         const finalizeIfEmpty = () => {
@@ -891,7 +880,6 @@
           if (fast && (meaningEl.textContent === "查询中..." || meaningEl.textContent === "暂未获取到释义")) {
             meaningEl.textContent = fast;
           }
-          renderFastLinesIfEmpty();
           finalizeIfEmpty();
         });
         fetchWordLookupCached(term, sentence)
@@ -900,12 +888,17 @@
             initialLookupDone = true;
             if (!meaningEl.isConnected) return;
             fillDetails(data);
-            renderFastLinesIfEmpty();
+            if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
+              setDetailsStatusText("暂无更多 AI 深度解析");
+            }
             finalizeIfEmpty();
           })
           .catch(() => {
             apiDone = true;
             initialLookupDone = true;
+            if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
+              setDetailsStatusText("暂无更多 AI 深度解析");
+            }
             finalizeIfEmpty();
           });
       }
