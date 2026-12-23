@@ -86,10 +86,30 @@
     return document.querySelector("video.html5-main-video") || document.querySelector("video");
   }
 
-  function isEditableTarget(el) {
-    if (!el) return false;
+  function isEditableElement(el) {
+    if (!el || el.nodeType !== 1) return false;
     const tag = el.tagName;
-    return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable) return true;
+    const role = el.getAttribute?.("role");
+    if (role === "textbox" || role === "searchbox" || role === "combobox") return true;
+    if (typeof el.closest === "function") {
+      if (el.closest("input, textarea, select, [contenteditable='true'], [contenteditable=''], [role='textbox'], [role='searchbox'], ytd-searchbox")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isEditableEvent(e) {
+    if (!e) return false;
+    if (e.isComposing || e.keyCode === 229) return true;
+    if (isEditableElement(e.target) || isEditableElement(document.activeElement)) return true;
+    if (typeof e.composedPath === "function") {
+      for (const node of e.composedPath()) {
+        if (isEditableElement(node)) return true;
+      }
+    }
+    return false;
   }
 
   function formatTime(sec) {
@@ -351,12 +371,16 @@
     );
   }
 
+  let activeHoverWord = "";
+  let activePopupController = null;
+
   function hideHoverTip(shouldResume = false) {
     if (hoverTimer) {
       clearTimeout(hoverTimer);
       hoverTimer = null;
     }
     activeHoverToken = null;
+    activeHoverWord = "";
     const tip = document.getElementById(HOVER_TIP_ID);
     if (tip) tip.remove();
     if (shouldResume && pausedByHover && !document.getElementById(POPUP_ID)) {
@@ -368,6 +392,7 @@
 
   function showHoverTip(term, sentence, spanEl) {
     if (document.getElementById(POPUP_ID)) return;
+    activeHoverWord = term;
     const video = getVideoEl();
     if (video && !video.paused) {
       video.pause();
@@ -567,6 +592,7 @@
 
   /* ---------- Lookup Popup ---------- */
   function closePopup() {
+    activePopupController = null;
     const old = document.getElementById(POPUP_ID);
     if (old) old.remove();
     if (pausedByPopup) {
@@ -640,7 +666,7 @@
     const spkBtn = document.createElement("button");
     spkBtn.type = "button";
     spkBtn.className = "lektio-pop-spk";
-    spkBtn.title = "发音";
+    spkBtn.title = "发音 (S)";
     spkBtn.textContent = "🔊";
     spkBtn.onclick = () => speakWord(term);
 
@@ -739,16 +765,17 @@
     popup.append(row1, detailsBox);
 
     // Row 2: Exact Lektio 1 / 2 / 3 / 4 / K / 无视 Familiarity Strip
+    let applyPopupStatus = null;
     if (!isPhrase) {
       const strip = document.createElement("div");
       strip.className = "lektio-pop-strip";
       const levels = [
-        { val: 1, label: "1", title: "1 级 · 刚开始认识", activeCls: "is-active-learn" },
-        { val: 2, label: "2", title: "2 级 · 略有印象", activeCls: "is-active-learn" },
-        { val: 3, label: "3", title: "3 级 · 基本熟悉", activeCls: "is-active-learn" },
-        { val: 4, label: "4", title: "4 级 · 接近掌握", activeCls: "is-active-learn" },
-        { val: 5, label: "✓ K", title: "已掌握 (Known)", activeCls: "is-active-known" },
-        { val: -1, label: "无视", title: "无视此词 (Ignore)", activeCls: "is-active-ignore" },
+        { val: 1, label: "1", title: "1 级 · 刚开始认识 (1)", activeCls: "is-active-learn" },
+        { val: 2, label: "2", title: "2 级 · 略有印象 (2)", activeCls: "is-active-learn" },
+        { val: 3, label: "3", title: "3 级 · 基本熟悉 (3)", activeCls: "is-active-learn" },
+        { val: 4, label: "4", title: "4 级 · 接近掌握 (4)", activeCls: "is-active-learn" },
+        { val: 5, label: "✓ K", title: "已掌握 Known (K)", activeCls: "is-active-known" },
+        { val: -1, label: "无视", title: "无视此词 Ignore (X)", activeCls: "is-active-ignore" },
       ];
       let curSt = getWordStatus(term);
       const btns = [];
@@ -757,24 +784,32 @@
           el.className = `lektio-lvl-btn${curSt === lvl.val ? ` ${lvl.activeCls}` : ""}`;
         });
       };
+      applyPopupStatus = (val) => {
+        curSt = val;
+        const curMeaning = meaningEl.textContent && meaningEl.textContent !== "查询中..." && meaningEl.textContent !== "暂未获取到释义" ? meaningEl.textContent : "";
+        const curPhon = phonEl.textContent ? phonEl.textContent.replace(/^\[|\]$/g, "") : "";
+        updateWordStatusEverywhere(term, val, { meaning: curMeaning, phonetic: curPhon, sentence });
+        syncBtns();
+      };
       for (const lvl of levels) {
         const b = document.createElement("button");
         b.type = "button";
         b.textContent = lvl.label;
         b.title = lvl.title;
-        b.onclick = () => {
-          curSt = lvl.val;
-          const curMeaning = meaningEl.textContent && meaningEl.textContent !== "查询中..." && meaningEl.textContent !== "暂未获取到释义" ? meaningEl.textContent : "";
-          const curPhon = phonEl.textContent ? phonEl.textContent.replace(/^\[|\]$/g, "") : "";
-          updateWordStatusEverywhere(term, lvl.val, { meaning: curMeaning, phonetic: curPhon, sentence });
-          syncBtns();
-        };
+        b.onclick = () => applyPopupStatus(lvl.val);
         btns.push({ el: b, lvl });
         strip.appendChild(b);
       }
       syncBtns();
       popup.appendChild(strip);
     }
+
+    activePopupController = {
+      term,
+      isPhrase,
+      setStatus: applyPopupStatus,
+      speak: () => speakWord(term),
+    };
 
     document.body.appendChild(popup);
 
@@ -1788,54 +1823,90 @@
     }, 2200);
   }
 
-  /* ---------- Keyboard Shortcuts (Language Reactor style) ---------- */
-  document.addEventListener("keydown", (e) => {
-    if (!enabled || !window.location.pathname.startsWith("/watch")) return;
-    if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+  /* ---------- Keyboard Shortcuts (Aligned with Lektio Reader) ---------- */
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (!enabled || !window.location.pathname.startsWith("/watch")) return;
+      if (isEditableEvent(e) || e.ctrlKey || e.metaKey || e.altKey) return;
 
-    const key = e.key.toLowerCase();
-    const video = getVideoEl();
+      const key = e.key.toLowerCase();
+      const popupOpen = Boolean(activePopupController && document.getElementById(POPUP_ID));
 
-    if (key === "escape") {
-      closePopup();
-      return;
-    }
+      if (key === "escape" && popupOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        closePopup();
+        return;
+      }
 
-    if (!video || !cues.length) return;
+      // 1 / 2 / 3 / 4 / K / X: adjust word familiarity when lookup popup is open (capture-phase to block YouTube's 1-4 seek & K play/pause)
+      if (popupOpen && !activePopupController.isPhrase && activePopupController.setStatus) {
+        const statusMap = { "1": 1, "2": 2, "3": 3, "4": 4, k: 5, x: -1 };
+        if (Object.prototype.hasOwnProperty.call(statusMap, key)) {
+          e.preventDefault();
+          e.stopPropagation();
+          activePopupController.setStatus(statusMap[key]);
+          return;
+        }
+      }
 
-    if (key === "a" || e.key === "[") {
-      e.preventDefault();
-      const target = Math.max(0, (currentCueIdx >= 0 ? currentCueIdx : 0) - 1);
-      lastAutoPausedIdx = -1;
-      video.currentTime = cues[target].start + 0.02;
-      if (video.paused) video.play().catch(() => {});
-    } else if (key === "d" || e.key === "]") {
-      e.preventDefault();
-      const target = Math.min(cues.length - 1, currentCueIdx + 1);
-      lastAutoPausedIdx = -1;
-      video.currentTime = cues[target].start + 0.02;
-      if (video.paused) video.play().catch(() => {});
-    } else if (key === "s") {
-      e.preventDefault();
-      const idx = currentCueIdx >= 0 ? currentCueIdx : 0;
-      lastAutoPausedIdx = -1;
-      video.currentTime = cues[idx].start + 0.02;
-      if (video.paused) video.play().catch(() => {});
-    } else if (key === "c") {
-      e.preventDefault();
-      peekUntil = Date.now() + 4500;
-      video.currentTime = Math.max(0, video.currentTime - 3.0);
-      renderActiveSubtitle(true);
-    } else if (key === "h") {
-      e.preventDefault();
-      blindMode = !blindMode;
-      renderActiveSubtitle(true);
-    } else if (key === "q") {
-      e.preventDefault();
-      autoPause = !autoPause;
-      syncToolbarButtons();
-    }
-  });
+      // S: pronounce active lookup word (or currently hovered subtitle word)
+      if (key === "s") {
+        const wordToSpeak = popupOpen ? activePopupController.term : activeHoverWord;
+        if (wordToSpeak) {
+          e.preventDefault();
+          e.stopPropagation();
+          speakWord(wordToSpeak);
+          return;
+        }
+      }
+
+      const video = getVideoEl();
+      if (!video || !cues.length) return;
+
+      // A: replay current subtitle sentence (aligned with Lektio reader)
+      if (key === "a") {
+        e.preventDefault();
+        e.stopPropagation();
+        const idx = currentCueIdx >= 0 ? currentCueIdx : 0;
+        lastAutoPausedIdx = -1;
+        video.currentTime = cues[idx].start + 0.02;
+        if (video.paused) video.play().catch(() => {});
+      } else if (e.key === "[") {
+        e.preventDefault();
+        e.stopPropagation();
+        const target = Math.max(0, (currentCueIdx >= 0 ? currentCueIdx : 0) - 1);
+        lastAutoPausedIdx = -1;
+        video.currentTime = cues[target].start + 0.02;
+        if (video.paused) video.play().catch(() => {});
+      } else if (key === "d" || e.key === "]") {
+        e.preventDefault();
+        e.stopPropagation();
+        const target = Math.min(cues.length - 1, currentCueIdx + 1);
+        lastAutoPausedIdx = -1;
+        video.currentTime = cues[target].start + 0.02;
+        if (video.paused) video.play().catch(() => {});
+      } else if (key === "c") {
+        e.preventDefault();
+        e.stopPropagation();
+        peekUntil = Date.now() + 4500;
+        video.currentTime = Math.max(0, video.currentTime - 3.0);
+        renderActiveSubtitle(true);
+      } else if (key === "h") {
+        e.preventDefault();
+        e.stopPropagation();
+        blindMode = !blindMode;
+        renderActiveSubtitle(true);
+      } else if (key === "q") {
+        e.preventDefault();
+        e.stopPropagation();
+        autoPause = !autoPause;
+        syncToolbarButtons();
+      }
+    },
+    true
+  );
 
   document.addEventListener("mousedown", (e) => {
     const popup = document.getElementById(POPUP_ID);
