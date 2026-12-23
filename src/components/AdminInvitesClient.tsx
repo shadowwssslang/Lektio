@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, RotateCcw, X } from "lucide-react";
 import { getAccessStrings } from "@/lib/i18n-access";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export type InviteStatus = "pending" | "approved" | "archived";
 
@@ -67,12 +68,27 @@ export default function AdminInvitesClient({
   const [toast, setToast] = useState<UndoToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const getAuthHeaders = useCallback(async (withJson = false): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = withJson ? { "Content-Type": "application/json" } : {};
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { data } = (await supabase?.auth.getSession()) || { data: { session: null } };
+      const token = data?.session?.access_token;
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch {
+      // fallback to cookies
+    }
+    return headers;
+  }, []);
+
   const loadTab = useCallback(async (tab: InviteStatus) => {
     setLoading(true);
     setError("");
     try {
+      const headers = await getAuthHeaders();
       const res = await fetch(`/api/admin/invites?status=${tab}`, {
         cache: "no-store",
+        headers,
       });
       if (!res.ok) {
         setError("读取申请列表失败，请确认登录态与环境变量。");
@@ -86,7 +102,7 @@ export default function AdminInvitesClient({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [getAuthHeaders]);
 
   useEffect(() => {
     return () => {
@@ -120,9 +136,10 @@ export default function AdminInvitesClient({
     }));
 
     try {
+      const headers = await getAuthHeaders(true);
       const res = await fetch("/api/admin/invites", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ id: item.id, status: nextStatus }),
       });
       if (!res.ok) {
@@ -171,9 +188,10 @@ export default function AdminInvitesClient({
     }
 
     try {
+      const headers = await getAuthHeaders(true);
       const res = await fetch("/api/admin/invites", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ id: current.id, status: current.previousStatus }),
       });
       if (!res.ok) {

@@ -256,18 +256,29 @@
     });
   }
 
+  const RECENT_YT_EDITS_KEY = "lektio_recent_yt_edits_v1";
+
   function updateWordStatusEverywhere(rawWord, newStatus, meta = {}) {
     const norm = normalizeWord(rawWord);
     if (!norm) return;
-    const baseLang = (currentLang || "en").split("-")[0].toLowerCase();
-    if (!vocabCache[baseLang]) vocabCache[baseLang] = { words: {}, count: 0, updatedAt: Date.now() };
+    const baseLang = (currentLang && currentLang !== "auto" ? currentLang : "en").split("-")[0].toLowerCase();
+    const nowTs = Date.now();
+    if (!vocabCache[baseLang]) vocabCache[baseLang] = { words: {}, count: 0, updatedAt: nowTs };
     vocabCache[baseLang].words[norm] = newStatus;
     vocabCache[baseLang].count = Object.keys(vocabCache[baseLang].words).length;
-    vocabCache[baseLang].updatedAt = Date.now();
+    vocabCache[baseLang].updatedAt = nowTs;
     refreshActiveVocabMap();
 
     if (chrome?.storage?.local) {
-      chrome.storage.local.set({ [VOCAB_CACHE_KEY]: vocabCache });
+      chrome.storage.local.get({ [RECENT_YT_EDITS_KEY]: {} }, (res) => {
+        const edits = res[RECENT_YT_EDITS_KEY] && typeof res[RECENT_YT_EDITS_KEY] === "object" ? { ...res[RECENT_YT_EDITS_KEY] } : {};
+        const cutoff = nowTs - 15 * 60 * 1000;
+        for (const k of Object.keys(edits)) {
+          if (!edits[k] || Number(edits[k].ts || 0) < cutoff) delete edits[k];
+        }
+        edits[`${baseLang}::${norm}`] = { language_code: baseLang, normalized_term: norm, status: newStatus, ts: nowTs };
+        chrome.storage.local.set({ [VOCAB_CACHE_KEY]: vocabCache, [RECENT_YT_EDITS_KEY]: edits });
+      });
     }
 
     pushVocabChangeToCloud({
@@ -876,10 +887,16 @@
         document.title.replace(/\s*-\s*YouTube\s*$/i, "").trim() ||
         `YouTube (${currentVideoId})`;
 
+      const resolvedLang =
+        currentLang && currentLang !== "auto"
+          ? currentLang
+          : cfg.lang && cfg.lang !== "auto"
+          ? cfg.lang
+          : "en";
       const payload = {
         title,
         content: paras.join("\n\n"),
-        language: (currentLang || cfg.lang || "en").split("-")[0],
+        language: resolvedLang.split("-")[0],
         sourceUrl: window.location.href,
       };
       const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
@@ -1424,6 +1441,7 @@
     }
 
     syncSettingsControls();
+    sb.dataset.lang = currentLang && currentLang !== "auto" ? currentLang : "en";
     sb.style.display = enabled ? "block" : "none";
     return sb;
   }
@@ -1650,12 +1668,14 @@
 
   async function fallbackDirectFetchTrack(tracks, preferredLang) {
     if (!Array.isArray(tracks) || tracks.length === 0) return;
-    const want = (preferredLang || "en").split("-")[0].toLowerCase();
+    const want = String(preferredLang || "auto").split("-")[0].toLowerCase();
     const track =
-      tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(want) && t.kind !== "asr") ||
-      tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(want)) ||
-      tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith("en")) ||
-      tracks[0];
+      want === "auto"
+        ? tracks.find((t) => t.kind !== "asr") || tracks[0]
+        : tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(want) && t.kind !== "asr") ||
+          tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(want)) ||
+          tracks.find((t) => t.kind !== "asr") ||
+          tracks[0];
     if (!track || !track.baseUrl) return;
 
     const url = track.baseUrl.includes("fmt=") ? track.baseUrl : `${track.baseUrl}&fmt=json3`;
@@ -1664,7 +1684,7 @@
       const txt = await res.text();
       const parsed = parseTimedText(txt);
       if (parsed.length > 0 && cues.length === 0) {
-        applyLoadedCues(parsed, track.languageCode || want);
+        applyLoadedCues(parsed, track.languageCode || (want !== "auto" ? want : "en"));
       }
     } catch {
       // ignore

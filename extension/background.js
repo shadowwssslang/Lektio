@@ -1,4 +1,4 @@
-// Lektio Companion v2.2.0 — MV3 Background Service Worker
+// Lektio Companion v2.4.3 — MV3 Background Service Worker
 // 1. LEKTIO_FAST_DICT: ~100ms instant dictionary/translation lookup with memory cache
 // 2. LEKTIO_API_POST: CORS-free proxy for Lektio /api/lookup and /api/translate
 

@@ -84,9 +84,11 @@
       return b.savedAt - a.savedAt;
     });
 
+    const snapSavedAtByLang = {};
     for (const c of candidates) {
       if (!byLang[c.lang]) {
         byLang[c.lang] = { ...c.map };
+        snapSavedAtByLang[c.lang] = c.savedAt || 0;
       }
     }
 
@@ -105,10 +107,11 @@
       }
     }
 
-    return { byLang, activeLang, uiLocale, userId };
+    return { byLang, snapSavedAtByLang, activeLang, uiLocale, userId };
   }
 
   const PENDING_SYNC_KEY = "lektio_pending_vocab_sync_v1";
+  const RECENT_YT_EDITS_KEY = "lektio_recent_yt_edits_v1";
 
   async function flushPendingToCloud(pendingQueue) {
     const entries = Object.values(pendingQueue || {}).filter((e) => e && e.language_code && e.normalized_term);
@@ -135,22 +138,31 @@
 
   function syncNow(showToastFlag = false) {
     if (!chrome?.storage?.local) return;
-    const { byLang, activeLang, uiLocale, userId } = extractVocabFromLocalStorage();
+    const { byLang, snapSavedAtByLang, activeLang, uiLocale, userId } = extractVocabFromLocalStorage();
     const langs = Object.keys(byLang);
 
-    chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {}, [PENDING_SYNC_KEY]: {} }, async (res) => {
+    chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {}, [PENDING_SYNC_KEY]: {}, [RECENT_YT_EDITS_KEY]: {} }, async (res) => {
       const pendingQueue =
         res[PENDING_SYNC_KEY] && typeof res[PENDING_SYNC_KEY] === "object" ? res[PENDING_SYNC_KEY] : {};
+      const recentEdits =
+        res[RECENT_YT_EDITS_KEY] && typeof res[RECENT_YT_EDITS_KEY] === "object" ? res[RECENT_YT_EDITS_KEY] : {};
       await flushPendingToCloud(pendingQueue);
 
       if (langs.length === 0) return;
       const prev = res[VOCAB_CACHE_KEY] && typeof res[VOCAB_CACHE_KEY] === "object" ? res[VOCAB_CACHE_KEY] : {};
       const next = { ...prev };
+      const nowTs = Date.now();
 
       for (const lang of langs) {
         const incoming = byLang[lang];
+        const snapTs = Number(snapSavedAtByLang[lang] || 0);
         const existingWords = prev[lang]?.words || {};
         const merged = { ...existingWords, ...incoming };
+        for (const item of Object.values(recentEdits)) {
+          if (item && item.language_code === lang && item.normalized_term && Number(item.ts || 0) >= snapTs) {
+            merged[item.normalized_term] = Number(item.status);
+          }
+        }
         for (const item of Object.values(pendingQueue)) {
           if (item && item.language_code === lang && item.normalized_term) {
             merged[item.normalized_term] = Number(item.status);
@@ -159,7 +171,7 @@
         next[lang] = {
           words: merged,
           count: Object.keys(merged).length,
-          updatedAt: Date.now(),
+          updatedAt: nowTs,
         };
       }
 
