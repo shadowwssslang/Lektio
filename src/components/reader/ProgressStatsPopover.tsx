@@ -138,15 +138,14 @@ export function ProgressStatsPopover({
   const currentTier = levelInfo.current;
   const tierProgressPct = levelInfo.progressPct;
 
-  // Dynamic daily/range targets scaled cleanly by LingQ proportions
+  // Dynamic daily/range targets calibrated realistically to daily coin goal
   const rangeMult =
     timeRange === "today" ? 1 : timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : timeRange === "90d" ? 90 : 30;
   const goalScale = Math.max(0.5, activity.dailyGoal / 100);
-  const readingGoal = Math.round(550 * goalScale * rangeMult);
+  const readingGoal = Math.round(500 * goalScale * rangeMult);
   const listeningHoursGoal = Math.round(0.25 * goalScale * rangeMult * 100) / 100;
-  const lingqsGoal = Math.max(5, Math.round(10 * goalScale * rangeMult));
-  const knownDeltaGoal = Math.max(10, Math.round(25 * goalScale * rangeMult));
-  const learnedGoal = Math.max(3, Math.round(6 * goalScale * rangeMult));
+  const lingqsGoal = Math.max(5, Math.round(5 * goalScale * rangeMult));
+  const knownDeltaGoal = Math.max(5, Math.round(6 * goalScale * rangeMult));
 
   const listenHours = Math.round((aggregated.listen_minutes / 60) * 100) / 100;
 
@@ -240,12 +239,6 @@ export function ProgressStatsPopover({
       label: isZh ? "新增已知词" : "Known Words",
       valueText: `${aggregated.lexemes_graduated.toLocaleString()}/${knownDeltaGoal.toLocaleString()}`,
       pct: Math.min(100, Math.round((aggregated.lexemes_graduated / Math.max(1, knownDeltaGoal)) * 100)),
-    },
-    {
-      id: "learned",
-      label: isZh ? "已掌握词" : "Words Learned",
-      valueText: `${aggregated.words_learned.toLocaleString()}/${learnedGoal.toLocaleString()}`,
-      pct: Math.min(100, Math.round((aggregated.words_learned / Math.max(1, learnedGoal)) * 100)),
     },
   ];
 

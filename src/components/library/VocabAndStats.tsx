@@ -1413,7 +1413,7 @@ export function StatsView({
 
         <button
           type="button"
-          onClick={() => setSelectedMetric("learned")}
+          onClick={() => setSelectedMetric("lingqs")}
           className="text-left bg-white hover:border-sky-300 border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs transition cursor-pointer"
         >
           <div className="text-xs font-medium text-stone-500">

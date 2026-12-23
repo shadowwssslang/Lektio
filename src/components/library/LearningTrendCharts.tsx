@@ -6,7 +6,7 @@ import { UIStrings } from "@/lib/i18n";
 import { buildDateKeys, fetchDailyStats, type DailyStatRow } from "@/lib/dailyStats";
 import type { UILocale } from "@/lib/types";
 
-export type TrendMetricId = "reading" | "listening" | "lingqs" | "known" | "learned" | "coins";
+export type TrendMetricId = "reading" | "listening" | "lingqs" | "known" | "coins";
 type RangeDays = 7 | 30 | 90;
 
 const PINNED_METRIC_KEY = "lektio_pinned_stats_metric_v1";
@@ -338,13 +338,6 @@ function getMetricMethodCopy(metric: TrendMetricId, isZh: boolean): MetricMethod
         how: "Every new LingQ earns 5 × word-frequency multiplier Coins (1×–4×) and feeds your FSRS review deck.",
         bottomLine: "Save high-value words in context rather than memorizing isolated wordlists.",
       },
-      learned: {
-        title: "Words Learned",
-        what: "Tracks previously saved LingQ cards (Status 1–4) that have graduated all the way to mastered / Known.",
-        why: "Shows real conversion from active study into permanent recognition.",
-        how: "Review due cards or promote words in context as they become familiar.",
-        bottomLine: "Every graduated card represents a word permanently moved into long-term memory.",
-      },
       coins: {
         title: "Coins",
         what: "Unified daily activity score combining reading (1/10 words), listening (300/hr), creating LingQs (5×freq), and leveling up words (1×freq).",
@@ -384,13 +377,6 @@ function getMetricMethodCopy(metric: TrendMetricId, isZh: boolean): MetricMethod
       why: "把语境里遇到的高频生词变成高亮词卡，下次在别的章节再遇到时就能触发自然复现。",
       how: "每新建一张生词卡奖励「5 × 词频倍率（1×–4×）」硬币，并自动进入 FSRS 科学复习队列。",
       bottomLine: "优先收集反复出现、能说出口的实用词与短语，不必见词就存。",
-    },
-    learned: {
-      title: "已掌握词（Words Learned）",
-      what: "统计从学习中词卡（状态 1–4）一路升级并最终毕业为已掌握的词汇数量。",
-      why: "直接反映「生词 → 熟词」的真实转化效率，而不是只收藏不消化。",
-      how: "在阅读中反复偶遇升级，或通过复习卡片把熟悉度从 1 升到 4/已掌握，每次升级按「1 × 词频倍率」奖励硬币。",
-      bottomLine: "每毕业一个词卡，就少一个阅读阻力点。",
     },
     coins: {
       title: "硬币（Coins）",
@@ -457,9 +443,7 @@ export function LearningTrendCharts({
             ? "lingqs_created"
             : metric === "known"
               ? "lexemes_graduated"
-              : metric === "learned"
-                ? "words_learned"
-                : "coins_earned";
+              : "coins_earned";
     let running = 0;
     const daily: number[] = [];
     const cum: number[] = [];
@@ -480,7 +464,6 @@ export function LearningTrendCharts({
     { id: "reading", label: isZh ? "阅读字数" : "Words of Reading", unit: isZh ? "词" : "words" },
     { id: "listening", label: isZh ? "听力时长" : "Listening Time", unit: isZh ? "分钟" : "min" },
     { id: "lingqs", label: isZh ? "新建词卡" : "LingQs Created", unit: isZh ? "词卡" : "cards" },
-    { id: "learned", label: isZh ? "已掌握词" : "Words Learned", unit: isZh ? "词" : "words" },
     { id: "coins", label: isZh ? "硬币" : "Coins", unit: isZh ? "币" : "coins" },
   ];
   const currentMeta = metricOptions.find((m) => m.id === metric) ?? metricOptions[0];

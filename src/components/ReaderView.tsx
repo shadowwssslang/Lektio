@@ -2124,6 +2124,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (prevStatus === 0 && status >= 1 && status <= 4) {
         coinDelta = LINGQ_COIN_RULES.CREATE_LINGQ * freqMult;
         setSessionLingqsCreated((c) => c + 1);
+        recordDailyStat(profile.id, lesson.language_code, { lingqs_created: 1 });
       } else if (prevStatus >= 1 && prevStatus <= 3 && status > prevStatus && status <= 4) {
         coinDelta = LINGQ_COIN_RULES.LEVEL_UP_LINGQ * (status - prevStatus) * freqMult;
       } else if (prevStatus !== 5 && status === 5) {
