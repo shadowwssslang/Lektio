@@ -205,7 +205,126 @@ function cachedRowToAiResult(
   };
 }
 
+const COMMON_TITLE_CASE_SKIP = new Set([
+  "i", "i'm", "i've", "i'll", "i'd", "monday", "tuesday", "wednesday",
+  "thursday", "friday", "saturday", "sunday", "january", "february",
+  "march", "april", "may", "june", "july", "august", "september",
+  "october", "november", "december",
+]);
 
+function isMidSentenceProperNounOrBrand(term: string, sentence: string): boolean {
+  const t = term.trim();
+  if (!t || /\s/.test(t) || t.length < 2 || t.length > 40) return false;
+  if (COMMON_TITLE_CASE_SKIP.has(t.toLowerCase())) return false;
+
+  // Mixed/CamelCase brand names (e.g. iPhone, OpenAI, YouTube, DeepSeek, ChatGPT)
+  const isCamelBrand = /[a-z][A-Z]/.test(t) && /[a-z]/.test(t);
+  if (isCamelBrand) return true;
+
+  // Must start with uppercase Latin letter followed by lowercase letters (not ALL-CAPS)
+  if (!/^[A-Z][a-z\u00c0-\u024f'’-]+$/.test(t)) return false;
+  if (!sentence) return false;
+
+  // Check if term appears mid-sentence (not at index 0 and not right after sentence-ending punctuation)
+  const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(^|[^\\p{L}'’-])(${escaped})(?=$|[^\\p{L}'’-])`, "gu");
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(sentence)) !== null) {
+    const termStart = match.index + match[1].length;
+    const before = sentence.slice(0, termStart).trimEnd();
+    if (before.length > 0 && !/[.!?。！？:："“‘(\[]$/.test(before)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const PERSON_TITLE_BEFORE_RE = /(?:^|[\s"“‘(\[,])(?:Mr\.?|Mrs\.?|Ms\.?|Miss|Dr\.?|Prof\.?|Professor|Sir|Lord|Lady|Captain|Capt\.?|Admiral|Squire|King|Queen|Prince|Princess|Duke|Count|Saint|St\.?|Uncle|Aunt|Father|Brother|Sister)$/i;
+
+function inferProperNounLabel(term: string, sentence: string, uiLocale: string): string {
+  const isZh = uiLocale.toLowerCase().startsWith("zh");
+  if (!sentence) return "";
+  const escaped = term.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const idx = sentence.search(new RegExp(`(^|[^\\p{L}'’-])${escaped}(?=$|[^\\p{L}'’-])`, "u"));
+  if (idx >= 0) {
+    const prefix = sentence.slice(0, idx + (sentence[idx] === term[0] ? 0 : 1)).trimEnd();
+    if (PERSON_TITLE_BEFORE_RE.test(prefix)) {
+      return isZh ? "（人名）" : " (name)";
+    }
+  }
+  return "";
+}
+
+async function lookupFastProperNounDict(
+  term: string,
+  sentence: string,
+  shortLang: string,
+  uiLocale: string,
+  requireProperOnly: boolean
+): Promise<{ meaning: string; isCanonicalProper: boolean } | null> {
+  const sl = shortLang || "en";
+  const tl = uiLocale === "zh-TW" ? "zh-TW" : uiLocale.startsWith("zh") ? "zh-CN" : uiLocale.split("-")[0];
+
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
+      sl
+    )}&tl=${encodeURIComponent(tl)}&dt=t&dt=bd&q=${encodeURIComponent(term)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(1800) });
+    if (res.ok) {
+      const d = await res.json();
+      const tr = Array.isArray(d?.[0])
+        ? d[0]
+            .map((seg: unknown) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
+            .join("")
+            .trim()
+        : "";
+      // If dict groups contain verb/adjective/adverb/preposition, it's a common word (e.g. Royal, Admiral), not a pure proper noun
+      const posGroups: string[] = Array.isArray(d?.[1])
+        ? d[1].map((g: unknown) => (Array.isArray(g) && typeof g[0] === "string" ? g[0].toLowerCase() : ""))
+        : [];
+      const hasCommonPos = posGroups.some((p) =>
+        ["verb", "adjective", "adverb", "preposition", "conjunction", "pronoun", "interjection"].includes(p)
+      );
+      const isCanonicalProper = !hasCommonPos;
+      if (tr && tr.toLowerCase() !== term.toLowerCase()) {
+        if (requireProperOnly && !isCanonicalProper) return null;
+        const tag = inferProperNounLabel(term, sentence, uiLocale);
+        return { meaning: `${tr.slice(0, 22)}${tag}`, isCanonicalProper };
+      }
+    }
+  } catch {
+    // fall through to clients5
+  }
+
+  if (!requireProperOnly) {
+    try {
+      const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(
+        sl
+      )}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(term)}`;
+      const res = await fetch(url, {
+        headers: { "User-Agent": "Mozilla/5.0" },
+        signal: AbortSignal.timeout(1600),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const tr =
+          Array.isArray(data) && typeof data[0] === "string"
+            ? data[0].trim()
+            : Array.isArray(data?.[0]) && typeof data[0][0] === "string"
+            ? data[0][0].trim()
+            : "";
+        if (tr && tr.toLowerCase() !== term.toLowerCase()) {
+          const tag = inferProperNounLabel(term, sentence, uiLocale);
+          return { meaning: `${tr.slice(0, 22)}${tag}`, isCanonicalProper: true };
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return null;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -255,8 +374,42 @@ export async function POST(req: NextRequest) {
     const ctx = await getAuthCtx();
     if (!noCache) {
       const cachedRow = await readCache();
-      if (cachedRow) {
+      if (cachedRow && !cachedRow.meaning.includes("专有名词 / 品牌")) {
         return NextResponse.json(cachedRowToAiResult(term, cachedRow));
+      }
+
+      // Fast dictionary path (~120ms) for mid-sentence proper nouns & brands (e.g. Trelawney, George, Tesla, Chanel)
+      if (isMidSentenceProperNounOrBrand(term, sentence)) {
+        const fastProper = await lookupFastProperNounDict(term, sentence, shortLang, uiLocale, true);
+        if (fastProper?.meaning) {
+          await withBudget(
+            getAuthCtx().then((authCtx) =>
+              writeLookupCacheRow(authCtx, {
+                languageCode: targetLang,
+                uiLocale,
+                normalizedTerm,
+                sentenceHash,
+                phonetic: "",
+                meaning: fastProper.meaning,
+                grammarNote: "",
+              })
+            ),
+            undefined,
+            CACHE_WRITE_BUDGET_MS
+          );
+          return NextResponse.json({
+            term,
+            phonetic: "",
+            meaning: fastProper.meaning,
+            grammarNote: "",
+            context_meaning: fastProper.meaning,
+            skip: true,
+            dictionaries: [],
+            source: "dictionary",
+            mode: "fast",
+            cached: false,
+          } satisfies LookupResult);
+        }
       }
     }
 
@@ -301,7 +454,7 @@ export async function POST(req: NextRequest) {
       const isBeginnerTrack = shortLang === "es" || shortLang === "it";
       const hardRules = isExplicitEnEn
         ? ""
-        : ` HARD RULES (override the template if it conflicts): (1) Never use grammar jargon in any field (e.g. 冠词, 人称变位, 时态, 虚拟式, 分词, 词性, article, conjugation, subjunctive, part of speech). (2) If you output branches, the branch marked （当前语境） MUST match how the word is actually used in the given sentence AND match context_meaning; if unsure, leave core_framework and branches empty. (3) IDIOM & FIGURATIVE PRIORITY vs TERM BOUNDARY: Translate ONLY the selected term/phrase itself without absorbing unrelated neighboring proper nouns (e.g., if term is "Great Fire" in "The Great Fire of London.", return "大火", NOT "伦敦大火"). HOWEVER, when the selected word is used figuratively or inside an idiom (e.g., "cobwebs" in "blow away the cobwebs"), context_meaning MUST express its figurative meaning in this sentence (e.g., "昏沉倦意" / "滞重感", NOT literal "蜘蛛网"), and you MUST mark the figurative/idiom branch — NEVER the literal branch — with （当前语境）. (4) BRANDS & APPS: If the term is a brand, company, app, or platform (e.g. OpenAI, Anthropic, Twitter, Revolut, Google), context_meaning MUST explicitly write out the brand name itself (e.g. "OpenAI", "推特", "Revolut 金融应用", "Anthropic AI公司") — NEVER replace it with only a generic category like "人工智能公司".${
+        : ` HARD RULES (override the template if it conflicts): (1) Never use grammar jargon in any field (e.g. 冠词, 人称变位, 时态, 虚拟式, 分词, 词性, article, conjugation, subjunctive, part of speech). (2) If you output branches, the branch marked （当前语境） MUST match how the word is actually used in the given sentence AND match context_meaning; if unsure, leave core_framework and branches empty. (3) IDIOM & FIGURATIVE PRIORITY vs TERM BOUNDARY: Translate ONLY the selected term/phrase itself without absorbing unrelated neighboring proper nouns (e.g., if term is "Great Fire" in "The Great Fire of London.", return "大火", NOT "伦敦大火"). HOWEVER, when the selected word is used figuratively or inside an idiom (e.g., "cobwebs" in "blow away the cobwebs"), context_meaning MUST express its figurative meaning in this sentence (e.g., "昏沉倦意" / "滞重感", NOT literal "蜘蛛网"), and you MUST mark the figurative/idiom branch — NEVER the literal branch — with （当前语境）. (4) PROPER NOUNS, NAMES & BRANDS: For ANY brand, company, app, person name, surname, or place (e.g. Tesla, Chanel, Trelawney, George, OpenAI, Twitter), context_meaning MUST give its standard ${uiLangName} name or transliteration (e.g. "特斯拉", "香奈儿", "特里劳尼", "乔治", "推特", "OpenAI") — NEVER leave context_meaning empty and NEVER replace a brand with only a generic category like "人工智能公司".${
             isBeginnerTrack
               ? ` (4) The target language is Spanish/Italian (beginner track): return BOTH "en_bridge" (ultra-simple natural English <=120 chars, including subject/object for verbs & enclitics like hablan -> "they speak", dármelo -> "give it to me", dimmelo -> "tell me it", plus "[≠ false_friend]" when applicable) AND "context_meaning" (concise ${uiLangName} fallback, 2-8 Han chars if Chinese, also keeping "[≠ false_friend]" when applicable). Leave core_framework, branches and extra_note empty.`
               : ""
@@ -421,21 +574,25 @@ export async function POST(req: NextRequest) {
     })();
 
     if (aiRes && aiRes.source === "ai") {
-      const skippedMeaning =
-        aiRes.skip && !aiRes.meaning
-          ? uiLocale.startsWith("zh")
+      let skippedMeaning = aiRes.meaning || "";
+      if (aiRes.skip && !skippedMeaning) {
+        const dictFallback = await lookupFastProperNounDict(term, sentence, shortLang, uiLocale, false);
+        skippedMeaning =
+          dictFallback?.meaning ||
+          (uiLocale.startsWith("zh")
             ? "专有名词 / 品牌（可按 X 忽略）"
-            : "Proper noun / brand (press X to ignore)"
-          : aiRes.meaning || "";
+            : "Proper noun / brand (press X to ignore)");
+      }
       const grammarNoteOut = aiRes.skip ? "" : aiRes.grammarNote || "";
       const phoneticOut = aiRes.phonetic || "";
 
-      // Persist successful AI explanations into shared lookup_cache for instant reuse.
+      // Persist successful AI explanations (including translated proper nouns/brands) into shared lookup_cache.
       // Skip shared cache for ES/IT dynamic-bridge lookups on non-EN UI locales so a user's
       // personal Known (status = 5) EN bridge never leaks to users who don't know those EN words.
       const isDynamicBridgeTrack =
         (shortLang === "es" || shortLang === "it") && !uiLocale.toLowerCase().startsWith("en");
-      if (!aiRes.skip && !isDynamicBridgeTrack && (skippedMeaning || grammarNoteOut)) {
+      const isGenericSkipFallback = skippedMeaning.includes("专有名词 / 品牌") || skippedMeaning.includes("Proper noun / brand");
+      if (!isGenericSkipFallback && !isDynamicBridgeTrack && (skippedMeaning || grammarNoteOut)) {
         await withBudget(
           getAuthCtx().then((authCtx) =>
             writeLookupCacheRow(authCtx, {
