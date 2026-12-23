@@ -619,7 +619,7 @@ export async function POST(req: NextRequest) {
       if (!byokKey) {
         const uid = ctx?.userId ?? null;
         if (!uid) return null;
-        if (!rateLimit(`lookup-ai:${uid}`, 60, 10 * 60_000)) return null;
+        if (!rateLimit(`lookup-ai:${uid}`, 150, 10 * 60_000)) return null;
       }
       const activeTemplate =
         customAi?.promptTemplate?.trim() ||

@@ -322,14 +322,49 @@
     updateSidebarStats();
   }
 
+  const PERSIST_LOOKUP_KEY = "lektio_lookup_cache_v1";
+  const MAX_PERSIST_LOOKUPS = 1200;
   const lookupCache = new Map();
   const inFlightLookups = new Map();
   const fastMeaningCache = new Map();
   let cachedServerCfg = null;
+  let persistLookupTimer = null;
+  let lastAutoPrewarmAt = 0;
   const HOVER_TIP_ID = "lektio-yt-hover-tip";
   let hoverTimer = null;
   let pausedByHover = false;
   let activeHoverToken = null;
+
+  // Hydrate persistent local lookup cache so previously looked-up words open in 0ms across refreshes & videos
+  try {
+    if (chrome?.storage?.local) {
+      chrome.storage.local.get(PERSIST_LOOKUP_KEY, (res) => {
+        const raw = res?.[PERSIST_LOOKUP_KEY];
+        if (raw && typeof raw === "object") {
+          for (const [k, v] of Object.entries(raw)) {
+            if (v && typeof v === "object" && (v.meaning || v.primary)) lookupCache.set(k, v);
+          }
+        }
+      });
+    }
+  } catch {
+    // ignore
+  }
+
+  function schedulePersistLookupCache() {
+    if (persistLookupTimer || !chrome?.storage?.local) return;
+    persistLookupTimer = setTimeout(() => {
+      persistLookupTimer = null;
+      try {
+        const entries = Array.from(lookupCache.entries()).slice(-MAX_PERSIST_LOOKUPS);
+        const obj = {};
+        for (const [k, v] of entries) obj[k] = v;
+        chrome.storage.local.set({ [PERSIST_LOOKUP_KEY]: obj });
+      } catch {
+        // ignore
+      }
+    }, 1200);
+  }
 
   function speakWord(term) {
     try {
@@ -376,7 +411,10 @@
               },
               (resp) => {
                 if (chrome.runtime.lastError || !resp?.ok) return reject(new Error(resp?.error || "lookup failed"));
-                lookupCache.set(key, resp.data);
+                if (resp.data && (resp.data.meaning || resp.data.primary)) {
+                  lookupCache.set(key, resp.data);
+                  schedulePersistLookupCache();
+                }
                 resolve(resp.data);
               }
             );
@@ -476,8 +514,11 @@
         if (item.isWord) {
           const norm = normalizeWord(tok);
           const st = getWordStatus(tok);
-          if (enableHover && st >= 0 && st <= 4 && prewarmCount < 3) {
+          // Balanced prewarm: at most 1 brand-new blue word every 3.5s (never burns quota on rapid scrolling)
+          const nowMs = Date.now();
+          if (enableHover && st === 0 && prewarmCount < 1 && nowMs - lastAutoPrewarmAt >= 3500 && !lookupCache.has(wordCacheKey(tok))) {
             prewarmCount++;
+            lastAutoPrewarmAt = nowMs;
             fetchWordLookupCached(tok, sentence).catch(() => {});
           }
           const span = document.createElement("span");
@@ -487,6 +528,10 @@
           if (enableHover) {
             span.addEventListener("mouseenter", () => {
               if (document.getElementById(POPUP_ID)) return;
+              // Hover-intent prewarm: start /api/lookup immediately on mouseenter so click reuses the in-flight Promise
+              if (!lookupCache.has(wordCacheKey(tok))) {
+                fetchWordLookupCached(tok, sentence).catch(() => {});
+              }
               if (hoverTimer) clearTimeout(hoverTimer);
               hoverTimer = setTimeout(() => showHoverTip(tok, sentence, span), 140);
             });
