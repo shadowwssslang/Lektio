@@ -201,10 +201,13 @@ function extractPageInTab(preferredLang) {
         for (let i = 0; i < sentences.length; i += 5) {
           paras.push(sentences.slice(i, i + 5).join(" "));
         }
+        const sbLang = document.getElementById("lektio-yt-sidebar")?.dataset?.lang || "";
+        const resolvedLang =
+          preferredLang && preferredLang !== "auto" ? preferredLang : sbLang || "en";
         return {
           title,
           content: paras.join("\n\n"),
-          language: (preferredLang || "en").split("-")[0],
+          language: resolvedLang.split("-")[0],
           sourceUrl: url,
         };
       }
@@ -215,11 +218,14 @@ function extractPageInTab(preferredLang) {
       const match = html.match(/"captionTracks":(\[[\s\S]*?\])/);
       if (!match) return { error: "未在该 YouTube 视频中找到字幕轨道。" };
       const tracks = JSON.parse(match[1]);
-      const want = (preferredLang || "en").split("-")[0].toLowerCase();
+      const want = String(preferredLang || "auto").split("-")[0].toLowerCase();
       const track =
-        tracks.find((t) => t.languageCode && t.languageCode.startsWith(want) && t.kind !== "asr") ||
-        tracks.find((t) => t.languageCode && t.languageCode.startsWith(want)) ||
-        tracks[0];
+        want === "auto"
+          ? tracks.find((t) => t.kind !== "asr") || tracks[0]
+          : tracks.find((t) => t.languageCode && t.languageCode.startsWith(want) && t.kind !== "asr") ||
+            tracks.find((t) => t.languageCode && t.languageCode.startsWith(want)) ||
+            tracks.find((t) => t.kind !== "asr") ||
+            tracks[0];
       if (!track?.baseUrl) return { error: "没有可用的字幕轨道。" };
       const capUrl = track.baseUrl.includes("fmt=") ? track.baseUrl : `${track.baseUrl}&fmt=json3`;
       const capRes = await fetch(capUrl, { credentials: "include" });
@@ -250,7 +256,7 @@ function extractPageInTab(preferredLang) {
       return {
         title,
         content: paras.join("\n\n"),
-        language: (track.languageCode || want).split("-")[0],
+        language: (track.languageCode || (want !== "auto" ? want : "en")).split("-")[0],
         sourceUrl: url,
       };
     }
@@ -266,10 +272,13 @@ function extractPageInTab(preferredLang) {
     });
     const content = blocks.join("\n\n").slice(0, 28000);
     if (content.length < 40) return { error: "未能提取到足够的正文文本。" };
+    const docLang = (document.documentElement.lang || "").split("-")[0].toLowerCase().trim();
+    const resolvedPageLang =
+      preferredLang && preferredLang !== "auto" ? preferredLang.split("-")[0] : docLang || "en";
     return {
       title: document.title.trim() || window.location.hostname,
       content,
-      language: preferredLang || "en",
+      language: resolvedPageLang,
       sourceUrl: url,
     };
   }
