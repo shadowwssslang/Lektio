@@ -1,0 +1,199 @@
+(() => {
+  const VOCAB_CACHE_KEY = "lektio_vocab_cache_v2";
+  const PROFILE_KEY = "lektio_profile_snapshot_v1";
+  const DEMO_VOCAB_KEY = "lingflow_demo_vocab_v1";
+
+  let lastNotifiedTotal = -1;
+
+  function safeParse(raw) {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+
+  function showSyncToast(count, lang) {
+    if (count <= 0 || count === lastNotifiedTotal) return;
+    lastNotifiedTotal = count;
+    const old = document.getElementById("lektio-ext-sync-toast");
+    if (old) old.remove();
+    const toast = document.createElement("div");
+    toast.id = "lektio-ext-sync-toast";
+    toast.textContent = `✓ Lektio 插件已同步词库：${count.toLocaleString()} 词 (${lang})`;
+    toast.style.cssText = [
+      "position:fixed",
+      "right:18px",
+      "bottom:18px",
+      "z-index:2147483647",
+      "background:#059669",
+      "color:#ffffff",
+      "padding:8px 14px",
+      "border-radius:10px",
+      "font-size:12px",
+      "font-weight:700",
+      "box-shadow:0 8px 24px rgba(5,150,105,0.35)",
+      "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",
+      "transition:opacity 0.25s ease",
+    ].join(";");
+    document.body.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = "0";
+      setTimeout(() => toast.remove(), 300);
+    }, 2600);
+  }
+
+  function extractVocabFromLocalStorage() {
+    const byLang = {};
+    const profile = safeParse(window.localStorage.getItem(PROFILE_KEY));
+    const activeLang = profile?.active_target_lang || "en";
+    const uiLocale = profile?.ui_locale || "zh-CN";
+    const userId = profile?.id || "";
+
+    // 1. Primary: Lektio SWR library snapshots (`lektio_lib_snap_v1_${userId}_${lang}`)
+    const candidates = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k || !k.startsWith("lektio_lib_snap_v1_")) continue;
+      const snap = safeParse(window.localStorage.getItem(k));
+      if (!snap || !snap.vocabStatusMap || typeof snap.vocabStatusMap !== "object") continue;
+
+      const suffix = k.slice("lektio_lib_snap_v1_".length);
+      const lastUnderscore = suffix.lastIndexOf("_");
+      if (lastUnderscore < 0) continue;
+      const snapUserId = suffix.slice(0, lastUnderscore);
+      const lang = suffix.slice(lastUnderscore + 1);
+      const count = Object.keys(snap.vocabStatusMap).length;
+      if (count === 0) continue;
+
+      candidates.push({
+        lang,
+        snapUserId,
+        matchesUser: Boolean(userId && snapUserId === userId),
+        savedAt: Number(snap.savedAt || 0),
+        count,
+        map: snap.vocabStatusMap,
+      });
+    }
+
+    // Prefer snapshots matching active profile.id, otherwise newest/largest per language
+    candidates.sort((a, b) => {
+      if (a.matchesUser !== b.matchesUser) return a.matchesUser ? -1 : 1;
+      if (a.count !== b.count) return b.count - a.count;
+      return b.savedAt - a.savedAt;
+    });
+
+    for (const c of candidates) {
+      if (!byLang[c.lang]) {
+        byLang[c.lang] = { ...c.map };
+      }
+    }
+
+    // 2. Fallback: Demo vocab store (`lingflow_demo_vocab_v1`)
+    const demoVocab = safeParse(window.localStorage.getItem(DEMO_VOCAB_KEY));
+    if (Array.isArray(demoVocab)) {
+      for (const item of demoVocab) {
+        if (!item || !item.language_code) continue;
+        const lang = item.language_code;
+        const norm = (item.normalized_term || item.term || "").toLowerCase().trim();
+        if (!norm) continue;
+        if (!byLang[lang]) byLang[lang] = {};
+        if (byLang[lang][norm] === undefined) {
+          byLang[lang][norm] = Number(item.status ?? 0);
+        }
+      }
+    }
+
+    return { byLang, activeLang, uiLocale, userId };
+  }
+
+  const PENDING_SYNC_KEY = "lektio_pending_vocab_sync_v1";
+
+  async function flushPendingToCloud(pendingQueue) {
+    const entries = Object.values(pendingQueue || {}).filter((e) => e && e.language_code && e.normalized_term);
+    if (entries.length === 0) return false;
+    try {
+      const res = await fetch(`${window.location.origin}/api/vocab/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ items: entries }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.ok) {
+          chrome.storage.local.set({ [PENDING_SYNC_KEY]: {} });
+          return true;
+        }
+      }
+    } catch {
+      // keep pending queue for next visit
+    }
+    return false;
+  }
+
+  function syncNow(showToastFlag = false) {
+    if (!chrome?.storage?.local) return;
+    const { byLang, activeLang, uiLocale, userId } = extractVocabFromLocalStorage();
+    const langs = Object.keys(byLang);
+
+    chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {}, [PENDING_SYNC_KEY]: {} }, async (res) => {
+      const pendingQueue =
+        res[PENDING_SYNC_KEY] && typeof res[PENDING_SYNC_KEY] === "object" ? res[PENDING_SYNC_KEY] : {};
+      await flushPendingToCloud(pendingQueue);
+
+      if (langs.length === 0) return;
+      const prev = res[VOCAB_CACHE_KEY] && typeof res[VOCAB_CACHE_KEY] === "object" ? res[VOCAB_CACHE_KEY] : {};
+      const next = { ...prev };
+
+      for (const lang of langs) {
+        const incoming = byLang[lang];
+        const existingWords = prev[lang]?.words || {};
+        const merged = { ...existingWords, ...incoming };
+        for (const item of Object.values(pendingQueue)) {
+          if (item && item.language_code === lang && item.normalized_term) {
+            merged[item.normalized_term] = Number(item.status);
+          }
+        }
+        next[lang] = {
+          words: merged,
+          count: Object.keys(merged).length,
+          updatedAt: Date.now(),
+        };
+      }
+
+      next._meta = {
+        userId,
+        activeLang,
+        uiLocale,
+        syncedAt: Date.now(),
+        origin: window.location.origin,
+      };
+
+      chrome.storage.local.set({ [VOCAB_CACHE_KEY]: next }, () => {
+        if (showToastFlag) {
+          const primaryLang = next[activeLang] ? activeLang : langs[0];
+          const cnt = next[primaryLang]?.count || 0;
+          showSyncToast(cnt, primaryLang);
+        }
+      });
+    });
+
+    if (chrome?.storage?.sync && uiLocale) {
+      chrome.storage.sync.set({ uiLocale });
+    }
+  }
+
+  syncNow(true);
+  setTimeout(() => syncNow(true), 2500);
+  setTimeout(() => syncNow(false), 6500);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") syncNow(false);
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key && (e.key.startsWith("lektio_lib_snap_v1_") || e.key === PROFILE_KEY)) {
+      syncNow(true);
+    }
+  });
+})();

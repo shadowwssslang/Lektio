@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
+  ArrowUpRight,
   Check,
   Copy,
+  Inbox,
   KeyRound,
   Link2,
   Plus,
@@ -60,6 +63,7 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
   const [codes, setCodes] = useState<InviteCodeRow[]>([]);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [sharedMemberIds, setSharedMemberIds] = useState<Set<string>>(new Set());
+  const [pendingRequestCount, setPendingRequestCount] = useState<number | null>(null);
   const [togglingMemberId, setTogglingMemberId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -93,7 +97,7 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
 
-      const [codesRes, membersRes, sharedRes] = await Promise.all([
+      const [codesRes, membersRes, sharedRes, invitesRes] = await Promise.all([
         supabase
           .from("invite_codes")
           .select("code, max_uses, used_count, disabled, note, created_at")
@@ -107,6 +111,9 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
         })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
+        fetch("/api/admin/invites?status=pending")
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
       ]);
       if (codesRes.error) throw codesRes.error;
       if (membersRes.error) throw membersRes.error;
@@ -114,6 +121,9 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
       setMembers((membersRes.data as MemberRow[]) || []);
       if (sharedRes && Array.isArray(sharedRes.sharedMemberIds)) {
         setSharedMemberIds(new Set<string>(sharedRes.sharedMemberIds));
+      }
+      if (invitesRes && typeof invitesRes?.counts?.pending === "number") {
+        setPendingRequestCount(invitesRes.counts.pending);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : s.adminLoadFailed);
@@ -295,6 +305,45 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
 
   return (
     <div className="space-y-5">
+      {/* Section 0: Access Requests Review Queue (/admin/invites) */}
+      <div className="bg-white border border-stone-200/80 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white shrink-0">
+            <Inbox className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="font-serif text-lg font-semibold text-stone-950">
+                {isZh !== false ? "内测加入申请审核" : "Access Requests"}
+              </h2>
+              {pendingRequestCount !== null && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                    pendingRequestCount > 0
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-stone-100 text-stone-500"
+                  }`}
+                >
+                  {isZh !== false ? `待审核 ${pendingRequestCount}` : `${pendingRequestCount} pending`}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-stone-500 mt-0.5">
+              {isZh !== false
+                ? "查看首页「申请一席」提交的邮箱与理由，一键通过并开通登录权限"
+                : "Review waitlist applications and approve access in one click"}
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/admin/invites"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition shrink-0"
+        >
+          <span>{isZh !== false ? "打开申请审核后台" : "Open Review Queue"}</span>
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+
       {/* Section 1: 1-Click Direct Add Friend (Zero Signup Friction) */}
       <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">

@@ -1,0 +1,828 @@
+/* Lektio YouTube Companion v2.1.0 — Language Reactor-Grade Minimalist UI */
+
+body.lektio-hide-native-cc .ytp-caption-window-container {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Player control bar toggle pill */
+.lektio-ctrl-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  min-width: 54px !important;
+  height: 100%;
+  padding: 0 8px !important;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  vertical-align: top;
+}
+
+.lektio-ctrl-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: all 0.15s ease;
+  line-height: 1;
+}
+
+.lektio-ctrl-pill.is-on {
+  background: #059669;
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.lektio-ctrl-pill.is-off {
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* Bottom Interactive Subtitle Overlay — Wide, Centered, Transparent, Zero Clutter */
+#lektio-yt-subtitle-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: 100%;
+  bottom: 58px;
+  z-index: 62;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+}
+
+.lektio-sub-box {
+  width: 92%;
+  max-width: 1160px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 18px;
+  text-align: center;
+  color: #ffffff;
+  user-select: text;
+  cursor: text;
+  pointer-events: auto;
+  transition: background 0.16s ease;
+}
+
+.lektio-sub-box:hover {
+  background: rgba(0, 0, 0, 0.34);
+}
+
+.lektio-sub-primary {
+  font-size: clamp(20px, 2.15vw, 27px);
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+#lektio-yt-subtitle-bar[data-font-size="sm"] .lektio-sub-primary {
+  font-size: clamp(16px, 1.65vw, 21px);
+}
+
+#lektio-yt-subtitle-bar[data-font-size="lg"] .lektio-sub-primary {
+  font-size: clamp(24px, 2.7vw, 34px);
+}
+
+.lektio-sub-primary {
+  letter-spacing: 0;
+  color: #ffffff;
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.96),
+    0 0 10px rgba(0, 0, 0, 0.85),
+    1px 1px 0 rgba(0, 0, 0, 0.9),
+    -1px -1px 0 rgba(0, 0, 0, 0.9);
+}
+
+.lektio-sub-primary.is-blurred {
+  filter: blur(10px);
+  opacity: 0.25;
+  transition: filter 0.15s ease, opacity 0.15s ease;
+}
+
+.lektio-sub-primary.is-blurred:hover {
+  filter: none;
+  opacity: 1;
+}
+
+.lektio-sub-translation {
+  margin-top: 3px;
+  font-size: clamp(14px, 1.3vw, 17px);
+  line-height: 1.38;
+  color: #e2e8f0;
+  font-weight: 500;
+  text-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.96),
+    0 0 8px rgba(0, 0, 0, 0.85);
+}
+
+/* LR-style Left Edge Navigation Rail (> / replay / <) */
+#lektio-yt-left-rail {
+  position: absolute;
+  left: 14px;
+  bottom: 92px;
+  z-index: 63;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.lektio-rail-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  transition: all 0.14s ease;
+}
+
+.lektio-rail-btn:hover {
+  background: rgba(15, 23, 42, 0.55);
+  color: #ffffff;
+  transform: scale(1.08);
+}
+
+/* LR-style Right Edge Rail (AP Auto-Pause + Subtitle Vertical Position) */
+#lektio-yt-ap-rail {
+  position: absolute;
+  right: 14px;
+  bottom: 110px;
+  z-index: 63;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.lektio-ap-toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.lektio-ap-track {
+  width: 30px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  position: relative;
+  transition: background 0.15s ease;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.lektio-ap-track.is-on {
+  background: #22c55e;
+}
+
+.lektio-ap-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #ffffff;
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  transition: transform 0.15s ease;
+}
+
+.lektio-ap-track.is-on .lektio-ap-thumb {
+  transform: translateX(14px);
+}
+
+.lektio-ap-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  letter-spacing: 0.04em;
+}
+
+.lektio-pos-handle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 4px;
+  border-radius: 8px;
+  cursor: ns-resize;
+  color: rgba(255, 255, 255, 0.78);
+  transition: background 0.14s ease, color 0.14s ease, transform 0.14s ease;
+  touch-action: none;
+}
+
+.lektio-pos-handle:hover,
+.lektio-pos-handle.is-dragging {
+  background: rgba(15, 23, 42, 0.58);
+  color: #ffffff;
+}
+
+.lektio-pos-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 13px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: ns-resize;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.95));
+}
+
+#lektio-yt-subtitle-bar.is-dragging .lektio-sub-box {
+  background: rgba(0, 0, 0, 0.42);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+/* Word Token Highlighting — Natural Zero-Gap Typography */
+.lektio-word {
+  display: inline;
+  padding: 0 1px;
+  margin: 0 -1px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.lektio-sub-primary .lektio-word:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.lektio-sub-primary .lektio-word.st-new {
+  color: #93c5fd;
+  text-decoration: underline;
+  text-decoration-color: rgba(96, 165, 250, 0.72);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.lektio-sub-primary .lektio-word.st-learning {
+  color: #fde047;
+  text-decoration: underline;
+  text-decoration-color: rgba(250, 204, 21, 0.85);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.lektio-sub-primary .lektio-word.st-known {
+  color: #ffffff;
+  text-decoration: none;
+}
+
+/* Sound-effect / stage cues like [screaming], [music], ♪ ... ♪ */
+.lektio-sub-primary .lektio-sfx {
+  color: rgba(226, 232, 240, 0.78);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 0.86em;
+  margin: 0 3px;
+}
+
+.lektio-sb-text .lektio-sfx {
+  color: #64748b;
+  font-style: italic;
+  font-size: 0.9em;
+  margin: 0 2px;
+}
+
+html[dark] .lektio-sb-text .lektio-sfx {
+  color: #94a3b8;
+}
+
+/* LR-style Instant Compact Hover Tooltip (appears right above hovered word) */
+#lektio-yt-hover-tip {
+  position: fixed;
+  z-index: 2147483646;
+  max-width: 220px;
+  background: #0284c7;
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 6px 11px;
+  text-align: center;
+  font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+
+#lektio-yt-hover-tip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  border-width: 6px 6px 0 6px;
+  border-style: solid;
+  border-color: #0284c7 transparent transparent transparent;
+}
+
+/* Right-Hand Language Reactor-style Sidebar */
+#lektio-yt-sidebar {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #0f172a;
+}
+
+html[dark] #lektio-yt-sidebar {
+  background: #141820;
+  border-color: #272e3b;
+  color: #f1f5f9;
+}
+
+.lektio-sb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 11px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+html[dark] .lektio-sb-header {
+  background: #1b212c;
+  border-bottom-color: #272e3b;
+}
+
+.lektio-sb-settings {
+  display: none;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 11.5px;
+}
+
+html[dark] .lektio-sb-settings {
+  background: #181e29;
+  border-bottom-color: #272e3b;
+}
+
+.lektio-sb-set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lektio-sb-set-row > span {
+  font-weight: 700;
+  color: #475569;
+  white-space: nowrap;
+}
+
+html[dark] .lektio-sb-set-row > span {
+  color: #94a3b8;
+}
+
+.lektio-sb-select {
+  flex: 1;
+  max-width: 210px;
+  height: 27px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 0 7px;
+  outline: none;
+}
+
+html[dark] .lektio-sb-select {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+.lektio-sb-size-group {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.lektio-sb-size-btn {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html[dark] .lektio-sb-size-btn {
+  background: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.lektio-sb-size-btn.is-active {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+.lektio-sb-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.lektio-sb-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #059669;
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lektio-sb-title {
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.lektio-sb-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.lektio-sb-chip-btn {
+  border: 1px solid #cbd5e1;
+  background: transparent;
+  color: inherit;
+  border-radius: 7px;
+  padding: 4px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lektio-sb-chip-btn.is-active {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+html[dark] .lektio-sb-chip-btn {
+  border-color: #334155;
+}
+
+.lektio-sb-import-btn {
+  border: none;
+  border-radius: 7px;
+  background: #059669;
+  color: #ffffff;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lektio-sb-import-btn:hover {
+  background: #047857;
+}
+
+.lektio-sb-import-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.lektio-sb-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  font-size: 11px;
+  color: #64748b;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+html[dark] .lektio-sb-meta {
+  color: #94a3b8;
+  border-bottom-color: #1f2633;
+}
+
+.lektio-sb-sync-link {
+  color: #059669;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.lektio-sb-list {
+  max-height: 490px;
+  overflow-y: auto;
+  padding: 6px;
+  scroll-behavior: smooth;
+}
+
+.lektio-sb-empty {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.6;
+}
+
+.lektio-sb-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border-left: 3px solid transparent;
+  cursor: pointer;
+  transition: background 0.12s ease;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.lektio-sb-row:hover {
+  background: #f1f5f9;
+}
+
+html[dark] .lektio-sb-row:hover {
+  background: #1e2634;
+}
+
+.lektio-sb-row.is-current {
+  background: #ecfdf5;
+  border-left-color: #059669;
+}
+
+html[dark] .lektio-sb-row.is-current {
+  background: rgba(5, 150, 105, 0.18);
+  border-left-color: #10b981;
+}
+
+.lektio-sb-time {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+  flex-shrink: 0;
+  width: 38px;
+}
+
+.lektio-sb-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+/* Word Token Highlighting (Sidebar Light & Dark) */
+.lektio-sb-text .lektio-word.st-new {
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+
+.lektio-sb-text .lektio-word.st-learning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.lektio-sb-text .lektio-word.st-known {
+  background: transparent;
+}
+
+html[dark] .lektio-sb-text .lektio-word.st-new {
+  background: rgba(59, 130, 246, 0.28);
+  color: #dbeafe;
+}
+
+html[dark] .lektio-sb-text .lektio-word.st-learning {
+  background: rgba(250, 204, 21, 0.26);
+  color: #fef08a;
+}
+
+/* Lektio Reader-Matched Word Popup (Layer 1 Capsule + 1/2/3/4/K/Ignore Strip + Expandable Layer 2) */
+#lektio-yt-lookup-popup {
+  position: fixed;
+  z-index: 2147483647;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.26);
+  padding: 10px 12px;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lektio-pop-row1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lektio-pop-spk {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lektio-pop-spk:hover {
+  background: #e2e8f0;
+}
+
+.lektio-pop-main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.lektio-pop-term-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lektio-pop-term {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.lektio-pop-phonetic {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lektio-pop-meaning {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1e293b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lektio-pop-icon-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #64748b;
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lektio-pop-icon-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.lektio-pop-details {
+  display: none;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
+  color: #334155;
+  line-height: 1.55;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.lektio-pop-details.is-open {
+  display: block;
+}
+
+.lektio-pop-details:empty {
+  display: none !important;
+}
+
+.lektio-pop-detail-line {
+  margin-bottom: 4px;
+}
+
+.lektio-pop-detail-line:last-child {
+  margin-bottom: 0;
+}
+
+.lektio-pop-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 1.15fr 1.35fr;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.lektio-lvl-btn {
+  height: 28px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s ease;
+  padding: 0 4px;
+}
+
+.lektio-lvl-btn:hover {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+}
+
+.lektio-lvl-btn.is-active-learn {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+.lektio-lvl-btn.is-active-known {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+.lektio-lvl-btn.is-active-ignore {
+  background: #334155;
+  border-color: #334155;
+  color: #ffffff;
+}

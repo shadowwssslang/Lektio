@@ -1,0 +1,1784 @@
+(() => {
+  if (window.__lektioYtCompanionLoaded) return;
+  window.__lektioYtCompanionLoaded = true;
+
+  const DEFAULT_SERVER = "https://lektio.top";
+  const VOCAB_CACHE_KEY = "lektio_vocab_cache_v2";
+  const BAR_ID = "lektio-yt-subtitle-bar";
+  const SIDEBAR_ID = "lektio-yt-sidebar";
+  const POPUP_ID = "lektio-yt-lookup-popup";
+  const CTRL_BTN_ID = "lektio-yt-ctrl-btn";
+
+  const LEARN_LANG_OPTIONS = [
+    { value: "auto", label: "自动跟随视频字幕" },
+    { value: "en", label: "English (en)" },
+    { value: "es", label: "Español (es)" },
+    { value: "ja", label: "日本語 (ja)" },
+    { value: "fr", label: "Français (fr)" },
+    { value: "de", label: "Deutsch (de)" },
+    { value: "it", label: "Italiano (it)" },
+    { value: "pt", label: "Português (pt)" },
+    { value: "ko", label: "한국어 (ko)" },
+    { value: "zh", label: "中文简体 (zh)" },
+    { value: "zh-TW", label: "中文繁體 (zh-TW)" },
+    { value: "ru", label: "Русский (ru)" },
+    { value: "ar", label: "العربية (ar)" },
+  ];
+
+  const TRANSLATE_LANG_OPTIONS = [
+    { value: "zh-CN", label: "简体中文" },
+    { value: "zh-TW", label: "繁體中文" },
+    { value: "en", label: "English" },
+    { value: "ja", label: "日本語" },
+    { value: "ko", label: "한국어" },
+    { value: "es", label: "Español" },
+    { value: "fr", label: "Français" },
+    { value: "de", label: "Deutsch" },
+    { value: "it", label: "Italiano" },
+    { value: "pt", label: "Português" },
+    { value: "ru", label: "Русский" },
+    { value: "ar", label: "العربية" },
+  ];
+
+  const TTS_LOCALE_MAP = {
+    en: "en-US", es: "es-ES", ja: "ja-JP", ko: "ko-KR",
+    fr: "fr-FR", de: "de-DE", it: "it-IT", pt: "pt-BR",
+    zh: "zh-CN", "zh-cn": "zh-CN", "zh-tw": "zh-TW", ru: "ru-RU", ar: "ar-SA",
+  };
+
+  let enabled = true;
+  let sidebarCollapsed = false;
+  let settingsOpen = false;
+  let autoPause = false;
+  let blindMode = false;
+  let showTranslation = false;
+  let subBottomPx = 58;
+  let subFontSize = "md";
+  let preferredLearnLang = "auto";
+  let translateLang = "zh-CN";
+
+  let currentVideoId = null;
+  let currentVideoTitle = "";
+  let currentLang = "en";
+  let availableTracks = [];
+  let cues = [];
+  let currentCueIdx = -1;
+  let lastAutoPausedIdx = -1;
+  let peekUntil = 0;
+  let pausedByPopup = false;
+  let userScrollingSidebarUntil = 0;
+
+  let vocabCache = {};
+  let activeVocabMap = {};
+  let activeVocabCount = 0;
+  let translationCache = new Map();
+  const segmenterCache = new Map();
+  let lastDomCaption = "";
+  let fallbackTimer = null;
+  let pollTimer = null;
+
+  function getVideoId() {
+    if (!window.location.pathname.startsWith("/watch")) return null;
+    return new URLSearchParams(window.location.search).get("v");
+  }
+
+  function getVideoEl() {
+    return document.querySelector("video.html5-main-video") || document.querySelector("video");
+  }
+
+  function isEditableTarget(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
+  }
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${String(r).padStart(2, "0")}`;
+  }
+
+  function normalizeWord(w) {
+    return String(w || "")
+      .toLowerCase()
+      .replace(/^['’\-]+|['’\-]+$/g, "")
+      .trim();
+  }
+
+  function decodeEntities(str) {
+    return String(str || "")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function isCjkNoSpaceLang(lang) {
+    const b = String(lang || "").split("-")[0].toLowerCase();
+    return b === "ja" || b === "zh" || b === "th" || b === "lo" || b === "km" || b === "my";
+  }
+
+  function segmentSpokenTokens(part, lang) {
+    const str = String(part || "");
+    if (!str) return [];
+    const base = String(lang || "en").split("-")[0].toLowerCase();
+    const hasCjkChars = /[\u3040-\u30ff\u3400-\u9fff]/.test(str);
+    if ((isCjkNoSpaceLang(base) || hasCjkChars) && typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+      const segLang = isCjkNoSpaceLang(base) ? base : /[\u3040-\u30ff]/.test(str) ? "ja" : "zh";
+      let seg = segmenterCache.get(segLang);
+      if (!seg) {
+        seg = new Intl.Segmenter(segLang, { granularity: "word" });
+        segmenterCache.set(segLang, seg);
+      }
+      const out = [];
+      for (const s of seg.segment(str)) {
+        out.push({ text: s.segment, isWord: Boolean(s.isWordLike) && /\p{L}/u.test(s.segment) });
+      }
+      return out;
+    }
+    return str.split(/(\p{L}[\p{L}'’-]*)/gu).filter(Boolean).map((tok) => ({
+      text: tok,
+      isWord: /^\p{L}[\p{L}'’-]*$/u.test(tok),
+    }));
+  }
+
+  async function getConfig() {
+    return new Promise((resolve) => {
+      if (chrome?.storage?.sync) {
+        chrome.storage.sync.get(
+          {
+            serverUrl: DEFAULT_SERVER,
+            lang: "auto",
+            uiLocale: "zh-CN",
+            translateLang: "",
+            ytEnabled: true,
+            subBottomPx: 58,
+            subFontSize: "md",
+          },
+          (cfg) => {
+            const url = cfg.serverUrl === "https://lektio-7218.netlify.app" ? DEFAULT_SERVER : cfg.serverUrl;
+            const bottom = Number.isFinite(Number(cfg.subBottomPx)) ? Number(cfg.subBottomPx) : 58;
+            const tl = cfg.translateLang || cfg.uiLocale || "zh-CN";
+            resolve({
+              serverUrl: (url || DEFAULT_SERVER).replace(/\/+$/, ""),
+              lang: cfg.lang || "auto",
+              uiLocale: tl,
+              translateLang: tl,
+              ytEnabled: cfg.ytEnabled !== false,
+              subBottomPx: Math.max(44, Math.min(480, Math.round(bottom))),
+              subFontSize: cfg.subFontSize === "sm" || cfg.subFontSize === "lg" ? cfg.subFontSize : "md",
+            });
+          }
+        );
+      } else {
+        resolve({
+          serverUrl: DEFAULT_SERVER,
+          lang: "auto",
+          uiLocale: "zh-CN",
+          translateLang: "zh-CN",
+          ytEnabled: true,
+          subBottomPx: 58,
+          subFontSize: "md",
+        });
+      }
+    });
+  }
+
+  /* ---------- Lektio Vocab Sync & Highlighting ---------- */
+  function refreshActiveVocabMap() {
+    const baseLang = (currentLang || "en").split("-")[0].toLowerCase();
+    const bucket = vocabCache[currentLang] || vocabCache[baseLang];
+    activeVocabMap = bucket && bucket.words ? bucket.words : {};
+    activeVocabCount = Object.keys(activeVocabMap).length;
+  }
+
+  function loadVocabCache() {
+    return new Promise((resolve) => {
+      if (!chrome?.storage?.local) return resolve();
+      chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {} }, (res) => {
+        vocabCache = res[VOCAB_CACHE_KEY] && typeof res[VOCAB_CACHE_KEY] === "object" ? res[VOCAB_CACHE_KEY] : {};
+        refreshActiveVocabMap();
+        resolve();
+      });
+    });
+  }
+
+  function getWordStatus(rawWord) {
+    const norm = normalizeWord(rawWord);
+    if (!norm || /^\d+$/.test(norm)) return 5;
+    const st = activeVocabMap[norm];
+    if (st === undefined || st === null) return 0;
+    return Number(st);
+  }
+
+  function statusClass(status) {
+    if (status === 5 || status === -1) return "st-known";
+    if (status >= 1 && status <= 4) return "st-learning";
+    return "st-new";
+  }
+
+  const PENDING_SYNC_KEY = "lektio_pending_vocab_sync_v1";
+
+  function pushVocabChangeToCloud(entry) {
+    if (!chrome?.storage?.local) return;
+    const pendingKey = `${entry.language_code}::${entry.normalized_term}`;
+    chrome.storage.local.get({ [PENDING_SYNC_KEY]: {} }, (res) => {
+      const queue = res[PENDING_SYNC_KEY] && typeof res[PENDING_SYNC_KEY] === "object" ? { ...res[PENDING_SYNC_KEY] } : {};
+      queue[pendingKey] = { ...entry, updatedAt: Date.now() };
+      chrome.storage.local.set({ [PENDING_SYNC_KEY]: queue }, () => {
+        getConfig().then((cfg) => {
+          if (!chrome?.runtime?.sendMessage) return;
+          chrome.runtime.sendMessage(
+            {
+              type: "LEKTIO_API_POST",
+              url: `${cfg.serverUrl}/api/vocab/sync`,
+              body: { items: [entry] },
+            },
+            (resp) => {
+              if (!chrome.runtime.lastError && resp?.ok && resp?.data?.ok) {
+                chrome.storage.local.get({ [PENDING_SYNC_KEY]: {} }, (cur) => {
+                  const nextQ = { ...(cur[PENDING_SYNC_KEY] || {}) };
+                  if (nextQ[pendingKey] && nextQ[pendingKey].status === entry.status) {
+                    delete nextQ[pendingKey];
+                    chrome.storage.local.set({ [PENDING_SYNC_KEY]: nextQ });
+                  }
+                });
+              }
+            }
+          );
+        });
+      });
+    });
+  }
+
+  function updateWordStatusEverywhere(rawWord, newStatus, meta = {}) {
+    const norm = normalizeWord(rawWord);
+    if (!norm) return;
+    const baseLang = (currentLang || "en").split("-")[0].toLowerCase();
+    if (!vocabCache[baseLang]) vocabCache[baseLang] = { words: {}, count: 0, updatedAt: Date.now() };
+    vocabCache[baseLang].words[norm] = newStatus;
+    vocabCache[baseLang].count = Object.keys(vocabCache[baseLang].words).length;
+    vocabCache[baseLang].updatedAt = Date.now();
+    refreshActiveVocabMap();
+
+    if (chrome?.storage?.local) {
+      chrome.storage.local.set({ [VOCAB_CACHE_KEY]: vocabCache });
+    }
+
+    pushVocabChangeToCloud({
+      language_code: baseLang,
+      term: String(rawWord || norm).trim(),
+      normalized_term: norm,
+      status: newStatus,
+      meaning: meta.meaning || "",
+      phonetic: meta.phonetic || "",
+      context_sentence: meta.sentence || "",
+    });
+
+    const cls = statusClass(newStatus);
+    document.querySelectorAll(`.lektio-word[data-norm="${CSS.escape(norm)}"]`).forEach((el) => {
+      el.classList.remove("st-new", "st-learning", "st-known");
+      el.classList.add(cls);
+    });
+    updateSidebarStats();
+  }
+
+  const lookupCache = new Map();
+  const fastMeaningCache = new Map();
+  const HOVER_TIP_ID = "lektio-yt-hover-tip";
+  let hoverTimer = null;
+  let pausedByHover = false;
+  let activeHoverToken = null;
+
+  function speakWord(term) {
+    try {
+      if (!window.speechSynthesis || !term) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(term);
+      const key = String(currentLang || "en").toLowerCase();
+      const base = key.split("-")[0];
+      u.lang = TTS_LOCALE_MAP[key] || TTS_LOCALE_MAP[base] || currentLang || "en-US";
+      u.rate = 0.96;
+      window.speechSynthesis.speak(u);
+    } catch {
+      // ignore
+    }
+  }
+
+  function wordCacheKey(term) {
+    return `${currentLang}::${translateLang}::${normalizeWord(term)}`;
+  }
+
+  function fetchWordLookupCached(term, sentence) {
+    const key = wordCacheKey(term);
+    if (lookupCache.has(key)) return Promise.resolve(lookupCache.get(key));
+    return getConfig().then(
+      (cfg) =>
+        new Promise((resolve, reject) => {
+          if (!chrome?.runtime?.sendMessage) return reject(new Error("runtime unavailable"));
+          chrome.runtime.sendMessage(
+            {
+              type: "LEKTIO_API_POST",
+              url: `${cfg.serverUrl}/api/lookup`,
+              body: { term, sentence, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang, mode: "fast" },
+            },
+            (resp) => {
+              if (chrome.runtime.lastError || !resp?.ok) return reject(new Error(resp?.error || "lookup failed"));
+              lookupCache.set(key, resp.data);
+              resolve(resp.data);
+            }
+          );
+        })
+    );
+  }
+
+  function hideHoverTip(shouldResume = false) {
+    if (hoverTimer) {
+      clearTimeout(hoverTimer);
+      hoverTimer = null;
+    }
+    activeHoverToken = null;
+    const tip = document.getElementById(HOVER_TIP_ID);
+    if (tip) tip.remove();
+    if (shouldResume && pausedByHover && !document.getElementById(POPUP_ID)) {
+      pausedByHover = false;
+      const video = getVideoEl();
+      if (video && video.paused) video.play().catch(() => {});
+    }
+  }
+
+  function showHoverTip(term, sentence, spanEl) {
+    if (document.getElementById(POPUP_ID)) return;
+    const video = getVideoEl();
+    if (video && !video.paused) {
+      video.pause();
+      pausedByHover = true;
+    }
+    const rect = spanEl.getBoundingClientRect();
+    let tip = document.getElementById(HOVER_TIP_ID);
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.id = HOVER_TIP_ID;
+      document.body.appendChild(tip);
+    }
+    tip.style.left = `${Math.max(70, Math.min(window.innerWidth - 70, rect.left + rect.width / 2))}px`;
+    tip.style.top = `${Math.max(46, rect.top - 10)}px`;
+
+    const cacheKey = wordCacheKey(term);
+    const fullCached = lookupCache.get(cacheKey);
+    if (fullCached && (fullCached.meaning || fullCached.primary)) {
+      tip.textContent = fullCached.meaning || fullCached.primary;
+      return;
+    }
+    const fastCached = fastMeaningCache.get(cacheKey);
+    if (fastCached) {
+      tip.textContent = fastCached;
+      return;
+    }
+    tip.textContent = "...";
+    const tokenId = `${term}:${Date.now()}`;
+    activeHoverToken = tokenId;
+    // Fast ~100ms dictionary first so hover tip pops up almost instantly!
+    fetchFastDict(term).then((fast) => {
+      if (activeHoverToken !== tokenId) return;
+      const el = document.getElementById(HOVER_TIP_ID);
+      if (el && fast) el.textContent = fast;
+      else if (el) {
+        fetchWordLookupCached(term, sentence)
+          .then((data) => {
+            if (activeHoverToken !== tokenId) return;
+            const cur = document.getElementById(HOVER_TIP_ID);
+            if (cur) cur.textContent = data?.meaning || data?.primary || "暂未查到";
+          })
+          .catch(() => {
+            if (activeHoverToken !== tokenId) return;
+            const cur = document.getElementById(HOVER_TIP_ID);
+            if (cur) cur.textContent = "查询失败";
+          });
+      }
+    });
+  }
+
+  function tokenizeIntoFragment(text, sentence, enableHover = false) {
+    const frag = document.createDocumentFragment();
+    // Separate sound-effect / stage-direction cues ([screaming], [music], ♪ ... ♪) from spoken words
+    const parts = String(text || "").split(/(\[[^\]]+\]|♪[^♪]*♪)/g);
+    let prewarmCount = 0;
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^(\[[^\]]+\]|♪[^♪]*♪)$/.test(part)) {
+        const sfx = document.createElement("span");
+        sfx.className = "lektio-sfx";
+        sfx.textContent = part;
+        frag.appendChild(sfx);
+        continue;
+      }
+      const tokens = segmentSpokenTokens(part, currentLang);
+      for (const item of tokens) {
+        const tok = item.text;
+        if (!tok) continue;
+        if (item.isWord) {
+          const norm = normalizeWord(tok);
+          const st = getWordStatus(tok);
+          if (enableHover && st >= 0 && st <= 4 && prewarmCount < 4) {
+            prewarmCount++;
+            fetchFastDict(tok);
+          }
+          const span = document.createElement("span");
+          span.className = `lektio-word ${statusClass(st)}`;
+          span.dataset.norm = norm;
+          span.textContent = tok;
+          if (enableHover) {
+            span.addEventListener("mouseenter", () => {
+              if (document.getElementById(POPUP_ID)) return;
+              if (hoverTimer) clearTimeout(hoverTimer);
+              hoverTimer = setTimeout(() => showHoverTip(tok, sentence, span), 140);
+            });
+            span.addEventListener("mouseleave", () => {
+              if (hoverTimer) {
+                clearTimeout(hoverTimer);
+                hoverTimer = null;
+              }
+            });
+          }
+          span.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const sel = window.getSelection();
+            if (sel && sel.toString().trim().includes(" ")) return;
+            hideHoverTip(false);
+            speakWord(tok);
+            showLookupPopup(tok, sentence, span.getBoundingClientRect(), false);
+          });
+          frag.appendChild(span);
+        } else {
+          frag.appendChild(document.createTextNode(tok));
+        }
+      }
+    }
+    return frag;
+  }
+
+  /* ---------- TimedText Parsing (JSON3 & XML) ---------- */
+  function parseTimedText(body) {
+    const trimmed = String(body || "").trim();
+    if (!trimmed) return [];
+
+    // 1. JSON3 format (YouTube's primary modern format)
+    if (trimmed.startsWith("{")) {
+      try {
+        const data = JSON.parse(trimmed);
+        const events = Array.isArray(data.events) ? data.events : [];
+        const raw = [];
+        for (const ev of events) {
+          if (!Array.isArray(ev.segs) || typeof ev.tStartMs !== "number") continue;
+          const text = decodeEntities(ev.segs.map((s) => s.utf8 || "").join("")).trim();
+          if (!text) continue;
+          const start = ev.tStartMs / 1000;
+          const dur = (ev.dDurationMs || 2500) / 1000;
+          raw.push({ start, end: start + dur, text });
+        }
+        return mergeShortCues(raw);
+      } catch {
+        return [];
+      }
+    }
+
+    // 2. XML format (<text start="" dur=""> or <p t="" d="">)
+    const raw = [];
+    const reText = /<text\s+[^>]*start="([\d.]+)"(?:[^>]*dur="([\d.]+)")?[^>]*>([\s\S]*?)<\/text>/gi;
+    let m;
+    while ((m = reText.exec(trimmed)) !== null) {
+      const start = parseFloat(m[1]);
+      const dur = m[2] ? parseFloat(m[2]) : 2.8;
+      const text = decodeEntities(m[3].replace(/<[^>]+>/g, "")).trim();
+      if (text) raw.push({ start, end: start + dur, text });
+    }
+    if (raw.length > 0) return mergeShortCues(raw);
+
+    const reP = /<p\s+[^>]*t="(\d+)"(?:[^>]*d="(\d+)")?[^>]*>([\s\S]*?)<\/p>/gi;
+    while ((m = reP.exec(trimmed)) !== null) {
+      const start = parseInt(m[1], 10) / 1000;
+      const dur = m[2] ? parseInt(m[2], 10) / 1000 : 2.8;
+      const text = decodeEntities(m[3].replace(/<[^>]+>/g, "")).trim();
+      if (text) raw.push({ start, end: start + dur, text });
+    }
+    return mergeShortCues(raw);
+  }
+
+  function mergeShortCues(raw, lang = currentLang) {
+    if (!Array.isArray(raw) || raw.length === 0) return [];
+    const sorted = [...raw].sort((a, b) => a.start - b.start);
+    const noSpace = isCjkNoSpaceLang(lang) || (sorted[0] && /[\u3040-\u30ff\u3400-\u9fff]/.test(sorted[0].text));
+    const minPrevLen = noSpace ? 22 : 62;
+    const maxCombinedLen = noSpace ? 38 : 108;
+    const joiner = noSpace ? "" : " ";
+    const out = [];
+    for (const item of sorted) {
+      const prev = out[out.length - 1];
+      // Deduplicate rolling ASR repeats
+      if (prev && prev.text.toLowerCase() === item.text.toLowerCase() && item.start - prev.start < 2.0) {
+        prev.end = Math.max(prev.end, item.end);
+        continue;
+      }
+      const gap = prev ? item.start - prev.end : 99;
+      const combinedLen = prev ? prev.text.length + item.text.length + joiner.length : 999;
+      const combinedDur = prev ? Math.max(prev.end, item.end) - prev.start : 99;
+      if (
+        prev &&
+        prev.text.length < minPrevLen &&
+        !/[.!?。！？]$/.test(prev.text) &&
+        gap < 1.0 &&
+        combinedLen <= maxCombinedLen &&
+        combinedDur <= 6.2
+      ) {
+        prev.text = `${prev.text}${joiner}${item.text}`.replace(/\s+/g, " ").trim();
+        prev.end = Math.max(prev.end, item.end);
+      } else {
+        out.push({ start: item.start, end: item.end, text: item.text });
+      }
+    }
+    // Trim overlapping cue end times so active subtitle always switches sharply in sync with speech
+    for (let i = 0; i < out.length - 1; i++) {
+      if (out[i].end > out[i + 1].start) {
+        out[i].end = Math.max(out[i].start + 0.15, out[i + 1].start - 0.02);
+      }
+    }
+    return out;
+  }
+
+  /* ---------- Lookup Popup ---------- */
+  function closePopup() {
+    const old = document.getElementById(POPUP_ID);
+    if (old) old.remove();
+    if (pausedByPopup) {
+      pausedByPopup = false;
+      const video = getVideoEl();
+      if (video && video.paused) video.play().catch(() => {});
+    }
+  }
+
+  function fetchFastDict(term) {
+    const key = wordCacheKey(term);
+    const fullCached = lookupCache.get(key);
+    if (fullCached && (fullCached.meaning || fullCached.primary)) {
+      return Promise.resolve(fullCached.meaning || fullCached.primary);
+    }
+    if (fastMeaningCache.has(key)) return Promise.resolve(fastMeaningCache.get(key));
+    return getConfig().then(
+      (cfg) =>
+        new Promise((resolve) => {
+          if (!chrome?.runtime?.sendMessage) return resolve("");
+          chrome.runtime.sendMessage(
+            { type: "LEKTIO_FAST_DICT", term, sourceLang: currentLang, uiLocale: translateLang || cfg.translateLang },
+            (resp) => {
+              if (!chrome.runtime.lastError && resp?.ok && resp.meaning) {
+                fastMeaningCache.set(key, resp.meaning);
+                resolve(resp.meaning);
+              } else {
+                resolve("");
+              }
+            }
+          );
+        })
+    );
+  }
+
+  function showLookupPopup(term, sentence, anchorRect, isPhrase = false) {
+    closePopup();
+    const video = getVideoEl();
+    if (video && !video.paused) {
+      video.pause();
+      pausedByPopup = true;
+    }
+
+    const popup = document.createElement("div");
+    popup.id = POPUP_ID;
+
+    const estW = 324;
+    const left = Math.min(
+      window.innerWidth - estW - 16,
+      Math.max(16, anchorRect ? anchorRect.left + anchorRect.width / 2 - estW / 2 : window.innerWidth * 0.5 - estW / 2)
+    );
+    popup.style.left = `${left}px`;
+    // Anchor by `bottom` when above the word so expanding Layer 2 grows UPWARD and NEVER covers the subtitle!
+    if (anchorRect && anchorRect.top > 180) {
+      popup.style.top = "auto";
+      popup.style.bottom = `${Math.max(16, window.innerHeight - anchorRect.top + 12)}px`;
+    } else {
+      popup.style.bottom = "auto";
+      popup.style.top = `${Math.min(window.innerHeight - 160, (anchorRect?.bottom || 120) + 10)}px`;
+    }
+
+    // Row 1: Speaker + Term/Phonetic & Short Meaning + Expand + Close (Exact Lektio Layer 1 Capsule)
+    const row1 = document.createElement("div");
+    row1.className = "lektio-pop-row1";
+
+    const spkBtn = document.createElement("button");
+    spkBtn.type = "button";
+    spkBtn.className = "lektio-pop-spk";
+    spkBtn.title = "发音";
+    spkBtn.textContent = "🔊";
+    spkBtn.onclick = () => speakWord(term);
+
+    const mainCol = document.createElement("div");
+    mainCol.className = "lektio-pop-main";
+    mainCol.title = "点击展开 Lektio 详细解析";
+
+    const termLine = document.createElement("div");
+    termLine.className = "lektio-pop-term-line";
+    const termEl = document.createElement("span");
+    termEl.className = "lektio-pop-term";
+    termEl.textContent = term;
+    const phonEl = document.createElement("span");
+    phonEl.className = "lektio-pop-phonetic";
+    termLine.append(termEl, phonEl);
+
+    const meaningEl = document.createElement("div");
+    meaningEl.className = "lektio-pop-meaning";
+    meaningEl.textContent = "查询中...";
+    mainCol.append(termLine, meaningEl);
+
+    const detailsBox = document.createElement("div");
+    detailsBox.className = "lektio-pop-details";
+
+    const expandBtn = document.createElement("button");
+    expandBtn.type = "button";
+    expandBtn.className = "lektio-pop-icon-btn";
+    expandBtn.title = "展开 / 收起详细释义";
+    expandBtn.textContent = "⌄";
+    const toggleDetails = () => {
+      const open = detailsBox.classList.toggle("is-open");
+      expandBtn.textContent = open ? "⌃" : "⌄";
+    };
+    expandBtn.onclick = toggleDetails;
+    mainCol.onclick = toggleDetails;
+
+    const closeBtn = document.createElement("button");
+    closeBtn.className = "lektio-pop-icon-btn";
+    closeBtn.type = "button";
+    closeBtn.title = "关闭 (Esc)";
+    closeBtn.textContent = "×";
+    closeBtn.onclick = closePopup;
+
+    row1.append(spkBtn, mainCol, expandBtn, closeBtn);
+    popup.append(row1, detailsBox);
+
+    // Row 2: Exact Lektio 1 / 2 / 3 / 4 / K / 无视 Familiarity Strip
+    if (!isPhrase) {
+      const strip = document.createElement("div");
+      strip.className = "lektio-pop-strip";
+      const levels = [
+        { val: 1, label: "1", title: "1 级 · 刚开始认识", activeCls: "is-active-learn" },
+        { val: 2, label: "2", title: "2 级 · 略有印象", activeCls: "is-active-learn" },
+        { val: 3, label: "3", title: "3 级 · 基本熟悉", activeCls: "is-active-learn" },
+        { val: 4, label: "4", title: "4 级 · 接近掌握", activeCls: "is-active-learn" },
+        { val: 5, label: "✓ K", title: "已掌握 (Known)", activeCls: "is-active-known" },
+        { val: -1, label: "无视", title: "无视此词 (Ignore)", activeCls: "is-active-ignore" },
+      ];
+      let curSt = getWordStatus(term);
+      const btns = [];
+      const syncBtns = () => {
+        btns.forEach(({ el, lvl }) => {
+          el.className = `lektio-lvl-btn${curSt === lvl.val ? ` ${lvl.activeCls}` : ""}`;
+        });
+      };
+      for (const lvl of levels) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = lvl.label;
+        b.title = lvl.title;
+        b.onclick = () => {
+          curSt = lvl.val;
+          const curMeaning = meaningEl.textContent && meaningEl.textContent !== "查询中..." && meaningEl.textContent !== "暂未获取到释义" ? meaningEl.textContent : "";
+          const curPhon = phonEl.textContent ? phonEl.textContent.replace(/^\[|\]$/g, "") : "";
+          updateWordStatusEverywhere(term, lvl.val, { meaning: curMeaning, phonetic: curPhon, sentence });
+          syncBtns();
+        };
+        btns.push({ el: b, lvl });
+        strip.appendChild(b);
+      }
+      syncBtns();
+      popup.appendChild(strip);
+    }
+
+    document.body.appendChild(popup);
+
+    // Stage 1 (~100ms): Instant fast dictionary so meaning appears immediately!
+    const fillDetails = (data) => {
+      if (!data) return;
+      if (data.phonetic) phonEl.textContent = `[${data.phonetic}]`;
+      let best = String(data.meaning || data.primary || "").trim();
+      // Guard against broken 1-char truncated glosses (e.g. "比..撑得更久" cut to "比")
+      if ((best.length <= 1 || /\.\.$/.test(best)) && Array.isArray(data.branches) && data.branches.length > 0) {
+        const b0 = String(data.branches[0] || "");
+        const eqIdx = b0.indexOf("=");
+        if (eqIdx >= 0) {
+          const extracted = b0
+            .slice(eqIdx + 1)
+            .replace(/[（(][^）)]*当前语境[^）)]*[）)]/g, "")
+            .replace(/\.\.+/g, "…")
+            .trim();
+          if (extracted.length > best.length) best = extracted;
+        }
+      }
+      const fallbackFast = fastMeaningCache.get(wordCacheKey(term)) || "";
+      if (best.length <= 1 && fallbackFast.length > 1) best = fallbackFast;
+      if (best) meaningEl.textContent = best;
+      const lines = [];
+      if (data.core_framework) lines.push(`核心：${data.core_framework}`);
+      if (Array.isArray(data.branches) && data.branches.length > 0) {
+        data.branches.slice(0, 4).forEach((br, i) => lines.push(`${i + 1}. ${br}`));
+      }
+      if (Array.isArray(data.collocations) && data.collocations.length > 0) {
+        lines.push(`常见搭配：${data.collocations.slice(0, 3).join(" · ")}`);
+      }
+      if (data.extra_note) lines.push(data.extra_note);
+      if (lines.length > 0) {
+        detailsBox.innerHTML = "";
+        lines.forEach((txt) => {
+          const d = document.createElement("div");
+          d.className = "lektio-pop-detail-line";
+          d.textContent = txt;
+          detailsBox.appendChild(d);
+        });
+      }
+    };
+
+    if (isPhrase) {
+      fetchFastDict(term).then((fast) => {
+        if (fast && meaningEl.isConnected) meaningEl.textContent = fast;
+      });
+    } else {
+      const cacheKey = wordCacheKey(term);
+      if (lookupCache.has(cacheKey)) {
+        fillDetails(lookupCache.get(cacheKey));
+      } else {
+        // Fire 100ms instant dict + Lektio AI enrichment in parallel
+        fetchFastDict(term).then((fast) => {
+          if (fast && meaningEl.isConnected && meaningEl.textContent === "查询中...") {
+            meaningEl.textContent = fast;
+          }
+        });
+        fetchWordLookupCached(term, sentence)
+          .then((data) => {
+            if (meaningEl.isConnected) fillDetails(data);
+          })
+          .catch(() => {
+            if (meaningEl.isConnected && meaningEl.textContent === "查询中...") {
+              meaningEl.textContent = "暂未获取到释义";
+            }
+          });
+      }
+    }
+  }
+
+  /* ---------- One-Click Import to Lektio ---------- */
+  async function importCurrentVideoToLektio(btnEl) {
+    if (!cues.length) {
+      alert("当前视频尚未加载到字幕轨道，请先确认视频带有字幕。");
+      return;
+    }
+    const orig = btnEl ? btnEl.textContent : "";
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "导入中...";
+    }
+    try {
+      const cfg = await getConfig();
+      const fullText = cues.map((c) => c.text).join(" ").replace(/\s{2,}/g, " ").trim();
+      const sentences = fullText.split(/(?<=[.!?。！？])\s+/).filter(Boolean);
+      const paras = [];
+      for (let i = 0; i < sentences.length; i += 5) {
+        paras.push(sentences.slice(i, i + 5).join(" "));
+      }
+      const titleEl = document.querySelector("h1.ytd-watch-metadata yt-formatted-string, h1.title");
+      const title =
+        (titleEl?.textContent || "").trim() ||
+        currentVideoTitle ||
+        document.title.replace(/\s*-\s*YouTube\s*$/i, "").trim() ||
+        `YouTube (${currentVideoId})`;
+
+      const payload = {
+        title,
+        content: paras.join("\n\n"),
+        language: (currentLang || cfg.lang || "en").split("-")[0],
+        sourceUrl: window.location.href,
+      };
+      const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
+      let bin = "";
+      for (let i = 0; i < jsonBytes.length; i++) bin += String.fromCharCode(jsonBytes[i]);
+      const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      window.open(`${cfg.serverUrl}/import-bridge#payload=${b64}`, "_blank");
+      if (btnEl) {
+        btnEl.textContent = "已打开 ✓";
+        setTimeout(() => {
+          btnEl.textContent = orig;
+          btnEl.disabled = false;
+        }, 1800);
+      }
+    } catch (err) {
+      alert(`导入失败：${err instanceof Error ? err.message : String(err)}`);
+      if (btnEl) {
+        btnEl.textContent = orig;
+        btnEl.disabled = false;
+      }
+    }
+  }
+
+  /* ---------- Player Control Toggle ---------- */
+  function ensurePlayerControlToggle() {
+    const rightControls = document.querySelector(".ytp-right-controls");
+    if (!rightControls) return;
+    let btn = document.getElementById(CTRL_BTN_ID);
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = CTRL_BTN_ID;
+      btn.type = "button";
+      btn.className = "ytp-button lektio-ctrl-btn";
+      btn.title = "开关 Lektio 实时字幕与侧栏";
+      const pill = document.createElement("span");
+      pill.className = `lektio-ctrl-pill ${enabled ? "is-on" : "is-off"}`;
+      pill.textContent = enabled ? "L ON" : "L OFF";
+      btn.appendChild(pill);
+      btn.onclick = () => {
+        enabled = !enabled;
+        chrome?.storage?.sync?.set({ ytEnabled: enabled });
+        applyEnabledState();
+      };
+      rightControls.prepend(btn);
+    } else {
+      const pill = btn.querySelector(".lektio-ctrl-pill");
+      if (pill) {
+        pill.className = `lektio-ctrl-pill ${enabled ? "is-on" : "is-off"}`;
+        pill.textContent = enabled ? "L ON" : "L OFF";
+      }
+    }
+  }
+
+  function jumpCue(delta) {
+    const video = getVideoEl();
+    if (!video || !cues.length) return;
+    const target =
+      delta === 0
+        ? currentCueIdx >= 0 ? currentCueIdx : 0
+        : Math.max(0, Math.min(cues.length - 1, (currentCueIdx >= 0 ? currentCueIdx : 0) + delta));
+    lastAutoPausedIdx = -1;
+    video.currentTime = cues[target].start + 0.02;
+    if (video.paused) video.play().catch(() => {});
+  }
+
+  function ensureEdgeRails() {
+    const player = document.getElementById("movie_player");
+    if (!player) return;
+
+    if (!document.getElementById("lektio-yt-left-rail")) {
+      const rail = document.createElement("div");
+      rail.id = "lektio-yt-left-rail";
+
+      const btnNext = document.createElement("button");
+      btnNext.type = "button";
+      btnNext.className = "lektio-rail-btn";
+      btnNext.title = "下一句 (D)";
+      btnNext.textContent = "›";
+      btnNext.onclick = (e) => { e.stopPropagation(); jumpCue(1); };
+
+      const btnReplay = document.createElement("button");
+      btnReplay.type = "button";
+      btnReplay.className = "lektio-rail-btn";
+      btnReplay.title = "重播本句 (S)";
+      btnReplay.textContent = "↻";
+      btnReplay.onclick = (e) => { e.stopPropagation(); jumpCue(0); };
+
+      const btnPrev = document.createElement("button");
+      btnPrev.type = "button";
+      btnPrev.className = "lektio-rail-btn";
+      btnPrev.title = "上一句 (A)";
+      btnPrev.textContent = "‹";
+      btnPrev.onclick = (e) => { e.stopPropagation(); jumpCue(-1); };
+
+      rail.append(btnNext, btnReplay, btnPrev);
+      player.appendChild(rail);
+    }
+
+    if (!document.getElementById("lektio-yt-ap-rail")) {
+      const rightRail = document.createElement("div");
+      rightRail.id = "lektio-yt-ap-rail";
+
+      const apToggle = document.createElement("div");
+      apToggle.className = "lektio-ap-toggle";
+      apToggle.title = "句末自动暂停 (Q)";
+      const track = document.createElement("div");
+      track.className = `lektio-ap-track${autoPause ? " is-on" : ""}`;
+      const thumb = document.createElement("div");
+      thumb.className = "lektio-ap-thumb";
+      track.appendChild(thumb);
+      const label = document.createElement("div");
+      label.className = "lektio-ap-label";
+      label.textContent = "AP";
+      apToggle.append(track, label);
+      apToggle.onclick = (e) => {
+        e.stopPropagation();
+        autoPause = !autoPause;
+        syncToolbarButtons();
+      };
+
+      const posHandle = document.createElement("div");
+      posHandle.className = "lektio-pos-handle";
+      posHandle.title = "上下拖动调整字幕高度（点按微调，双击复位）";
+
+      const btnUp = document.createElement("button");
+      btnUp.type = "button";
+      btnUp.className = "lektio-pos-btn";
+      btnUp.dataset.dir = "up";
+      btnUp.innerHTML = `<svg width="13" height="8" viewBox="0 0 12 7" fill="none"><path d="M1.5 5.5L6 1.5L10.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+      const btnDown = document.createElement("button");
+      btnDown.type = "button";
+      btnDown.className = "lektio-pos-btn";
+      btnDown.dataset.dir = "down";
+      btnDown.innerHTML = `<svg width="13" height="8" viewBox="0 0 12 7" fill="none"><path d="M1.5 1.5L6 5.5L10.5 1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+      posHandle.append(btnUp, btnDown);
+
+      let dragStartY = 0;
+      let dragStartBottom = subBottomPx;
+      let dragging = false;
+      let moved = false;
+      let clickedDir = "";
+
+      posHandle.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        dragging = true;
+        moved = false;
+        dragStartY = e.clientY;
+        dragStartBottom = subBottomPx;
+        const btn = e.target && e.target.closest ? e.target.closest(".lektio-pos-btn") : null;
+        clickedDir = btn ? btn.dataset.dir || "" : "";
+        posHandle.setPointerCapture(e.pointerId);
+        posHandle.classList.add("is-dragging");
+        const bar = document.getElementById(BAR_ID);
+        if (bar) bar.classList.add("is-dragging");
+      });
+
+      posHandle.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        e.stopPropagation();
+        const dy = dragStartY - e.clientY;
+        if (Math.abs(dy) >= 4) moved = true;
+        if (moved) {
+          setSubtitleBottom(dragStartBottom + dy, false);
+        }
+      });
+
+      const finishDrag = (e) => {
+        if (!dragging) return;
+        e.stopPropagation();
+        dragging = false;
+        posHandle.classList.remove("is-dragging");
+        const bar = document.getElementById(BAR_ID);
+        if (bar) bar.classList.remove("is-dragging");
+        if (moved) {
+          setSubtitleBottom(subBottomPx, true);
+        } else if (clickedDir === "up") {
+          setSubtitleBottom(subBottomPx + 18, true);
+        } else if (clickedDir === "down") {
+          setSubtitleBottom(subBottomPx - 18, true);
+        }
+      };
+
+      posHandle.addEventListener("pointerup", finishDrag);
+      posHandle.addEventListener("pointercancel", finishDrag);
+      posHandle.addEventListener("click", (e) => e.stopPropagation());
+      posHandle.addEventListener("dblclick", (e) => {
+        e.stopPropagation();
+        setSubtitleBottom(58, true);
+      });
+
+      rightRail.append(apToggle, posHandle);
+      player.appendChild(rightRail);
+    }
+  }
+
+  function setSubtitleBottom(px, persist) {
+    const player = document.getElementById("movie_player");
+    const maxBottom = player ? Math.max(240, Math.floor(player.clientHeight * 0.72)) : 360;
+    subBottomPx = Math.max(44, Math.min(maxBottom, Math.round(px)));
+    const bar = document.getElementById(BAR_ID);
+    if (bar) bar.style.bottom = `${subBottomPx}px`;
+    if (persist && chrome?.storage?.sync) {
+      chrome.storage.sync.set({ subBottomPx });
+    }
+  }
+
+  function applyEnabledState() {
+    ensurePlayerControlToggle();
+    ensureEdgeRails();
+    document.body.classList.toggle("lektio-hide-native-cc", enabled && (cues.length > 0 || Boolean(lastDomCaption)));
+    const bar = document.getElementById(BAR_ID);
+    if (bar && !enabled) bar.style.display = "none";
+    const leftRail = document.getElementById("lektio-yt-left-rail");
+    const apRail = document.getElementById("lektio-yt-ap-rail");
+    if (leftRail) leftRail.style.display = enabled && cues.length > 0 ? "flex" : "none";
+    if (apRail) apRail.style.display = enabled && cues.length > 0 ? "flex" : "none";
+    const sb = document.getElementById(SIDEBAR_ID);
+    if (sb) sb.style.display = enabled ? "block" : "none";
+  }
+
+  /* ---------- Bottom Interactive Subtitle Bar ---------- */
+  function ensureSubtitleBar() {
+    const player = document.getElementById("movie_player");
+    if (!player) return null;
+    let bar = document.getElementById(BAR_ID);
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = BAR_ID;
+
+      const box = document.createElement("div");
+      box.className = "lektio-sub-box";
+      const primary = document.createElement("div");
+      primary.className = "lektio-sub-primary";
+      const trans = document.createElement("div");
+      trans.className = "lektio-sub-translation";
+      trans.style.display = "none";
+      box.append(primary, trans);
+
+      box.addEventListener("mouseleave", () => {
+        hideHoverTip(true);
+      });
+
+      box.addEventListener("mouseup", (e) => {
+        const sel = window.getSelection();
+        const phrase = sel ? sel.toString().trim() : "";
+        if (phrase && phrase.includes(" ")) {
+          hideHoverTip(false);
+          const range = sel.getRangeAt(0);
+          showLookupPopup(phrase, bar.dataset.sentence || phrase, range.getBoundingClientRect(), true);
+          e.stopPropagation();
+        }
+      });
+
+      bar.append(box);
+      player.appendChild(bar);
+    }
+    bar.style.bottom = `${subBottomPx}px`;
+    bar.dataset.fontSize = subFontSize;
+    return bar;
+  }
+
+  function syncToolbarButtons() {
+    const sb = document.getElementById(SIDEBAR_ID);
+    if (sb) {
+      sb.querySelector('[data-role="sb-blind"]')?.classList.toggle("is-active", blindMode);
+      sb.querySelector('[data-role="sb-trans"]')?.classList.toggle("is-active", showTranslation);
+      sb.querySelector('[data-role="sb-settings"]')?.classList.toggle("is-active", settingsOpen);
+    }
+    const apTrack = document.querySelector("#lektio-yt-ap-rail .lektio-ap-track");
+    if (apTrack) apTrack.classList.toggle("is-on", autoPause);
+  }
+
+  async function fillTranslationForCue(cueText, transEl) {
+    if (!showTranslation || !cueText) {
+      transEl.style.display = "none";
+      return;
+    }
+    const cacheKey = `${currentLang}::${translateLang}::${cueText}`;
+    transEl.style.display = "block";
+    if (translationCache.has(cacheKey)) {
+      transEl.textContent = translationCache.get(cacheKey);
+      return;
+    }
+    transEl.textContent = "翻译中...";
+    try {
+      const fastTr = await new Promise((resolve) => {
+        if (!chrome?.runtime?.sendMessage) return resolve("");
+        chrome.runtime.sendMessage(
+          { type: "LEKTIO_FAST_DICT", term: cueText, sourceLang: currentLang, uiLocale: translateLang },
+          (resp) => resolve(!chrome.runtime.lastError && resp?.ok && resp.meaning ? resp.meaning : "")
+        );
+      });
+      if (fastTr) {
+        translationCache.set(cacheKey, fastTr);
+        if (transEl.isConnected) transEl.textContent = fastTr;
+        return;
+      }
+      const cfg = await getConfig();
+      const data = await new Promise((resolve, reject) => {
+        chrome.runtime.sendMessage(
+          {
+            type: "LEKTIO_API_POST",
+            url: `${cfg.serverUrl}/api/translate`,
+            body: { sentence: cueText, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang },
+          },
+          (resp) => {
+            if (chrome.runtime.lastError || !resp?.ok) return reject(new Error("translate failed"));
+            resolve(resp.data);
+          }
+        );
+      });
+      const tr = data?.translation || "";
+      if (tr) {
+        translationCache.set(cacheKey, tr);
+        if (transEl.isConnected) transEl.textContent = tr;
+      } else {
+        transEl.style.display = "none";
+      }
+    } catch {
+      transEl.style.display = "none";
+    }
+  }
+
+  function renderActiveSubtitle(force = false) {
+    const bar = ensureSubtitleBar();
+    if (!bar) return;
+    if (!enabled) {
+      bar.style.display = "none";
+      return;
+    }
+
+    const cue = currentCueIdx >= 0 ? cues[currentCueIdx] : null;
+    const text = cue ? cue.text : lastDomCaption;
+    if (!text) {
+      bar.style.display = "none";
+      return;
+    }
+
+    document.body.classList.add("lektio-hide-native-cc");
+    bar.style.display = "flex";
+    const primary = bar.querySelector(".lektio-sub-primary");
+    const transEl = bar.querySelector(".lektio-sub-translation");
+    const isPeeking = Date.now() < peekUntil;
+
+    if (force || bar.dataset.sentence !== text) {
+      bar.dataset.sentence = text;
+      primary.innerHTML = "";
+      primary.appendChild(tokenizeIntoFragment(text, text, true));
+      fillTranslationForCue(text, transEl);
+    }
+
+    primary.classList.toggle("is-blurred", blindMode && !isPeeking);
+    syncToolbarButtons();
+  }
+
+  /* ---------- Right-Hand Language Reactor Sidebar ---------- */
+  function ensureSidebar() {
+    if (!window.location.pathname.startsWith("/watch")) return null;
+    const host =
+      document.querySelector("#secondary-inner") ||
+      document.querySelector("#secondary");
+    if (!host) return null;
+
+    let sb = document.getElementById(SIDEBAR_ID);
+    if (!sb) {
+      sb = document.createElement("div");
+      sb.id = SIDEBAR_ID;
+
+      const header = document.createElement("div");
+      header.className = "lektio-sb-header";
+
+      const brand = document.createElement("div");
+      brand.className = "lektio-sb-brand";
+      const logo = document.createElement("div");
+      logo.className = "lektio-sb-logo";
+      logo.textContent = "L";
+      const title = document.createElement("div");
+      title.className = "lektio-sb-title";
+      title.textContent = "Lektio 实时字幕";
+      brand.append(logo, title);
+
+      const actions = document.createElement("div");
+      actions.className = "lektio-sb-actions";
+
+      const transBtn = document.createElement("button");
+      transBtn.type = "button";
+      transBtn.className = "lektio-sb-chip-btn";
+      transBtn.dataset.role = "sb-trans";
+      transBtn.textContent = "译文";
+      transBtn.onclick = () => {
+        showTranslation = !showTranslation;
+        syncToolbarButtons();
+        renderActiveSubtitle(true);
+      };
+
+      const blindBtn = document.createElement("button");
+      blindBtn.type = "button";
+      blindBtn.className = "lektio-sb-chip-btn";
+      blindBtn.dataset.role = "sb-blind";
+      blindBtn.textContent = "盲听";
+      blindBtn.onclick = () => {
+        blindMode = !blindMode;
+        syncToolbarButtons();
+        renderActiveSubtitle(true);
+      };
+
+      const settingsBtn = document.createElement("button");
+      settingsBtn.type = "button";
+      settingsBtn.className = "lektio-sb-chip-btn";
+      settingsBtn.dataset.role = "sb-settings";
+      settingsBtn.title = "语言与字幕设置";
+      settingsBtn.textContent = "⚙";
+      settingsBtn.onclick = () => {
+        settingsOpen = !settingsOpen;
+        if (settingsOpen && sidebarCollapsed) sidebarCollapsed = false;
+        updateSidebarCollapseUI();
+      };
+
+      const importBtn = document.createElement("button");
+      importBtn.type = "button";
+      importBtn.className = "lektio-sb-import-btn";
+      importBtn.textContent = "+ 导入精读";
+      importBtn.onclick = () => importCurrentVideoToLektio(importBtn);
+
+      const collapseBtn = document.createElement("button");
+      collapseBtn.type = "button";
+      collapseBtn.className = "lektio-sb-chip-btn";
+      collapseBtn.dataset.role = "collapse-btn";
+      collapseBtn.textContent = "收起";
+      collapseBtn.onclick = () => {
+        sidebarCollapsed = !sidebarCollapsed;
+        if (sidebarCollapsed) settingsOpen = false;
+        updateSidebarCollapseUI();
+      };
+
+      actions.append(transBtn, blindBtn, settingsBtn, importBtn, collapseBtn);
+      header.append(brand, actions);
+
+      const settingsPanel = document.createElement("div");
+      settingsPanel.className = "lektio-sb-settings";
+      settingsPanel.dataset.role = "settings";
+      settingsPanel.style.display = "none";
+
+      const rowLearn = document.createElement("div");
+      rowLearn.className = "lektio-sb-set-row";
+      const lblLearn = document.createElement("span");
+      lblLearn.textContent = "学习语言";
+      const selLearn = document.createElement("select");
+      selLearn.className = "lektio-sb-select";
+      selLearn.dataset.role = "set-learn-lang";
+      for (const opt of LEARN_LANG_OPTIONS) {
+        const o = document.createElement("option");
+        o.value = opt.value;
+        o.textContent = opt.label;
+        selLearn.appendChild(o);
+      }
+      selLearn.value = preferredLearnLang;
+      selLearn.onchange = () => {
+        preferredLearnLang = selLearn.value;
+        chrome?.storage?.sync?.set({ lang: preferredLearnLang });
+        if (preferredLearnLang !== "auto") {
+          currentLang = preferredLearnLang;
+          refreshActiveVocabMap();
+          if (cues.length > 0) {
+            renderSidebarList();
+            renderActiveSubtitle(true);
+          }
+          window.postMessage(
+            { source: "lektio-yt-companion", type: "REQUEST_PLAYER_TRACKS", preferredLang: preferredLearnLang },
+            "*"
+          );
+        }
+      };
+      rowLearn.append(lblLearn, selLearn);
+
+      const rowTrans = document.createElement("div");
+      rowTrans.className = "lektio-sb-set-row";
+      const lblTrans = document.createElement("span");
+      lblTrans.textContent = "母语/翻译";
+      const selTrans = document.createElement("select");
+      selTrans.className = "lektio-sb-select";
+      selTrans.dataset.role = "set-trans-lang";
+      for (const opt of TRANSLATE_LANG_OPTIONS) {
+        const o = document.createElement("option");
+        o.value = opt.value;
+        o.textContent = opt.label;
+        selTrans.appendChild(o);
+      }
+      selTrans.value = translateLang;
+      selTrans.onchange = () => {
+        translateLang = selTrans.value;
+        chrome?.storage?.sync?.set({ translateLang });
+        translationCache.clear();
+        closePopup();
+        renderActiveSubtitle(true);
+      };
+      rowTrans.append(lblTrans, selTrans);
+
+      const rowSize = document.createElement("div");
+      rowSize.className = "lektio-sb-set-row";
+      const lblSize = document.createElement("span");
+      lblSize.textContent = "字幕字号";
+      const sizeGroup = document.createElement("div");
+      sizeGroup.className = "lektio-sb-size-group";
+      for (const sz of [{ v: "sm", t: "小" }, { v: "md", t: "中" }, { v: "lg", t: "大" }]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `lektio-sb-size-btn${subFontSize === sz.v ? " is-active" : ""}`;
+        b.dataset.size = sz.v;
+        b.textContent = sz.t;
+        b.onclick = () => {
+          subFontSize = sz.v;
+          chrome?.storage?.sync?.set({ subFontSize });
+          syncSettingsControls();
+          const bar = document.getElementById(BAR_ID);
+          if (bar) bar.dataset.fontSize = subFontSize;
+        };
+        sizeGroup.appendChild(b);
+      }
+      rowSize.append(lblSize, sizeGroup);
+      settingsPanel.append(rowLearn, rowTrans, rowSize);
+
+      const meta = document.createElement("div");
+      meta.className = "lektio-sb-meta";
+      meta.dataset.role = "meta";
+
+      const list = document.createElement("div");
+      list.className = "lektio-sb-list";
+      list.dataset.role = "list";
+      list.addEventListener("wheel", () => {
+        userScrollingSidebarUntil = Date.now() + 4500;
+      });
+
+      sb.append(header, settingsPanel, meta, list);
+      host.prepend(sb);
+      updateSidebarCollapseUI();
+    } else if (sb.parentElement !== host) {
+      host.prepend(sb);
+    }
+
+    syncSettingsControls();
+    sb.style.display = enabled ? "block" : "none";
+    return sb;
+  }
+
+  function syncSettingsControls() {
+    const sb = document.getElementById(SIDEBAR_ID);
+    if (!sb) return;
+    const selLearn = sb.querySelector('[data-role="set-learn-lang"]');
+    if (selLearn && selLearn.value !== preferredLearnLang) selLearn.value = preferredLearnLang;
+    const selTrans = sb.querySelector('[data-role="set-trans-lang"]');
+    if (selTrans && selTrans.value !== translateLang) selTrans.value = translateLang;
+    sb.querySelectorAll(".lektio-sb-size-btn").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.size === subFontSize);
+    });
+  }
+
+  function updateSidebarCollapseUI() {
+    const sb = document.getElementById(SIDEBAR_ID);
+    if (!sb) return;
+    const settings = sb.querySelector('[data-role="settings"]');
+    const meta = sb.querySelector('[data-role="meta"]');
+    const list = sb.querySelector('[data-role="list"]');
+    const btn = sb.querySelector('[data-role="collapse-btn"]');
+    if (settings) settings.style.display = !sidebarCollapsed && settingsOpen ? "flex" : "none";
+    if (meta) meta.style.display = sidebarCollapsed ? "none" : "flex";
+    if (list) list.style.display = sidebarCollapsed ? "none" : "block";
+    if (btn) btn.textContent = sidebarCollapsed ? "展开" : "收起";
+    syncToolbarButtons();
+  }
+
+  function updateSidebarStats() {
+    const sb = document.getElementById(SIDEBAR_ID);
+    if (!sb) return;
+    const meta = sb.querySelector('[data-role="meta"]');
+    if (!meta) return;
+
+    let totalWords = 0;
+    let newWords = 0;
+    let learningWords = 0;
+    const seen = new Set();
+    for (const c of cues) {
+      const spokenOnly = c.text.replace(/\[[^\]]+\]|♪[^♪]*♪/g, " ");
+      const tokens = segmentSpokenTokens(spokenOnly, currentLang);
+      for (const item of tokens) {
+        if (!item.isWord) continue;
+        const norm = normalizeWord(item.text);
+        if (!norm || seen.has(norm)) continue;
+        seen.add(norm);
+        totalWords++;
+        const st = getWordStatus(norm);
+        if (st === 0) newWords++;
+        else if (st >= 1 && st <= 4) learningWords++;
+      }
+    }
+
+    const unknownPct = totalWords > 0 ? Math.round(((newWords + learningWords) / totalWords) * 100) : 0;
+    const leftText =
+      cues.length > 0
+        ? `生词 ${unknownPct}% · 蓝 ${newWords} / 黄 ${learningWords} · ${cues.length} 句`
+        : "正在等待字幕轨道...";
+
+    meta.innerHTML = "";
+    const leftSpan = document.createElement("span");
+    leftSpan.textContent = leftText;
+    meta.appendChild(leftSpan);
+
+    if (activeVocabCount > 0) {
+      const rightSpan = document.createElement("span");
+      rightSpan.style.color = "#059669";
+      rightSpan.style.fontWeight = "700";
+      rightSpan.textContent = `词库已同步 ${activeVocabCount.toLocaleString()} 词`;
+      meta.appendChild(rightSpan);
+    } else {
+      const link = document.createElement("a");
+      link.className = "lektio-sb-sync-link";
+      link.href = DEFAULT_SERVER;
+      link.target = "_blank";
+      link.textContent = "打开 Lektio 同步词库";
+      meta.appendChild(link);
+    }
+  }
+
+  function renderSidebarList() {
+    const sb = ensureSidebar();
+    if (!sb) return;
+    const list = sb.querySelector('[data-role="list"]');
+    if (!list) return;
+    list.innerHTML = "";
+
+    if (!cues.length) {
+      const empty = document.createElement("div");
+      empty.className = "lektio-sb-empty";
+      empty.innerHTML =
+        "正在读取 YouTube 字幕轨道…<br/>如果视频关闭了字幕，点一下播放器右下角 <b>CC</b> 按钮即可立即加载。";
+      list.appendChild(empty);
+      updateSidebarStats();
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    cues.forEach((cue, idx) => {
+      const row = document.createElement("div");
+      row.className = "lektio-sb-row";
+      row.dataset.idx = String(idx);
+
+      const timeEl = document.createElement("div");
+      timeEl.className = "lektio-sb-time";
+      timeEl.textContent = formatTime(cue.start);
+
+      const textEl = document.createElement("div");
+      textEl.className = "lektio-sb-text";
+      textEl.appendChild(tokenizeIntoFragment(cue.text, cue.text));
+
+      row.append(timeEl, textEl);
+      row.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest(".lektio-word")) return;
+        const video = getVideoEl();
+        if (video) {
+          video.currentTime = Math.max(0, cue.start + 0.02);
+          if (video.paused) video.play().catch(() => {});
+        }
+      });
+
+      frag.appendChild(row);
+    });
+    list.appendChild(frag);
+    updateSidebarStats();
+    highlightSidebarRow(currentCueIdx);
+  }
+
+  function highlightSidebarRow(idx) {
+    const sb = document.getElementById(SIDEBAR_ID);
+    if (!sb) return;
+    const list = sb.querySelector('[data-role="list"]');
+    if (!list) return;
+
+    const prev = list.querySelector(".lektio-sb-row.is-current");
+    if (prev) prev.classList.remove("is-current");
+    if (idx < 0) return;
+
+    const cur = list.querySelector(`.lektio-sb-row[data-idx="${idx}"]`);
+    if (cur) {
+      cur.classList.add("is-current");
+      if (!sidebarCollapsed && Date.now() > userScrollingSidebarUntil) {
+        const targetTop = cur.offsetTop - list.clientHeight / 2 + cur.clientHeight / 2;
+        list.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+      }
+    }
+  }
+
+  /* ---------- Playback Sync Loop ---------- */
+  function startSyncLoop() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(() => {
+      ensurePlayerControlToggle();
+      if (!document.getElementById(SIDEBAR_ID) && window.location.pathname.startsWith("/watch")) {
+        ensureSidebar();
+        if (cues.length > 0) renderSidebarList();
+      }
+
+      const video = getVideoEl();
+      if (!video || !enabled) return;
+
+      // Fallback live DOM caption reader if timedtext hasn't populated yet
+      if (cues.length === 0) {
+        const segs = Array.from(document.querySelectorAll(".ytp-caption-segment"))
+          .map((el) => (el.textContent || "").trim())
+          .filter(Boolean);
+        const joined = segs.join(" ").replace(/\s+/g, " ").trim();
+        if (joined && joined !== lastDomCaption) {
+          lastDomCaption = joined;
+          renderActiveSubtitle(true);
+        }
+        return;
+      }
+
+      const t = video.currentTime;
+
+      // Auto-pause at end of current sentence if enabled
+      if (
+        autoPause &&
+        currentCueIdx >= 0 &&
+        cues[currentCueIdx] &&
+        lastAutoPausedIdx !== currentCueIdx &&
+        !video.paused &&
+        t >= cues[currentCueIdx].end - 0.08
+      ) {
+        lastAutoPausedIdx = currentCueIdx;
+        video.pause();
+        return;
+      }
+
+      let found = -1;
+      for (let i = 0; i < cues.length; i++) {
+        if (t >= cues[i].start - 0.05 && t <= cues[i].end + 0.15) {
+          found = i;
+          break;
+        }
+      }
+
+      if (found !== currentCueIdx) {
+        currentCueIdx = found;
+        renderActiveSubtitle(true);
+        highlightSidebarRow(found);
+      } else if (blindMode) {
+        renderActiveSubtitle(false);
+      }
+    }, 150);
+  }
+
+  /* ---------- Video Lifecycle & Bridge Communication ---------- */
+  function applyLoadedCues(parsed, lang) {
+    if (!parsed || parsed.length === 0) return;
+    cues = parsed;
+    if (lang) currentLang = lang.split("-")[0].toLowerCase();
+    refreshActiveVocabMap();
+    currentCueIdx = -1;
+    lastAutoPausedIdx = -1;
+    lastDomCaption = "";
+    translationCache.clear();
+    applyEnabledState();
+    renderSidebarList();
+  }
+
+  async function fallbackDirectFetchTrack(tracks, preferredLang) {
+    if (!Array.isArray(tracks) || tracks.length === 0) return;
+    const want = (preferredLang || "en").split("-")[0].toLowerCase();
+    const track =
+      tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(want) && t.kind !== "asr") ||
+      tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(want)) ||
+      tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith("en")) ||
+      tracks[0];
+    if (!track || !track.baseUrl) return;
+
+    const url = track.baseUrl.includes("fmt=") ? track.baseUrl : `${track.baseUrl}&fmt=json3`;
+    try {
+      const res = await fetch(url, { credentials: "include" });
+      const txt = await res.text();
+      const parsed = parseTimedText(txt);
+      if (parsed.length > 0 && cues.length === 0) {
+        applyLoadedCues(parsed, track.languageCode || want);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  window.addEventListener("message", async (event) => {
+    if (event.source !== window || !event.data || event.data.source !== "lektio-yt-bridge") return;
+    const activeVid = getVideoId();
+    if (!activeVid) return;
+
+    if (event.data.type === "TIMEDTEXT_PAYLOAD") {
+      if (event.data.videoId && event.data.videoId !== activeVid) return;
+      const detectedLang = event.data.lang || currentLang;
+      const parsed = parseTimedText(event.data.body);
+      if (parsed.length > 0) {
+        applyLoadedCues(parsed, preferredLearnLang !== "auto" ? preferredLearnLang : detectedLang);
+      }
+    } else if (event.data.type === "TRANSCRIPT_CUES") {
+      if (event.data.videoId && event.data.videoId !== activeVid) return;
+      const detectedLang = event.data.lang || currentLang;
+      const merged = mergeShortCues(event.data.cues || [], detectedLang);
+      if (merged.length > 0 && cues.length === 0) {
+        applyLoadedCues(merged, preferredLearnLang !== "auto" ? preferredLearnLang : detectedLang);
+      }
+    } else if (event.data.type === "PLAYER_TRACKS_RESPONSE") {
+      if (event.data.videoId && event.data.videoId !== activeVid) return;
+      if (event.data.title) currentVideoTitle = event.data.title;
+      availableTracks = Array.isArray(event.data.tracks) ? event.data.tracks : [];
+      const cfg = await getConfig();
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      fallbackTimer = setTimeout(() => {
+        if (cues.length === 0) {
+          fallbackDirectFetchTrack(availableTracks, cfg.lang);
+        }
+      }, 1200);
+    }
+  });
+
+  async function initForCurrentVideo() {
+    const vid = getVideoId();
+    if (!vid) return;
+    if (vid === currentVideoId && cues.length > 0) {
+      ensureSidebar();
+      ensurePlayerControlToggle();
+      return;
+    }
+
+    currentVideoId = vid;
+    currentVideoTitle = "";
+    availableTracks = [];
+    cues = [];
+    currentCueIdx = -1;
+    lastAutoPausedIdx = -1;
+    lastDomCaption = "";
+    closePopup();
+
+    const cfg = await getConfig();
+    enabled = cfg.ytEnabled;
+    preferredLearnLang = cfg.lang || "auto";
+    currentLang = preferredLearnLang === "auto" ? "en" : preferredLearnLang;
+    translateLang = cfg.translateLang || cfg.uiLocale || "zh-CN";
+    subBottomPx = cfg.subBottomPx;
+    subFontSize = cfg.subFontSize;
+    await loadVocabCache();
+
+    ensurePlayerControlToggle();
+    ensureSubtitleBar();
+    ensureSidebar();
+    renderSidebarList();
+    startSyncLoop();
+
+    // Ask MAIN-world bridge to inspect playerResponse & nudge YouTube's signed timedtext request
+    window.postMessage(
+      { source: "lektio-yt-companion", type: "REQUEST_PLAYER_TRACKS", preferredLang: preferredLearnLang },
+      "*"
+    );
+    setTimeout(() => {
+      if (currentVideoId === vid && cues.length === 0) {
+        window.postMessage(
+          { source: "lektio-yt-companion", type: "REQUEST_PLAYER_TRACKS", preferredLang: preferredLearnLang },
+          "*"
+        );
+      }
+    }, 2200);
+  }
+
+  /* ---------- Keyboard Shortcuts (Language Reactor style) ---------- */
+  document.addEventListener("keydown", (e) => {
+    if (!enabled || !window.location.pathname.startsWith("/watch")) return;
+    if (isEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const key = e.key.toLowerCase();
+    const video = getVideoEl();
+
+    if (key === "escape") {
+      closePopup();
+      return;
+    }
+
+    if (!video || !cues.length) return;
+
+    if (key === "a" || e.key === "[") {
+      e.preventDefault();
+      const target = Math.max(0, (currentCueIdx >= 0 ? currentCueIdx : 0) - 1);
+      lastAutoPausedIdx = -1;
+      video.currentTime = cues[target].start + 0.02;
+      if (video.paused) video.play().catch(() => {});
+    } else if (key === "d" || e.key === "]") {
+      e.preventDefault();
+      const target = Math.min(cues.length - 1, currentCueIdx + 1);
+      lastAutoPausedIdx = -1;
+      video.currentTime = cues[target].start + 0.02;
+      if (video.paused) video.play().catch(() => {});
+    } else if (key === "s") {
+      e.preventDefault();
+      const idx = currentCueIdx >= 0 ? currentCueIdx : 0;
+      lastAutoPausedIdx = -1;
+      video.currentTime = cues[idx].start + 0.02;
+      if (video.paused) video.play().catch(() => {});
+    } else if (key === "c") {
+      e.preventDefault();
+      peekUntil = Date.now() + 4500;
+      video.currentTime = Math.max(0, video.currentTime - 3.0);
+      renderActiveSubtitle(true);
+    } else if (key === "h") {
+      e.preventDefault();
+      blindMode = !blindMode;
+      renderActiveSubtitle(true);
+    } else if (key === "q") {
+      e.preventDefault();
+      autoPause = !autoPause;
+      syncToolbarButtons();
+    }
+  });
+
+  document.addEventListener("mousedown", (e) => {
+    const popup = document.getElementById(POPUP_ID);
+    if (popup && !popup.contains(e.target) && !e.target.closest?.(".lektio-word")) {
+      closePopup();
+    }
+  });
+
+  // Live sync whenever Lektio tab updates vocab OR popup/sidebar updates language/font settings
+  if (chrome?.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes[VOCAB_CACHE_KEY]) {
+        vocabCache = changes[VOCAB_CACHE_KEY].newValue || {};
+        refreshActiveVocabMap();
+        if (cues.length > 0) {
+          renderSidebarList();
+          renderActiveSubtitle(true);
+        } else {
+          updateSidebarStats();
+        }
+      }
+      if (area === "sync") {
+        let needRerender = false;
+        if (changes.lang && changes.lang.newValue) {
+          preferredLearnLang = changes.lang.newValue;
+          if (preferredLearnLang !== "auto") {
+            currentLang = preferredLearnLang;
+            refreshActiveVocabMap();
+            needRerender = true;
+          }
+        }
+        if (changes.translateLang && changes.translateLang.newValue) {
+          translateLang = changes.translateLang.newValue;
+          translationCache.clear();
+          closePopup();
+          needRerender = true;
+        }
+        if (changes.subFontSize && changes.subFontSize.newValue) {
+          subFontSize = changes.subFontSize.newValue;
+          const bar = document.getElementById(BAR_ID);
+          if (bar) bar.dataset.fontSize = subFontSize;
+        }
+        syncSettingsControls();
+        if (needRerender && cues.length > 0) {
+          renderSidebarList();
+          renderActiveSubtitle(true);
+        }
+      }
+    });
+  }
+
+  window.addEventListener("yt-navigate-finish", () => setTimeout(initForCurrentVideo, 450));
+  window.addEventListener("popstate", () => setTimeout(initForCurrentVideo, 450));
+  setTimeout(initForCurrentVideo, 700);
+})();
