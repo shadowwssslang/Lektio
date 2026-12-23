@@ -882,3 +882,26 @@ html[dark] .lektio-sb-text .lektio-word.st-l4 {
   border-color: #334155;
   color: #ffffff;
 }
+
+/* Subtle gray dotted hint for spoken idioms, phrasal verbs & slang (aligned with Lektio reader) */
+.lektio-phrase-hint {
+  border-bottom: 1.5px dotted rgba(148, 163, 184, 0.78);
+  padding-bottom: 1px;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.lektio-phrase-hint:hover {
+  border-bottom-color: rgba(226, 232, 240, 0.95);
+  background: rgba(148, 163, 184, 0.14);
+}
+
+#lektio-yt-sidebar .lektio-phrase-hint {
+  border-bottom: 1.5px dotted rgba(100, 116, 139, 0.55);
+}
+
+#lektio-yt-sidebar .lektio-phrase-hint:hover {
+  border-bottom-color: #475569;
+  background: rgba(148, 163, 184, 0.16);
+}
