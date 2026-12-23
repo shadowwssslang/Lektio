@@ -840,25 +840,38 @@
         renderFastLinesIfEmpty();
       } else {
         // Fire ~100ms instant dict (meaning + branches) & Lektio cached/AI enrichment in parallel
-        fetchFastDict(term).then((fast) => {
+        let fastDone = false;
+        let apiDone = false;
+        const finalizeIfEmpty = () => {
           if (!meaningEl.isConnected) return;
-          if (fast && meaningEl.textContent === "查询中...") {
+          if (fastDone && apiDone && meaningEl.textContent === "查询中...") {
+            const cachedFast = fastMeaningCache.get(cacheKey);
+            meaningEl.textContent = cachedFast || "暂未获取到释义";
+          }
+        };
+
+        fetchFastDict(term).then((fast) => {
+          fastDone = true;
+          if (!meaningEl.isConnected) return;
+          if (fast && (meaningEl.textContent === "查询中..." || meaningEl.textContent === "暂未获取到释义")) {
             meaningEl.textContent = fast;
           }
           renderFastLinesIfEmpty();
+          finalizeIfEmpty();
         });
         fetchWordLookupCached(term, sentence)
           .then((data) => {
+            apiDone = true;
             initialLookupDone = true;
             if (!meaningEl.isConnected) return;
             fillDetails(data);
             renderFastLinesIfEmpty();
+            finalizeIfEmpty();
           })
           .catch(() => {
+            apiDone = true;
             initialLookupDone = true;
-            if (meaningEl.isConnected && meaningEl.textContent === "查询中...") {
-              meaningEl.textContent = "暂未获取到释义";
-            }
+            finalizeIfEmpty();
           });
       }
     }

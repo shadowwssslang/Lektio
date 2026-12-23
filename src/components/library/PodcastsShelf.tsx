@@ -140,10 +140,16 @@ export function PodcastsShelf({
       });
   }, [coursePodcasts, levelRange]);
 
+  const totalAvailablePodcasts = filteredCoursePodcasts.length + filtered.length;
+  const targetCollapsedCount =
+    totalAvailablePodcasts >= 14 ? 14 : totalAvailablePodcasts >= 7 ? 7 : totalAvailablePodcasts;
+  const collapsedCourseCount = Math.min(filteredCoursePodcasts.length, Math.min(7, targetCollapsedCount));
+  const collapsedEpisodeCount = Math.max(0, targetCollapsedCount - collapsedCourseCount);
+
   const shownCoursePodcasts = expanded
     ? filteredCoursePodcasts
-    : filteredCoursePodcasts.slice(0, 6);
-  const shown = expanded ? filtered.slice(0, 60) : filtered.slice(0, 6);
+    : filteredCoursePodcasts.slice(0, collapsedCourseCount);
+  const shown = expanded ? filtered.slice(0, 60) : filtered.slice(0, collapsedEpisodeCount);
 
   if (!loading && shown.length === 0 && shownCoursePodcasts.length === 0 && !expanded) return null;
 

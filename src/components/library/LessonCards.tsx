@@ -163,7 +163,7 @@ export function ForYouShelf({
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
 
-  const seriesStacks = useMemo(() => {
+  const { stacks: seriesStacks, usedFallbackPool } = useMemo(() => {
     const pool: ForYouCardItem[] = [];
     const seenCourseTitles = new Set<string>();
 
@@ -368,8 +368,14 @@ export function ForYouShelf({
     const strictFiltered = showAllZone
       ? pool
       : pool.filter((item) => item.unknownTotalPct >= minPct && item.unknownTotalPct <= maxPct);
-    const stacks = buildSeriesStacks(strictFiltered);
-    if (refreshSeed === 0 || stacks.length <= 5) return stacks;
+    const usedFallbackPool = !showAllZone && strictFiltered.length === 0 && pool.length > 0;
+    const effectivePool = usedFallbackPool
+      ? [...pool].sort((a, b) => a.unknownTotalPct - b.unknownTotalPct || b.score - a.score)
+      : strictFiltered;
+    const stacks = buildSeriesStacks(effectivePool);
+    if (refreshSeed === 0 || stacks.length <= 5) {
+      return { stacks, usedFallbackPool };
+    }
     // Gently rotate within the top 30 best-matching books/series on every page refresh
     const headCount = Math.min(stacks.length, 30);
     const head = stacks.slice(0, headCount);
@@ -379,7 +385,7 @@ export function ForYouShelf({
       const sb = (b.isSeries ? 10 : 0) + b.bestScore * 0.35 + seededUnit(b.key, refreshSeed) * 45;
       return sb - sa;
     });
-    return [...rotatedHead, ...tail];
+    return { stacks: [...rotatedHead, ...tail], usedFallbackPool };
   }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, refreshSeed, t.chaptersUnit, t.wordsUnit]);
 
   const [expandedAll, setExpandedAll] = useState(false);
@@ -400,9 +406,13 @@ export function ForYouShelf({
               ? isZhLocale
                 ? "优先聚合系列书 · 全部生词率"
                 : "Series-first · all difficulty levels"
-              : isZhLocale
-              ? `优先聚合系列书 · 仅显示生词 ${minPct}%–${maxPct}%`
-              : `Series-first · ${minPct}%–${maxPct}% new words only`}
+              : usedFallbackPool
+                ? isZhLocale
+                  ? `暂无 ${minPct}%–${maxPct}% 生词书 · 已优先展示最易入门系列`
+                  : `No ${minPct}%–${maxPct}% match yet · showing easiest starters`
+                : isZhLocale
+                  ? `优先聚合系列书 · 仅显示生词 ${minPct}%–${maxPct}%`
+                  : `Series-first · ${minPct}%–${maxPct}% new words only`}
           </span>
         </div>
 
