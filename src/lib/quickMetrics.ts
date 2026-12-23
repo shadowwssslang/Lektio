@@ -23,9 +23,28 @@ function safeSampleText(text: string, maxChars: number): string {
   return sliced;
 }
 
+function lookupVocabStatus(
+  normalized: string,
+  vocabMap: Record<string, VocabItem>
+): number {
+  const direct = vocabMap[normalized]?.status;
+  if (typeof direct === "number") return direct;
+  // Handle simple English possessives (e.g. children's -> children, mine's -> mine)
+  if (normalized.endsWith("'s") || normalized.endsWith("’s")) {
+    const base = normalized.slice(0, -2);
+    const baseStatus = vocabMap[base]?.status;
+    if (typeof baseStatus === "number") return baseStatus;
+  }
+  return 0;
+}
+
+const FRONT_MATTER_TITLE_RE =
+  /^(?:cover|title\s*page|copyright|dedication|acknowledg\w*|praise|reviews?|about\s+the\s+author|contents?|table\s+of\s+contents|preface|foreword|front\s*matter|epigraph|blurbs?|also\s+by)\b/i;
+
 /**
  * Ultra-fast unknown-word rate estimator for visible library cards (<0.3ms per card).
- * Samples up to 1,800 chars so rendering 30+ cards never blocks the main thread.
+ * Samples up to 3,600 chars, skips mid-sentence proper nouns & ignored words,
+ * and treats Status 4-5 as known so difficulty buckets match real reading feel.
  */
 export function computeQuickUnknownStats(
   text: string,
@@ -34,7 +53,7 @@ export function computeQuickUnknownStats(
   minChars = 12
 ): QuickUnknownStats | null {
   if (!text || text.trim().length < minChars) return null;
-  const sample = safeSampleText(text.trim(), 3200);
+  const sample = safeSampleText(text.trim(), 3600);
   const blocks = tokenizeText(sample, bcp47);
 
   let newTokens = 0;
@@ -43,18 +62,35 @@ export function computeQuickUnknownStats(
   const seenNew = new Set<string>();
   const seenLearn = new Set<string>();
   const seenKnown = new Set<string>();
+  const isLatinLang = /^(?:en|es|fr|de|it|pt|nl|sv|pl|tr)/i.test(bcp47);
 
   for (const b of blocks) {
+    let seenWordInSentence = false;
     for (const tok of b.tokens) {
       if (!tok.isWordLike) continue;
-      const st = vocabMap[tok.normalized]?.status ?? 0;
+      const isSentenceStart = !seenWordInSentence;
+      seenWordInSentence = true;
+
+      const st = lookupVocabStatus(tok.normalized, vocabMap);
+      if (st === -1) continue; // ignored
+
+      // Skip mid-sentence capitalized proper nouns (character/author/place names) when unrecorded
+      if (
+        st === 0 &&
+        isLatinLang &&
+        !isSentenceStart &&
+        /^[A-Z][a-z'’-]+$/.test(tok.text)
+      ) {
+        continue;
+      }
+
       if (st === 0) {
         newTokens++;
         seenNew.add(tok.normalized);
-      } else if (st >= 1 && st <= 4) {
+      } else if (st >= 1 && st <= 3) {
         learningTokens++;
         seenLearn.add(tok.normalized);
-      } else if (st === 5) {
+      } else if (st >= 4) {
         knownTokens++;
         seenKnown.add(tok.normalized);
       }
@@ -82,7 +118,7 @@ export function computeQuickUnknownStats(
 
 /**
  * Compute representative unknown/learning word stats across a multi-chapter course
- * by skipping short front-matter chapters and sampling up to 3 substantial chapters (1,000 chars each).
+ * by skipping front-matter/praise chapters and sampling up to 3 substantial story chapters.
  */
 export function computeCourseQuickStats(
   chapters: CourseChapter[] | undefined,
@@ -91,7 +127,13 @@ export function computeCourseQuickStats(
 ): QuickUnknownStats | null {
   if (!chapters || chapters.length === 0) return null;
   const substantial = chapters.filter((ch) => (ch.content || "").trim().length >= 300);
-  const source = substantial.length > 0 ? substantial : chapters;
+  const nonFrontMatter = substantial.filter(
+    (ch) => !FRONT_MATTER_TITLE_RE.test((ch.title || "").trim())
+  );
+  const base = nonFrontMatter.length > 0 ? nonFrontMatter : substantial.length > 0 ? substantial : chapters;
+  // When a multi-chapter book has 4+ chapters, skip index 0 (often blurbs/praise/foreword)
+  const source = base.length >= 4 ? base.slice(1) : base;
+
   const picks: CourseChapter[] = [];
   if (source.length <= 3) {
     picks.push(...source);
@@ -102,7 +144,7 @@ export function computeCourseQuickStats(
   const sampleParts: string[] = [];
   for (const ch of picks) {
     if (ch.content && ch.content.trim().length > 0) {
-      sampleParts.push(safeSampleText(ch.content.trim(), 1000));
+      sampleParts.push(safeSampleText(ch.content.trim(), 1200));
     }
   }
   if (sampleParts.length === 0) return null;

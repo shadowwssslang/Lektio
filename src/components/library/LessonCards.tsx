@@ -34,6 +34,7 @@ import {
   type SeriesStackGroup,
 } from "@/lib/seriesGrouping";
 import { buildSeriesPageHref, persistSeriesSnapshot } from "@/lib/seriesNav";
+import { parseCourseSourceUrl } from "@/lib/storage";
 import { CourseRecord, Lesson, UILocale, VocabItem } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
@@ -149,6 +150,17 @@ export function ForYouShelf({
     const pool: ForYouCardItem[] = [];
     const seenCourseTitles = new Set<string>();
 
+    // Index loaded lessons' real metrics by course slug so circle courses without inline text can still use real stats
+    const lessonMetricByCourseSlug = new Map<string, LessonMetric>();
+    for (const l of lessons) {
+      const lm = metrics[l.id];
+      if (!lm) continue;
+      const parsed = parseCourseSourceUrl(l.source_url);
+      if (parsed?.courseSlug && !lessonMetricByCourseSlug.has(parsed.courseSlug)) {
+        lessonMetricByCourseSlug.set(parsed.courseSlug, lm);
+      }
+    }
+
     // 1. Circle-imported modern graded courses (Course-level)
     for (const cc of circleCourses) {
       if (!isWithinLevelRange(cc.level || cc.shortLevel, levelRange)) continue;
@@ -156,6 +168,9 @@ export function ForYouShelf({
       const normTitle = getCourseDedupeKey(cc.title);
       seenCourseTitles.add(normTitle);
       const st = computeCourseQuickStats(cc.chapters, vocabMap, activeLang.bcp47);
+      const fallbackLessonMetric = !st ? lessonMetricByCourseSlug.get(cc.slug) : undefined;
+      // Never fabricate a fake 6% unknown / 94% known score when no text is available to measure
+      if (!st && !fallbackLessonMetric) continue;
       const displayTitle = formatCourseDisplayTitle(cc.title);
       const metric: LessonMetric = st
         ? {
@@ -166,14 +181,7 @@ export function ForYouShelf({
             learningPct: st.learningPct,
             unknownTotalPct: st.unknownTotalPct,
           }
-        : {
-            newCount: 0,
-            learningCount: 0,
-            knownCount: 0,
-            newPct: 4,
-            learningPct: 2,
-            unknownTotalPct: 6,
-          };
+        : fallbackLessonMetric!;
       const score = computeForYouScore(
         {
           title: displayTitle,

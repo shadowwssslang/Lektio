@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BookOpen, Plus } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
@@ -102,13 +102,69 @@ export function ContinueStudyingHero({
   const [activeTab, setActiveTab] = useState<ContinueTabId>("lessons");
   const [failedFeaturedSrc, setFailedFeaturedSrc] = useState<string | null>(null);
 
-  const courseLookupBySlug = useMemo(() => {
-    const map = new Map<string, CourseRecord>();
+  const { courseLookupBySlug, courseLookupByTitle } = useMemo(() => {
+    const bySlug = new Map<string, CourseRecord>();
+    const byTitle = new Map<string, CourseRecord>();
     for (const c of [...savedCourses, ...allCourses]) {
-      if (c.slug && !map.has(c.slug)) map.set(c.slug, c);
+      if (c.slug) {
+        const prev = bySlug.get(c.slug);
+        if (!prev || (!prev.coverImageUrl && c.coverImageUrl)) {
+          bySlug.set(c.slug, c);
+        }
+      }
+      const titleKeys = [
+        getCourseDedupeKey(c.title),
+        formatCourseDisplayTitle(c.title).toLowerCase().trim(),
+      ].filter(Boolean);
+      for (const tk of titleKeys) {
+        const prev = byTitle.get(tk);
+        if (!prev || (!prev.coverImageUrl && c.coverImageUrl)) {
+          byTitle.set(tk, c);
+        }
+      }
     }
-    return map;
+    return { courseLookupBySlug: bySlug, courseLookupByTitle: byTitle };
   }, [savedCourses, allCourses]);
+
+  const findMatchingCourse = useCallback(
+    (lesson: Lesson, parsedCourse: ReturnType<typeof parseCourseSourceUrl>): CourseRecord | undefined => {
+      if (parsedCourse?.courseSlug) {
+        const byExact =
+          courseLookupBySlug.get(parsedCourse.courseSlug) ??
+          courseLookupBySlug.get(parsedCourse.courseSlug.replace(/^circle-/, ""));
+        if (byExact) return byExact;
+      }
+      const strippedTitle = lesson.title
+        .replace(/^\d{1,3}\s*[-–—.:]\s*/, "")
+        .replace(/^chapter\s+\d+\s*[-–—.:]?\s*/i, "")
+        .trim();
+      const candidates = [
+        getCourseDedupeKey(lesson.title),
+        getCourseDedupeKey(strippedTitle),
+        formatCourseDisplayTitle(lesson.title).toLowerCase().trim(),
+        formatCourseDisplayTitle(strippedTitle).toLowerCase().trim(),
+      ].filter(Boolean);
+      for (const k of candidates) {
+        const hit = courseLookupByTitle.get(k);
+        if (hit) return hit;
+      }
+      return undefined;
+    },
+    [courseLookupBySlug, courseLookupByTitle]
+  );
+
+  function resolveContinueCover(
+    matchedCourse: CourseRecord | undefined,
+    metaCover: string | null | undefined,
+    isBookOrCourse: boolean
+  ): string | null {
+    if (matchedCourse?.coverImageUrl) return matchedCourse.coverImageUrl;
+    // Never show random stock food/travel photos as a book/course cover
+    if (metaCover && !(isBookOrCourse && metaCover.startsWith("/covers/topic-"))) {
+      return metaCover;
+    }
+    return null;
+  }
 
   function cleanCourseSourceLabel(slug?: string | null): string {
     if (!slug) return activeLang.nativeName;
@@ -136,11 +192,12 @@ export function ContinueStudyingHero({
         const learningCount = m?.learningCount ?? 0;
         const knownCount = m?.knownCount ?? Math.max(0, Math.round(lesson.word_count * 0.7));
         const knownPct = m ? Math.max(0, 100 - m.unknownTotalPct) : 90;
-        const matchedCourse = parsedCourse
-          ? courseLookupBySlug.get(parsedCourse.courseSlug) ??
-            courseLookupBySlug.get(parsedCourse.courseSlug.replace(/^circle-/, ""))
-          : undefined;
-        const coverImage = matchedCourse?.coverImageUrl || meta.coverImage || null;
+        const matchedCourse = findMatchingCourse(lesson, parsedCourse);
+        const coverImage = resolveContinueCover(
+          matchedCourse,
+          meta.coverImage,
+          Boolean(parsedCourse || matchedCourse)
+        );
         return {
           key,
           href: `/lessons/${lesson.id}`,
@@ -160,7 +217,7 @@ export function ContinueStudyingHero({
         };
       })
       .filter((item) => !dismissedKeys.has(item.key));
-  }, [lessons, lessonMetrics, activeLang.code, activeLang.nativeName, t.wordsUnit, dismissedKeys, courseLookupBySlug]);
+  }, [lessons, lessonMetrics, activeLang.code, activeLang.nativeName, t.wordsUnit, dismissedKeys, findMatchingCourse]);
 
   const importedLessonItems = useMemo<HeroContinueItem[]>(() => {
     return lessons
@@ -177,11 +234,12 @@ export function ContinueStudyingHero({
         const learningCount = m?.learningCount ?? 0;
         const knownCount = m?.knownCount ?? Math.max(0, Math.round(lesson.word_count * 0.7));
         const knownPct = m ? Math.max(0, 100 - m.unknownTotalPct) : 90;
-        const matchedCourse = parsedCourse
-          ? courseLookupBySlug.get(parsedCourse.courseSlug) ??
-            courseLookupBySlug.get(parsedCourse.courseSlug.replace(/^circle-/, ""))
-          : undefined;
-        const coverImage = matchedCourse?.coverImageUrl || meta.coverImage || null;
+        const matchedCourse = findMatchingCourse(lesson, parsedCourse);
+        const coverImage = resolveContinueCover(
+          matchedCourse,
+          meta.coverImage,
+          Boolean(parsedCourse || matchedCourse)
+        );
         return {
           key,
           href: `/lessons/${lesson.id}`,
@@ -203,7 +261,7 @@ export function ContinueStudyingHero({
         };
       })
       .filter((item) => !dismissedKeys.has(item.key));
-  }, [lessons, lessonMetrics, activeLang.code, isZh, t.wordsUnit, dismissedKeys, courseLookupBySlug]);
+  }, [lessons, lessonMetrics, activeLang.code, isZh, t.wordsUnit, dismissedKeys, findMatchingCourse]);
 
   const courseItems = useMemo<HeroContinueItem[]>(() => {
     const seen = new Set<string>();

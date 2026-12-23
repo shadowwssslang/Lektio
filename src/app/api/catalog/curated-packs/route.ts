@@ -205,16 +205,24 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // In summary mode (for fast library shelves), include first chapter sample (<= 2000 chars) + chapter count metadata
+  // In summary mode (for fast library shelves), sample a real story body chapter (skipping front matter)
   const payload = summaryOnly
-    ? filtered.map((c) => ({
-        ...c,
-        chapters: c.chapters.map((ch, idx) =>
-          idx === 0
-            ? { ...ch, content: ch.content.slice(0, 2200) }
-            : { num: ch.num, title: ch.title, content: "", level: ch.level, shortLevel: ch.shortLevel, audioUrl: ch.audioUrl }
-        ),
-      }))
+    ? filtered.map((c) => {
+        const sampleIdx =
+          c.chapters.length >= 4
+            ? Math.min(2, c.chapters.length - 1)
+            : c.chapters.length >= 2
+              ? 1
+              : 0;
+        return {
+          ...c,
+          chapters: c.chapters.map((ch, idx) =>
+            idx === sampleIdx
+              ? { ...ch, content: ch.content.slice(0, 2600) }
+              : { num: ch.num, title: ch.title, content: "", level: ch.level, shortLevel: ch.shortLevel, audioUrl: ch.audioUrl }
+          ),
+        };
+      })
     : filtered;
 
   return NextResponse.json({

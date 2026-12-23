@@ -825,7 +825,7 @@ export default function LibraryView({
       .filter((cc) => cc.language_code === activeLang.code)
       .filter((cc) => !seenTitles.has(cc.title.trim().toLowerCase()))
       .map((cc) => ({
-        slug: `circle-${cc.id}`,
+        slug: cc.slug || `circle-${cc.id}`,
         language_code: cc.language_code,
         title: cc.title,
         author: cc.author || cc.uploader_name || "Circle",
