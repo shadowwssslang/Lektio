@@ -111,7 +111,9 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
         })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
-        fetch("/api/admin/invites?status=pending")
+        fetch("/api/admin/invites?status=pending", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
       ]);

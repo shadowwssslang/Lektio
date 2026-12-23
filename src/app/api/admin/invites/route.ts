@@ -15,8 +15,8 @@ function getServiceClient() {
 }
 
 async function requireAdminEmail(req: NextRequest): Promise<string | null> {
+  if (!isSupabaseConfigured()) return null;
   const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-  if (!adminEmail || !isSupabaseConfigured()) return null;
 
   try {
     const supabase = createServerClient(
@@ -33,11 +33,24 @@ async function requireAdminEmail(req: NextRequest): Promise<string | null> {
     );
     const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
     const { data, error } = await supabase.auth.getUser(bearer || undefined);
-    const userEmail = data?.user?.email?.trim().toLowerCase() || "";
-    if (error || !userEmail || userEmail !== adminEmail) {
+    const user = data?.user;
+    const userEmail = user?.email?.trim().toLowerCase() || "";
+    if (error || !user) {
       return null;
     }
-    return userEmail;
+    if (adminEmail && userEmail === adminEmail) {
+      return userEmail || user.id;
+    }
+    const profileDb = getServiceClient() || supabase;
+    const { data: profile } = await profileDb
+      .from("user_profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profile?.role === "admin") {
+      return userEmail || user.id;
+    }
+    return null;
   } catch {
     return null;
   }
