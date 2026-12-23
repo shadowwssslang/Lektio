@@ -21,57 +21,54 @@ export interface RluWindowStats {
 }
 
 /**
- * Compute normalized unknown-word density over a 200-RLU sliding window centered
- * around the current sentence/page.
- * Thresholds (/ 100 RLU):
- *   <= 2.0  -> Fluent
- *   2.1–5.0 -> Sweet spot (relaxed to <= 6.0 when audio is present)
- *   > 5.0   -> Challenge (soft hint only; never locks any article)
+ * Compute full-lesson unknown-word rate (all unknown tokens: unseen status 0 +
+ * learning status 1–3, excluding ignored -1 and unrecorded mid-sentence proper nouns).
+ * Thresholds (% unknown):
+ *   <= 2.0% -> Fluent
+ *   2.1–5.0% -> Sweet spot (relaxed to <= 6.0% when audio is present)
+ *   > 5.0%  -> Challenge (soft hint only; never locks any article)
  */
+const PROPER_NOUN_LATIN_RE = /^[A-Z][\p{L}'-]*$/u;
+
 export function computeRluWindowStats(
   sentences: SentenceBlock[],
-  centerSentenceIdx: number,
+  _centerSentenceIdx: number,
   vocabMap: Record<string, VocabItem>,
   hasAudio: boolean
 ): RluWindowStats | null {
   if (!sentences || sentences.length === 0) return null;
 
-  const allWordTokens: { normalized: string; sentIdx: number }[] = [];
-  let centerTokenIdx = 0;
+  let totalWords = 0;
+  let unknownTokens = 0;
 
-  for (let i = 0; i < sentences.length; i++) {
-    const s = sentences[i];
-    if (i === centerSentenceIdx) {
-      centerTokenIdx = allWordTokens.length;
-    }
+  for (const s of sentences) {
+    let wordPosInSentence = 0;
     for (const tok of s.tokens) {
       if (!tok.isWordLike) continue;
-      allWordTokens.push({ normalized: tok.normalized, sentIdx: i });
+      const isSentenceStart = wordPosInSentence === 0;
+      wordPosInSentence++;
+
+      const norm = tok.normalized;
+      let item = vocabMap[norm];
+      if (!item && (norm.endsWith("'s") || norm.endsWith("’s"))) {
+        item = vocabMap[norm.slice(0, -2)];
+      }
+      const st = item?.status ?? 0;
+
+      // Skip explicitly ignored tokens (-1)
+      if (st === -1) continue;
+      // Skip unrecorded mid-sentence capitalized proper nouns (consistent with library quickMetrics)
+      if (!item && !isSentenceStart && PROPER_NOUN_LATIN_RE.test(tok.text)) continue;
+
+      totalWords++;
+      // Unknown = unseen (0) + learning (1..3); known = familiar/known (4..5)
+      if (st < 4) unknownTokens++;
     }
   }
 
-  const total = allWordTokens.length;
-  if (total === 0) return null;
+  if (totalWords === 0) return null;
 
-  const WINDOW = 200;
-  let start = 0;
-  let end = total;
-  if (total > WINDOW) {
-    start = Math.max(0, centerTokenIdx - Math.floor(WINDOW / 2));
-    end = Math.min(total, start + WINDOW);
-    if (end - start < WINDOW) {
-      start = Math.max(0, end - WINDOW);
-    }
-  }
-
-  const windowSize = end - start;
-  let unknownTokens = 0;
-  for (let i = start; i < end; i++) {
-    const st = vocabMap[allWordTokens[i].normalized]?.status ?? 0;
-    if (st === 0) unknownTokens++;
-  }
-
-  const per100 = Math.round((unknownTokens / Math.max(1, windowSize)) * 1000) / 10;
+  const per100 = Math.round((unknownTokens / totalWords) * 1000) / 10;
   const sweetCap = hasAudio ? 6.0 : 5.0;
 
   let zone: RluZone = "sweet";
@@ -87,7 +84,7 @@ export function computeRluWindowStats(
     labelEn = "Challenge";
   }
 
-  return { per100, windowSize, unknownTokens, zone, labelZh, labelEn };
+  return { per100, windowSize: totalWords, unknownTokens, zone, labelZh, labelEn };
 }
 
 // ---------------------------------------------------------------------------

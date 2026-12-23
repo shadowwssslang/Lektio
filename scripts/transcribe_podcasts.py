@@ -66,15 +66,6 @@ def needs_transcript(content: str, lang_code: str, force: bool = False) -> bool:
     return False
 
 
-def is_podcast_pack(pack_path: Path, course: dict[str, Any]) -> bool:
-    name = pack_path.name.lower()
-    if "podcast" in name:
-        return True
-    tags = [str(t).lower() for t in (course.get("tags") or [])]
-    if any("podcast" in t for t in tags):
-        return True
-    title = str(course.get("title") or "").lower()
-    return "podcast" in title
 
 
 def load_whisper_model(requested_model: str | None):
@@ -230,8 +221,6 @@ def main() -> int:
         courses = raw.get("courses", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
         for c_idx, course in enumerate(courses):
             if not isinstance(course, dict):
-                continue
-            if args.all and not is_podcast_pack(pack_path, course):
                 continue
             c_title = str(course.get("title") or "Untitled")
             c_lang = str(course.get("language_code") or course.get("language") or default_lang)

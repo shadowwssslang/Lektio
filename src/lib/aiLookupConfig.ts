@@ -135,7 +135,7 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 
 - D：形近易混词或跨语种假朋友 → 写第一层 + 在 extra_note 给 "≠ 易混词" 提醒。
 - E：固定短语或习语搭配 → 写第一层整体意思 + 可选核心画面。
 - F：微妙语气/态度词 → 写第一层 + 第二层手感差异。
-- L：纯人名/地名/品牌/软件/平台名或无普通实义噪音 → "skip": true，core_framework/branches/extra_note 留空；但知名软件/品牌/平台/地名（如 Twitter / Revolut / Google / London）请在 context_meaning 写 2-8 字常见中文名或属性（如「推特」「伦敦」「金融应用」），仅纯陌生人名留空。
+- L：纯人名/地名/品牌/软件/平台名或无普通实义噪音 → "skip": true，core_framework/branches/extra_note 留空；若是品牌/公司/软件/平台（如 OpenAI / Anthropic / Twitter / Revolut / Google），context_meaning 必须直接写出品牌名本身（可附极短属性，如「OpenAI」「推特」「Revolut 金融应用」「Anthropic AI公司」，绝不能只写「人工智能公司」等泛称）；知名地名写常见中文名（如「伦敦」「密歇根州」）；仅纯陌生人名留空。
 
 【绝对零噪点铁律】
 1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（冠词、人称变位、时态、虚拟式、分词、不定式、阴阳性、词性、从句等）。
@@ -241,10 +241,10 @@ const STORAGE_KEY = "lektio_custom_ai_lookup_v1";
 
 export const DEFAULT_CUSTOM_AI_CONFIG: CustomAiLookupConfig = {
   enabled: false,
-  provider: "gemini",
-  baseUrl: AI_PROVIDER_PRESETS.gemini.baseUrl,
+  provider: "deepseek",
+  baseUrl: AI_PROVIDER_PRESETS.deepseek.baseUrl,
   apiKey: "",
-  model: AI_PROVIDER_PRESETS.gemini.defaultModel,
+  model: AI_PROVIDER_PRESETS.deepseek.defaultModel,
   presetId: "core_framework",
   customPrompt: CORE_FRAMEWORK_PROMPT_TEMPLATE,
   autoLookupNewWord: false,

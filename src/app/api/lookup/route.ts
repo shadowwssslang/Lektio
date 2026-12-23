@@ -270,10 +270,12 @@ export async function POST(req: NextRequest) {
     const effectiveBaseUrl = (
       (byokKey ? (customAi?.baseUrl || "").trim() : "") ||
       process.env.AI_BASE_URL ||
-      "https://generativelanguage.googleapis.com/v1beta/openai"
+      "https://api.deepseek.com/v1"
     ).replace(/\/+$/, "");
     const effectiveModel =
-      (customAi?.model || "").trim() || process.env.AI_MODEL || "gemini-2.5-flash";
+      (byokKey ? (customAi?.model || "").trim() : "") ||
+      process.env.AI_MODEL ||
+      "deepseek-chat";
 
     const aiRes: Partial<LookupResult> | null = await (async (): Promise<
       Partial<LookupResult> | null
@@ -299,7 +301,7 @@ export async function POST(req: NextRequest) {
       const isBeginnerTrack = shortLang === "es" || shortLang === "it";
       const hardRules = isExplicitEnEn
         ? ""
-        : ` HARD RULES (override the template if it conflicts): (1) Never use grammar jargon in any field (e.g. 冠词, 人称变位, 时态, 虚拟式, 分词, 词性, article, conjugation, subjunctive, part of speech). (2) If you output branches, the branch marked （当前语境） MUST match how the word is actually used in the given sentence AND match context_meaning; if unsure, leave core_framework and branches empty. (3) IDIOM & FIGURATIVE PRIORITY vs TERM BOUNDARY: Translate ONLY the selected term/phrase itself without absorbing unrelated neighboring proper nouns (e.g., if term is "Great Fire" in "The Great Fire of London.", return "大火", NOT "伦敦大火"). HOWEVER, when the selected word is used figuratively or inside an idiom (e.g., "cobwebs" in "blow away the cobwebs"), context_meaning MUST express its figurative meaning in this sentence (e.g., "昏沉倦意" / "滞重感", NOT literal "蜘蛛网"), and you MUST mark the figurative/idiom branch — NEVER the literal branch — with （当前语境）.${
+        : ` HARD RULES (override the template if it conflicts): (1) Never use grammar jargon in any field (e.g. 冠词, 人称变位, 时态, 虚拟式, 分词, 词性, article, conjugation, subjunctive, part of speech). (2) If you output branches, the branch marked （当前语境） MUST match how the word is actually used in the given sentence AND match context_meaning; if unsure, leave core_framework and branches empty. (3) IDIOM & FIGURATIVE PRIORITY vs TERM BOUNDARY: Translate ONLY the selected term/phrase itself without absorbing unrelated neighboring proper nouns (e.g., if term is "Great Fire" in "The Great Fire of London.", return "大火", NOT "伦敦大火"). HOWEVER, when the selected word is used figuratively or inside an idiom (e.g., "cobwebs" in "blow away the cobwebs"), context_meaning MUST express its figurative meaning in this sentence (e.g., "昏沉倦意" / "滞重感", NOT literal "蜘蛛网"), and you MUST mark the figurative/idiom branch — NEVER the literal branch — with （当前语境）. (4) BRANDS & APPS: If the term is a brand, company, app, or platform (e.g. OpenAI, Anthropic, Twitter, Revolut, Google), context_meaning MUST explicitly write out the brand name itself (e.g. "OpenAI", "推特", "Revolut 金融应用", "Anthropic AI公司") — NEVER replace it with only a generic category like "人工智能公司".${
             isBeginnerTrack
               ? ` (4) The target language is Spanish/Italian (beginner track): return BOTH "en_bridge" (ultra-simple natural English <=120 chars, including subject/object for verbs & enclitics like hablan -> "they speak", dármelo -> "give it to me", dimmelo -> "tell me it", plus "[≠ false_friend]" when applicable) AND "context_meaning" (concise ${uiLangName} fallback, 2-8 Han chars if Chinese, also keeping "[≠ false_friend]" when applicable). Leave core_framework, branches and extra_note empty.`
               : ""
@@ -324,6 +326,10 @@ export async function POST(req: NextRequest) {
             model: effectiveModel,
             temperature: 0.2,
             max_tokens: 260,
+            ...(process.env.AI_THINKING_DISABLED !== "false" &&
+            (/deepseek/i.test(effectiveModel) || /deepseek/i.test(effectiveBaseUrl))
+              ? { thinking: { type: "disabled" } }
+              : {}),
             ...(effectiveBaseUrl.includes("generativelanguage.googleapis.com") &&
             /gemini-2\.5|gemini-3/i.test(effectiveModel)
               ? { reasoning_effort: "none" }

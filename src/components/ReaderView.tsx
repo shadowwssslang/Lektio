@@ -3193,19 +3193,15 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     [lessonVocabList]
   );
 
-  // 200-RLU sliding window density hint (soft guidance only, never locks any article)
+  // Full-lesson unknown-word rate (unseen + learning; stable when looking up words)
   const rluStats = useMemo(() => {
-    const centerIdx =
-      mode === "page"
-        ? (pages[pageIdx]?.[0]?.index ?? 0)
-        : activeSentenceIdx;
     return computeRluWindowStats(
       sentences,
-      centerIdx,
+      0,
       vocabMap,
       Boolean(lesson.audio_url)
     );
-  }, [mode, pages, pageIdx, activeSentenceIdx, sentences, vocabMap, lesson.audio_url]);
+  }, [sentences, vocabMap, lesson.audio_url]);
 
   const pageWidthClass =
     appearance.pageWidth === "standard"
@@ -3291,8 +3287,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             <span
               title={
                 isZhUI
-                  ? `当前 200-RLU 窗口每 100 词约 ${rluStats.per100} 个生词（仅供参考，永不锁定文章）`
-                  : `~${rluStats.per100} unknown / 100 RLU in 200-RLU window (soft hint only)`
+                  ? `本课全部生词率 ${rluStats.per100.toFixed(1)}%（未遇 + 学习中，共 ${rluStats.unknownTokens}/${rluStats.windowSize} 词；仅标为已知或忽略后变化）`
+                  : `Lesson unknown rate ${rluStats.per100.toFixed(1)}% (${rluStats.unknownTokens}/${rluStats.windowSize} unseen + learning)`
               }
               className={`hidden sm:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11px] font-medium tabular-nums border transition ${
                 rluStats.zone === "fluent"
@@ -3312,7 +3308,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 }`}
               />
               <span>
-                {rluStats.per100.toFixed(1)} · {isZhUI ? rluStats.labelZh : rluStats.labelEn}
+                {rluStats.per100.toFixed(1)}% · {isZhUI ? rluStats.labelZh : rluStats.labelEn}
               </span>
             </span>
           )}
