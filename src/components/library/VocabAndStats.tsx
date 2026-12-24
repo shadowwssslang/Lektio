@@ -1779,18 +1779,18 @@ export function StatsView({
                     })()}
                   </div>
                 ) : (
-                  <div className="h-44 flex items-end gap-1.5 sm:gap-2 pt-3">
-                    {recentMonths.map((m) => {
-                      const val = metricMeta.get(m);
-                      const pct = Math.max(4, Math.round((val / maxChartVal) * 100));
-                      const isActive = hoveredMonth?.period === m.period;
-                      return (
-                        <div
-                          key={m.period}
-                          onMouseEnter={() => setHoveredPeriod(m.period)}
-                          className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end cursor-pointer"
-                        >
-                          <div className="w-full flex-1 flex items-end justify-center">
+                  <div className="w-full pt-3 overflow-hidden">
+                    <div className="h-40 w-full flex items-end gap-1 sm:gap-1.5">
+                      {recentMonths.map((m) => {
+                        const val = metricMeta.get(m);
+                        const pct = Math.max(4, Math.round((val / maxChartVal) * 100));
+                        const isActive = hoveredMonth?.period === m.period;
+                        return (
+                          <div
+                            key={m.period}
+                            onMouseEnter={() => setHoveredPeriod(m.period)}
+                            className="flex-1 min-w-0 h-full flex items-end justify-center cursor-pointer"
+                          >
                             <div
                               className="w-full max-w-[26px] rounded-t-md transition-all"
                               style={{
@@ -1800,16 +1800,36 @@ export function StatsView({
                               }}
                             />
                           </div>
-                          <span
-                            className={`text-[10px] truncate max-w-full tabular-nums ${
-                              isActive ? "text-slate-900 font-semibold" : "text-slate-400"
-                            }`}
+                        );
+                      })}
+                    </div>
+                    <div className="w-full flex items-center gap-1 sm:gap-1.5 pt-2">
+                      {recentMonths.map((m, idx) => {
+                        const isActive = hoveredMonth?.period === m.period;
+                        const total = recentMonths.length;
+                        const step = total > 14 ? 3 : total > 8 ? 2 : 1;
+                        const show = idx === 0 || idx === total - 1 || idx % step === 0;
+                        const shortLabel =
+                          total > 10 ? formatYM(m.period).slice(2).replace("-", "/") : formatYM(m.period);
+                        return (
+                          <div
+                            key={`lbl-${m.period}`}
+                            onMouseEnter={() => setHoveredPeriod(m.period)}
+                            className="flex-1 min-w-0 flex justify-center cursor-pointer"
                           >
-                            {formatYM(m.period)}
-                          </span>
-                        </div>
-                      );
-                    })}
+                            {show && (
+                              <span
+                                className={`text-[10px] whitespace-nowrap tabular-nums ${
+                                  isActive ? "text-slate-900 font-semibold" : "text-slate-400"
+                                }`}
+                              >
+                                {shortLabel}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
