@@ -11,7 +11,7 @@ import {
 } from "@/lib/dailyStats";
 import type { UILocale } from "@/lib/types";
 
-export type TrendMetricId = "reading" | "listening" | "lingqs" | "known" | "coins";
+export type TrendMetricId = "study" | "reading" | "listening" | "lingqs" | "known" | "coins";
 
 const PINNED_METRIC_KEY = "lektio_pinned_stats_metric_v1";
 
@@ -498,9 +498,20 @@ interface MetricMethodCopy {
   bottomLine: string;
 }
 
-function getMetricMethodCopy(metric: TrendMetricId, isZh: boolean): MetricMethodCopy {
+function getMetricMethodCopy(
+  metric: TrendMetricId,
+  isZh: boolean,
+  effectiveWpm: number
+): MetricMethodCopy {
   if (!isZh) {
     const map: Record<TrendMetricId, MetricMethodCopy> = {
+      study: {
+        title: "Study Time",
+        what: "Total estimated study time combining reading time (converted from words read) and listening time.",
+        why: "Shows your true daily time investment regardless of whether you read more or listen more.",
+        how: `Calculated as Reading Words ÷ ${effectiveWpm} WPM + Listening Minutes (in hours).`,
+        bottomLine: "Track total time in the language — steady daily minutes compound into fluency.",
+      },
       known: {
         title: "Known Words",
         what: "Every single word you understand while reading — marked Known (✓) or auto-graduated blue words (phrases excluded).",
@@ -541,6 +552,13 @@ function getMetricMethodCopy(metric: TrendMetricId, isZh: boolean): MetricMethod
   }
 
   const mapZh: Record<TrendMetricId, MetricMethodCopy> = {
+    study: {
+      title: "学习时长（Study Time）",
+      what: "综合投入时长，由阅读折算时长与听力时长相加得到，完整覆盖历史与本站每日记录。",
+      why: "无论当天偏精读还是偏泛听，都能用「小时」直观看到真实语言沉浸总量。",
+      how: `按「阅读字数 ÷ ${effectiveWpm} WPM + 听力分钟数」换算为小时（h）。`,
+      bottomLine: "语言习得首先是有效时长积累，每天稳住沉浸时间比单次冲刺更关键。",
+    },
     known: {
       title: "已知词（Known Words）",
       what: "精读中已掌握的独立单词总数，含手动标熟（✓）和翻页自动毕业的蓝词（短语单独统计）。",
@@ -587,6 +605,7 @@ export function LearningTrendCharts({
   uiLocale,
   initialMetric,
   refreshKey = 0,
+  wpm,
 }: {
   userId: string;
   langCode: string;
@@ -594,8 +613,10 @@ export function LearningTrendCharts({
   uiLocale?: UILocale;
   initialMetric?: TrendMetricId;
   refreshKey?: number;
+  wpm?: number;
 }) {
   const isZh = !uiLocale || uiLocale.startsWith("zh");
+  const effectiveWpm = wpm && wpm > 0 ? wpm : 72;
   const [pinnedMetric, setPinnedMetric] = useState<TrendMetricId | null>(() => {
     if (typeof window === "undefined") return null;
     const saved = window.localStorage.getItem(PINNED_METRIC_KEY) as TrendMetricId | null;
@@ -664,16 +685,26 @@ export function LearningTrendCharts({
       dateKeys = buildDateKeysForRange(timeRange, Object.keys(rows));
     }
 
-    const field: keyof DailyStatRow =
-      metric === "reading"
-        ? "words_read"
-        : metric === "listening"
-          ? "listen_minutes"
-          : metric === "lingqs"
-            ? "lingqs_created"
-            : metric === "known"
-              ? "lexemes_graduated"
-              : "coins_earned";
+    const getDayVal = (k: string): number => {
+      const r = rows[k];
+      if (!r) return 0;
+      if (metric === "study") {
+        const readMin = (Number(r.words_read) || 0) / effectiveWpm;
+        const listenMin = Number(r.listen_minutes) || 0;
+        return Math.max(0, Math.round(((readMin + listenMin) / 60) * 100) / 100);
+      }
+      const field: keyof DailyStatRow =
+        metric === "reading"
+          ? "words_read"
+          : metric === "listening"
+            ? "listen_minutes"
+            : metric === "lingqs"
+              ? "lingqs_created"
+              : metric === "known"
+                ? "lexemes_graduated"
+                : "coins_earned";
+      return Math.max(0, Number(r[field]) || 0);
+    };
 
     const mode: "daily" | "weekly" | "monthly" = isCustomRange
       ? dateKeys.length > 120
@@ -691,20 +722,19 @@ export function LearningTrendCharts({
     if (mode === "monthly") {
       for (const k of dateKeys) {
         const ym = k.slice(0, 7);
-        const val = Math.max(0, Number(rows[k]?.[field]) || 0);
-        bucketMap.set(ym, (bucketMap.get(ym) ?? 0) + val);
+        bucketMap.set(ym, (bucketMap.get(ym) ?? 0) + getDayVal(k));
       }
     } else if (mode === "weekly") {
       for (let i = 0; i < dateKeys.length; i += 7) {
         const slice = dateKeys.slice(i, i + 7);
         const label = slice[0];
         let sum = 0;
-        for (const k of slice) sum += Math.max(0, Number(rows[k]?.[field]) || 0);
+        for (const k of slice) sum += getDayVal(k);
         bucketMap.set(label, Math.round(sum * 10) / 10);
       }
     } else {
       for (const k of dateKeys) {
-        bucketMap.set(k, Math.max(0, Number(rows[k]?.[field]) || 0));
+        bucketMap.set(k, Math.round(getDayVal(k) * 10) / 10);
       }
     }
 
@@ -725,7 +755,7 @@ export function LearningTrendCharts({
       total: running,
       bucketMode: mode,
     };
-  }, [rows, metric, timeRange, isCustomRange, customStart, customEnd]);
+  }, [rows, metric, timeRange, isCustomRange, customStart, customEnd, effectiveWpm]);
 
   function handleBarSelect(idx: number) {
     const k = keys[idx];
@@ -769,6 +799,7 @@ export function LearningTrendCharts({
 
   const hasData = periodValues.some((v) => v > 0);
   const metricOptions: { id: TrendMetricId; label: string; unit: string }[] = [
+    { id: "study", label: isZh ? "学习时长" : "Study Time", unit: isZh ? "小时" : "h" },
     { id: "known", label: isZh ? "新增已知词" : "Known Words", unit: isZh ? "词" : "words" },
     { id: "reading", label: isZh ? "阅读字数" : "Words of Reading", unit: isZh ? "词" : "words" },
     { id: "listening", label: isZh ? "听力时长" : "Listening Time", unit: isZh ? "分钟" : "min" },
@@ -786,7 +817,7 @@ export function LearningTrendCharts({
   ];
   const currentMeta = metricOptions.find((m) => m.id === metric) ?? metricOptions[0];
   const rangeLabel = rangeOptions.find((r) => r.id === timeRange)?.label ?? t.trendRange7;
-  const methodCopy = getMetricMethodCopy(metric, isZh);
+  const methodCopy = getMetricMethodCopy(metric, isZh, effectiveWpm);
 
   const periodLegend =
     bucketMode === "monthly"
@@ -1024,6 +1055,16 @@ export function LearningTrendCharts({
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums text-slate-700">
+              <span>
+                {isZh ? "学习 " : "Study "}
+                <strong className="text-slate-900">
+                  {Math.round(
+                    (activeDayRow?.words_read ?? 0) / effectiveWpm +
+                      (activeDayRow?.listen_minutes ?? 0)
+                  )}
+                </strong>
+                {isZh ? " 分" : "m"}
+              </span>
               <span>
                 {isZh ? "阅读 " : "Read "}
                 <strong className="text-slate-900">
