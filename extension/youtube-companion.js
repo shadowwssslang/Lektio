@@ -753,6 +753,18 @@
         if (!tok) continue;
         if (item.isWord) {
           targetEl.appendChild(renderWordSpan(tok, normalizeWord(tok), getWordStatus(tok)));
+        } else if (/\d/.test(tok)) {
+          const pieces = tok.split(/(\d+(?:[.,:/-]\d+)*(?:st|nd|rd|th)?)/gi).filter(Boolean);
+          for (const piece of pieces) {
+            if (/^\d+(?:[.,:/-]\d+)*(?:st|nd|rd|th)?$/i.test(piece)) {
+              const numSpan = document.createElement("span");
+              numSpan.className = "lektio-num";
+              numSpan.textContent = piece;
+              targetEl.appendChild(numSpan);
+            } else {
+              targetEl.appendChild(document.createTextNode(piece));
+            }
+          }
         } else {
           targetEl.appendChild(document.createTextNode(tok));
         }
@@ -966,8 +978,57 @@
       .trim();
   }
 
+  function isSentenceSelection(text, isPhrase) {
+    if (!isPhrase) return false;
+    const s = String(text || "").trim();
+    if (!s) return false;
+    const words = s.split(/\s+/).filter(Boolean);
+    return words.length >= 5 || /[.!?。！？;；]/.test(s) || s.length >= 34;
+  }
+
+  async function fetchSentenceTranslation(text, forceRefresh = false) {
+    const clean = String(text || "").trim();
+    if (!clean) return "";
+    const cacheKey = `${currentLang}::${translateLang}::${clean}`;
+    if (!forceRefresh && translationCache.has(cacheKey)) {
+      return translationCache.get(cacheKey);
+    }
+    const cfg = await getCachedConfig();
+    if (!forceRefresh) {
+      const fastTr = await new Promise((resolve) => {
+        if (!chrome?.runtime?.sendMessage) return resolve("");
+        chrome.runtime.sendMessage(
+          { type: "LEKTIO_FAST_DICT", term: clean, sourceLang: currentLang, uiLocale: translateLang || cfg.translateLang },
+          (resp) => resolve(!chrome.runtime.lastError && resp?.ok && resp.meaning ? String(resp.meaning).trim() : "")
+        );
+      });
+      if (fastTr) {
+        translationCache.set(cacheKey, fastTr);
+        return fastTr;
+      }
+    }
+    const data = await new Promise((resolve, reject) => {
+      if (!chrome?.runtime?.sendMessage) return reject(new Error("runtime unavailable"));
+      chrome.runtime.sendMessage(
+        {
+          type: "LEKTIO_API_POST",
+          url: `${cfg.serverUrl}/api/translate`,
+          body: { sentence: clean, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang },
+        },
+        (resp) => {
+          if (chrome.runtime.lastError || !resp?.ok) return reject(new Error("translate failed"));
+          resolve(resp.data);
+        }
+      );
+    });
+    const tr = String(data?.translation || "").trim();
+    if (tr) translationCache.set(cacheKey, tr);
+    return tr;
+  }
+
   function showLookupPopup(term, sentence, anchorRect, isPhrase = false, activeEls = null) {
     term = stripEdgePunct(term) || String(term || "").trim();
+    const sentenceMode = isSentenceSelection(term, isPhrase);
     closePopup();
     popupOpenedAt = Date.now();
     if (activeEls && activeEls.length > 0) {
@@ -1023,8 +1084,8 @@
     termLine.append(termEl, phonEl);
 
     const meaningEl = document.createElement("div");
-    meaningEl.className = "lektio-pop-meaning";
-    meaningEl.textContent = "查询中...";
+    meaningEl.className = sentenceMode ? "lektio-pop-meaning is-sentence" : "lektio-pop-meaning";
+    meaningEl.textContent = sentenceMode ? "翻译中..." : "查询中...";
     mainCol.append(termLine, meaningEl);
 
     const detailsBox = document.createElement("div");
@@ -1080,13 +1141,15 @@
         });
       }
     };
-    expandBtn.onclick = toggleDetails;
-    mainCol.onclick = toggleDetails;
+    if (!sentenceMode) {
+      expandBtn.onclick = toggleDetails;
+      mainCol.onclick = toggleDetails;
+    }
 
     const refreshBtn = document.createElement("button");
     refreshBtn.className = "lektio-pop-icon-btn";
     refreshBtn.type = "button";
-    refreshBtn.title = "跳过缓存重新查词";
+    refreshBtn.title = sentenceMode ? "重新翻译选中句子" : "跳过缓存重新查词";
     refreshBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.75v2.75h-2.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     let refreshingLookup = false;
     refreshBtn.onclick = (e) => {
@@ -1095,6 +1158,26 @@
       refreshingLookup = true;
       refreshBtn.disabled = true;
       refreshBtn.style.opacity = "0.45";
+      if (sentenceMode) {
+        meaningEl.textContent = "重新翻译中...";
+        fetchSentenceTranslation(term, true)
+          .then((tr) => {
+            if (!meaningEl.isConnected) return;
+            meaningEl.textContent = tr || "暂未获取到翻译";
+          })
+          .catch(() => {
+            if (!meaningEl.isConnected) return;
+            meaningEl.textContent = "翻译失败，请重试";
+          })
+          .finally(() => {
+            refreshingLookup = false;
+            if (refreshBtn.isConnected) {
+              refreshBtn.disabled = false;
+              refreshBtn.style.opacity = "";
+            }
+          });
+        return;
+      }
       hasAiDetails = false;
       meaningEl.textContent = "重新查询中...";
       if (detailsBox.classList.contains("is-open")) {
@@ -1134,7 +1217,11 @@
     closeBtn.textContent = "×";
     closeBtn.onclick = closePopup;
 
-    row1.append(spkBtn, mainCol, refreshBtn, expandBtn, closeBtn);
+    if (sentenceMode) {
+      row1.append(spkBtn, mainCol, refreshBtn, closeBtn);
+    } else {
+      row1.append(spkBtn, mainCol, refreshBtn, expandBtn, closeBtn);
+    }
     popup.append(row1, detailsBox);
 
     // Row 2: Exact Lektio 1 / 2 / 3 / 4 / K / 无视 Familiarity Strip
@@ -1247,6 +1334,22 @@
         }
       });
     };
+
+    if (sentenceMode) {
+      meaningEl.textContent = "翻译中...";
+      fetchSentenceTranslation(term, false)
+        .then((tr) => {
+          initialLookupDone = true;
+          if (!meaningEl.isConnected) return;
+          meaningEl.textContent = tr || "暂未获取到翻译";
+        })
+        .catch(() => {
+          initialLookupDone = true;
+          if (!meaningEl.isConnected) return;
+          meaningEl.textContent = "翻译失败，请重试";
+        });
+      return;
+    }
 
     const cacheKey = wordCacheKey(term);
     if (lookupCache.has(cacheKey) && !isStaleNoiseLookup(lookupCache.get(cacheKey))) {
@@ -1621,11 +1724,11 @@
         const rawText = sel.toString().trim();
         if (!rawText) return;
 
-        // Auto-expand partial drag selections (e.g. "ore stor") to full enclosing .lektio-word spans ("more story")
+        // Auto-expand partial drag selections (e.g. "ore stor") to full enclosing .lektio-word / .lektio-num spans
         const range = sel.getRangeAt(0).cloneRange();
         const wordSpanFor = (node) => {
           const el = node && node.nodeType === 1 ? node : node?.parentElement;
-          return el && typeof el.closest === "function" ? el.closest(".lektio-word") : null;
+          return el && typeof el.closest === "function" ? el.closest(".lektio-word, .lektio-num") : null;
         };
         const startWord = wordSpanFor(range.startContainer);
         const endWord = wordSpanFor(range.endContainer);
@@ -1638,7 +1741,7 @@
         const phrase = stripEdgePunct(range.toString());
         if (phrase && phrase.includes(" ")) {
           const phraseRect = range.getBoundingClientRect();
-          const matchedWords = Array.from(box.querySelectorAll(".lektio-word")).filter((el) => {
+          const matchedWords = Array.from(box.querySelectorAll(".lektio-word, .lektio-num")).filter((el) => {
             try {
               return range.intersectsNode(el);
             } catch {
