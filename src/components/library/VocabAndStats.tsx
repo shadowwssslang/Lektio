@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { LearningTrendCharts, type TrendMetricId } from "@/components/library/LearningTrendCharts";
+import { QuickKnownModal } from "@/components/library/QuickKnownModal";
 import { SrsReviewModal } from "@/components/review/SrsReviewModal";
 import {
   getLingqHistoryArchive,
@@ -148,6 +149,7 @@ export function VocabListView({
   const [statusFilter, setStatusFilter] = useState<number[]>([1, 2, 3, 4, 5]);
   const [selectedTerms, setSelectedTerms] = useState<Set<string>>(new Set());
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [quickKnownOpen, setQuickKnownOpen] = useState(false);
   const [reviewSessionDeck, setReviewSessionDeck] = useState<VocabItem[]>([]);
   const [reviewSessionId, setReviewSessionId] = useState(0);
   const [v2BatchState, setV2BatchState] = useState<{
@@ -592,6 +594,16 @@ export function VocabListView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {userId && activeLang.code.toLowerCase().startsWith("en") && (
+            <button
+              type="button"
+              onClick={() => setQuickKnownOpen(true)}
+              className="h-9 px-3.5 rounded-xl bg-stone-950 hover:bg-stone-800 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              {useZhLabels ? "快速标熟 (K)" : "Quick Mark Known"}
+            </button>
+          )}
           {userId && (
             <>
               <input
@@ -1180,6 +1192,18 @@ export function VocabListView({
         onRate={onUpdateStatus}
         onClose={() => setReviewOpen(false)}
       />
+
+      {userId && activeLang.code.toLowerCase().startsWith("en") && (
+        <QuickKnownModal
+          open={quickKnownOpen}
+          onClose={() => setQuickKnownOpen(false)}
+          userId={userId}
+          activeLang={activeLang}
+          vocabList={vocabList}
+          uiLocale={uiLocale}
+          onCompleted={onVocabImported}
+        />
+      )}
     </section>
   );
 }
