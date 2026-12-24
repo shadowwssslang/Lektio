@@ -87,8 +87,10 @@ export default function AuthView({
 
     setLoading(true);
     try {
-      // 4-state whitelist check before sign-in / sign-up (zero emails sent)
-      if (!isDemo) {
+      // 4-state whitelist check before sign-in / sign-up (zero emails sent).
+      // When signing up with an invite code, skip the waitlist check — the invite code itself grants access.
+      const hasInviteCode = mode === "signup" && Boolean(inviteCode.trim());
+      if (!isDemo && !hasInviteCode) {
         const statusRes = await fetch("/api/access-requests/status", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
