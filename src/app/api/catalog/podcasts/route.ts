@@ -40,10 +40,12 @@ const PODCASTS_BY_LANG: Record<string, PodcastSourceDef[]> = {
     { url: "https://feeds.feedburner.com/TEDTalks_audio", showName: "TED Talks Daily", level: "Intermediate 2", shortLevel: "Int 2" },
   ],
   es: [
+    { url: "https://anchor.fm/s/51d84fcc/podcast/rss", showName: "Chill Spanish Listening Practice", level: "Beginner 1", shortLevel: "Beg 1" },
     { url: "https://feeds.acast.com/public/shows/985e7c00-8945-4e0d-a4da-b93049180ce1", showName: "Coffee Break Spanish", level: "Beginner 1", shortLevel: "Beg 1" },
     { url: "https://www.spreaker.com/show/4703290/episodes/feed", showName: "Spanish for Beginners with Marco", level: "Beginner 1", shortLevel: "Beg 1" },
     { url: "https://feeds.acast.com/public/shows/e4e5cb15-8dff-4f49-83e2-60d3e3e7d90b", showName: "Learn Spanish Daily", level: "Beginner 2", shortLevel: "Beg 2" },
     { url: "https://www.spanishpod101.com/wp-feed-audio-video.php", showName: "SpanishPod101", level: "Beginner 2", shortLevel: "Beg 2" },
+    { url: "https://1001reasonstolearnspanish.com/feed/podcast/", showName: "Español con Juan", level: "Intermediate 1", shortLevel: "Int 1" },
     { url: "https://feeds.fireside.fm/easyspanish/rss", showName: "Easy Spanish", level: "Intermediate 1", shortLevel: "Int 1" },
     { url: "https://feeds.npr.org/510315/podcast.xml", showName: "Radio Ambulante", level: "Intermediate 2", shortLevel: "Int 2" },
   ],

@@ -33,6 +33,7 @@ import {
 import { LiveFeedsShelf } from "@/components/library/LiveFeedsShelf";
 import {
   DEFAULT_SHELF_ORDER,
+  ICEBREAKER_SHELF_ORDER,
   PinShelfWrapper,
   ShelfId,
 } from "@/components/library/PinShelfWrapper";
@@ -138,6 +139,8 @@ export default function LibraryView({
   const [difficultyZone, setDifficultyZone] = useState<DifficultyZoneId>("sweet");
   const [customRange, setCustomRange] = useState<{ min: number; max: number }>({ min: 5, max: 8 });
   const [levelRange, setLevelRange] = useState<LevelRange>([0, 5]);
+  const [hasCustomLevelRange, setHasCustomLevelRange] = useState(false);
+  const [icebreakerDismissed, setIcebreakerDismissed] = useState(false);
   const [fsrsCards, setFsrsCards] = useState<Record<string, FsrsCard>>({});
   const [outputPocket, setOutputPocket] = useState<OutputPocketItem[]>([]);
   const [todayProgress, setTodayProgress] = useState<TodayProgressRecord | null>(null);
@@ -147,6 +150,7 @@ export default function LibraryView({
   const [importLangToast, setImportLangToast] = useState<string | null>(null);
 
   const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
+  const icebreakerDismissKey = `lektio_icebreaker_off_${profile.id}_${profile.active_target_lang}`;
   const pinStorageKey = `lektio_pinned_shelves_${profile.id}_${profile.active_target_lang}`;
   const dismissedContinueStorageKey = `lektio_dismissed_continue_v1_${profile.id}_${profile.active_target_lang}`;
   const [pinnedShelves, setPinnedShelves] = useState<ShelfId[]>([]);
@@ -244,14 +248,14 @@ export default function LibraryView({
     savePinnedShelves(next);
   }
 
-  const orderedShelfIds = useMemo(() => {
-    const rest = DEFAULT_SHELF_ORDER.filter((id) => !pinnedShelves.includes(id));
-    return [...pinnedShelves, ...rest];
-  }, [pinnedShelves]);
-
-  // Restore saved levelRange & difficultyZone per (user, target language)
+  // Restore saved levelRange, difficultyZone & icebreaker override per (user, target language)
   useEffect(() => {
     if (typeof window === "undefined") return;
+    try {
+      setIcebreakerDismissed(window.localStorage.getItem(icebreakerDismissKey) === "1");
+    } catch {
+      setIcebreakerDismissed(false);
+    }
     try {
       const raw = window.localStorage.getItem(filterStorageKey);
       if (raw) {
@@ -267,18 +271,22 @@ export default function LibraryView({
           typeof parsed.levelRange[1] === "number"
         ) {
           setLevelRange(parsed.levelRange);
+          setHasCustomLevelRange(true);
         } else {
+          setHasCustomLevelRange(false);
           setLevelRange([0, 5]);
         }
         if (parsed.difficultyZone) setDifficultyZone(parsed.difficultyZone);
         if (parsed.customRange) setCustomRange(parsed.customRange);
       } else {
+        setHasCustomLevelRange(false);
         setLevelRange([0, 5]);
       }
     } catch {
+      setHasCustomLevelRange(false);
       setLevelRange([0, 5]);
     }
-  }, [filterStorageKey]);
+  }, [filterStorageKey, icebreakerDismissKey]);
 
   // Load Step 2 local-first FSRS-6 cards, Output Pocket, and Today 1+2 progress
   useEffect(() => {
@@ -306,7 +314,10 @@ export default function LibraryView({
     const nextLevel = next.levelRange ?? levelRange;
     const nextZone = next.difficultyZone ?? difficultyZone;
     const nextCustom = next.customRange ?? customRange;
-    if (next.levelRange) setLevelRange(nextLevel);
+    if (next.levelRange) {
+      setHasCustomLevelRange(true);
+      setLevelRange(nextLevel);
+    }
     if (next.difficultyZone) setDifficultyZone(nextZone);
     if (next.customRange) setCustomRange(nextCustom);
     if (typeof window !== "undefined") {
@@ -546,6 +557,52 @@ export default function LibraryView({
   const knownCount = vocabList.filter(isCountedKnownWord).length;
   const learningCount = vocabList.filter((v) => v.status >= 1 && v.status <= 4).length;
   const weightScore = useMemo(() => computeVocabWeightScore(vocabList), [vocabList]);
+
+  // 0 -> Beg 1 Icebreaker Mode: auto-activates per language when known words < 500
+  const ICEBREAKER_KNOWN_THRESHOLD = 500;
+  const isEligibleIcebreaker = !loading && knownCount < ICEBREAKER_KNOWN_THRESHOLD;
+  const isIcebreakerActive = isEligibleIcebreaker && !icebreakerDismissed;
+
+  useEffect(() => {
+    if (loading || hasCustomLevelRange) return;
+    setLevelRange(isIcebreakerActive ? [0, 1] : [0, 5]);
+  }, [loading, hasCustomLevelRange, isIcebreakerActive]);
+
+  const orderedShelfIds = useMemo(() => {
+    const baseOrder = isIcebreakerActive ? ICEBREAKER_SHELF_ORDER : DEFAULT_SHELF_ORDER;
+    const rest = baseOrder.filter((id) => !pinnedShelves.includes(id));
+    return [...pinnedShelves, ...rest];
+  }, [pinnedShelves, isIcebreakerActive]);
+
+  function toggleIcebreakerMode(dismiss: boolean) {
+    setIcebreakerDismissed(dismiss);
+    if (typeof window !== "undefined") {
+      try {
+        if (dismiss) window.localStorage.setItem(icebreakerDismissKey, "1");
+        else window.localStorage.removeItem(icebreakerDismissKey);
+      } catch {
+        // ignore
+      }
+    }
+    if (dismiss) {
+      if (!hasCustomLevelRange) setLevelRange([0, 5]);
+    } else {
+      setHasCustomLevelRange(false);
+      setLevelRange([0, 1]);
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem(filterStorageKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            delete parsed.levelRange;
+            window.localStorage.setItem(filterStorageKey, JSON.stringify(parsed));
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
 
   const {
     locale: effectiveUiLocale,
@@ -1411,6 +1468,52 @@ export default function LibraryView({
                     ))}
                   </div>
                 </section>
+              )}
+
+              {/* 0 -> Beg 1 Icebreaker Mode strip for languages with < 500 known words */}
+              {sourceChip === "all" && isEligibleIcebreaker && (
+                isIcebreakerActive ? (
+                  <div className={`rounded-2xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${theme.card}`}>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${theme.accentPill}`}>
+                          {isZh ? "0 → Beg 1 破冰模式" : "0 → Beg 1 Icebreaker"}
+                        </span>
+                        <span className={`text-xs font-semibold ${theme.headingText}`}>
+                          {activeLang.flag} {isZh ? `已知 ${knownCount} / ${ICEBREAKER_KNOWN_THRESHOLD} 词` : `${knownCount} / ${ICEBREAKER_KNOWN_THRESHOLD} known words`}
+                        </span>
+                        <div className={`w-24 h-1.5 rounded-full overflow-hidden ${theme.barTrack}`}>
+                          <div
+                            className={`h-full rounded-full transition-all ${theme.barFill}`}
+                            style={{ width: `${Math.min(100, Math.round((knownCount / ICEBREAKER_KNOWN_THRESHOLD) * 100))}%` }}
+                          />
+                        </div>
+                      </div>
+                      <p className={`text-xs ${theme.mutedText} leading-relaxed`}>
+                        {isZh
+                          ? "已为你优先置顶「声音↔画面」可理解视频、高频迷你故事与慢速入门播客，并自动筛至 Beg 1–2，减少纯长文劝退。"
+                          : "Prioritizing visual comprehensible-input videos, mini stories & slow beginner podcasts (filtered to Beg 1–2)."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleIcebreakerMode(true)}
+                      className={`shrink-0 h-8 px-3 rounded-xl text-xs font-semibold transition cursor-pointer ${theme.secondaryBtn}`}
+                    >
+                      {isZh ? "切回完整书架" : "Show full library"}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex justify-end -mb-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleIcebreakerMode(false)}
+                      className={`h-7 px-3 rounded-full text-[11px] font-semibold transition cursor-pointer ${theme.accentPill}`}
+                    >
+                      {isZh ? `回到 0 → Beg 1 破冰模式（${knownCount}/500 词）` : `Back to Icebreaker mode (${knownCount}/500)`}
+                    </button>
+                  </div>
+                )
               )}
 
               {/* Default Home: Hero + core non-overlapping shelves including For You */}
