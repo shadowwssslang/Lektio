@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestAuthContext, rateLimit } from "@/lib/supabase/server";
+import { normalizeTerm } from "@/lib/tokenizer";
 
 interface IncomingVocabSyncItem {
   language_code: string;
@@ -12,13 +13,6 @@ interface IncomingVocabSyncItem {
 }
 
 const VALID_STATUSES = new Set([-1, 0, 1, 2, 3, 4, 5]);
-
-function normalizeTerm(w: string): string {
-  return String(w || "")
-    .toLowerCase()
-    .replace(/^['’\-]+|['’\-]+$/g, "")
-    .trim();
-}
 
 function computeNextReviewAt(status: number): string | null {
   if (status < 1 || status > 4) return null;

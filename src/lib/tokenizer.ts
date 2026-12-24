@@ -12,10 +12,14 @@ export interface SentenceBlock {
   tokens: WordToken[];
 }
 
+const APOSTROPHE_VARIANTS_RE = /[\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07]/g;
+const INTRA_WORD_APOSTROPHE_RE = /(?<=\p{L})[\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07](?=\p{L})/gu;
+
 export function normalizeTerm(raw: string): string {
   return raw
     .trim()
     .toLowerCase()
+    .replace(APOSTROPHE_VARIANTS_RE, "'")
     .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, "");
 }
 
@@ -51,7 +55,7 @@ export function isNumericOnlyTerm(normalized: string): boolean {
  * English contractions (don't, it's, you're) are never touched.
  */
 const ELISION_PREFIX_RE =
-  /^((?:dell|all|nell|sull|dall|coll|pell|quelqu|jusqu|lorsqu|puisqu|presqu|aujourd|un|gl|qu|l|d|c|j|n|s|m|t)['’])(\p{L}+.*)$/iu;
+  /^((?:dell|all|nell|sull|dall|coll|pell|quelqu|jusqu|lorsqu|puisqu|presqu|aujourd|un|gl|qu|l|d|c|j|n|s|m|t)['\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07])(\p{L}+.*)$/iu;
 
 export function splitElidedWordSegment(
   segment: string,
@@ -109,9 +113,13 @@ export function tokenizeText(text: string, bcp47: string): SentenceBlock[] {
   rawEntries.forEach(({ text: sentenceText, paragraphIndex }, sentenceIndex) => {
     const tokens: WordToken[] = [];
     if (wordSegmenter) {
-      for (const seg of wordSegmenter.segment(sentenceText)) {
+      // Normalize intra-word apostrophe variants (‘ ’ ʼ ′ ` ´ ＇) to ASCII ' before Intl.Segmenter
+      // so contractions like don‘t stay a single token (1:1 UTF-16 length preserves original display slice).
+      const segInput = sentenceText.replace(INTRA_WORD_APOSTROPHE_RE, "'");
+      for (const seg of wordSegmenter.segment(segInput)) {
+        const rawSeg = sentenceText.slice(seg.index, seg.index + seg.segment.length);
         if (seg.isWordLike) {
-          for (const piece of splitElidedWordSegment(seg.segment, bcp47)) {
+          for (const piece of splitElidedWordSegment(rawSeg, bcp47)) {
             const normalized = piece.isElisionPrefix ? "" : normalizeTerm(piece.text);
             tokens.push({
               text: piece.text,
@@ -126,7 +134,7 @@ export function tokenizeText(text: string, bcp47: string): SentenceBlock[] {
           }
         } else {
           tokens.push({
-            text: seg.segment,
+            text: rawSeg,
             normalized: "",
             isWordLike: false,
             sentenceIndex,

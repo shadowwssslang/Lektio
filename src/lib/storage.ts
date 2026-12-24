@@ -1255,7 +1255,7 @@ export async function bulkImportVocabItems(params: {
   for (const raw of params.entries) {
     const term = raw.term.trim();
     if (!term) continue;
-    const norm = raw.normalized_term || normalizeTerm(term);
+    const norm = normalizeTerm(raw.normalized_term || term);
     if (!norm) continue;
     const existing = dedup.get(norm);
     if (existing && existing.meaning && !raw.meaning) continue;
@@ -1462,7 +1462,7 @@ export async function upsertVocabItem(
   userId: string,
   item: Omit<VocabItem, "user_id" | "normalized_term"> & { normalized_term?: string }
 ): Promise<VocabItem> {
-  const normalized = item.normalized_term || normalizeTerm(item.term);
+  const normalized = normalizeTerm(item.normalized_term || item.term);
   const fullItem: VocabItem = {
     ...item,
     user_id: userId,
