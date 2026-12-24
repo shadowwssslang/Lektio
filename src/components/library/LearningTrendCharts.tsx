@@ -82,6 +82,8 @@ interface ChartCommonProps {
   unit: string;
   hoverIdx: number | null;
   onHover: (idx: number | null) => void;
+  onSelect?: (idx: number) => void;
+  clickableHint?: string;
 }
 
 function TrendAreaChart({
@@ -294,6 +296,8 @@ function TrendBarChart({
   unit,
   hoverIdx,
   onHover,
+  onSelect,
+  clickableHint,
 }: ChartCommonProps) {
   const n = values.length;
   const rawMax = Math.max(0, ...values);
@@ -310,6 +314,17 @@ function TrendBarChart({
     const vx = ((e.clientX - rect.left) / rect.width) * W;
     const idx = Math.floor((vx - PAD_LEFT) / slotW);
     onHover(Math.max(0, Math.min(n - 1, idx)));
+  }
+
+  function handleClick(e: React.MouseEvent<SVGSVGElement>) {
+    if (!onSelect || n === 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const vx = ((e.clientX - rect.left) / rect.width) * W;
+    const idx = Math.floor((vx - PAD_LEFT) / slotW);
+    if (idx >= 0 && idx < n) {
+      onSelect(idx);
+    }
   }
 
   const hoveredVal = hoverIdx !== null && hoverIdx >= 0 && hoverIdx < n ? values[hoverIdx] : null;
@@ -334,10 +349,15 @@ function TrendBarChart({
 
   return (
     <div className="rounded-xl border border-stone-200/70 bg-stone-50/40 px-3 pt-3 pb-2">
-      <div className="flex items-center justify-between px-1 pb-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
           <span className="w-2.5 h-2.5 rounded-[3px]" style={{ backgroundColor: color }} />
           {legendLabel}
+          {clickableHint && (
+            <span className="text-[10px] font-normal text-stone-400 ms-1">
+              · {clickableHint}
+            </span>
+          )}
         </span>
         <span className="text-[11px] font-semibold text-stone-400 tabular-nums">
           {keys.length > 0 ? `${keys[0]} → ${keys[keys.length - 1]}` : ""}
@@ -346,11 +366,12 @@ function TrendBarChart({
 
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full h-auto block select-none touch-pan-y"
+        className={`w-full h-auto block select-none touch-pan-y ${onSelect ? "cursor-pointer" : ""}`}
         role="img"
         aria-label={legendLabel}
         onPointerMove={handleMove}
         onPointerLeave={() => onHover(null)}
+        onClick={handleClick}
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -584,8 +605,15 @@ export function LearningTrendCharts({
     initialMetric || pinnedMetric || "known"
   );
   const [timeRange, setTimeRange] = useState<StatsTimeRange>("7d");
+  const [customStart, setCustomStart] = useState<string>("");
+  const [customEnd, setCustomEnd] = useState<string>("");
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [rows, setRows] = useState<Record<string, DailyStatRow>>({});
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  const isCustomRange = Boolean(
+    /^\d{4}-\d{2}-\d{2}$/.test(customStart) && /^\d{4}-\d{2}-\d{2}$/.test(customEnd)
+  );
 
   useEffect(() => {
     if (initialMetric) {
@@ -604,8 +632,38 @@ export function LearningTrendCharts({
     };
   }, [userId, langCode, refreshKey]);
 
+  const { earliestDate, latestDate } = useMemo(() => {
+    const valid = Object.keys(rows)
+      .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))
+      .sort();
+    const today = new Date().toISOString().slice(0, 10);
+    return {
+      earliestDate: valid[0] || today,
+      latestDate: valid[valid.length - 1] || today,
+    };
+  }, [rows]);
+
   const { keys, periodValues, cumulativeValues, total, bucketMode } = useMemo(() => {
-    const dateKeys = buildDateKeysForRange(timeRange, Object.keys(rows));
+    let dateKeys: string[];
+    if (isCustomRange) {
+      const a = customStart <= customEnd ? customStart : customEnd;
+      const b = customStart <= customEnd ? customEnd : customStart;
+      const [sy, sm, sd] = a.split("-").map(Number);
+      const [ey, em, ed] = b.split("-").map(Number);
+      const start = new Date(sy, (sm || 1) - 1, sd || 1);
+      const end = new Date(ey, (em || 1) - 1, ed || 1);
+      const out: string[] = [];
+      for (let d = new Date(start); d <= end && out.length < 1825; d.setDate(d.getDate() + 1)) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        out.push(`${y}-${m}-${day}`);
+      }
+      dateKeys = out.length > 0 ? out : [a];
+    } else {
+      dateKeys = buildDateKeysForRange(timeRange, Object.keys(rows));
+    }
+
     const field: keyof DailyStatRow =
       metric === "reading"
         ? "words_read"
@@ -617,8 +675,13 @@ export function LearningTrendCharts({
               ? "lexemes_graduated"
               : "coins_earned";
 
-    const mode: "daily" | "weekly" | "monthly" =
-      timeRange === "all" || timeRange === "180d" || dateKeys.length > 120
+    const mode: "daily" | "weekly" | "monthly" = isCustomRange
+      ? dateKeys.length > 120
+        ? "monthly"
+        : dateKeys.length > 45
+          ? "weekly"
+          : "daily"
+      : timeRange === "all" || timeRange === "180d" || dateKeys.length > 120
         ? "monthly"
         : timeRange === "90d"
           ? "weekly"
@@ -662,7 +725,47 @@ export function LearningTrendCharts({
       total: running,
       bucketMode: mode,
     };
-  }, [rows, metric, timeRange]);
+  }, [rows, metric, timeRange, isCustomRange, customStart, customEnd]);
+
+  function handleBarSelect(idx: number) {
+    const k = keys[idx];
+    if (!k) return;
+    setHoverIdx(null);
+    if (bucketMode === "monthly" && /^\d{4}-\d{2}$/.test(k)) {
+      const [y, m] = k.split("-").map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      setCustomStart(`${k}-01`);
+      setCustomEnd(`${k}-${String(lastDay).padStart(2, "0")}`);
+      setSelectedDay(null);
+      return;
+    }
+    if (bucketMode === "weekly" && /^\d{4}-\d{2}-\d{2}$/.test(k)) {
+      const [y, m, d] = k.split("-").map(Number);
+      const end = new Date(y, (m || 1) - 1, (d || 1) + 6);
+      const ey = end.getFullYear();
+      const em = String(end.getMonth() + 1).padStart(2, "0");
+      const ed = String(end.getDate()).padStart(2, "0");
+      setCustomStart(k);
+      setCustomEnd(`${ey}-${em}-${ed}`);
+      setSelectedDay(null);
+      return;
+    }
+    if (bucketMode === "daily" && /^\d{4}-\d{2}-\d{2}$/.test(k)) {
+      setSelectedDay((prev) => (prev === k ? null : k));
+    }
+  }
+
+  function resetCustomRange() {
+    setCustomStart("");
+    setCustomEnd("");
+    setSelectedDay(null);
+    setHoverIdx(null);
+  }
+
+  const activeDayKey =
+    selectedDay ||
+    (bucketMode === "daily" && hoverIdx !== null && keys[hoverIdx] ? keys[hoverIdx] : null);
+  const activeDayRow = activeDayKey ? rows[activeDayKey] : undefined;
 
   const hasData = periodValues.some((v) => v > 0);
   const metricOptions: { id: TrendMetricId; label: string; unit: string }[] = [
@@ -768,7 +871,7 @@ export function LearningTrendCharts({
         <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/65 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-semibold text-emerald-800/80 tracking-wide">
-              {rangeLabel} · {currentMeta.label}
+              {isCustomRange ? `${customStart} → ${customEnd}` : rangeLabel} · {currentMeta.label}
             </div>
             <div className="flex items-baseline gap-1.5 mt-0.5 leading-none">
               <span className="font-serif text-[26px] font-bold text-slate-900 tabular-nums">
@@ -787,10 +890,13 @@ export function LearningTrendCharts({
                 type="button"
                 onClick={() => {
                   setTimeRange(r.id);
+                  setCustomStart("");
+                  setCustomEnd("");
+                  setSelectedDay(null);
                   setHoverIdx(null);
                 }}
                 className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap ${
-                  timeRange === r.id
+                  !isCustomRange && timeRange === r.id
                     ? "bg-emerald-600 text-white shadow-2xs"
                     : "text-stone-500 hover:text-slate-900"
                 }`}
@@ -799,6 +905,62 @@ export function LearningTrendCharts({
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Custom Date Range & Drill-down Jump Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-stone-500">
+            <span className="font-medium text-slate-600">
+              {isZh ? "拉开看某天/某段：" : "Zoom to date:"}
+            </span>
+            <input
+              type="date"
+              value={customStart}
+              min={earliestDate}
+              max={latestDate}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCustomStart(v);
+                if (!customEnd) setCustomEnd(v);
+                setSelectedDay(null);
+                setHoverIdx(null);
+              }}
+              aria-label={isZh ? "开始日期" : "Start date"}
+              className="h-7 px-2 rounded-lg border border-stone-200 bg-white text-[11px] text-slate-700 focus:outline-none focus:border-emerald-500"
+            />
+            <span className="text-stone-400">→</span>
+            <input
+              type="date"
+              value={customEnd}
+              min={earliestDate}
+              max={latestDate}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCustomEnd(v);
+                if (!customStart) setCustomStart(v);
+                setSelectedDay(null);
+                setHoverIdx(null);
+              }}
+              aria-label={isZh ? "结束日期" : "End date"}
+              className="h-7 px-2 rounded-lg border border-stone-200 bg-white text-[11px] text-slate-700 focus:outline-none focus:border-emerald-500"
+            />
+            {isCustomRange && (
+              <button
+                type="button"
+                onClick={resetCustomRange}
+                className="h-7 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold transition cursor-pointer"
+              >
+                {isZh ? "返回预设" : "Reset"}
+              </button>
+            )}
+          </div>
+          {bucketMode !== "daily" && (
+            <span className="text-[10.5px] text-stone-400">
+              {isZh
+                ? "点击下方任意柱子即可下钻到逐日明细"
+                : "Click any bar below to zoom into daily details"}
+            </span>
+          )}
         </div>
 
         {!hasData && (
@@ -829,8 +991,83 @@ export function LearningTrendCharts({
             unit={currentMeta.unit}
             hoverIdx={hoverIdx}
             onHover={setHoverIdx}
+            onSelect={handleBarSelect}
+            clickableHint={
+              bucketMode === "monthly"
+                ? isZh
+                  ? "点击月份看每天"
+                  : "click month for daily"
+                : bucketMode === "weekly"
+                  ? isZh
+                    ? "点击周柱看每天"
+                    : "click week for daily"
+                  : isZh
+                    ? "点击锁定单日明细"
+                    : "click to pin day"
+            }
           />
         </div>
+
+        {/* Single-Day Multi-Metric Detail Strip */}
+        {activeDayKey && (
+          <div className="rounded-xl border border-sky-200/80 bg-sky-50/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-slate-900 tabular-nums">{activeDayKey}</span>
+              <span className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-white border border-sky-200 text-sky-700">
+                {selectedDay === activeDayKey
+                  ? isZh
+                    ? "已锁定单日"
+                    : "Pinned"
+                  : isZh
+                    ? "当日预览"
+                    : "Preview"}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums text-slate-700">
+              <span>
+                {isZh ? "阅读 " : "Read "}
+                <strong className="text-slate-900">
+                  {(activeDayRow?.words_read ?? 0).toLocaleString()}
+                </strong>
+                {isZh ? " 词" : ""}
+              </span>
+              <span>
+                {isZh ? "听力 " : "Listen "}
+                <strong className="text-slate-900">
+                  {Math.round(activeDayRow?.listen_minutes ?? 0)}
+                </strong>
+                {isZh ? " 分" : "m"}
+              </span>
+              <span>
+                {isZh ? "新增已知 " : "Known "}
+                <strong className="text-emerald-700">
+                  +{(activeDayRow?.lexemes_graduated ?? 0).toLocaleString()}
+                </strong>
+              </span>
+              <span>
+                {isZh ? "词卡 " : "LingQs "}
+                <strong className="text-slate-900">
+                  {(activeDayRow?.lingqs_created ?? 0).toLocaleString()}
+                </strong>
+              </span>
+              <span>
+                {isZh ? "硬币 " : "Coins "}
+                <strong className="text-amber-600">
+                  {(activeDayRow?.coins_earned ?? 0).toLocaleString()}
+                </strong>
+              </span>
+              {selectedDay === activeDayKey && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDay(null)}
+                  className="text-[11px] font-semibold text-stone-400 hover:text-slate-700 cursor-pointer"
+                >
+                  {isZh ? "取消锁定" : "Clear"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Compact 2x2 Method Card */}
