@@ -1522,8 +1522,9 @@ export async function bulkSetWordsStatus(
   if (words.length === 0) return [];
   const uniqueMap = new Map<string, { term: string; normalized: string; contextSentence: string }>();
   for (const w of words) {
-    if (w.normalized && !uniqueMap.has(w.normalized)) {
-      uniqueMap.set(w.normalized, w);
+    const norm = normalizeTerm(w.normalized || w.term);
+    if (norm && !uniqueMap.has(norm)) {
+      uniqueMap.set(norm, { ...w, normalized: norm });
     }
   }
   const unique = Array.from(uniqueMap.values());

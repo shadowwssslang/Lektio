@@ -12,15 +12,22 @@ export interface SentenceBlock {
   tokens: WordToken[];
 }
 
+const INVISIBLE_FORMAT_RE = /[\u00ad\u200b-\u200d\u2060\ufeff]/g;
 const APOSTROPHE_VARIANTS_RE = /[\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07]/g;
+const HYPHEN_VARIANTS_RE = /[\u2010\u2011\u2012\u2212]/g;
 const INTRA_WORD_APOSTROPHE_RE = /(?<=\p{L})[\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07](?=\p{L})/gu;
+const INTRA_WORD_HYPHEN_RE = /(?<=\p{L})[\u2010\u2011](?=\p{L})/gu;
 
 export function normalizeTerm(raw: string): string {
   return raw
+    .normalize("NFC")
+    .replace(INVISIBLE_FORMAT_RE, "")
     .trim()
     .toLowerCase()
     .replace(APOSTROPHE_VARIANTS_RE, "'")
-    .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, "");
+    .replace(HYPHEN_VARIANTS_RE, "-")
+    .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, "")
+    .replace(/\s+/g, " ");
 }
 
 /**
@@ -78,7 +85,7 @@ export function splitElidedWordSegment(
  * Works for space-delimited (EN/FR/ES/DE/RU/AR) and non-space languages (JA/ZH/TH).
  */
 export function tokenizeText(text: string, bcp47: string): SentenceBlock[] {
-  const cleaned = text.replace(/\r\n/g, "\n").trim();
+  const cleaned = text.replace(/\r\n/g, "\n").replace(INVISIBLE_FORMAT_RE, "").trim();
   if (!cleaned) return [];
 
   const sentences: SentenceBlock[] = [];
@@ -115,7 +122,9 @@ export function tokenizeText(text: string, bcp47: string): SentenceBlock[] {
     if (wordSegmenter) {
       // Normalize intra-word apostrophe variants (‘ ’ ʼ ′ ` ´ ＇) to ASCII ' before Intl.Segmenter
       // so contractions like don‘t stay a single token (1:1 UTF-16 length preserves original display slice).
-      const segInput = sentenceText.replace(INTRA_WORD_APOSTROPHE_RE, "'");
+      const segInput = sentenceText
+        .replace(INTRA_WORD_APOSTROPHE_RE, "'")
+        .replace(INTRA_WORD_HYPHEN_RE, "-");
       for (const seg of wordSegmenter.segment(segInput)) {
         const rawSeg = sentenceText.slice(seg.index, seg.index + seg.segment.length);
         if (seg.isWordLike) {

@@ -121,9 +121,13 @@
 
   function normalizeWord(w) {
     return String(w || "")
+      .normalize("NFC")
+      .replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "")
       .toLowerCase()
       .replace(/[\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07]/g, "'")
+      .replace(/[\u2010\u2011\u2012\u2212]/g, "-")
       .replace(/^['\-]+|['\-]+$/g, "")
+      .replace(/\s+/g, " ")
       .trim();
   }
 
@@ -145,7 +149,7 @@
   }
 
   function segmentSpokenTokens(part, lang) {
-    const str = String(part || "");
+    const str = String(part || "").replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "");
     if (!str) return [];
     const base = String(lang || "en").split("-")[0].toLowerCase();
     const hasCjkChars = /[\u3040-\u30ff\u3400-\u9fff]/.test(str);
@@ -162,9 +166,9 @@
       }
       return out;
     }
-    return str.split(/(\p{L}(?:[\p{L}-]|['\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07](?=\p{L}))*)/gu).filter(Boolean).map((tok) => ({
+    return str.split(/(\p{L}(?:[\p{L}\u2010\u2011-]|['\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07](?=\p{L}))*)/gu).filter(Boolean).map((tok) => ({
       text: tok,
-      isWord: /^\p{L}(?:[\p{L}-]|['\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07](?=\p{L}))*$/u.test(tok),
+      isWord: /^\p{L}(?:[\p{L}\u2010\u2011-]|['\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07](?=\p{L}))*$/u.test(tok),
     }));
   }
 

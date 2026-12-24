@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
           language_code: languageCode,
           term: e.term,
           normalized_term: e.normalized_term!,
-          is_phrase: prev?.is_phrase ?? false,
+          is_phrase: prev?.is_phrase ?? /\s/.test(e.normalized_term!),
           status: e.status,
           meaning: prev?.meaning || e.meaning || "",
           phonetic: prev?.phonetic || e.phonetic || "",
