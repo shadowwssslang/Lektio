@@ -147,7 +147,7 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 
 【第二层：core_framework + branches（仅 B/C/D/E/F 类填写；A/L 类一律留空）】
 - core_framework：1 句话点破底层动作或生活画面（严禁使用“大框架”等内部术语）。
 - branches：2–4 条常见延伸，格式为 "画面延伸 → 意思"，当前句对应那条末尾加 "（当前语境）"。
-- extra_note：仅在有高频固定搭配或形近/假朋友避坑（用 "≠ " 开头）时补 1 句，绝不硬凑。
+- extra_note：仅在有高频固定搭配、形近/假朋友避坑（用 "≠ " 开头）或原文明显拼写/语音转写错误（此时即使属于 A/L 类也必须填，格式固定为 "原文拼写有误，正确拼写：Chiswick"）时补 1 句，绝不硬凑。
 
 严格仅输出合法 JSON（不要 Markdown 代码块）：
 {"entry_class": "A", "skip": false, "phonetic": "准确音标或读音", "context_meaning": "当前句2-8字直白意思", "core_framework": "", "branches": [], "extra_note": ""}`;
