@@ -1549,6 +1549,7 @@
     const isPeeking = Date.now() < peekUntil;
 
     if (force || bar.dataset.sentence !== text) {
+      if (bar.dataset.sentence !== text) hideHoverTip(false);
       bar.dataset.sentence = text;
       primary.innerHTML = "";
       primary.appendChild(tokenizeIntoFragment(text, text, true));
