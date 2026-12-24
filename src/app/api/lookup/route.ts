@@ -231,8 +231,20 @@ function isMidSentenceProperNounOrBrand(term: string, sentence: string): boolean
   let match: RegExpExecArray | null;
   while ((match = re.exec(sentence)) !== null) {
     const termStart = match.index + match[1].length;
+    const termEnd = termStart + match[2].length;
     const before = sentence.slice(0, termStart).trimEnd();
     if (before.length > 0 && !/[.!?。！？:："“‘(\[]$/.test(before)) {
+      // If part of a multi-word capitalized proper noun (e.g. "Dry Tortugas", "Spanish Main", "New York"),
+      // skip single-word Google Translate shortcut so it doesn't absorb neighboring words (e.g. "Dry Tortugas" -> "干龟群岛").
+      const after = sentence.slice(termEnd).trimStart();
+      const hasCapitalizedBefore =
+        /(?:^|[\s"“‘(\[])[A-Z][a-z\u00c0-\u024f'’-]+$/.test(before) &&
+        !PERSON_TITLE_BEFORE_RE.test(before) &&
+        !/\b(The|A|An|In|On|At|Of|To|For|And|Or|But)$/.test(before);
+      const hasCapitalizedAfter = /^[A-Z][a-z\u00c0-\u024f'’-]+/.test(after);
+      if (hasCapitalizedBefore || hasCapitalizedAfter) {
+        return false;
+      }
       return true;
     }
   }
