@@ -34,6 +34,10 @@ export interface SyncAnchor {
 export interface AudioSyncCalibration {
   offsetSec: number;
   anchors: SyncAnchor[];
+  /** Exact audio timestamp (sec) where the first sentence/paragraph begins (skips spoken intro). */
+  headSec?: number | null;
+  /** Exact audio timestamp (sec) where the last sentence/paragraph ends (skips spoken outro). */
+  tailSec?: number | null;
   updatedAt: number;
 }
 
@@ -46,6 +50,8 @@ export interface SpeechWeightedMap {
 export const EMPTY_AUDIO_SYNC_CALIBRATION: AudioSyncCalibration = {
   offsetSec: 0,
   anchors: [],
+  headSec: null,
+  tailSec: null,
   updatedAt: 0,
 };
 
@@ -167,14 +173,25 @@ interface ControlPoint {
 function buildControlPoints(
   duration: number,
   map: SpeechWeightedMap,
-  anchors: SyncAnchor[]
+  anchors: SyncAnchor[],
+  headSec?: number | null,
+  tailSec?: number | null
 ): ControlPoint[] {
+  const startSec =
+    typeof headSec === "number" && Number.isFinite(headSec) && headSec >= 0 && headSec < duration
+      ? headSec
+      : 0;
+  const endSec =
+    typeof tailSec === "number" && Number.isFinite(tailSec) && tailSec > startSec + 0.5 && tailSec <= duration
+      ? tailSec
+      : duration;
+
   const validAnchors = [...anchors]
     .filter(
       (a) =>
         Number.isFinite(a.timeSec) &&
-        a.timeSec >= 0 &&
-        a.timeSec <= duration &&
+        a.timeSec >= startSec &&
+        a.timeSec <= endSec &&
         Number.isInteger(a.sentenceIdx) &&
         a.sentenceIdx >= 0 &&
         a.sentenceIdx < map.starts.length
@@ -185,22 +202,25 @@ function buildControlPoints(
   const clean: ControlPoint[] = [];
   for (const a of validAnchors) {
     const w = map.starts[a.sentenceIdx] ?? 0;
+    if (w <= 0 && startSec > 0) continue;
     const prev = clean[clean.length - 1];
     if (prev && (a.timeSec <= prev.timeSec + 0.05 || w <= prev.weight)) {
       continue;
     }
+    if (a.timeSec <= startSec + 0.05 && w > 0) continue;
+    if (a.timeSec >= endSec - 0.05 && w < map.total) continue;
     clean.push({ timeSec: a.timeSec, weight: w });
   }
 
   const points: ControlPoint[] = [];
   if (clean.length === 0 || clean[0].weight > 0) {
-    points.push({ timeSec: 0, weight: 0 });
+    points.push({ timeSec: startSec, weight: 0 });
   }
   points.push(...clean);
   const last = points[points.length - 1];
   if (!last || last.weight < map.total) {
-    const endTime = Math.max(duration, (last?.timeSec ?? 0) + 0.1);
-    points.push({ timeSec: endTime, weight: map.total });
+    const finalTime = Math.max(endSec, (last?.timeSec ?? 0) + 0.1);
+    points.push({ timeSec: finalTime, weight: map.total });
   }
   return points;
 }
@@ -220,13 +240,32 @@ export function resolveSentenceAtTime(
   if (count <= 0) return 0;
 
   const adjustedTime = Math.max(0, timeSec - (calibration.offsetSec || 0));
+  const hasHeadTail =
+    (typeof calibration.headSec === "number" && Number.isFinite(calibration.headSec)) ||
+    (typeof calibration.tailSec === "number" && Number.isFinite(calibration.tailSec));
 
   if (timestamps && timestamps.length === count) {
+    let lookupTime = adjustedTime;
+    if (hasHeadTail && Number.isFinite(duration) && duration > 0) {
+      const origStart = normalizeSentenceTimestamp(timestamps[0]).startSec;
+      const lastNorm = normalizeSentenceTimestamp(timestamps[count - 1]);
+      const origEnd = Math.max(origStart + 0.5, lastNorm.endSec ?? duration);
+      const targetHead =
+        typeof calibration.headSec === "number" && Number.isFinite(calibration.headSec)
+          ? calibration.headSec
+          : origStart;
+      const targetTail =
+        typeof calibration.tailSec === "number" && Number.isFinite(calibration.tailSec) && calibration.tailSec > targetHead + 0.5
+          ? calibration.tailSec
+          : Math.max(targetHead + 0.5, origEnd);
+      const ratio = Math.max(0, Math.min(1, (adjustedTime - targetHead) / Math.max(0.1, targetTail - targetHead)));
+      lookupTime = origStart + ratio * (origEnd - origStart);
+    }
     let lo = 0;
     let hi = count - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (normalizeSentenceTimestamp(timestamps[mid]).startSec <= adjustedTime) lo = mid;
+      if (normalizeSentenceTimestamp(timestamps[mid]).startSec <= lookupTime) lo = mid;
       else hi = mid - 1;
     }
     return lo;
@@ -234,7 +273,13 @@ export function resolveSentenceAtTime(
 
   if (!Number.isFinite(duration) || duration <= 0) return 0;
 
-  const points = buildControlPoints(duration, map, calibration.anchors || []);
+  const points = buildControlPoints(
+    duration,
+    map,
+    calibration.anchors || [],
+    calibration.headSec,
+    calibration.tailSec
+  );
   let targetWeight = 0;
 
   if (adjustedTime <= points[0].timeSec) {
@@ -279,14 +324,38 @@ export function resolveTimeForSentence(
 
   const clamped = Math.max(0, Math.min(count - 1, sentenceIdx));
   const offset = calibration.offsetSec || 0;
+  const hasHeadTail =
+    (typeof calibration.headSec === "number" && Number.isFinite(calibration.headSec)) ||
+    (typeof calibration.tailSec === "number" && Number.isFinite(calibration.tailSec));
 
   if (timestamps && timestamps.length === count) {
-    const startSec = normalizeSentenceTimestamp(timestamps[clamped]).startSec;
+    let startSec = normalizeSentenceTimestamp(timestamps[clamped]).startSec;
+    if (hasHeadTail) {
+      const origStart = normalizeSentenceTimestamp(timestamps[0]).startSec;
+      const lastNorm = normalizeSentenceTimestamp(timestamps[count - 1]);
+      const origEnd = Math.max(origStart + 0.5, lastNorm.endSec ?? duration);
+      const targetHead =
+        typeof calibration.headSec === "number" && Number.isFinite(calibration.headSec)
+          ? calibration.headSec
+          : origStart;
+      const targetTail =
+        typeof calibration.tailSec === "number" && Number.isFinite(calibration.tailSec) && calibration.tailSec > targetHead + 0.5
+          ? calibration.tailSec
+          : Math.max(targetHead + 0.5, origEnd);
+      const ratio = Math.max(0, Math.min(1, (startSec - origStart) / Math.max(0.1, origEnd - origStart)));
+      startSec = targetHead + ratio * (targetTail - targetHead);
+    }
     return Math.max(0, Math.min(duration - 0.1, startSec + offset));
   }
 
   const targetWeight = map.starts[clamped] ?? 0;
-  const points = buildControlPoints(duration, map, calibration.anchors || []);
+  const points = buildControlPoints(
+    duration,
+    map,
+    calibration.anchors || [],
+    calibration.headSec,
+    calibration.tailSec
+  );
   let rawTime = 0;
 
   if (targetWeight <= points[0].weight) {
@@ -332,8 +401,45 @@ export function upsertSyncAnchor(
     .slice(0, MAX_ANCHORS);
 
   return {
+    ...calibration,
     offsetSec: calibration.offsetSec || 0,
     anchors: nextAnchors,
+    updatedAt: Date.now(),
+  };
+}
+
+export function setSyncHeadAnchor(
+  calibration: AudioSyncCalibration,
+  currentAudioTimeSec: number
+): AudioSyncCalibration {
+  const head = Math.max(0, Math.round(currentAudioTimeSec * 10) / 10);
+  const existingTail =
+    typeof calibration.tailSec === "number" && Number.isFinite(calibration.tailSec) && calibration.tailSec > head + 1
+      ? calibration.tailSec
+      : null;
+  return {
+    offsetSec: 0,
+    headSec: head,
+    tailSec: existingTail,
+    anchors: (calibration.anchors || []).filter((a) => a.sentenceIdx > 0 && a.timeSec > head + 0.2),
+    updatedAt: Date.now(),
+  };
+}
+
+export function setSyncTailAnchor(
+  calibration: AudioSyncCalibration,
+  currentAudioTimeSec: number
+): AudioSyncCalibration {
+  const tail = Math.max(0.5, Math.round(currentAudioTimeSec * 10) / 10);
+  const existingHead =
+    typeof calibration.headSec === "number" && Number.isFinite(calibration.headSec) && calibration.headSec < tail - 1
+      ? calibration.headSec
+      : null;
+  return {
+    offsetSec: 0,
+    headSec: existingHead,
+    tailSec: tail,
+    anchors: (calibration.anchors || []).filter((a) => a.timeSec < tail - 0.2),
     updatedAt: Date.now(),
   };
 }
@@ -346,6 +452,14 @@ export function loadAudioSyncCalibration(lessonId: string): AudioSyncCalibration
     const parsed = JSON.parse(raw) as Partial<AudioSyncCalibration>;
     return {
       offsetSec: typeof parsed.offsetSec === "number" && Number.isFinite(parsed.offsetSec) ? parsed.offsetSec : 0,
+      headSec:
+        typeof parsed.headSec === "number" && Number.isFinite(parsed.headSec) && parsed.headSec >= 0
+          ? parsed.headSec
+          : null,
+      tailSec:
+        typeof parsed.tailSec === "number" && Number.isFinite(parsed.tailSec) && parsed.tailSec > 0
+          ? parsed.tailSec
+          : null,
       anchors: Array.isArray(parsed.anchors)
         ? parsed.anchors.filter(
             (a): a is SyncAnchor =>

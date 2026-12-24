@@ -53,8 +53,11 @@ interface BottomAudioBarProps {
   hasFullAudio: boolean;
   replayingSlowSentence?: boolean;
   newWordsCount: number;
+  followMode?: "paragraph" | "sentence";
   audioSyncOffsetSec?: number;
   audioSyncAnchorCount?: number;
+  audioSyncHeadSec?: number | null;
+  audioSyncTailSec?: number | null;
   hasExactTimestamps?: boolean;
   aligningAudio?: boolean;
   uiLocale?: UILocale;
@@ -71,6 +74,8 @@ interface BottomAudioBarProps {
   onNudgeAudioOffset?: (deltaSec: number) => void;
   onShiftSyncSentence?: (deltaSentences: number) => void;
   onPinAudioAnchor?: () => void;
+  onPinAudioHead?: () => void;
+  onPinAudioTail?: () => void;
   onResetAudioSync?: () => void;
   onAutoAlignAudio?: (force?: boolean) => void;
   onMarkAllKnown: () => void;
@@ -92,8 +97,11 @@ export function BottomAudioBar({
   hasFullAudio,
   replayingSlowSentence = false,
   newWordsCount,
+  followMode = "paragraph",
   audioSyncOffsetSec = 0,
   audioSyncAnchorCount = 0,
+  audioSyncHeadSec = null,
+  audioSyncTailSec = null,
   hasExactTimestamps = false,
   aligningAudio = false,
   uiLocale,
@@ -110,6 +118,8 @@ export function BottomAudioBar({
   onNudgeAudioOffset,
   onShiftSyncSentence,
   onPinAudioAnchor,
+  onPinAudioHead,
+  onPinAudioTail,
   onResetAudioSync,
   onAutoAlignAudio,
   onMarkAllKnown,
@@ -275,7 +285,7 @@ export function BottomAudioBar({
               onClick={() => setSyncMenuOpen((v) => !v)}
               title={a.syncTitle}
               className={`h-7 px-2 rounded-full text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
-                syncMenuOpen || hasExactTimestamps || audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.1
+                syncMenuOpen || hasExactTimestamps || audioSyncAnchorCount > 0 || audioSyncHeadSec !== null || audioSyncTailSec !== null || Math.abs(audioSyncOffsetSec) >= 0.1
                   ? "bg-[var(--reader-accent-soft)] text-[var(--reader-accent)]"
                   : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)]"
               }`}
@@ -328,6 +338,60 @@ export function BottomAudioBar({
                   </button>
                 )}
 
+                {(onPinAudioHead || onPinAudioTail) && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-[var(--reader-muted)]">
+                      {isZh
+                        ? followMode === "paragraph"
+                          ? "段落首尾对齐（跳过片头/片尾介绍）"
+                          : "句子首尾对齐（跳过片头/片尾介绍）"
+                        : followMode === "paragraph"
+                        ? "Paragraph Head / Tail Sync"
+                        : "Sentence Head / Tail Sync"}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {onPinAudioHead && (
+                        <button
+                          type="button"
+                          onClick={onPinAudioHead}
+                          className={`py-1.5 px-2 rounded-xl font-medium transition cursor-pointer ${
+                            audioSyncHeadSec !== null
+                              ? "bg-[var(--reader-accent-soft)] text-[var(--reader-accent)] ring-1 ring-[var(--reader-accent)]/40"
+                              : "bg-[var(--reader-surface-2)] hover:opacity-90"
+                          }`}
+                        >
+                          {audioSyncHeadSec !== null
+                            ? `${isZh ? "首对齐" : "Head"} · ${fmtSec(audioSyncHeadSec)}`
+                            : isZh
+                            ? followMode === "paragraph"
+                              ? "设为首段开头"
+                              : "设为首句开头"
+                            : "Set Start"}
+                        </button>
+                      )}
+                      {onPinAudioTail && (
+                        <button
+                          type="button"
+                          onClick={onPinAudioTail}
+                          className={`py-1.5 px-2 rounded-xl font-medium transition cursor-pointer ${
+                            audioSyncTailSec !== null
+                              ? "bg-[var(--reader-accent-soft)] text-[var(--reader-accent)] ring-1 ring-[var(--reader-accent)]/40"
+                              : "bg-[var(--reader-surface-2)] hover:opacity-90"
+                          }`}
+                        >
+                          {audioSyncTailSec !== null
+                            ? `${isZh ? "尾对齐" : "Tail"} · ${fmtSec(audioSyncTailSec)}`
+                            : isZh
+                            ? followMode === "paragraph"
+                              ? "设为末段结尾"
+                              : "设为末句结尾"
+                            : "Set End"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {onShiftSyncSentence && (
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
@@ -337,7 +401,7 @@ export function BottomAudioBar({
                       className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-[var(--reader-surface-2)] font-medium disabled:opacity-40 cursor-pointer"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
-                      {a.prevSentenceShift}
+                      {isZh && followMode === "paragraph" ? "上一段" : a.prevSentenceShift}
                     </button>
                     <button
                       type="button"
@@ -345,7 +409,7 @@ export function BottomAudioBar({
                       disabled={activeSentenceIdx >= totalSentences - 1}
                       className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-[var(--reader-surface-2)] font-medium disabled:opacity-40 cursor-pointer"
                     >
-                      {a.nextSentenceShift}
+                      {isZh && followMode === "paragraph" ? "下一段" : a.nextSentenceShift}
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -382,11 +446,11 @@ export function BottomAudioBar({
                       onClick={onPinAudioAnchor}
                       className="flex-1 py-1.5 px-2.5 rounded-xl bg-[var(--reader-accent)] text-white font-semibold cursor-pointer"
                     >
-                      {a.pinCurrent}
+                      {isZh && followMode === "paragraph" ? "锚定当前段首" : a.pinCurrent}
                     </button>
                   )}
                   {onResetAudioSync &&
-                    (audioSyncAnchorCount > 0 || Math.abs(audioSyncOffsetSec) >= 0.05) && (
+                    (audioSyncAnchorCount > 0 || audioSyncHeadSec !== null || audioSyncTailSec !== null || Math.abs(audioSyncOffsetSec) >= 0.05) && (
                       <button
                         type="button"
                         onClick={onResetAudioSync}
