@@ -1651,6 +1651,55 @@ export async function deleteVocabItem(
 }
 
 /**
+ * Safely undo a Quick-Known batch by deleting ONLY the seeded terms that are STILL Known (status = 5).
+ * Words the user later clicked into Learning (1-4) or Ignored (-1) are preserved untouched.
+ */
+export async function bulkDeleteKnownSeedWords(
+  userId: string,
+  languageCode: string,
+  normalizedTerms: string[],
+  onProgress?: (done: number, total: number) => void
+): Promise<number> {
+  const unique = Array.from(new Set(normalizedTerms.map((t) => t.trim()).filter(Boolean)));
+  if (unique.length === 0) return 0;
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseBrowserClient()!;
+    const CHUNK = 200;
+    let done = 0;
+    for (let i = 0; i < unique.length; i += CHUNK) {
+      const chunk = unique.slice(i, i + CHUNK);
+      const { error } = await supabase
+        .from("user_vocab")
+        .delete()
+        .eq("user_id", userId)
+        .eq("language_code", languageCode)
+        .eq("status", 5)
+        .in("normalized_term", chunk);
+      if (error) throw new Error(error.message);
+      done += chunk.length;
+      onProgress?.(done, unique.length);
+    }
+    return done;
+  }
+
+  const termSet = new Set(unique);
+  const all = readJson<VocabItem[]>(DEMO_VOCAB_KEY, []);
+  const next = all.filter(
+    (v) =>
+      !(
+        v.user_id === userId &&
+        v.language_code === languageCode &&
+        v.status === 5 &&
+        termSet.has(v.normalized_term)
+      )
+  );
+  writeJson(DEMO_VOCAB_KEY, next);
+  onProgress?.(unique.length, unique.length);
+  return all.length - next.length;
+}
+
+/**
  * Safely update only the status/next_review_at of an existing vocab row without
  * touching meaning/phonetic/context_sentence (prevents SWR skeleton snapshots from wiping data).
  */
