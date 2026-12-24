@@ -66,6 +66,7 @@
   let lastAutoPausedIdx = -1;
   let peekUntil = 0;
   let pausedByPopup = false;
+  let popupOpenedAt = 0;
   let userScrollingSidebarUntil = 0;
 
   let vocabCache = {};
@@ -108,6 +109,22 @@
     window.postMessage({ source: "lektio-yt-companion", type: "PLAYER_CONTROL", action: "play" }, "*");
     const v = getVideoEl();
     if (v && v.paused) v.play().catch(() => {});
+  }
+
+  function ensureVideoPlayClosePopupListener(video) {
+    if (!video || video.__lektioPlayCloseBound) return;
+    video.__lektioPlayCloseBound = true;
+    video.addEventListener("play", () => {
+      if (Date.now() - popupOpenedAt < 250) return;
+      if (document.getElementById(POPUP_ID)) {
+        pausedByPopup = false;
+        closePopup();
+      }
+      if (document.getElementById(HOVER_TIP_ID)) {
+        pausedByHover = false;
+        hideHoverTip(false);
+      }
+    });
   }
 
   function isEditableElement(el) {
@@ -855,10 +872,12 @@
 
   function showLookupPopup(term, sentence, anchorRect, isPhrase = false, activeEls = null) {
     closePopup();
+    popupOpenedAt = Date.now();
     if (activeEls && activeEls.length > 0) {
       setActiveWordHighlight(activeEls);
     }
     const video = getVideoEl();
+    ensureVideoPlayClosePopupListener(video);
     if (video && !video.paused) {
       pauseMainPlayer();
       pausedByPopup = true;
@@ -1919,6 +1938,11 @@
 
       const video = getVideoEl();
       if (!video || !enabled) return;
+      ensureVideoPlayClosePopupListener(video);
+      if (document.getElementById(POPUP_ID) && !video.paused && Date.now() - popupOpenedAt > 350) {
+        pausedByPopup = false;
+        closePopup();
+      }
 
       // Fallback live DOM caption reader if timedtext hasn't populated yet
       if (cues.length === 0) {
