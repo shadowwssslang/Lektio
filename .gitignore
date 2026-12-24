@@ -44,3 +44,5 @@ next-env.d.ts
 /data/curated-courses/
 /data/audio-timestamps/
 /scripts/__pycache__/
+
+.agents/
