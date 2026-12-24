@@ -272,6 +272,72 @@ async function main() {
       `  [${lang}] upserted ${mergedRows.length} days (${mergedRows[0].stat_date} -> ${mergedRows[mergedRows.length - 1].stat_date}) | read=${sumRead.toLocaleString()} | listen=${(sumListenMin / 60).toFixed(1)}h | known=+${sumKnown.toLocaleString()}`
     );
   }
+
+  // Also persist full lifetime LingQ archives & coin baselines into user_profiles.preferences_json
+  const archivesToSave = {};
+  for (const [lang, langData] of Object.entries(languages)) {
+    const s = langData?.summary_all;
+    if (!s) continue;
+    const monthly = (langData.monthly_rows || [])
+      .filter((r) => Boolean(r.period))
+      .map((r) => ({
+        period: String(r.period),
+        readingWords: Math.round(r.reading_val || 0),
+        listeningHours: Number((r.listening_val || 0).toFixed(1)),
+        knownAdded: Math.round(r.knownWords_val || 0),
+        coinsEarned: Math.round(r.earnedCoins_val ?? r.coins_val ?? 0),
+      }))
+      .sort((a, b) => a.period.replace(/\//g, "-").localeCompare(b.period.replace(/\//g, "-")));
+
+    archivesToSave[lang] = {
+      langCode: lang,
+      exportedAt: raw.exported_at || new Date().toISOString().slice(0, 10),
+      studyHours: Number(((s.studyTime || 0) / 3600).toFixed(1)),
+      readingHours: Number(((s.readingUsage || 0) / 3600).toFixed(1)),
+      listeningHours: Number((s.listeningTime || (s.listeningUsage || 0) / 3600).toFixed(1)),
+      readWords: Math.round(s.readWords || 0),
+      wpm: Math.round(s.wpm || 0),
+      earnedCoins: Math.round(s.earnedCoins || 0),
+      cardsCreated: Math.round(s.cardsCreated || 0),
+      cardsLearned: Math.round(s.cardsLearned || 0),
+      monthly,
+    };
+  }
+
+  if (Object.keys(archivesToSave).length > 0) {
+    const { data: prof, error: profReadErr } = await supabase
+      .from("user_profiles")
+      .select("preferences_json")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profReadErr) {
+      throw new Error(`Read user_profiles failed: ${profReadErr.message}`);
+    }
+    const prevPrefs =
+      prof?.preferences_json && typeof prof.preferences_json === "object"
+        ? prof.preferences_json
+        : {};
+    const prevArchives =
+      prevPrefs.lingq_archives && typeof prevPrefs.lingq_archives === "object"
+        ? prevPrefs.lingq_archives
+        : {};
+    const { error: profUpdErr } = await supabase
+      .from("user_profiles")
+      .update({
+        preferences_json: {
+          ...prevPrefs,
+          lingq_archives: { ...prevArchives, ...archivesToSave },
+        },
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", user.id);
+    if (profUpdErr) {
+      throw new Error(`Update user_profiles.preferences_json failed: ${profUpdErr.message}`);
+    }
+    console.log(
+      `  [archives] synced ${Object.keys(archivesToSave).join(", ")} lifetime archives + coin baselines to user_profiles.preferences_json`
+    );
+  }
 }
 
 main().catch((err) => {

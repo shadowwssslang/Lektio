@@ -72,11 +72,59 @@ interface RawLingqPeriodRow {
   reading_val?: number;
   listening_val?: number;
   knownWords_val?: number;
+  coins_val?: number;
+  earnedCoins_val?: number;
+}
+
+interface RawLingqSummaryAll {
+  wpm?: number;
+  readWords?: number;
+  listeningTime?: number;
+  studyTime?: number;
+  readingUsage?: number;
+  listeningUsage?: number;
+  earnedCoins?: number;
+  cardsCreated?: number;
+  cardsLearned?: number;
 }
 
 interface RawLingqLangPayload {
+  summary_all?: RawLingqSummaryAll;
   monthly_rows?: RawLingqPeriodRow[];
   daily_30d_rows?: RawLingqPeriodRow[];
+}
+
+function buildLingqArchiveFromPayload(
+  lang: string,
+  langData: RawLingqLangPayload,
+  exportedAt?: string
+) {
+  const s = langData?.summary_all;
+  if (!s) return null;
+  const monthly = (langData.monthly_rows || [])
+    .filter((r) => Boolean(r.period))
+    .map((r) => ({
+      period: String(r.period),
+      readingWords: Math.round(r.reading_val || 0),
+      listeningHours: Number((r.listening_val || 0).toFixed(1)),
+      knownAdded: Math.round(r.knownWords_val || 0),
+      coinsEarned: Math.round(r.earnedCoins_val ?? r.coins_val ?? 0),
+    }))
+    .sort((a, b) => a.period.replace(/\//g, "-").localeCompare(b.period.replace(/\//g, "-")));
+
+  return {
+    langCode: lang,
+    exportedAt: exportedAt || new Date().toISOString().slice(0, 10),
+    studyHours: Number(((s.studyTime || 0) / 3600).toFixed(1)),
+    readingHours: Number(((s.readingUsage || 0) / 3600).toFixed(1)),
+    listeningHours: Number((s.listeningTime || (s.listeningUsage || 0) / 3600).toFixed(1)),
+    readWords: Math.round(s.readWords || 0),
+    wpm: Math.round(s.wpm || 0),
+    earnedCoins: Math.round(s.earnedCoins || 0),
+    cardsCreated: Math.round(s.cardsCreated || 0),
+    cardsLearned: Math.round(s.cardsLearned || 0),
+    monthly,
+  };
 }
 
 function buildDailyUpsertsFromLingq(
@@ -333,7 +381,45 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    return NextResponse.json({ ok: true, action, user, summary });
+    // Also persist lifetime LingQ archives & coin baselines into user_profiles.preferences_json
+    const archivesToSave: Record<string, ReturnType<typeof buildLingqArchiveFromPayload>> = {};
+    for (const [lang, langData] of Object.entries(languages)) {
+      const arch = buildLingqArchiveFromPayload(lang, langData || {}, exportedAt);
+      if (arch) archivesToSave[lang] = arch;
+    }
+    if (Object.keys(archivesToSave).length > 0) {
+      const { data: prof } = await db
+        .from("user_profiles")
+        .select("preferences_json")
+        .eq("id", user.id)
+        .maybeSingle();
+      const prevPrefs =
+        prof?.preferences_json && typeof prof.preferences_json === "object"
+          ? (prof.preferences_json as Record<string, unknown>)
+          : {};
+      const prevArchives =
+        prevPrefs.lingq_archives && typeof prevPrefs.lingq_archives === "object"
+          ? (prevPrefs.lingq_archives as Record<string, unknown>)
+          : {};
+      await db
+        .from("user_profiles")
+        .update({
+          preferences_json: {
+            ...prevPrefs,
+            lingq_archives: { ...prevArchives, ...archivesToSave },
+          },
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", user.id);
+    }
+
+    return NextResponse.json({
+      ok: true,
+      action,
+      user,
+      summary,
+      archives_saved: Object.keys(archivesToSave),
+    });
   }
 
   if (action === "record_daily_stat") {

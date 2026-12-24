@@ -20,6 +20,7 @@ import { LearningTrendCharts, type TrendMetricId } from "@/components/library/Le
 import { QUICK_KNOWN_SUPPORTED_LANGS, QuickKnownModal } from "@/components/library/QuickKnownModal";
 import { SrsReviewModal } from "@/components/review/SrsReviewModal";
 import {
+  fetchCloudLingqHistoryArchive,
   getLingqHistoryArchive,
   importLingqHistoryRawJson,
   isCountedKnownWord,
@@ -1244,7 +1245,21 @@ export function StatsView({
 
   useEffect(() => {
     setArchive(userId ? getLingqHistoryArchive(userId, activeLang.code) : null);
-  }, [userId, activeLang.code]);
+    if (!userId) return;
+    let active = true;
+    void fetchCloudLingqHistoryArchive(userId, activeLang.code).then(
+      ({ archive: cloudArchive, coinsUpdated }) => {
+        if (!active || !cloudArchive) return;
+        setArchive(cloudArchive);
+        if (coinsUpdated) {
+          onHistoryImported?.();
+        }
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [userId, activeLang.code, onHistoryImported]);
 
   async function handleHistoryFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
