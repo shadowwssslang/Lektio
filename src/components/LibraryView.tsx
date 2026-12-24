@@ -14,6 +14,7 @@ import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { detectImportedLanguageHint } from "@/lib/readingLogic";
 import { BookCover } from "@/components/library/BookCover";
 import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
+import { CommandPalette } from "@/components/library/CommandPalette";
 import { ContinueStudyingHero, ContinueTabId } from "@/components/library/ContinueStudyingHero";
 import { GradedReadingShelf } from "@/components/library/GradedReadingShelf";
 import { ImportLessonModal } from "@/components/library/ImportLessonModal";
@@ -1932,6 +1933,29 @@ export default function LibraryView({
           {importLangToast}
         </div>
       )}
+
+      <CommandPalette
+        isZh={isZh}
+        activeLangCode={profile.active_target_lang}
+        lessons={lessons}
+        vocabMap={vocabMap}
+        dueReviewCount={
+          buildTodayPlan({
+            lessons,
+            vocabMap,
+            fsrsCards,
+            outputPocket,
+            progress: todayProgress,
+          }).reviewDeck.length
+        }
+        onNavigateTab={(tab) => setActiveNav(tab)}
+        onOpenLesson={(lessonId) => router.push(`/lessons/${lessonId}`)}
+        onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
+        onOpenReview={() => setTodayReviewOpen(true)}
+        onSwitchLanguage={(langCode) => {
+          void handleSelectOrAddTargetLang(langCode);
+        }}
+      />
 
       <SrsReviewModal
         open={todayReviewOpen}
