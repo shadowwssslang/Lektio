@@ -4,15 +4,13 @@ import { isSupabaseConfigured } from "@/lib/supabase/client";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function getPublicClient() {
+function getDbClient() {
   if (!isSupabaseConfigured()) return null;
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      auth: { autoRefreshToken: false, persistSession: false },
-    }
-  );
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+  return createClient(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -54,7 +52,7 @@ export async function POST(req: NextRequest) {
       ).slice(0, 30)
     : [];
 
-  const supabase = getPublicClient();
+  const supabase = getDbClient();
   if (!supabase) {
     return NextResponse.json({ error: "SUPABASE_NOT_CONFIGURED" }, { status: 503 });
   }
@@ -85,5 +83,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, duplicate: true, status });
   }
 
-  return NextResponse.json({ error: "REQUEST_FAILED" }, { status: 500 });
+  console.error("access_requests insert failed:", { code: error.code, message: error.message });
+  return NextResponse.json({ error: "REQUEST_FAILED", code: error.code || null }, { status: 500 });
 }
