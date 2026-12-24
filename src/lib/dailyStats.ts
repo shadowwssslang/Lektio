@@ -22,6 +22,7 @@ export interface DailyStatDelta {
 export type StatsTimeRange = "today" | "7d" | "30d" | "month" | "90d" | "180d" | "all";
 
 const LOCAL_DAILY_STATS_PREFIX = "lektio_daily_stats_v1_";
+const MAX_DAILY_STATS_SPAN = 1825; // Keep up to 5 years for multi-year LingQ/Lektio history
 
 function toDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -61,7 +62,7 @@ export function buildDateKeysForRange(
   if (range === "90d") return buildDateKeys(90);
   if (range === "180d") return buildDateKeys(180);
 
-  // "all": span from earliest recorded day (at least 7 days window, capped at 365 days)
+  // "all": span from earliest recorded day (at least 7 days window, capped at 5 years)
   const validSorted = (existingKeys || [])
     .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))
     .sort();
@@ -70,7 +71,7 @@ export function buildDateKeysForRange(
   const earliest = new Date(ey, (em || 1) - 1, ed || 1);
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const diffDays = Math.floor((todayStart.getTime() - earliest.getTime()) / 86_400_000) + 1;
-  const span = Math.max(7, Math.min(365, diffDays));
+  const span = Math.max(7, Math.min(MAX_DAILY_STATS_SPAN, diffDays));
   return buildDateKeys(span);
 }
 
@@ -114,8 +115,8 @@ function readLocalDailyStats(userId: string, lang: string): Record<string, Daily
 function writeLocalDailyStats(userId: string, lang: string, map: Record<string, DailyStatRow>): void {
   if (typeof window === "undefined" || !userId || !lang) return;
   try {
-    // Keep last 365 calendar days to stay tiny in localStorage
-    const keys = Object.keys(map).sort().slice(-365);
+    // Keep up to 5 years of daily history so multi-year LingQ archives stay intact
+    const keys = Object.keys(map).sort().slice(-MAX_DAILY_STATS_SPAN);
     const trimmed: Record<string, DailyStatRow> = {};
     for (const k of keys) trimmed[k] = map[k];
     window.localStorage.setItem(`${LOCAL_DAILY_STATS_PREFIX}${userId}_${lang}`, JSON.stringify(trimmed));
@@ -256,5 +257,75 @@ export async function fetchDailyStats(
     return merged;
   } catch {
     return merged;
+  }
+}
+
+/**
+ * Bulk-merge historical daily stats (e.g. from LingQ multi-account JSON archive)
+ * into localStorage and asynchronously upsert to Supabase `user_daily_stats`.
+ * Uses `Math.max` per field so existing Lektio activity is never overwritten.
+ */
+export function bulkImportHistoricalDailyStats(
+  userId: string,
+  lang: string,
+  rows: DailyStatRow[]
+): void {
+  if (!userId || !lang || rows.length === 0) return;
+  const localMap = readLocalDailyStats(userId, lang);
+  const upserts: Array<{
+    user_id: string;
+    lang: string;
+    stat_date: string;
+    words_read: number;
+    listen_minutes: number;
+    lexemes_graduated: number;
+  }> = [];
+
+  for (const r of rows) {
+    const key = String(r.stat_date || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+    const prev = localMap[key] ?? emptyRow(key);
+    const next: DailyStatRow = {
+      stat_date: key,
+      words_read: Math.max(prev.words_read, Math.max(0, Math.round(r.words_read || 0))),
+      listen_minutes: Math.max(
+        prev.listen_minutes,
+        Math.max(0, Math.round((r.listen_minutes || 0) * 10) / 10)
+      ),
+      lexemes_graduated: Math.max(
+        prev.lexemes_graduated,
+        Math.max(0, Math.round(r.lexemes_graduated || 0))
+      ),
+      coins_earned: Math.max(prev.coins_earned, Math.max(0, Math.round(r.coins_earned || 0))),
+      lingqs_created: Math.max(prev.lingqs_created, Math.max(0, Math.round(r.lingqs_created || 0))),
+      words_learned: Math.max(prev.words_learned, Math.max(0, Math.round(r.words_learned || 0))),
+    };
+    localMap[key] = next;
+    if (next.words_read > 0 || next.listen_minutes > 0 || next.lexemes_graduated > 0) {
+      upserts.push({
+        user_id: userId,
+        lang,
+        stat_date: key,
+        words_read: next.words_read,
+        listen_minutes: next.listen_minutes,
+        lexemes_graduated: next.lexemes_graduated,
+      });
+    }
+  }
+
+  writeLocalDailyStats(userId, lang, localMap);
+
+  if (isSupabaseConfigured() && upserts.length > 0) {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      const CHUNK = 200;
+      for (let i = 0; i < upserts.length; i += CHUNK) {
+        const batch = upserts.slice(i, i + CHUNK);
+        void supabase
+          .from("user_daily_stats")
+          .upsert(batch, { onConflict: "user_id,lang,stat_date" })
+          .then(() => undefined, () => undefined);
+      }
+    }
   }
 }

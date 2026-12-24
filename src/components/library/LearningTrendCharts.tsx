@@ -199,6 +199,7 @@ function TrendAreaChart({
 
         {pts.map((p, i) => {
           const active = hoverIdx === i;
+          if (n > 120 && !active) return null;
           return (
             <circle
               key={p.key || i}
@@ -234,6 +235,8 @@ function TrendAreaChart({
         {keys.map((k, i) => {
           if (i % xStep !== 0 && i !== n - 1) return null;
           const x = Math.max(PAD_LEFT + 10, Math.min(W - PAD_RIGHT - 10, pts[i]?.x ?? 0));
+          const axisLabel =
+            n > 200 ? k.slice(2, 7).replace("-", "/") : k.slice(5).replace("-", "/");
           return (
             <text
               key={`x-${k}`}
@@ -243,7 +246,7 @@ function TrendAreaChart({
               fontSize="10"
               fill="#64748b"
             >
-              {k.slice(5).replace("-", "/")}
+              {axisLabel}
             </text>
           );
         })}
@@ -399,12 +402,14 @@ export function LearningTrendCharts({
   t,
   uiLocale,
   initialMetric,
+  refreshKey = 0,
 }: {
   userId: string;
   langCode: string;
   t: UIStrings;
   uiLocale?: UILocale;
   initialMetric?: TrendMetricId;
+  refreshKey?: number;
 }) {
   const isZh = !uiLocale || uiLocale.startsWith("zh");
   const [pinnedMetric, setPinnedMetric] = useState<TrendMetricId | null>(() => {
@@ -434,7 +439,7 @@ export function LearningTrendCharts({
     return () => {
       active = false;
     };
-  }, [userId, langCode]);
+  }, [userId, langCode, refreshKey]);
 
   const { keys, dailyValues, cumulativeValues, total } = useMemo(() => {
     const dateKeys = buildDateKeysForRange(timeRange, Object.keys(rows));
