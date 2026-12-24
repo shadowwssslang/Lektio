@@ -3,12 +3,16 @@
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  BookOpen,
+  Check,
   ChevronDown,
   ChevronUp,
-  Check,
-  Contrast,
+  Languages,
+  Settings,
+  Shield,
   Sparkles,
   Trash2,
+  User,
 } from "lucide-react";
 import {
   AI_MODEL_OPTIONS,
@@ -33,10 +37,7 @@ import {
   ReaderAppearance,
   saveReaderAppearance,
 } from "@/components/reader/ReaderSettingsPopover";
-import {
-  DAILY_GOAL_PRESETS,
-  UserActivityStats,
-} from "@/lib/gamification";
+import { UserActivityStats } from "@/lib/gamification";
 import { UIStrings } from "@/lib/i18n";
 import { getSettingsStrings } from "@/lib/i18n-settings";
 import { getLanguageConfig, TARGET_LANGUAGES, UI_LOCALES } from "@/lib/languages";
@@ -50,7 +51,15 @@ import {
 import { AdminPanel } from "@/components/settings/AdminPanel";
 import { UILocale, UserProfile } from "@/lib/types";
 
-type SettingsTab = "general" | "reader" | "review" | "languages" | "ai" | "account" | "points" | "admin";
+type SettingsTab =
+  | "general"
+  | "reader"
+  | "review"
+  | "languages"
+  | "ai"
+  | "account"
+  | "points"
+  | "admin";
 
 export interface ReaderBehaviorPrefs {
   autoPlayWordOnClick: boolean;
@@ -90,6 +99,38 @@ export function saveReaderBehavior(next: ReaderBehaviorPrefs) {
   window.localStorage.setItem(BEHAVIOR_KEY, JSON.stringify(next));
 }
 
+const CARD_CLASS =
+  "bg-white rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_rgba(15,23,42,0.03)]";
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  ariaLabel?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors duration-200 focus:outline-none ${
+        checked ? "bg-emerald-600" : "bg-slate-200"
+      }`}
+    >
+      <span
+        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-[0_1px_2px_rgba(15,23,42,0.18)] transition-transform duration-200 mt-0.5 ${
+          checked ? "translate-x-5.5" : "translate-x-0.5"
+        }`}
+      />
+    </button>
+  );
+}
+
 interface SettingsViewProps {
   profile: UserProfile;
   activity: UserActivityStats;
@@ -122,7 +163,6 @@ interface SettingsViewProps {
 
 export function SettingsView({
   profile,
-  activity,
   knownCount,
   learningCount,
   lessonsCount,
@@ -131,7 +171,6 @@ export function SettingsView({
   onBack,
   onChangeUILocale,
   onPatchProfile,
-  onChangeDailyGoal,
   onRemoveLanguage,
   onAddLanguage,
 }: SettingsViewProps) {
@@ -145,7 +184,7 @@ export function SettingsView({
     appearance: true,
     popup: false,
     sentence: false,
-    audio: false,
+    audio: true,
     complete: false,
     accumulator: false,
   });
@@ -208,7 +247,7 @@ export function SettingsView({
     onPatchProfile?.({ translation_locales: nextMap });
   }
 
-  const allExpanded = Object.values(openSections).every(Boolean);
+  const allExpanded = openSections.appearance && openSections.audio && openSections.accumulator;
   function toggleAllSections() {
     const nextVal = !allExpanded;
     setOpenSections({
@@ -226,190 +265,206 @@ export function SettingsView({
   const defaultUiLabel =
     UI_LOCALES.find((l) => l.code === profile.ui_locale)?.nativeLabel || profile.ui_locale;
 
+  const appNavItems = [
+    { id: "general" as const, label: s.settingsTabGeneral, icon: Settings },
+    { id: "languages" as const, label: s.settingsTabLanguages, icon: Languages },
+    { id: "ai" as const, label: s.settingsTabAi, icon: Sparkles },
+    { id: "reader" as const, label: s.settingsTabReader, icon: BookOpen },
+  ];
+  const accountNavItems = [
+    { id: "account" as const, label: s.settingsTabAccount, icon: User },
+    ...(profile.role === "admin"
+      ? [{ id: "admin" as const, label: s.settingsTabAdmin, icon: Shield }]
+      : []),
+  ];
+
   return (
-    <div className="max-w-5xl mx-auto py-4 space-y-6">
-      {/* Header */}
-      <div className="space-y-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-950 transition cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          {t.backToLibrary}
-        </button>
-        <h1 className="font-serif text-[28px] font-semibold text-stone-950 tracking-tight">
-          {t.navSettings}
-        </h1>
-      </div>
+    <div className="bg-[#F6F7F9] -mx-3 sm:-mx-4 px-3 sm:px-6 pt-5 pb-12 rounded-3xl">
+      <div className="max-w-5xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-800 transition cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            {t.backToLibrary}
+          </button>
+          <h1 className="text-[24px] font-bold text-slate-900 tracking-tight">
+            {t.navSettings}
+          </h1>
+        </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-        {/* Left Vertical Sidebar */}
-        <nav className="md:col-span-3 space-y-5">
-          <div className="space-y-1">
-            <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {s.settingsAppSection}
-            </div>
-            {(
-              [
-                { id: "general", label: s.settingsTabGeneral },
-                { id: "languages", label: s.settingsTabLanguages },
-                { id: "ai", label: s.settingsTabAi },
-                { id: "reader", label: s.settingsTabReader },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                  tab === item.id
-                    ? "bg-stone-950 text-white shadow-xs"
-                    : "text-stone-600 hover:bg-stone-100 hover:text-stone-950"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="h-px bg-stone-200/80" />
-
-          <div className="space-y-1">
-            <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-stone-400">
-              {s.settingsAccountSection}
-            </div>
-            {([
-              { id: "account" as const, label: s.settingsTabAccount },
-              ...(profile.role === "admin"
-                ? [{ id: "admin" as const, label: s.settingsTabAdmin }]
-                : []),
-            ]).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
-                  tab === item.id
-                    ? "bg-stone-950 text-white shadow-xs"
-                    : "text-stone-600 hover:bg-stone-100 hover:text-stone-950"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </nav>
-
-        {/* Right Pane */}
-        <div className="md:col-span-9 space-y-5">
-          {tab === "general" && (
-            <div className="space-y-5">
-              {/* Base Language & Daily Goal */}
-              <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-5">
-                <h2 className="font-serif text-xl font-semibold text-stone-950">
-                  {s.settingsGeneralHeading}
-                </h2>
-
-                <div className="max-w-md">
-                  <label className="block text-xs font-semibold text-stone-600 mb-1.5">
-                    {s.settingsBaseUiLang}
-                  </label>
-                  <select
-                    value={profile.ui_locale}
-                    onChange={(e) => onChangeUILocale(e.target.value as UILocale)}
-                    className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-white text-sm font-medium text-stone-900 focus:outline-none focus:border-stone-400"
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-7 items-start">
+          {/* Left Vertical Sidebar */}
+          <nav className="md:col-span-3 space-y-5">
+            <div className="space-y-1">
+              <div className="px-3 pb-1 text-[11px] font-medium text-slate-400">
+                {s.settingsAppSection}
+              </div>
+              {appNavItems.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTab(item.id)}
+                    className={`w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-[13.5px] transition cursor-pointer ${
+                      active
+                        ? "bg-[#EBF6F1] text-emerald-700 font-semibold"
+                        : "text-slate-600 font-medium hover:bg-slate-200/50 hover:text-slate-900"
+                    }`}
                   >
-                    {UI_LOCALES.map((loc) => (
-                      <option key={loc.code} value={loc.code}>
-                        {loc.nativeLabel} ({loc.label})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Smart Auto-Immersion UI Toggle */}
-                <div className="pt-4 border-t border-stone-100 space-y-3">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5 text-sm font-semibold text-stone-950">
-                        <Sparkles className="w-4 h-4 text-emerald-700" />
-                        {s.settingsAutoImmerseTitle}
-                      </div>
-                      <p className="text-xs text-stone-500 leading-relaxed">
-                        {s.settingsAutoImmerseDesc}
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={autoImmerseEnabled}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        // Re-enabling auto-immersion clears previous opt-out blacklist so it takes effect immediately
-                        onPatchProfile?.({
-                          auto_immerse_ui: checked,
-                          ...(checked ? { immerse_opted_out_langs: [] } : {}),
-                        });
-                      }}
-                      className="w-4 h-4 mt-1 accent-emerald-700 cursor-pointer shrink-0"
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? "text-emerald-600" : "text-slate-400"
+                      }`}
                     />
-                  </div>
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-                  {autoImmerseEnabled && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 pl-5">
+            <div className="h-px bg-slate-200/70 mx-2" />
+
+            <div className="space-y-1">
+              <div className="px-3 pb-1 text-[11px] font-medium text-slate-400">
+                {s.settingsAccountSection}
+              </div>
+              {accountNavItems.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTab(item.id)}
+                    className={`w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-[13.5px] transition cursor-pointer ${
+                      active
+                        ? "bg-[#EBF6F1] text-emerald-700 font-semibold"
+                        : "text-slate-600 font-medium hover:bg-slate-200/50 hover:text-slate-900"
+                    }`}
+                  >
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? "text-emerald-600" : "text-slate-400"
+                      }`}
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+
+          {/* Right Pane */}
+          <div className="md:col-span-9 space-y-5">
+            {tab === "general" && (
+              <div className="space-y-5">
+                {/* Base Language & Auto-Immersion */}
+                <div className={`${CARD_CLASS} p-6`}>
+                  <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight mb-4">
+                    {s.settingsGeneralHeading}
+                  </h2>
+
+                  <div className="divide-y divide-slate-100">
+                    <div className="py-4 first:pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <label className="text-[13.5px] font-medium text-slate-800">
+                        {s.settingsBaseUiLang}
+                      </label>
                       <select
-                        value={autoImmerseThreshold}
-                        onChange={(e) =>
-                          onPatchProfile?.({
-                            auto_immerse_threshold: Number(e.target.value),
-                            immerse_opted_out_langs: optedOutLangs.filter(
-                              (l) => l !== profile.active_target_lang
-                            ),
-                          })
-                        }
-                        className="h-9 px-3 rounded-xl border border-stone-200 bg-stone-50/70 text-xs font-medium text-stone-800 focus:outline-none focus:border-stone-400"
+                        value={profile.ui_locale}
+                        onChange={(e) => onChangeUILocale(e.target.value as UILocale)}
+                        className="h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-[13px] font-medium text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer min-w-[200px]"
                       >
-                        {AUTO_IMMERSE_THRESHOLDS.map((item) => (
-                          <option key={item.words} value={item.words}>
-                            {useZhLabels ? item.labelZh : item.label}
+                        {UI_LOCALES.map((loc) => (
+                          <option key={loc.code} value={loc.code}>
+                            {loc.nativeLabel} ({loc.label})
                           </option>
                         ))}
                       </select>
+                    </div>
 
-                      {optedOutLangs.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => onPatchProfile?.({ immerse_opted_out_langs: [] })}
-                          className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer"
-                        >
-                          {s.settingsResetOptedOut(optedOutLangs.length)}
-                        </button>
+                    <div className="py-4 last:pb-1 space-y-3">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="space-y-0.5">
+                          <div className="text-[13.5px] font-medium text-slate-800">
+                            {s.settingsAutoImmerseTitle}
+                          </div>
+                          <p className="text-xs text-slate-400 leading-relaxed max-w-lg">
+                            {s.settingsAutoImmerseDesc}
+                          </p>
+                        </div>
+                        <ToggleSwitch
+                          checked={autoImmerseEnabled}
+                          ariaLabel={s.settingsAutoImmerseTitle}
+                          onChange={(checked) => {
+                            onPatchProfile?.({
+                              auto_immerse_ui: checked,
+                              ...(checked ? { immerse_opted_out_langs: [] } : {}),
+                            });
+                          }}
+                        />
+                      </div>
+
+                      {autoImmerseEnabled && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                          <select
+                            value={autoImmerseThreshold}
+                            onChange={(e) =>
+                              onPatchProfile?.({
+                                auto_immerse_threshold: Number(e.target.value),
+                                immerse_opted_out_langs: optedOutLangs.filter(
+                                  (l) => l !== profile.active_target_lang
+                                ),
+                              })
+                            }
+                            className="h-8.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                          >
+                            {AUTO_IMMERSE_THRESHOLDS.map((item) => (
+                              <option key={item.words} value={item.words}>
+                                {useZhLabels ? item.labelZh : item.label}
+                              </option>
+                            ))}
+                          </select>
+
+                          {optedOutLangs.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => onPatchProfile?.({ immerse_opted_out_langs: [] })}
+                              className="text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                            >
+                              {s.settingsResetOptedOut(optedOutLangs.length)}
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
-                  )}
+                  </div>
                 </div>
-              </div>
 
-              {/* Preferred Topics (21 checkboxes matching LingQ layout) */}
-              <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setTopicsOpen((v) => !v)}
-                    className="inline-flex items-center gap-2 font-serif text-lg font-semibold text-stone-950 cursor-pointer"
-                  >
-                    {topicsOpen ? (
-                      <ChevronUp className="w-4 h-4 text-stone-500" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-stone-500" />
-                    )}
-                    {s.settingsPreferredTopics}
-                  </button>
+                {/* Preferred Topics — Airy Selectable Pill Tags */}
+                <div className={`${CARD_CLASS} p-6 space-y-4`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setTopicsOpen((v) => !v)}
+                      className="inline-flex items-center gap-2 text-[16px] font-semibold text-slate-900 tracking-tight cursor-pointer"
+                    >
+                      <span>{s.settingsPreferredTopics}</span>
+                      <span className="text-xs font-normal text-slate-400 tabular-nums">
+                        {selectedTopics.size} / {PREFERRED_TOPICS.length}
+                      </span>
+                      {topicsOpen ? (
+                        <ChevronUp className="w-4 h-4 text-slate-400" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-slate-400" />
+                      )}
+                    </button>
 
-                  <div className="flex items-center gap-3 text-xs">
-                    <span className="text-stone-400 tabular-nums">
-                      {selectedTopics.size} / {PREFERRED_TOPICS.length}
-                    </span>
                     <button
                       type="button"
                       onClick={() =>
@@ -420,782 +475,813 @@ export function SettingsView({
                               : DEFAULT_PREFERRED_TOPICS,
                         })
                       }
-                      className="font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
                     >
                       {selectedTopics.size === PREFERRED_TOPICS.length
                         ? s.settingsClearAll
                         : s.settingsSelectAll}
                     </button>
                   </div>
+
+                  {topicsOpen && (
+                    <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+                      {PREFERRED_TOPICS.map((topic) => {
+                        const checked = selectedTopics.has(topic.id);
+                        return (
+                          <button
+                            key={topic.id}
+                            type="button"
+                            onClick={() => toggleTopic(topic.id)}
+                            className={`px-3.5 py-1.5 rounded-full text-[13px] transition cursor-pointer select-none ${
+                              checked
+                                ? "bg-[#EBF6F1] text-emerald-700 font-medium"
+                                : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/60"
+                            }`}
+                          >
+                            {useZhLabels ? topic.labelZh : topic.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-
-                {topicsOpen && (
-                  <div className="grid grid-cols-2 gap-x-8 gap-y-2.5 pt-2 border-t border-stone-100">
-                    {PREFERRED_TOPICS.map((topic) => {
-                      const checked = selectedTopics.has(topic.id);
-                      return (
-                        <label
-                          key={topic.id}
-                          className="flex items-center gap-2.5 py-1 text-sm text-stone-700 hover:text-stone-950 cursor-pointer select-none"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleTopic(topic.id)}
-                            className="w-4 h-4 rounded accent-stone-900 cursor-pointer"
-                          />
-                          <span>{useZhLabels ? topic.labelZh : topic.label}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
-            </div>
-          )}
+            )}
 
-          {tab === "languages" && (
-            <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-5">
-              <div>
-                <h2 className="font-serif text-xl font-semibold text-stone-950">
-                  {s.settingsLanguagesHeading}
-                </h2>
-                <p className="text-xs text-stone-500 mt-1 leading-relaxed">
-                  {s.settingsLanguagesDesc}
-                </p>
-              </div>
-
-              <div className="divide-y divide-stone-100">
-                {profile.target_languages.map((code) => {
-                  const cfg = getLanguageConfig(code);
-                  const customTransLocale = profile.translation_locales?.[code] || "";
-                  return (
-                    <div
-                      key={code}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-3">
-                        <CountryFlag langCode={code} size={26} />
-                        <div>
-                          <div className="text-sm font-semibold text-stone-950">{cfg.nativeName}</div>
-                          <div className="text-xs text-stone-500">{cfg.name}</div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <label className="text-[11px] font-medium text-stone-500">
-                          {s.settingsTranslateTo}
-                        </label>
-                        <select
-                          value={customTransLocale}
-                          onChange={(e) => handleTranslationLocaleChange(code, e.target.value)}
-                          className="h-9 px-2.5 rounded-xl border border-stone-200 bg-stone-50/70 text-xs font-medium text-stone-800 focus:outline-none focus:border-stone-400"
-                        >
-                          <option value="">
-                            {s.settingsFollowUi(defaultUiLabel)}
-                          </option>
-                          {UI_LOCALES.map((loc) => (
-                            <option key={loc.code} value={loc.code}>
-                              {loc.nativeLabel}
-                            </option>
-                          ))}
-                        </select>
-
-                        {profile.target_languages.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => onRemoveLanguage(code)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer transition"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            {t.delete}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {onAddLanguage && (
-                <div className="pt-4 border-t border-stone-100 space-y-3">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                    {t.addLanguage}
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {TARGET_LANGUAGES.filter((l) => !profile.target_languages.includes(l.code)).map(
-                      (lang) => (
-                        <button
-                          key={lang.code}
-                          type="button"
-                          onClick={() => onAddLanguage(lang.code)}
-                          className="flex items-center gap-2.5 px-3 py-2 rounded-xl border border-stone-200/80 hover:border-stone-400 hover:bg-stone-50 text-left transition cursor-pointer"
-                        >
-                          <CountryFlag langCode={lang.code} size={20} />
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-stone-900 truncate">
-                              {lang.nativeName}
-                            </div>
-                            <div className="text-[10px] text-stone-400 truncate">{lang.name}</div>
-                          </div>
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {tab === "reader" && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-serif text-xl font-semibold text-stone-950">
-                  {s.settingsReaderHeading}
-                </h2>
-                <button
-                  type="button"
-                  onClick={toggleAllSections}
-                  className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer"
-                >
-                  {allExpanded ? s.settingsCollapseAll : s.settingsExpandAll}
-                </button>
-              </div>
-
-              {/* Accordion 1: Text and Appearance + Live Preview Box */}
-              <div className="bg-white border border-stone-200/80 rounded-2xl overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenSections((s) => ({ ...s, appearance: !s.appearance }))
-                  }
-                  className="w-full px-5 py-4 flex items-center justify-between text-sm font-semibold text-stone-950 hover:bg-stone-50 cursor-pointer"
-                >
-                  <span>{s.settingsTextAndAppearance}</span>
-                  {openSections.appearance ? (
-                    <ChevronUp className="w-4 h-4 text-stone-500" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-stone-500" />
-                  )}
-                </button>
-
-                {openSections.appearance && (
-                  <div className="px-5 pb-5 space-y-5 border-t border-stone-100 pt-4">
-                    <div
-                      data-highlight={appearance.highlightColor}
-                      data-dark-paper={previewTheme.isDark ? "true" : "false"}
-                      data-show-blue={appearance.showBlueHighlight ? "true" : "false"}
-                      data-show-lingq={appearance.showLingqHighlight ? "true" : "false"}
-                      style={{
-                        fontSize: appearance.fontSize,
-                        lineHeight: appearance.lineHeight,
-                        wordSpacing: `${appearance.wordSpacing}px`,
-                        letterSpacing: `${appearance.letterSpacing}px`,
-                        fontFamily: previewFont.fontFamily,
-                        fontWeight: previewFont.fontWeight ?? 400,
-                      }}
-                      className={`rounded-xl border border-black/10 p-5 ${previewTheme.bg} ${previewTheme.text}`}
-                    >
-                      Every morning I read a{" "}
-                      <span className="ling-word ling-status-0">compelling</span> story and listen to{" "}
-                      <span className="ling-word ling-status-1">constable</span> dialogues while
-                      marking <span className="ling-word ling-status-3">familiar</span> phrases with{" "}
-                      <span className="ling-word ling-status-4">natural</span> rhythm.
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-xs font-semibold text-stone-700">
-                        {s.settingsBgColor}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        {(["book", "stone", "sage", "dark"] as PaperTheme[]).map(
-                          (themeId) => {
-                            const meta = PAPER_THEME_META[themeId];
-                            const selected = appearance.paperTheme === themeId;
-                            return (
-                              <button
-                                key={themeId}
-                                type="button"
-                                onClick={() => patchAppearance({ paperTheme: themeId })}
-                                className={`w-9 h-9 rounded-full ${meta.swatch} border flex items-center justify-center cursor-pointer ${
-                                  selected
-                                    ? "border-stone-900 ring-2 ring-stone-300"
-                                    : "border-black/15"
-                                }`}
-                              >
-                                {selected ? (
-                                  <Check
-                                    className={`w-4 h-4 ${
-                                      meta.isDark ? "text-[#E2DDD3]" : "text-[#1C1917]"
-                                    }`}
-                                  />
-                                ) : null}
-                              </button>
-                            );
-                          }
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="flex items-center justify-between border border-stone-200 rounded-xl px-3.5 py-2.5">
-                        <span className="text-xs font-semibold text-stone-700">
-                          {s.settingsTextSize}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              patchAppearance({ fontSize: Math.max(15, appearance.fontSize - 1) })
-                            }
-                            className="w-7 h-7 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold text-xs cursor-pointer"
-                          >
-                            -
-                          </button>
-                          <span className="text-xs font-mono font-semibold w-10 text-center">
-                            {appearance.fontSize}px
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              patchAppearance({ fontSize: Math.min(32, appearance.fontSize + 1) })
-                            }
-                            className="w-7 h-7 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold text-xs cursor-pointer"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between border border-stone-200 rounded-xl px-3.5 py-2.5">
-                        <span className="text-xs font-semibold text-stone-700">
-                          {s.settingsLineSpacing}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              patchAppearance({
-                                lineHeight: Math.max(1.4, Number((appearance.lineHeight - 0.1).toFixed(2))),
-                              })
-                            }
-                            className="w-7 h-7 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold text-xs cursor-pointer"
-                          >
-                            -
-                          </button>
-                          <span className="text-xs font-mono font-semibold w-10 text-center">
-                            {appearance.lineHeight.toFixed(1)}×
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              patchAppearance({
-                                lineHeight: Math.min(2.8, Number((appearance.lineHeight + 0.1).toFixed(2))),
-                              })
-                            }
-                            className="w-7 h-7 rounded-lg bg-stone-100 hover:bg-stone-200 font-bold text-xs cursor-pointer"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                          {s.settingsFontStyle}
-                        </label>
-                        <select
-                          value={appearance.fontId}
-                          onChange={(e) => patchAppearance({ fontId: e.target.value })}
-                          className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-white text-sm"
-                        >
-                          {READER_FONT_OPTIONS.map((f) => (
-                            <option key={f.id} value={f.id}>
-                              {f.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                          {s.settingsHighlightColor}
-                        </label>
-                        <div className="grid grid-cols-2 gap-2">
-                          {(["yellow", "green"] as const).map((c) => (
-                            <button
-                              key={c}
-                              type="button"
-                              onClick={() => patchAppearance({ highlightColor: c })}
-                              className={`h-10 rounded-xl border text-xs font-semibold capitalize cursor-pointer ${
-                                appearance.highlightColor === c
-                                  ? "bg-stone-950 text-white border-stone-950"
-                                  : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
-                              }`}
-                            >
-                              {c === "yellow" ? s.settingsHighlightYellow : s.settingsHighlightGreen}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Accordion 2: Sentence Mode & Audio */}
-              <div className="bg-white border border-stone-200/80 rounded-2xl overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setOpenSections((s) => ({ ...s, audio: !s.audio }))}
-                  className="w-full px-5 py-4 flex items-center justify-between text-sm font-semibold text-stone-950 hover:bg-stone-50 cursor-pointer"
-                >
-                  <span>{s.settingsAudioSentenceMode}</span>
-                  {openSections.audio ? (
-                    <ChevronUp className="w-4 h-4 text-stone-500" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-stone-500" />
-                  )}
-                </button>
-                {openSections.audio && (
-                  <div className="px-5 pb-5 border-t border-stone-100 pt-4 space-y-3 text-sm text-stone-700">
-                    {(
-                      [
-                        {
-                          key: "autoPlayWordOnClick",
-                          label: s.settingsAutoPlayWord,
-                        },
-                        {
-                          key: "pauseAudioOnWordClick",
-                          label: s.settingsPauseOnWordClick,
-                        },
-                        {
-                          key: "autoAdvance",
-                          label: s.settingsAutoAdvance,
-                        },
-                        {
-                          key: "showTranslationByDefault",
-                          label: s.settingsShowTransDefault,
-                        },
-                      ] as const
-                    ).map((row) => (
-                      <label
-                        key={row.key}
-                        className="flex items-center justify-between py-1 cursor-pointer"
-                      >
-                        <span>{row.label}</span>
-                        <input
-                          type="checkbox"
-                          checked={behavior[row.key]}
-                          onChange={(e) => patchBehavior({ [row.key]: e.target.checked })}
-                          className="w-4 h-4 accent-stone-900 cursor-pointer"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Accordion 3: Accumulator */}
-              <div className="bg-white border border-stone-200/80 rounded-2xl overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenSections((s) => ({ ...s, accumulator: !s.accumulator }))
-                  }
-                  className="w-full px-5 py-4 flex items-center justify-between text-sm font-semibold text-stone-950 hover:bg-stone-50 cursor-pointer"
-                >
-                  <span>{s.settingsAccumulator}</span>
-                  {openSections.accumulator ? (
-                    <ChevronUp className="w-4 h-4 text-stone-500" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-stone-500" />
-                  )}
-                </button>
-                {openSections.accumulator && (
-                  <div className="px-5 pb-5 border-t border-stone-100 pt-4 text-sm text-stone-700">
-                    <label className="flex items-center justify-between cursor-pointer">
-                      <span>{s.settingsAutoMoveBlue}</span>
-                      <input
-                        type="checkbox"
-                        checked={behavior.autoMoveBlueOnPageTurn}
-                        onChange={(e) =>
-                          patchBehavior({ autoMoveBlueOnPageTurn: e.target.checked })
-                        }
-                        className="w-4 h-4 accent-stone-900 cursor-pointer"
-                      />
-                    </label>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {tab === "review" && (
-            <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-4">
-              <h2 className="font-serif text-xl font-semibold text-stone-950">
-                {s.settingsReviewHeading}
-              </h2>
-              <div className="flex items-center justify-between border border-stone-200 rounded-xl px-4 py-3">
-                <span className="text-sm font-medium text-stone-700">
-                  {s.settingsCardsPerSession}
-                </span>
-                <select
-                  value={behavior.cardsPerSession}
-                  onChange={(e) => patchBehavior({ cardsPerSession: Number(e.target.value) })}
-                  className="px-3 py-1.5 rounded-lg border border-stone-200 text-sm font-semibold"
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                  <option value={50}>50</option>
-                </select>
-              </div>
-            </div>
-          )}
-
-          {tab === "ai" && (
-            <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-6">
-              <div className="flex items-start justify-between gap-3">
+            {tab === "languages" && (
+              <div className={`${CARD_CLASS} p-6 space-y-6`}>
                 <div>
-                  <h2 className="font-serif text-xl font-semibold text-stone-950 flex items-center gap-2">
-                    <Sparkles className="w-5 h-5 text-emerald-600" />
-                    {s.settingsAiHeading}
+                  <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                    {s.settingsLanguagesHeading}
                   </h2>
-                  <p className="text-xs text-stone-500 mt-1 leading-relaxed">
-                    {s.settingsAiDesc}
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                    {s.settingsLanguagesDesc}
                   </p>
                 </div>
-                {aiSavedHint && (
-                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold shrink-0">
-                    {s.settingsSavedHint}
-                  </span>
-                )}
-              </div>
 
-              {/* Master Toggle */}
-              <label className="flex items-center justify-between p-4 rounded-xl bg-[#fafaf9] border border-stone-200/80 cursor-pointer">
-                <div>
-                  <div className="text-sm font-semibold text-stone-900">
-                    {s.settingsEnableAiTitle}
-                  </div>
-                  <div className="text-xs text-stone-500 mt-0.5">
-                    {s.settingsEnableAiDesc}
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={aiCfg.enabled}
-                  onChange={(e) => patchAiCfg({ enabled: e.target.checked })}
-                  className="w-5 h-5 accent-emerald-700 cursor-pointer"
-                />
-              </label>
-
-              {/* Provider Presets */}
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-stone-700">
-                  {s.settingsProviderPreset}
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(["gemini", "deepseek", "openai", "custom"] as CustomAiProvider[]).map((prov) => (
-                    <button
-                      key={prov}
-                      type="button"
-                      onClick={() => {
-                        const preset = AI_PROVIDER_PRESETS[prov];
-                        patchAiCfg({
-                          provider: prov,
-                          baseUrl: preset.baseUrl || aiCfg.baseUrl,
-                          model: preset.defaultModel || aiCfg.model,
-                          enabled: true,
-                        });
-                      }}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                        aiCfg.provider === prov
-                          ? "bg-stone-950 text-white border-stone-950"
-                          : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
-                      }`}
-                    >
-                      {prov === "gemini"
-                        ? "Gemini"
-                        : prov === "deepseek"
-                          ? "DeepSeek"
-                          : prov === "openai"
-                            ? "OpenAI"
-                            : s.settingsProviderCustom}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[11px] text-stone-500">
-                  {useZhLabels
-                    ? AI_PROVIDER_PRESETS[aiCfg.provider].hintZh
-                    : AI_PROVIDER_PRESETS[aiCfg.provider].hintEn}
-                </p>
-              </div>
-
-              {/* Endpoint / Key / Model */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    API Key
-                  </label>
-                  <input
-                    type="password"
-                    value={aiCfg.apiKey}
-                    onChange={(e) => patchAiCfg({ apiKey: e.target.value, enabled: Boolean(e.target.value.trim()) || aiCfg.enabled })}
-                    placeholder="sk-... / AIza..."
-                    className="w-full h-10 px-3 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    Base URL
-                  </label>
-                  <input
-                    type="url"
-                    value={aiCfg.baseUrl}
-                    onChange={(e) => patchAiCfg({ baseUrl: e.target.value })}
-                    placeholder="https://generativelanguage.googleapis.com/v1beta/openai"
-                    className="w-full h-10 px-3 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">
-                    {s.settingsModelLabel}
-                  </label>
-                  {AI_MODEL_OPTIONS[aiCfg.provider].length > 0 ? (
-                    <div className="space-y-1.5">
-                      <select
-                        value={
-                          AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model)
-                            ? aiCfg.model
-                            : "__custom__"
-                        }
-                        onChange={(e) => {
-                          if (e.target.value !== "__custom__") {
-                            patchAiCfg({ model: e.target.value });
-                          }
-                        }}
-                        className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-emerald-600 cursor-pointer"
-                      >
-                        {AI_MODEL_OPTIONS[aiCfg.provider].map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {`${m.label}  ${m.stars}${m.recommended ? s.settingsRecommendedTag : ""}`}
-                          </option>
-                        ))}
-                        <option value="__custom__">
-                          {s.settingsCustomModelOption}
-                        </option>
-                      </select>
-                      {!AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model) && (
-                        <input
-                          type="text"
-                          value={aiCfg.model}
-                          onChange={(e) => patchAiCfg({ model: e.target.value })}
-                          placeholder="model-id"
-                          className="w-full h-9 px-3 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                        />
-                      )}
-                      {(() => {
-                        const sel = AI_MODEL_OPTIONS[aiCfg.provider].find((m) => m.id === aiCfg.model);
-                        return sel ? (
-                          <p className="text-[11px] text-emerald-700/90">
-                            {sel.stars} {useZhLabels ? sel.noteZh : sel.noteEn}
-                          </p>
-                        ) : null;
-                      })()}
-                    </div>
-                  ) : (
-                    <input
-                      type="text"
-                      value={aiCfg.model}
-                      onChange={(e) => patchAiCfg({ model: e.target.value })}
-                      placeholder="deepseek-chat / gemini-2.5-flash"
-                      className="w-full h-10 px-3 rounded-xl border border-stone-200 text-xs font-mono focus:outline-none focus:border-emerald-600"
-                    />
-                  )}
-                </div>
-              </div>
-
-              {/* Automation switches */}
-              <div className="space-y-3 pt-2 border-t border-stone-200/70">
-                <label className="flex items-center justify-between gap-4 cursor-pointer">
-                  <div>
-                    <div className="text-xs font-semibold text-stone-800">
-                      {s.settingsAutoPreprocessTitle}
-                    </div>
-                    <div className="text-[11px] text-stone-500">
-                      {s.settingsAutoPreprocessDesc}
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={aiCfg.autoPreprocessLesson}
-                    onChange={(e) => patchAiCfg({ autoPreprocessLesson: e.target.checked })}
-                    className="w-4 h-4 accent-emerald-700 cursor-pointer shrink-0"
-                  />
-                </label>
-
-                <div className="flex items-center justify-between gap-4">
-                  <div className="text-xs font-medium text-stone-700">
-                    {s.settingsAutoPreprocessLimit}
-                  </div>
-                  <select
-                    value={aiCfg.autoPreprocessLimit}
-                    onChange={(e) => patchAiCfg({ autoPreprocessLimit: Number(e.target.value) })}
-                    className="h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-xs font-semibold text-stone-800"
-                  >
-                    <option value={20}>20</option>
-                    <option value={40}>40</option>
-                    <option value={80}>80</option>
-                    <option value={150}>150</option>
-                  </select>
-                </div>
-
-                <label className="flex items-center justify-between gap-4 cursor-pointer">
-                  <div>
-                    <div className="text-xs font-semibold text-stone-800">
-                      {s.settingsAutoLookupNewWord}
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={aiCfg.autoLookupNewWord}
-                    onChange={(e) => patchAiCfg({ autoLookupNewWord: e.target.checked })}
-                    className="w-4 h-4 accent-emerald-700 cursor-pointer shrink-0"
-                  />
-                </label>
-              </div>
-
-              {/* Prompt Preset & Custom Editor */}
-              <div className="space-y-2.5 pt-2 border-t border-stone-200/70">
-                <label className="block text-xs font-semibold text-stone-700">
-                  {s.settingsPromptTemplate}
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(["core_framework", "custom"] as PromptPresetId[]).map((pid) => {
-                    const meta = pid === "custom" ? null : PROMPT_PRESETS[pid];
+                <div className="divide-y divide-slate-100">
+                  {profile.target_languages.map((code) => {
+                    const cfg = getLanguageConfig(code);
+                    const customTransLocale = profile.translation_locales?.[code] || "";
                     return (
-                      <button
-                        key={pid}
-                        type="button"
-                        onClick={() =>
-                          patchAiCfg({
-                            presetId: pid,
-                            customPrompt: meta ? meta.template : aiCfg.customPrompt,
-                          })
-                        }
-                        className={`text-left p-3 rounded-xl border transition cursor-pointer ${
-                          aiCfg.presetId === pid
-                            ? "border-emerald-600 bg-emerald-50/60"
-                            : "border-stone-200 hover:bg-stone-50"
-                        }`}
+                      <div
+                        key={code}
+                        className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        <div className="text-xs font-bold text-stone-900">
-                          {meta
-                            ? useZhLabels
-                              ? meta.labelZh
-                              : meta.labelEn
-                            : s.settingsCustomPromptTitle}
+                        <div className="flex items-center gap-3">
+                          <CountryFlag langCode={code} size={24} />
+                          <div>
+                            <div className="text-[14px] font-medium text-slate-900">
+                              {cfg.nativeName}
+                            </div>
+                            <div className="text-[11px] text-slate-400">{cfg.name}</div>
+                          </div>
                         </div>
-                        <div className="text-[11px] text-stone-500 mt-0.5 line-clamp-2">
-                          {meta
-                            ? useZhLabels
-                              ? meta.descZh
-                              : meta.descEn
-                            : s.settingsCustomPromptDesc}
+
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <span className="text-[11.5px] text-slate-400">
+                            {s.settingsTranslateTo}
+                          </span>
+                          <select
+                            value={customTransLocale}
+                            onChange={(e) => handleTranslationLocaleChange(code, e.target.value)}
+                            className="h-8.5 px-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                          >
+                            <option value="">{s.settingsFollowUi(defaultUiLabel)}</option>
+                            {UI_LOCALES.map((loc) => (
+                              <option key={loc.code} value={loc.code}>
+                                {loc.nativeLabel}
+                              </option>
+                            ))}
+                          </select>
+
+                          {profile.target_languages.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => onRemoveLanguage(code)}
+                              title={t.delete}
+                              aria-label={t.delete}
+                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
 
-                <textarea
-                  rows={8}
-                  value={
-                    aiCfg.presetId === "custom"
-                      ? aiCfg.customPrompt
-                      : PROMPT_PRESETS[aiCfg.presetId].template
-                  }
-                  onChange={(e) =>
-                    patchAiCfg({ presetId: "custom", customPrompt: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-stone-200 p-3 text-xs font-mono text-stone-800 leading-relaxed focus:outline-none focus:border-emerald-600"
-                />
+                {onAddLanguage && (
+                  <div className="pt-5 border-t border-slate-100 space-y-3">
+                    <div className="text-xs font-semibold text-slate-800">{t.addLanguage}</div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                      {TARGET_LANGUAGES.filter(
+                        (l) => !profile.target_languages.includes(l.code)
+                      ).map((lang) => (
+                        <button
+                          key={lang.code}
+                          type="button"
+                          onClick={() => onAddLanguage(lang.code)}
+                          className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-slate-50/70 hover:bg-white border border-slate-100 hover:border-slate-200 hover:shadow-[0_1px_4px_rgba(15,23,42,0.05)] text-left transition cursor-pointer"
+                        >
+                          <CountryFlag langCode={lang.code} size={20} />
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-medium text-slate-800 truncate">
+                              {lang.nativeName}
+                            </div>
+                            <div className="text-[10.5px] text-slate-400 truncate">{lang.name}</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            )}
 
-          {tab === "account" && (
-            <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-5">
-              <h2 className="font-serif text-xl font-semibold text-stone-950">
-                {s.settingsAccountHeading}
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                <div className="p-3.5 rounded-xl bg-[#fafaf9] border border-stone-200/70">
-                  <div className="text-xs text-stone-500">{t.displayName}</div>
-                  <div className="font-semibold text-stone-950 mt-0.5">{profile.display_name}</div>
+            {tab === "reader" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                    {s.settingsReaderHeading}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={toggleAllSections}
+                    className="text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                  >
+                    {allExpanded ? s.settingsCollapseAll : s.settingsExpandAll}
+                  </button>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#fafaf9] border border-stone-200/70">
-                  <div className="text-xs text-stone-500">{t.email}</div>
-                  <div className="font-semibold text-stone-950 mt-0.5">{profile.email}</div>
+
+                {/* Accordion 1: Text & Appearance */}
+                <div className={`${CARD_CLASS} overflow-hidden`}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenSections((prev) => ({ ...prev, appearance: !prev.appearance }))
+                    }
+                    className="w-full px-6 py-4 flex items-center justify-between text-[14px] font-semibold text-slate-900 hover:bg-slate-50/60 transition cursor-pointer"
+                  >
+                    <span>{s.settingsTextAndAppearance}</span>
+                    {openSections.appearance ? (
+                      <ChevronUp className="w-4 h-4 text-slate-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                    )}
+                  </button>
+
+                  {openSections.appearance && (
+                    <div className="px-6 pb-6 border-t border-slate-100 pt-5 space-y-5">
+                      <div
+                        data-highlight={appearance.highlightColor}
+                        data-dark-paper={previewTheme.isDark ? "true" : "false"}
+                        data-show-blue={appearance.showBlueHighlight ? "true" : "false"}
+                        data-show-lingq={appearance.showLingqHighlight ? "true" : "false"}
+                        style={{
+                          fontSize: appearance.fontSize,
+                          lineHeight: appearance.lineHeight,
+                          wordSpacing: `${appearance.wordSpacing}px`,
+                          letterSpacing: `${appearance.letterSpacing}px`,
+                          fontFamily: previewFont.fontFamily,
+                          fontWeight: previewFont.fontWeight ?? 400,
+                        }}
+                        className={`rounded-xl border border-slate-200/60 p-5 ${previewTheme.bg} ${previewTheme.text}`}
+                      >
+                        Every morning I read a{" "}
+                        <span className="ling-word ling-status-0">compelling</span> story and listen
+                        to <span className="ling-word ling-status-1">constable</span> dialogues while
+                        marking <span className="ling-word ling-status-3">familiar</span> phrases
+                        with <span className="ling-word ling-status-4">natural</span> rhythm.
+                      </div>
+
+                      <div className="divide-y divide-slate-100">
+                        <div className="py-3.5 flex items-center justify-between gap-3">
+                          <span className="text-[13px] font-medium text-slate-700">
+                            {s.settingsBgColor}
+                          </span>
+                          <div className="flex items-center gap-2.5">
+                            {(["book", "stone", "sage", "dark"] as PaperTheme[]).map((themeId) => {
+                              const meta = PAPER_THEME_META[themeId];
+                              const selected = appearance.paperTheme === themeId;
+                              return (
+                                <button
+                                  key={themeId}
+                                  type="button"
+                                  onClick={() => patchAppearance({ paperTheme: themeId })}
+                                  className={`w-8 h-8 rounded-full ${meta.swatch} border flex items-center justify-center transition cursor-pointer ${
+                                    selected
+                                      ? "border-emerald-600 ring-2 ring-emerald-500/25"
+                                      : "border-slate-200 hover:border-slate-300"
+                                  }`}
+                                >
+                                  {selected ? (
+                                    <Check
+                                      className={`w-3.5 h-3.5 ${
+                                        meta.isDark ? "text-[#E2DDD3]" : "text-emerald-700"
+                                      }`}
+                                    />
+                                  ) : null}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="py-3.5 flex items-center justify-between gap-3">
+                          <span className="text-[13px] font-medium text-slate-700">
+                            {s.settingsFontStyle}
+                          </span>
+                          <select
+                            value={appearance.fontId}
+                            onChange={(e) => patchAppearance({ fontId: e.target.value })}
+                            className="h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                          >
+                            {READER_FONT_OPTIONS.map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="py-3.5 flex items-center justify-between gap-3">
+                          <span className="text-[13px] font-medium text-slate-700">
+                            {s.settingsTextSize}
+                          </span>
+                          <div className="flex items-center gap-1.5 bg-slate-100/80 p-0.5 rounded-lg">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                patchAppearance({ fontSize: Math.max(15, appearance.fontSize - 1) })
+                              }
+                              className="w-7 h-7 rounded-md hover:bg-white text-slate-600 font-medium text-sm cursor-pointer transition"
+                            >
+                              -
+                            </button>
+                            <span className="text-xs font-medium text-slate-800 tabular-nums w-11 text-center">
+                              {appearance.fontSize}px
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                patchAppearance({ fontSize: Math.min(32, appearance.fontSize + 1) })
+                              }
+                              className="w-7 h-7 rounded-md hover:bg-white text-slate-600 font-medium text-sm cursor-pointer transition"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="py-3.5 flex items-center justify-between gap-3">
+                          <span className="text-[13px] font-medium text-slate-700">
+                            {s.settingsLineSpacing}
+                          </span>
+                          <div className="flex items-center gap-1.5 bg-slate-100/80 p-0.5 rounded-lg">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                patchAppearance({
+                                  lineHeight: Math.max(
+                                    1.4,
+                                    Number((appearance.lineHeight - 0.1).toFixed(2))
+                                  ),
+                                })
+                              }
+                              className="w-7 h-7 rounded-md hover:bg-white text-slate-600 font-medium text-sm cursor-pointer transition"
+                            >
+                              -
+                            </button>
+                            <span className="text-xs font-medium text-slate-800 tabular-nums w-11 text-center">
+                              {appearance.lineHeight.toFixed(1)}×
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                patchAppearance({
+                                  lineHeight: Math.min(
+                                    2.8,
+                                    Number((appearance.lineHeight + 0.1).toFixed(2))
+                                  ),
+                                })
+                              }
+                              className="w-7 h-7 rounded-md hover:bg-white text-slate-600 font-medium text-sm cursor-pointer transition"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="py-3.5 pb-0 flex items-center justify-between gap-3">
+                          <span className="text-[13px] font-medium text-slate-700">
+                            {s.settingsHighlightColor}
+                          </span>
+                          <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/80 text-xs">
+                            {(["yellow", "green"] as const).map((c) => {
+                              const active = appearance.highlightColor === c;
+                              return (
+                                <button
+                                  key={c}
+                                  type="button"
+                                  onClick={() => patchAppearance({ highlightColor: c })}
+                                  className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
+                                    active
+                                      ? "bg-white text-emerald-700 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                                      : "text-slate-500 font-medium hover:text-slate-800"
+                                  }`}
+                                >
+                                  {c === "yellow"
+                                    ? s.settingsHighlightYellow
+                                    : s.settingsHighlightGreen}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Accordion 2: Audio & Interaction */}
+                <div className={`${CARD_CLASS} overflow-hidden`}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenSections((prev) => ({ ...prev, audio: !prev.audio }))}
+                    className="w-full px-6 py-4 flex items-center justify-between text-[14px] font-semibold text-slate-900 hover:bg-slate-50/60 transition cursor-pointer"
+                  >
+                    <span>{s.settingsAudioSentenceMode}</span>
+                    {openSections.audio ? (
+                      <ChevronUp className="w-4 h-4 text-slate-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                    )}
+                  </button>
+                  {openSections.audio && (
+                    <div className="px-6 pb-5 border-t border-slate-100 divide-y divide-slate-100 text-[13.5px] text-slate-700">
+                      {(
+                        [
+                          { key: "autoPlayWordOnClick", label: s.settingsAutoPlayWord },
+                          { key: "pauseAudioOnWordClick", label: s.settingsPauseOnWordClick },
+                          { key: "autoAdvance", label: s.settingsAutoAdvance },
+                          { key: "showTranslationByDefault", label: s.settingsShowTransDefault },
+                        ] as const
+                      ).map((row) => (
+                        <div
+                          key={row.key}
+                          className="py-3.5 last:pb-0 flex items-center justify-between gap-4"
+                        >
+                          <span>{row.label}</span>
+                          <ToggleSwitch
+                            checked={behavior[row.key]}
+                            ariaLabel={row.label}
+                            onChange={(checked) => patchBehavior({ [row.key]: checked })}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Accordion 3: Accumulator */}
+                <div className={`${CARD_CLASS} overflow-hidden`}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenSections((prev) => ({ ...prev, accumulator: !prev.accumulator }))
+                    }
+                    className="w-full px-6 py-4 flex items-center justify-between text-[14px] font-semibold text-slate-900 hover:bg-slate-50/60 transition cursor-pointer"
+                  >
+                    <span>{s.settingsAccumulator}</span>
+                    {openSections.accumulator ? (
+                      <ChevronUp className="w-4 h-4 text-slate-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                    )}
+                  </button>
+                  {openSections.accumulator && (
+                    <div className="px-6 py-4 border-t border-slate-100 text-[13.5px] text-slate-700 flex items-center justify-between gap-4">
+                      <span>{s.settingsAutoMoveBlue}</span>
+                      <ToggleSwitch
+                        checked={behavior.autoMoveBlueOnPageTurn}
+                        ariaLabel={s.settingsAutoMoveBlue}
+                        onChange={(checked) => patchBehavior({ autoMoveBlueOnPageTurn: checked })}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-3 pt-2">
-                <div className="p-4 rounded-xl border border-stone-200/80">
-                  <div className="text-xs text-stone-500">{t.knownWords}</div>
-                  <div className="text-xl font-bold text-stone-950 mt-0.5 tabular-nums">{knownCount}</div>
-                </div>
-                <div className="p-4 rounded-xl border border-stone-200/80">
-                  <div className="text-xs text-stone-500">{t.learningWords}</div>
-                  <div className="text-xl font-bold text-emerald-700 mt-0.5 tabular-nums">{learningCount}</div>
-                </div>
-                <div className="p-4 rounded-xl border border-stone-200/80">
-                  <div className="text-xs text-stone-500">{t.lessonsCount}</div>
-                  <div className="text-xl font-bold text-stone-950 mt-0.5 tabular-nums">{lessonsCount}</div>
+            )}
+
+            {tab === "review" && (
+              <div className={`${CARD_CLASS} p-6 space-y-4`}>
+                <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                  {s.settingsReviewHeading}
+                </h2>
+                <div className="flex items-center justify-between py-2 border-t border-slate-100 pt-4">
+                  <span className="text-[13.5px] font-medium text-slate-700">
+                    {s.settingsCardsPerSession}
+                  </span>
+                  <select
+                    value={behavior.cardsPerSession}
+                    onChange={(e) => patchBehavior({ cardsPerSession: Number(e.target.value) })}
+                    className="h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 text-xs font-medium text-slate-800 cursor-pointer"
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
                 </div>
               </div>
-              <div className="pt-3 border-t border-stone-200/70 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await clearAllCachedLessonAudio();
-                    if (typeof window !== "undefined") {
-                      for (const key of Object.keys(window.localStorage)) {
-                        if (key.startsWith("lektio_lib_snap_v1_")) {
-                          window.localStorage.removeItem(key);
+            )}
+
+            {tab === "ai" && (
+              <div className={`${CARD_CLASS} p-6 space-y-6`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                        {s.settingsAiHeading}
+                      </h2>
+                      {aiSavedHint && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#EBF6F1] text-emerald-700 text-[11px] font-medium shrink-0">
+                          {s.settingsSavedHint}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                      {s.settingsAiDesc}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Master Toggle */}
+                <div className="py-3.5 border-y border-slate-100 flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[13.5px] font-medium text-slate-800">
+                      {s.settingsEnableAiTitle}
+                    </div>
+                    <div className="text-xs text-slate-400 mt-0.5">{s.settingsEnableAiDesc}</div>
+                  </div>
+                  <ToggleSwitch
+                    checked={aiCfg.enabled}
+                    ariaLabel={s.settingsEnableAiTitle}
+                    onChange={(checked) => patchAiCfg({ enabled: checked })}
+                  />
+                </div>
+
+                {/* Provider Presets — Segmented Pill */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-slate-600">
+                    {s.settingsProviderPreset}
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100/80">
+                    {(["gemini", "deepseek", "openai", "custom"] as CustomAiProvider[]).map(
+                      (prov) => {
+                        const active = aiCfg.provider === prov;
+                        return (
+                          <button
+                            key={prov}
+                            type="button"
+                            onClick={() => {
+                              const preset = AI_PROVIDER_PRESETS[prov];
+                              patchAiCfg({
+                                provider: prov,
+                                baseUrl: preset.baseUrl || aiCfg.baseUrl,
+                                model: preset.defaultModel || aiCfg.model,
+                                enabled: true,
+                              });
+                            }}
+                            className={`px-3 py-2 rounded-lg text-xs transition cursor-pointer ${
+                              active
+                                ? "bg-white text-emerald-700 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                                : "text-slate-500 font-medium hover:text-slate-800"
+                            }`}
+                          >
+                            {prov === "gemini"
+                              ? "Gemini"
+                              : prov === "deepseek"
+                                ? "DeepSeek"
+                                : prov === "openai"
+                                  ? "OpenAI"
+                                  : s.settingsProviderCustom}
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    {useZhLabels
+                      ? AI_PROVIDER_PRESETS[aiCfg.provider].hintZh
+                      : AI_PROVIDER_PRESETS[aiCfg.provider].hintEn}
+                  </p>
+                </div>
+
+                {/* Endpoint / Key / Model */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                      API Key
+                    </label>
+                    <input
+                      type="password"
+                      value={aiCfg.apiKey}
+                      onChange={(e) =>
+                        patchAiCfg({
+                          apiKey: e.target.value,
+                          enabled: Boolean(e.target.value.trim()) || aiCfg.enabled,
+                        })
+                      }
+                      placeholder="sk-... / AIza..."
+                      className="w-full h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono text-slate-800 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                      Base URL
+                    </label>
+                    <input
+                      type="url"
+                      value={aiCfg.baseUrl}
+                      onChange={(e) => patchAiCfg({ baseUrl: e.target.value })}
+                      placeholder="https://generativelanguage.googleapis.com/v1beta/openai"
+                      className="w-full h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono text-slate-800 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                      {s.settingsModelLabel}
+                    </label>
+                    {AI_MODEL_OPTIONS[aiCfg.provider].length > 0 ? (
+                      <div className="space-y-1.5">
+                        <select
+                          value={
+                            AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model)
+                              ? aiCfg.model
+                              : "__custom__"
+                          }
+                          onChange={(e) => {
+                            if (e.target.value !== "__custom__") {
+                              patchAiCfg({ model: e.target.value });
+                            }
+                          }}
+                          className="w-full sm:max-w-sm h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                        >
+                          {AI_MODEL_OPTIONS[aiCfg.provider].map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {`${m.label}  ${m.stars}${m.recommended ? s.settingsRecommendedTag : ""}`}
+                            </option>
+                          ))}
+                          <option value="__custom__">{s.settingsCustomModelOption}</option>
+                        </select>
+                        {!AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model) && (
+                          <input
+                            type="text"
+                            value={aiCfg.model}
+                            onChange={(e) => patchAiCfg({ model: e.target.value })}
+                            placeholder="model-id"
+                            className="w-full sm:max-w-sm h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                          />
+                        )}
+                        {(() => {
+                          const sel = AI_MODEL_OPTIONS[aiCfg.provider].find(
+                            (m) => m.id === aiCfg.model
+                          );
+                          return sel ? (
+                            <p className="text-[11px] text-emerald-700/80">
+                              {sel.stars} {useZhLabels ? sel.noteZh : sel.noteEn}
+                            </p>
+                          ) : null;
+                        })()}
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        value={aiCfg.model}
+                        onChange={(e) => patchAiCfg({ model: e.target.value })}
+                        placeholder="deepseek-chat / gemini-2.5-flash"
+                        className="w-full sm:max-w-sm h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {/* Automation switches */}
+                <div className="divide-y divide-slate-100 border-t border-slate-100">
+                  <div className="py-3.5 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] font-medium text-slate-800">
+                        {s.settingsAutoPreprocessTitle}
+                      </div>
+                      <div className="text-[11.5px] text-slate-400">
+                        {s.settingsAutoPreprocessDesc}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <select
+                        value={aiCfg.autoPreprocessLimit}
+                        onChange={(e) =>
+                          patchAiCfg({ autoPreprocessLimit: Number(e.target.value) })
+                        }
+                        aria-label={s.settingsAutoPreprocessLimit}
+                        className="h-8 px-2.5 rounded-lg border border-slate-200/80 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer"
+                      >
+                        <option value={20}>20</option>
+                        <option value={40}>40</option>
+                        <option value={80}>80</option>
+                        <option value={150}>150</option>
+                      </select>
+                      <ToggleSwitch
+                        checked={aiCfg.autoPreprocessLesson}
+                        ariaLabel={s.settingsAutoPreprocessTitle}
+                        onChange={(checked) => patchAiCfg({ autoPreprocessLesson: checked })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="py-3.5 flex items-center justify-between gap-4">
+                    <div className="text-[13px] font-medium text-slate-800">
+                      {s.settingsAutoLookupNewWord}
+                    </div>
+                    <ToggleSwitch
+                      checked={aiCfg.autoLookupNewWord}
+                      ariaLabel={s.settingsAutoLookupNewWord}
+                      onChange={(checked) => patchAiCfg({ autoLookupNewWord: checked })}
+                    />
+                  </div>
+                </div>
+
+                {/* Prompt Preset & Custom Editor */}
+                <div className="space-y-3 pt-4 border-t border-slate-100">
+                  <label className="block text-xs font-medium text-slate-600">
+                    {s.settingsPromptTemplate}
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {(["core_framework", "custom"] as PromptPresetId[]).map((pid) => {
+                      const meta = pid === "custom" ? null : PROMPT_PRESETS[pid];
+                      const active = aiCfg.presetId === pid;
+                      return (
+                        <button
+                          key={pid}
+                          type="button"
+                          onClick={() =>
+                            patchAiCfg({
+                              presetId: pid,
+                              customPrompt: meta ? meta.template : aiCfg.customPrompt,
+                            })
+                          }
+                          className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
+                            active
+                              ? "border-emerald-300/80 bg-[#F1F9F5]"
+                              : "border-slate-200/80 bg-white hover:bg-slate-50/70"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[13px] font-semibold text-slate-900">
+                              {meta
+                                ? useZhLabels
+                                  ? meta.labelZh
+                                  : meta.labelEn
+                                : s.settingsCustomPromptTitle}
+                            </span>
+                            {active && (
+                              <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+                                <Check className="w-2.5 h-2.5" />
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11.5px] text-slate-500 mt-1 line-clamp-2">
+                            {meta
+                              ? useZhLabels
+                                ? meta.descZh
+                                : meta.descEn
+                              : s.settingsCustomPromptDesc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <textarea
+                    rows={8}
+                    value={
+                      aiCfg.presetId === "custom"
+                        ? aiCfg.customPrompt
+                        : PROMPT_PRESETS[aiCfg.presetId].template
+                    }
+                    onChange={(e) =>
+                      patchAiCfg({ presetId: "custom", customPrompt: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200/70 bg-slate-50/70 focus:bg-white p-3.5 text-xs font-mono text-slate-700 leading-relaxed focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+            )}
+
+            {tab === "account" && (
+              <div className={`${CARD_CLASS} overflow-hidden`}>
+                <div className="px-6 py-4 border-b border-slate-100">
+                  <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                    {s.settingsAccountHeading}
+                  </h2>
+                </div>
+
+                {/* Top 2-col Info */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 border-b border-slate-100">
+                  <div className="px-6 py-4">
+                    <div className="text-[11.5px] text-slate-400">{t.displayName}</div>
+                    <div className="text-[14px] font-semibold text-slate-900 mt-1">
+                      {profile.display_name}
+                    </div>
+                  </div>
+                  <div className="px-6 py-4">
+                    <div className="text-[11.5px] text-slate-400">{t.email}</div>
+                    <div className="text-[14px] font-semibold text-slate-900 mt-1">
+                      {profile.email}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Middle Unified 3-col KPI Strip */}
+                <div className="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100">
+                  <div className="px-6 py-5">
+                    <div className="text-[11.5px] text-slate-400">{t.knownWords}</div>
+                    <div className="text-[24px] leading-none font-bold text-slate-900 mt-2 tabular-nums">
+                      {knownCount.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="px-6 py-5">
+                    <div className="text-[11.5px] text-slate-400">{t.learningWords}</div>
+                    <div className="text-[24px] leading-none font-bold text-slate-900 mt-2 tabular-nums">
+                      {learningCount.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="px-6 py-5">
+                    <div className="text-[11.5px] text-slate-400">{t.lessonsCount}</div>
+                    <div className="text-[24px] leading-none font-bold text-slate-900 mt-2 tabular-nums">
+                      {lessonsCount.toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bottom Cache Action Row */}
+                <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs text-slate-400">
+                    {useZhLabels
+                      ? "清理已缓存的课程音频与列表快照，之后将重新从云端加载。"
+                      : "Clear cached lesson audio and local snapshots."}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await clearAllCachedLessonAudio();
+                      if (typeof window !== "undefined") {
+                        for (const key of Object.keys(window.localStorage)) {
+                          if (key.startsWith("lektio_lib_snap_v1_")) {
+                            window.localStorage.removeItem(key);
+                          }
                         }
                       }
-                    }
-                    window.alert(s.settingsClearedCacheAlert);
-                  }}
-                  className="px-4 py-2 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-xs font-semibold text-stone-700 transition cursor-pointer"
-                >
-                  {s.settingsClearCacheBtn}
-                </button>
+                      window.alert(s.settingsClearedCacheAlert);
+                    }}
+                    className="h-9 px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-xs font-medium text-slate-700 transition cursor-pointer"
+                  >
+                    {s.settingsClearCacheBtn}
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {tab === "points" && (
-            <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-4">
-              <h2 className="font-serif text-xl font-semibold text-stone-950">
-                {s.settingsCoinsHeading}
-              </h2>
-              <div className="text-sm text-stone-600 space-y-2 leading-relaxed">
-                <p>• {s.settingsCoinsRuleCreate}<strong>+10 Coins</strong></p>
-                <p>• {s.settingsCoinsRuleLevelUp}<strong>+5 Coins</strong></p>
-                <p>• {s.settingsCoinsRuleKnown}<strong>+5 Coins / word</strong></p>
-                <p>• {s.settingsCoinsRuleWeights}</p>
+            {tab === "points" && (
+              <div className={`${CARD_CLASS} p-6 space-y-3`}>
+                <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                  {s.settingsCoinsHeading}
+                </h2>
+                <div className="divide-y divide-slate-100 text-[13px] text-slate-600 leading-relaxed">
+                  <p className="py-2.5">
+                    {s.settingsCoinsRuleCreate}
+                    <strong className="text-slate-900 font-semibold">+10 Coins</strong>
+                  </p>
+                  <p className="py-2.5">
+                    {s.settingsCoinsRuleLevelUp}
+                    <strong className="text-slate-900 font-semibold">+5 Coins</strong>
+                  </p>
+                  <p className="py-2.5">
+                    {s.settingsCoinsRuleKnown}
+                    <strong className="text-slate-900 font-semibold">+5 Coins / word</strong>
+                  </p>
+                  <p className="py-2.5 pb-0">{s.settingsCoinsRuleWeights}</p>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {tab === "admin" && profile.role === "admin" && (
-            <AdminPanel profile={profile} uiLocale={effectiveLocale} />
-          )}
+            {tab === "admin" && profile.role === "admin" && (
+              <AdminPanel profile={profile} uiLocale={effectiveLocale} />
+            )}
+          </div>
         </div>
       </div>
     </div>
