@@ -85,6 +85,20 @@ export function nextIntervalFromStability(
   return clamp(Math.round(raw * 10) / 10, 1, MAX_INTERVAL_DAYS);
 }
 
+/** Deterministic ±5% interval fuzzing (seeded by card ID + reps) for intervals >= 3 days. */
+function applyIntervalFuzz(intervalDays: number, seedKey: string): number {
+  if (intervalDays < 3) return intervalDays;
+  const delta = Math.max(1, Math.round(intervalDays * 0.05));
+  let hash = 2166136261;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash ^= seedKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const span = delta * 2 + 1;
+  const offset = (hash >>> 0) % span - delta;
+  return clamp(Math.round(intervalDays) + offset, 2, MAX_INTERVAL_DAYS);
+}
+
 function initDifficulty(rating: FsrsRating, w: readonly number[]): number {
   return clamp(w[4] - Math.exp(w[5] * (rating - 1)) + 1, 1, 10);
 }
@@ -227,9 +241,11 @@ export function scheduleFsrs6(
   } else if (rating === 2 && prev.state === "new") {
     intervalDays = 0.5; // 12 hours
   } else {
-    intervalDays = nextIntervalFromStability(nextS, DESIRED_RETENTION, w);
-    if (rating === 2) intervalDays = Math.max(1, Math.round(intervalDays * 0.8));
-    if (rating === 4) intervalDays = Math.max(2, Math.round(intervalDays * 1.3));
+    // Hard penalty (w15) & Easy bonus (w16) are already applied inside nextRecallStability / initStability
+    const rawDays = nextIntervalFromStability(nextS, DESIRED_RETENTION, w);
+    intervalDays = applyIntervalFuzz(rawDays, `${prev.id}::${reps}`);
+    if (rating === 2) intervalDays = Math.max(1, intervalDays);
+    if (rating === 4) intervalDays = Math.max(2, intervalDays);
   }
 
   const nextReviewAt = new Date(nowMs + Math.round(intervalDays * DAY_MS)).toISOString();
