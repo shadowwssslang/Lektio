@@ -107,7 +107,7 @@ export function ChapterCapsule({
       }}
       onMouseLeave={scheduleClose}
     >
-      {/* Back to parent course level (or previous page for standalone lessons) */}
+      {/* Back to parent course level (or library / previous series page for standalone lessons) */}
       {parentCourseHref ? (
         <Link
           href={parentCourseHref}
@@ -121,11 +121,22 @@ export function ChapterCapsule({
         <button
           type="button"
           onClick={() => {
-            if (typeof window !== "undefined" && window.history.length > 1) {
-              router.back();
-            } else {
-              router.push("/");
+            let target = "/";
+            if (typeof window !== "undefined" && document.referrer) {
+              try {
+                const ref = new URL(document.referrer);
+                const sameOrigin = ref.origin === window.location.origin;
+                const isLoopRisk =
+                  ref.pathname.startsWith("/lessons/") ||
+                  (ref.pathname.startsWith("/courses/") && !ref.pathname.startsWith("/courses/series"));
+                if (sameOrigin && !isLoopRisk) {
+                  target = ref.pathname + ref.search;
+                }
+              } catch {
+                target = "/";
+              }
             }
+            router.push(target);
           }}
           title={resolvedBackTitle}
           aria-label={resolvedBackTitle}
