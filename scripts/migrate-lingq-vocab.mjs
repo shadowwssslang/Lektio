@@ -75,9 +75,12 @@ function loadEnvFile(envPath) {
 // Exact match to src/lib/tokenizer.ts normalizeTerm
 function normalizeTerm(raw) {
   return String(raw ?? "")
+    .normalize("NFC")
+    .replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "")
     .trim()
     .toLowerCase()
     .replace(/[\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07]/g, "'")
+    .replace(/[\u2010\u2011\u2012\u2212]/g, "-")
     .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, "")
     .replace(/\s+/g, " ");
 }
