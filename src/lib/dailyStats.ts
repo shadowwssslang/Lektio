@@ -205,7 +205,7 @@ export function recordDailyStat(
             lang,
             stat_date: today,
             words_read: Math.round(next.words_read),
-            listen_minutes: Math.round(next.listen_minutes * 10) / 10,
+            listen_minutes: Math.round(next.listen_minutes),
             lexemes_graduated: Math.round(next.lexemes_graduated),
           },
           { onConflict: "user_id,lang,stat_date" }
@@ -229,27 +229,42 @@ export async function fetchDailyStats(
   try {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return merged;
-    let query = supabase
-      .from("user_daily_stats")
-      .select("stat_date,words_read,listen_minutes,lexemes_graduated")
-      .eq("user_id", userId)
-      .eq("lang", lang);
-    if (days > 0) {
-      const keys = buildDateKeys(days);
-      query = query.gte("stat_date", keys[0]).lte("stat_date", keys[keys.length - 1]);
+    const keys = days > 0 ? buildDateKeys(days) : null;
+    const PAGE = 1000;
+    const allRows: Record<string, unknown>[] = [];
+    for (let from = 0; from < MAX_DAILY_STATS_SPAN; from += PAGE) {
+      let query = supabase
+        .from("user_daily_stats")
+        .select("stat_date,words_read,listen_minutes,lexemes_graduated")
+        .eq("user_id", userId)
+        .eq("lang", lang)
+        .order("stat_date", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (keys && keys.length > 0) {
+        query = query.gte("stat_date", keys[0]).lte("stat_date", keys[keys.length - 1]);
+      }
+      const res = await query;
+      if (res.error || !Array.isArray(res.data)) break;
+      allRows.push(...(res.data as Record<string, unknown>[]));
+      if (res.data.length < PAGE) break;
     }
-    const res = await query;
-    if (res.error || !Array.isArray(res.data)) return merged;
-    for (const raw of res.data as Record<string, unknown>[]) {
+    for (const raw of allRows) {
       const key = String(raw.stat_date || "").slice(0, 10);
       if (!key) continue;
       const local = merged[key];
+      const wordsRead = Math.max(local?.words_read ?? 0, Number(raw.words_read) || 0);
+      const listenMin = Math.max(local?.listen_minutes ?? 0, Number(raw.listen_minutes) || 0);
+      const knownGrad = Math.max(local?.lexemes_graduated ?? 0, Number(raw.lexemes_graduated) || 0);
+      const estimatedCloudCoins =
+        wordsRead > 0 || listenMin > 0 || knownGrad > 0
+          ? Math.round(wordsRead / 10 + listenMin * 5 + knownGrad * 5)
+          : 0;
       merged[key] = {
         stat_date: key,
-        words_read: Math.max(local?.words_read ?? 0, Number(raw.words_read) || 0),
-        listen_minutes: Math.max(local?.listen_minutes ?? 0, Number(raw.listen_minutes) || 0),
-        lexemes_graduated: Math.max(local?.lexemes_graduated ?? 0, Number(raw.lexemes_graduated) || 0),
-        coins_earned: local?.coins_earned ?? 0,
+        words_read: wordsRead,
+        listen_minutes: listenMin,
+        lexemes_graduated: knownGrad,
+        coins_earned: Math.max(local?.coins_earned ?? 0, estimatedCloudCoins),
         lingqs_created: local?.lingqs_created ?? 0,
         words_learned: local?.words_learned ?? 0,
       };
@@ -306,9 +321,9 @@ export function bulkImportHistoricalDailyStats(
         user_id: userId,
         lang,
         stat_date: key,
-        words_read: next.words_read,
-        listen_minutes: next.listen_minutes,
-        lexemes_graduated: next.lexemes_graduated,
+        words_read: Math.round(next.words_read),
+        listen_minutes: Math.round(next.listen_minutes),
+        lexemes_graduated: Math.round(next.lexemes_graduated),
       });
     }
   }
