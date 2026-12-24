@@ -50,6 +50,9 @@
   let sidebarCollapsed = false;
   let settingsOpen = false;
   let autoPause = false;
+  let loopCue = false;
+  let loopCueIdx = -1;
+  let subtitleOffsetSec = 0;
   let blindMode = false;
   let showTranslation = false;
   let subBottomPx = 58;
@@ -64,6 +67,8 @@
   let cues = [];
   let currentCueIdx = -1;
   let lastAutoPausedIdx = -1;
+  let prewarmTimer = null;
+  let toastTimer = null;
   let peekUntil = 0;
   let pausedByPopup = false;
   let popupOpenedAt = 0;
@@ -532,6 +537,61 @@
 
     if (!forceRefresh) inFlightLookups.set(key, p);
     return p;
+  }
+
+  function showPlayerToast(msg) {
+    const player = document.getElementById("movie_player");
+    if (!player) return;
+    let toast = document.getElementById("lektio-yt-toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "lektio-yt-toast";
+      player.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.classList.add("is-visible");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.classList.remove("is-visible");
+    }, 1600);
+  }
+
+  function scheduleCueLookupPrewarm(idx) {
+    if (prewarmTimer) clearTimeout(prewarmTimer);
+    if (!enabled || idx < 0 || !cues[idx]) return;
+    prewarmTimer = setTimeout(() => {
+      prewarmTimer = null;
+      if (!enabled || document.getElementById(POPUP_ID) || inFlightLookups.size >= 3) return;
+      const cue = cues[idx];
+      if (!cue?.text) return;
+      const cleaned = String(cue.text)
+        .replace(/\[[^\]]+\]|\([^)]+\)/g, " ")
+        .replace(/^>>\s*/gm, "")
+        .trim();
+      if (!cleaned) return;
+      const tokens = segmentSpokenTokens(cleaned, currentLang);
+      const seen = new Set();
+      const targets = [];
+      for (const tok of tokens) {
+        if (!tok.isWord) continue;
+        const norm = normalizeWord(tok.text);
+        if (!norm || seen.has(norm)) continue;
+        if (/^[a-z]$/i.test(norm)) continue;
+        seen.add(norm);
+        const st = getWordStatus(tok.text);
+        if (st === 5 || st === -1) continue;
+        const key = wordCacheKey(tok.text);
+        if (lookupCache.has(key) || inFlightLookups.has(key)) continue;
+        targets.push(tok.text);
+        if (targets.length >= 3) break;
+      }
+      targets.forEach((word, i) => {
+        setTimeout(() => {
+          if (!enabled || inFlightLookups.size >= 4) return;
+          fetchWordLookupCached(word, cue.text).catch(() => {});
+        }, i * 180);
+      });
+    }, 350);
   }
 
   let activeHoverWord = "";
@@ -1302,8 +1362,26 @@
         ? currentCueIdx >= 0 ? currentCueIdx : 0
         : Math.max(0, Math.min(cues.length - 1, (currentCueIdx >= 0 ? currentCueIdx : 0) + delta));
     lastAutoPausedIdx = -1;
-    video.currentTime = cues[target].start + 0.02;
+    if (loopCue) loopCueIdx = target;
+    video.currentTime = Math.max(0, cues[target].start - subtitleOffsetSec + 0.02);
     if (video.paused) video.play().catch(() => {});
+  }
+
+  function toggleLoopCue() {
+    loopCue = !loopCue;
+    loopCueIdx = loopCue ? (currentCueIdx >= 0 ? currentCueIdx : 0) : -1;
+    syncToolbarButtons();
+    showPlayerToast(loopCue ? "单句循环复读：开 (R)" : "单句循环复读：关");
+  }
+
+  function adjustSubtitleOffset(deltaSec) {
+    if (deltaSec === 0) {
+      subtitleOffsetSec = 0;
+    } else {
+      subtitleOffsetSec = Math.max(-15, Math.min(15, Math.round((subtitleOffsetSec + deltaSec) * 10) / 10));
+    }
+    const sign = subtitleOffsetSec > 0 ? "+" : "";
+    showPlayerToast(subtitleOffsetSec === 0 ? "字幕时间轴已归零" : `字幕时间轴 ${sign}${subtitleOffsetSec.toFixed(1)}s`);
   }
 
   function ensureEdgeRails() {
@@ -1317,25 +1395,33 @@
       const btnNext = document.createElement("button");
       btnNext.type = "button";
       btnNext.className = "lektio-rail-btn";
-      btnNext.title = "下一句 (D)";
+      btnNext.title = "下一句 (D / ])";
       btnNext.textContent = "›";
       btnNext.onclick = (e) => { e.stopPropagation(); jumpCue(1); };
 
       const btnReplay = document.createElement("button");
       btnReplay.type = "button";
       btnReplay.className = "lektio-rail-btn";
-      btnReplay.title = "重播本句 (S)";
+      btnReplay.title = "重播本句 (A)";
       btnReplay.textContent = "↻";
       btnReplay.onclick = (e) => { e.stopPropagation(); jumpCue(0); };
+
+      const btnLoop = document.createElement("button");
+      btnLoop.type = "button";
+      btnLoop.className = `lektio-rail-btn${loopCue ? " is-active" : ""}`;
+      btnLoop.dataset.role = "rail-loop";
+      btnLoop.title = "单句循环复读 (R)";
+      btnLoop.textContent = "∞";
+      btnLoop.onclick = (e) => { e.stopPropagation(); toggleLoopCue(); };
 
       const btnPrev = document.createElement("button");
       btnPrev.type = "button";
       btnPrev.className = "lektio-rail-btn";
-      btnPrev.title = "上一句 (A)";
+      btnPrev.title = "上一句 ([)";
       btnPrev.textContent = "‹";
       btnPrev.onclick = (e) => { e.stopPropagation(); jumpCue(-1); };
 
-      rail.append(btnNext, btnReplay, btnPrev);
+      rail.append(btnNext, btnReplay, btnLoop, btnPrev);
       player.appendChild(rail);
     }
 
@@ -1576,6 +1662,8 @@
     }
     const apTrack = document.querySelector("#lektio-yt-ap-rail .lektio-ap-track");
     if (apTrack) apTrack.classList.toggle("is-on", autoPause);
+    const loopBtn = document.querySelector('#lektio-yt-left-rail [data-role="rail-loop"]');
+    if (loopBtn) loopBtn.classList.toggle("is-active", loopCue);
   }
 
   async function fillTranslationForCue(cueText, transEl) {
@@ -2030,11 +2118,21 @@
         return;
       }
 
-      const t = video.currentTime;
+      const t = video.currentTime + subtitleOffsetSec;
+
+      // Single-sentence loop repeat (takes precedence over autoPause when enabled)
+      if (loopCue && !video.paused) {
+        const targetIdx = loopCueIdx >= 0 && cues[loopCueIdx] ? loopCueIdx : currentCueIdx;
+        if (targetIdx >= 0 && cues[targetIdx] && t >= cues[targetIdx].end - 0.08) {
+          video.currentTime = Math.max(0, cues[targetIdx].start - subtitleOffsetSec + 0.02);
+          return;
+        }
+      }
 
       // Auto-pause at end of current sentence if enabled
       if (
         autoPause &&
+        !loopCue &&
         currentCueIdx >= 0 &&
         cues[currentCueIdx] &&
         lastAutoPausedIdx !== currentCueIdx &&
@@ -2058,6 +2156,7 @@
         currentCueIdx = found;
         renderActiveSubtitle(true);
         highlightSidebarRow(found);
+        scheduleCueLookupPrewarm(found);
       } else if (blindMode) {
         renderActiveSubtitle(false);
       }
@@ -2072,6 +2171,9 @@
     refreshActiveVocabMap();
     currentCueIdx = -1;
     lastAutoPausedIdx = -1;
+    loopCue = false;
+    loopCueIdx = -1;
+    subtitleOffsetSec = 0;
     lastDomCaption = "";
     translationCache.clear();
     applyEnabledState();
@@ -2264,6 +2366,18 @@
         e.stopPropagation();
         autoPause = !autoPause;
         syncToolbarButtons();
+      } else if (key === "r") {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleLoopCue();
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        e.stopPropagation();
+        adjustSubtitleOffset(-0.5);
+      } else if (e.key === "=" || e.key === "+") {
+        e.preventDefault();
+        e.stopPropagation();
+        adjustSubtitleOffset(0.5);
       }
     },
     true
