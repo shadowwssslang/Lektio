@@ -83,7 +83,19 @@
   }
 
   function getVideoEl() {
-    return document.querySelector("video.html5-main-video") || document.querySelector("video");
+    // Always prefer the main watch player video — never YouTube's hidden #inline-preview-player
+    // (which lingers in the DOM at the start of a video opened from homepage hover-preview).
+    const main =
+      document.querySelector("ytd-watch-flexy #movie_player video.html5-main-video") ||
+      document.querySelector("#movie_player video.html5-main-video");
+    if (main) return main;
+    const all = Array.from(document.querySelectorAll("video.html5-main-video, video"));
+    return (
+      all.find((v) => !v.closest("#inline-preview-player, ytd-video-preview") && v.offsetWidth > 0 && v.offsetHeight > 0) ||
+      all.find((v) => !v.closest("#inline-preview-player, ytd-video-preview")) ||
+      all[0] ||
+      null
+    );
   }
 
   function isEditableElement(el) {
@@ -1371,6 +1383,37 @@
       box.addEventListener("mouseleave", () => {
         hideHoverTip(true);
       });
+
+      // If the user manually clicks the video player or presses Space/K to pause, never let hover/popup auto-resume override them
+      if (!window.__lektioManualPauseGuardBound) {
+        window.__lektioManualPauseGuardBound = true;
+        document.addEventListener(
+          "pointerdown",
+          (ev) => {
+            const target = ev.target;
+            if (target && typeof target.closest === "function") {
+              if (target.closest(`#${BAR_ID}, #${POPUP_ID}, #${SIDEBAR_ID}`)) return;
+              if (target.closest("#movie_player")) {
+                pausedByHover = false;
+                pausedByPopup = false;
+              }
+            }
+          },
+          true
+        );
+        document.addEventListener(
+          "keydown",
+          (ev) => {
+            if (isEditableEvent(ev)) return;
+            const k = (ev.key || "").toLowerCase();
+            if (ev.code === "Space" || k === "k") {
+              pausedByHover = false;
+              pausedByPopup = false;
+            }
+          },
+          true
+        );
+      }
 
       box.addEventListener("mouseup", (e) => {
         const sel = window.getSelection();
