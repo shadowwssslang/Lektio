@@ -1238,6 +1238,7 @@ export function StatsView({
   const [chartMetric, setChartMetric] = useState<"reading" | "listening" | "known" | "coins">("reading");
   const [chartRange, setChartRange] = useState<"6m" | "12m" | "all">("all");
   const [hoveredPeriod, setHoveredPeriod] = useState<string | null>(null);
+  const [historyRefreshTick, setHistoryRefreshTick] = useState(0);
   const [importNotice, setImportNotice] = useState<{ msg?: string; err?: string }>({});
   const historyInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1253,6 +1254,7 @@ export function StatsView({
       const raw = await file.text();
       const res = importLingqHistoryRawJson(userId, raw);
       setArchive(getLingqHistoryArchive(userId, activeLang.code));
+      setHistoryRefreshTick((n) => n + 1);
       onHistoryImported?.();
       setImportNotice({
         msg: s.statsHistoryImported(
@@ -1455,6 +1457,7 @@ export function StatsView({
         t={t}
         uiLocale={uiLocale}
         initialMetric={selectedMetric}
+        refreshKey={historyRefreshTick}
       />
 
       {/* Imported LingQ Lifetime History Dashboard */}

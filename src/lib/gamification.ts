@@ -1,5 +1,5 @@
 import { VocabItem, VocabStatus } from "./types";
-import { recordDailyStat } from "./dailyStats";
+import { bulkImportHistoricalDailyStats, DailyStatRow, recordDailyStat } from "./dailyStats";
 
 export interface UserActivityStats {
   totalCoins: number;
@@ -432,10 +432,39 @@ export function getLingqHistoryArchive(
   }
 }
 
+function distributeExactInt(total: number, count: number): number[] {
+  if (count <= 0) return [];
+  const clean = Math.max(0, Math.round(total));
+  const base = Math.floor(clean / count);
+  const rem = clean - base * count;
+  const out = new Array<number>(count).fill(base);
+  for (let i = 0; i < rem; i++) {
+    out[count - 1 - i] += 1;
+  }
+  return out;
+}
+
+function distributeExactTenths(total: number, count: number): number[] {
+  if (count <= 0) return [];
+  const tenths = distributeExactInt(Math.round(Math.max(0, total) * 10), count);
+  return tenths.map((t) => t / 10);
+}
+
 export function importLingqHistoryRawJson(
   userId: string,
   rawText: string
 ): { importedLangs: string[]; totalReadWords: number; totalStudyHours: number } {
+  interface RawLingqPeriodRow {
+    period?: string;
+    reading_val?: number;
+    listening_val?: number;
+    knownWords_val?: number;
+    coins_val?: number;
+    earnedCoins_val?: number;
+    createdLingQs_val?: number;
+    learnedWords_val?: number;
+  }
+
   const parsed = JSON.parse(rawText) as {
     exported_at?: string;
     languages?: Record<
@@ -452,16 +481,18 @@ export function importLingqHistoryRawJson(
           cardsCreated?: number;
           cardsLearned?: number;
         };
-        monthly_rows?: Array<{
-          period?: string;
-          reading_val?: number;
-          listening_val?: number;
-          knownWords_val?: number;
-          coins_val?: number;
-        }>;
+        monthly_rows?: RawLingqPeriodRow[];
+        daily_30d_rows?: RawLingqPeriodRow[];
       }
     >;
   };
+
+  const exportDateStr = String(parsed.exported_at || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const exportMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(exportDateStr);
+  const now = new Date();
+  const exportYear = exportMatch ? Number(exportMatch[1]) : now.getFullYear();
+  const exportMonth = exportMatch ? Number(exportMatch[2]) : now.getMonth() + 1;
+  const exportDay = exportMatch ? Number(exportMatch[3]) : now.getDate();
 
   const langsObj = parsed.languages || {};
   const importedLangs: string[] = [];
@@ -484,7 +515,7 @@ export function importLingqHistoryRawJson(
         readingWords: Math.round(r.reading_val || 0),
         listeningHours: Number((r.listening_val || 0).toFixed(1)),
         knownAdded: Math.round(r.knownWords_val || 0),
-        coinsEarned: Math.round(r.coins_val || 0),
+        coinsEarned: Math.round(r.earnedCoins_val ?? r.coins_val ?? 0),
       }))
       .sort((a, b) =>
         a.period.replace(/\//g, "-").localeCompare(b.period.replace(/\//g, "-"))
@@ -504,6 +535,112 @@ export function importLingqHistoryRawJson(
       monthly,
     };
 
+    // Build full daily series (exact daily_30d_rows + exact-sum monthly_rows backfill across all accounts)
+    const dailyMap = new Map<string, DailyStatRow>();
+    const exactDailyDates = new Set<string>();
+
+    for (const r of langData.daily_30d_rows || []) {
+      const rawPeriod = String(r.period || "").trim();
+      let dateKey = "";
+      const fullMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(rawPeriod);
+      const shortMatch = /^(\d{1,2})[-/](\d{1,2})$/.exec(rawPeriod);
+      if (fullMatch) {
+        dateKey = `${fullMatch[1]}-${fullMatch[2].padStart(2, "0")}-${fullMatch[3].padStart(2, "0")}`;
+      } else if (shortMatch) {
+        const m = Number(shortMatch[1]);
+        const d = Number(shortMatch[2]);
+        const y = m > exportMonth ? exportYear - 1 : exportYear;
+        dateKey = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      }
+      if (!dateKey) continue;
+      exactDailyDates.add(dateKey);
+      dailyMap.set(dateKey, {
+        stat_date: dateKey,
+        words_read: Math.max(0, Math.round(r.reading_val || 0)),
+        listen_minutes: Math.max(0, Math.round((r.listening_val || 0) * 60 * 10) / 10),
+        lexemes_graduated: Math.max(0, Math.round(r.knownWords_val || 0)),
+        coins_earned: Math.max(0, Math.round(r.earnedCoins_val ?? r.coins_val ?? 0)),
+        lingqs_created: Math.max(0, Math.round(r.createdLingQs_val || 0)),
+        words_learned: Math.max(0, Math.round(r.learnedWords_val || 0)),
+      });
+    }
+
+    for (const r of langData.monthly_rows || []) {
+      const ymMatch = /^(\d{4})[-/](\d{1,2})/.exec(String(r.period || "").trim());
+      if (!ymMatch) continue;
+      const y = Number(ymMatch[1]);
+      const m = Number(ymMatch[2]);
+      if (!y || m < 1 || m > 12) continue;
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const maxDay = y === exportYear && m === exportMonth ? Math.min(daysInMonth, exportDay) : daysInMonth;
+
+      const uncoveredKeys: string[] = [];
+      let coveredRead = 0;
+      let coveredListenMin = 0;
+      let coveredKnown = 0;
+      let coveredCoins = 0;
+      let coveredLingqs = 0;
+      let coveredLearned = 0;
+
+      for (let day = 1; day <= maxDay; day++) {
+        const key = `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        if (exactDailyDates.has(key)) {
+          const ex = dailyMap.get(key);
+          if (ex) {
+            coveredRead += ex.words_read;
+            coveredListenMin += ex.listen_minutes;
+            coveredKnown += ex.lexemes_graduated;
+            coveredCoins += ex.coins_earned;
+            coveredLingqs += ex.lingqs_created;
+            coveredLearned += ex.words_learned;
+          }
+        } else {
+          uncoveredKeys.push(key);
+        }
+      }
+
+      if (uncoveredKeys.length === 0) continue;
+
+      const remRead = Math.max(0, Math.round(r.reading_val || 0) - coveredRead);
+      const remListenMin = Math.max(0, (r.listening_val || 0) * 60 - coveredListenMin);
+      const remKnown = Math.max(0, Math.round(r.knownWords_val || 0) - coveredKnown);
+      const remCoins = Math.max(0, Math.round(r.earnedCoins_val ?? r.coins_val ?? 0) - coveredCoins);
+      const remLingqs = Math.max(0, Math.round(r.createdLingQs_val || 0) - coveredLingqs);
+      const remLearned = Math.max(0, Math.round(r.learnedWords_val || 0) - coveredLearned);
+
+      if (
+        remRead === 0 &&
+        remListenMin < 0.05 &&
+        remKnown === 0 &&
+        remCoins === 0 &&
+        remLingqs === 0 &&
+        remLearned === 0
+      ) {
+        continue;
+      }
+
+      const n = uncoveredKeys.length;
+      const readArr = distributeExactInt(remRead, n);
+      const listenArr = distributeExactTenths(remListenMin, n);
+      const knownArr = distributeExactInt(remKnown, n);
+      const coinsArr = distributeExactInt(remCoins, n);
+      const lingqsArr = distributeExactInt(remLingqs, n);
+      const learnedArr = distributeExactInt(remLearned, n);
+
+      for (let i = 0; i < n; i++) {
+        const key = uncoveredKeys[i];
+        dailyMap.set(key, {
+          stat_date: key,
+          words_read: readArr[i],
+          listen_minutes: listenArr[i],
+          lexemes_graduated: knownArr[i],
+          coins_earned: coinsArr[i],
+          lingqs_created: lingqsArr[i],
+          words_learned: learnedArr[i],
+        });
+      }
+    }
+
     if (typeof window !== "undefined") {
       window.localStorage.setItem(
         `${HISTORY_STORAGE_PREFIX}${userId}_${code}`,
@@ -517,6 +654,7 @@ export function importLingqHistoryRawJson(
           JSON.stringify({ ...curStats, totalCoins: earnedCoins })
         );
       }
+      bulkImportHistoricalDailyStats(userId, code, Array.from(dailyMap.values()));
     }
 
     importedLangs.push(code);
