@@ -1343,494 +1343,493 @@ export function StatsView({
   }, [initialMetric]);
 
   return (
-    <section className="space-y-6 pt-1 max-w-4xl mx-auto">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <CountryFlag langCode={activeLang.code} size={26} />
-          <div>
-            <h1 className="font-serif text-2xl font-bold text-stone-950 tracking-tight">
-              {activeLang.nativeName} · {s.statsHeadingSuffix}
-            </h1>
-            <p className="text-xs text-stone-500 mt-0.5">
-              {s.statsSubtitle}
-            </p>
+    <div className="bg-[#F6F7F9] -mx-3 sm:-mx-4 px-3 sm:px-6 pt-5 pb-10 rounded-3xl">
+      <section className="space-y-5 max-w-4xl mx-auto">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <CountryFlag langCode={activeLang.code} size={24} />
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h1 className="text-[22px] font-bold text-slate-900 tracking-tight">
+                {activeLang.nativeName} · {useZhLabels ? "学习统计" : s.statsHeadingSuffix}
+              </h1>
+              <span className="text-[11px] font-medium text-slate-500 bg-slate-200/60 px-2 py-0.5 rounded-full">
+                {s.statsSubtitle}
+              </span>
+            </div>
           </div>
+
+          {userId && (
+            <>
+              <input
+                ref={historyInputRef}
+                type="file"
+                accept=".json"
+                onChange={handleHistoryFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => historyInputRef.current?.click()}
+                className="h-9 px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-xs font-medium text-slate-600 inline-flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-400" />
+                {useZhLabels ? "导入数据" : s.statsImportHistoryBtn}
+              </button>
+            </>
+          )}
         </div>
 
-        {userId && (
-          <>
-            <input
-              ref={historyInputRef}
-              type="file"
-              accept=".json"
-              onChange={handleHistoryFileChange}
-              className="hidden"
-            />
+        {(importNotice.msg || importNotice.err) && (
+          <div
+            className={`rounded-2xl px-4 py-3 text-xs font-medium flex items-center justify-between gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
+              importNotice.err
+                ? "bg-red-50 text-red-700"
+                : "bg-white text-emerald-700"
+            }`}
+          >
+            <span>{importNotice.err || importNotice.msg}</span>
             <button
               type="button"
-              onClick={() => historyInputRef.current?.click()}
-              className="h-9 px-3.5 rounded-xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100/80 text-xs font-semibold text-emerald-900 inline-flex items-center gap-1.5 transition cursor-pointer"
+              onClick={() => setImportNotice({})}
+              className="opacity-60 hover:opacity-100 cursor-pointer"
             >
-              <Upload className="w-3.5 h-3.5" />
-              {s.statsImportHistoryBtn}
+              <X className="w-3.5 h-3.5" />
             </button>
-          </>
+          </div>
         )}
-      </div>
 
-      {(importNotice.msg || importNotice.err) && (
-        <div
-          className={`rounded-2xl border px-4 py-3 text-xs font-semibold flex items-center justify-between gap-2 ${
-            importNotice.err
-              ? "bg-red-50 border-red-200 text-red-800"
-              : "bg-emerald-50/80 border-emerald-200 text-emerald-900"
-          }`}
-        >
-          <span>{importNotice.err || importNotice.msg}</span>
+        {/* Unified Single Borderless KPI Strip */}
+        <div className="bg-white rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_rgba(15,23,42,0.03)] overflow-hidden grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
           <button
             type="button"
-            onClick={() => setImportNotice({})}
-            className="opacity-60 hover:opacity-100 cursor-pointer"
+            onClick={() => setSelectedMetric("coins")}
+            className="text-left px-5 py-4 min-h-[104px] flex flex-col justify-between hover:bg-slate-50/70 transition cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <div className="h-5 flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+              <span className="truncate">{s.statsTodayCoins}</span>
+              <span className="text-[11px] font-medium text-slate-400 tabular-nums shrink-0">
+                {activity.totalCoins.toLocaleString()}
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1 leading-none text-[26px] font-bold tracking-tight text-slate-900 tabular-nums">
+              <span>{activity.todayCoins.toLocaleString()}</span>
+              <span className="text-xs font-medium text-slate-400">
+                / {activity.dailyGoal.toLocaleString()}
+              </span>
+            </div>
+            <div className="h-2.5 flex items-end">
+              <div className="h-1 w-full rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className="h-full bg-[#D4A359] rounded-full transition-all"
+                  style={{ width: `${goalPct}%` }}
+                />
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedMetric("study")}
+            className="text-left px-5 py-4 min-h-[104px] flex flex-col justify-between hover:bg-slate-50/70 transition cursor-pointer"
+          >
+            <div className="h-5 flex items-center text-xs font-medium text-slate-500">
+              {useZhLabels ? "连续学习" : "Streak"}
+            </div>
+            <div className="flex items-baseline gap-1 leading-none text-[26px] font-bold tracking-tight text-slate-900 tabular-nums">
+              <span>{activity.streakDays.toLocaleString()}</span>
+              <span className="text-xs font-medium text-slate-400">
+                {s.statsDaysUnit}
+              </span>
+            </div>
+            <div className="h-2.5 flex items-end">
+              <span className="text-[10.5px] text-slate-400 leading-none">
+                {useZhLabels ? "弹性连胜保护中" : "Elastic streak active"}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedMetric("known")}
+            className="text-left px-5 py-4 min-h-[104px] flex flex-col justify-between hover:bg-slate-50/70 transition cursor-pointer"
+          >
+            <div className="h-5 flex items-center text-xs font-medium text-slate-500">
+              {t.knownWords}
+            </div>
+            <div className="flex items-baseline leading-none text-[26px] font-bold tracking-tight text-slate-900 tabular-nums">
+              {knownCount.toLocaleString()}
+            </div>
+            <div className="h-2.5 flex items-end">
+              <span className="text-[10.5px] text-slate-400 leading-none">
+                {useZhLabels ? "仅计独立单词" : "Single words only"}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSelectedMetric("lingqs")}
+            className="text-left px-5 py-4 min-h-[104px] flex flex-col justify-between hover:bg-slate-50/70 transition cursor-pointer"
+          >
+            <div className="h-5 flex items-center text-xs font-medium text-slate-500">
+              {s.statsVocabWeight}
+            </div>
+            <div className="flex items-baseline leading-none text-[26px] font-bold tracking-tight text-slate-900 tabular-nums">
+              {weightScore.toLocaleString()}
+            </div>
+            <div className="h-2.5 flex items-end">
+              <span className="text-[10.5px] text-slate-400 leading-none">
+                {useZhLabels ? "状态 1–5 加权分" : "Status 1–5 weighted"}
+              </span>
+            </div>
           </button>
         </div>
-      )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 items-stretch">
-        <button
-          type="button"
-          onClick={() => setSelectedMetric("coins")}
-          className="text-left bg-white hover:border-amber-300 border border-stone-200/85 rounded-2xl p-4 h-[108px] flex flex-col justify-between shadow-2xs transition cursor-pointer"
-        >
-          <div className="h-5 flex items-center justify-between gap-2 text-xs font-medium text-stone-500">
-            <span className="truncate">{s.statsTodayCoins}</span>
-            <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/70 px-1.5 py-0.5 rounded-md tabular-nums shrink-0">
-              {useZhLabels
-                ? `余额 ${activity.totalCoins.toLocaleString()}`
-                : activity.totalCoins.toLocaleString()}
-            </span>
-          </div>
-          <div className="flex items-baseline gap-1 leading-none text-[26px] font-bold tracking-tight text-amber-600 tabular-nums">
-            <span>{activity.todayCoins.toLocaleString()}</span>
-            <span className="text-xs font-semibold text-stone-400">
-              / {activity.dailyGoal.toLocaleString()}
-            </span>
-          </div>
-          <div className="h-2.5 flex items-end">
-            <div className="h-1.5 w-full rounded-full bg-stone-100 overflow-hidden">
-              <div
-                className="h-full bg-amber-500 rounded-full transition-all"
-                style={{ width: `${goalPct}%` }}
-              />
-            </div>
-          </div>
-        </button>
+        <LearningTrendCharts
+          userId={userId || ""}
+          langCode={activeLang.code}
+          t={t}
+          uiLocale={uiLocale}
+          initialMetric={selectedMetric}
+          refreshKey={historyRefreshTick}
+          wpm={archive?.wpm}
+        />
 
-        <button
-          type="button"
-          onClick={() => setSelectedMetric("reading")}
-          className="text-left bg-white hover:border-emerald-300 border border-stone-200/85 rounded-2xl p-4 h-[108px] flex flex-col justify-between shadow-2xs transition cursor-pointer"
-        >
-          <div className="h-5 flex items-center text-xs font-medium text-stone-500">
-            {useZhLabels ? "连续学习天数" : "Streak Days"}
-          </div>
-          <div className="flex items-baseline gap-1 leading-none text-[26px] font-bold tracking-tight text-slate-900 tabular-nums">
-            <span>{activity.streakDays.toLocaleString()}</span>
-            <span className="text-xs font-semibold text-stone-400">
-              {s.statsDaysUnit}
-            </span>
-          </div>
-          <div className="h-2.5 flex items-end">
-            <span className="text-[10px] font-medium text-stone-400 leading-none">
-              {useZhLabels ? "弹性连胜保护中" : "Elastic streak active"}
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedMetric("known")}
-          className="text-left bg-white hover:border-emerald-300 border border-stone-200/85 rounded-2xl p-4 h-[108px] flex flex-col justify-between shadow-2xs transition cursor-pointer"
-        >
-          <div className="h-5 flex items-center text-xs font-medium text-stone-500">
-            {t.knownWords}
-          </div>
-          <div className="flex items-baseline leading-none text-[26px] font-bold tracking-tight text-emerald-700 tabular-nums">
-            {knownCount.toLocaleString()}
-          </div>
-          <div className="h-2.5 flex items-end">
-            <span className="text-[10px] font-medium text-stone-400 leading-none">
-              {useZhLabels ? "仅计独立单词" : "Single words only"}
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedMetric("lingqs")}
-          className="text-left bg-white hover:border-sky-300 border border-stone-200/85 rounded-2xl p-4 h-[108px] flex flex-col justify-between shadow-2xs transition cursor-pointer"
-        >
-          <div className="h-5 flex items-center text-xs font-medium text-stone-500">
-            {s.statsVocabWeight}
-          </div>
-          <div className="flex items-baseline leading-none text-[26px] font-bold tracking-tight text-sky-700 tabular-nums">
-            {weightScore.toLocaleString()}
-          </div>
-          <div className="h-2.5 flex items-end">
-            <span className="text-[10px] font-medium text-stone-400 leading-none">
-              {useZhLabels ? "状态 1–5 加权分" : "Status 1–5 weighted"}
-            </span>
-          </div>
-        </button>
-      </div>
-
-      <LearningTrendCharts
-        userId={userId || ""}
-        langCode={activeLang.code}
-        t={t}
-        uiLocale={uiLocale}
-        initialMetric={selectedMetric}
-        refreshKey={historyRefreshTick}
-        wpm={archive?.wpm}
-      />
-
-      {/* Imported LingQ Lifetime History Dashboard */}
-      {archive && (
-        <div className="bg-white border border-stone-200/85 rounded-2xl p-5 space-y-5 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-serif text-lg font-bold text-stone-950">
-                {s.statsArchiveTitle}
-              </h2>
-              <p className="text-[11px] text-stone-400">
-                {s.statsArchiveSnapshot(formatYM(archive.exportedAt.slice(0, 7)))}
-              </p>
-            </div>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[11px] font-semibold tabular-nums">
-              {archive.wpm} WPM
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 items-stretch">
-            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
-              <div className="text-[11px] font-medium text-stone-500">
-                {s.statsTotalStudyTime}
+        {/* Imported LingQ Lifetime History Dashboard */}
+        {archive && (
+          <div className="bg-white rounded-2xl p-6 space-y-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_rgba(15,23,42,0.03)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                  {s.statsArchiveTitle}
+                </h2>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {s.statsArchiveSnapshot(formatYM(archive.exportedAt.slice(0, 7)))}
+                </p>
               </div>
-              <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
-                {archive.studyHours.toLocaleString()}h
-              </div>
-              <div className="text-[10px] text-stone-400 mt-2 tabular-nums">
-                {s.statsReadListenSplit(archive.readingHours, archive.listeningHours)}
-              </div>
+              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium tabular-nums">
+                {archive.wpm} WPM
+              </span>
             </div>
 
-            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
-              <div className="text-[11px] font-medium text-stone-500">
-                {s.statsTotalWordsRead}
-              </div>
-              <div className="text-[22px] leading-none font-bold tracking-tight text-emerald-700 mt-2 tabular-nums">
-                {archive.readWords.toLocaleString()}
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
-              <div className="text-[11px] font-medium text-stone-500">
-                {s.statsTotalListening}
-              </div>
-              <div className="text-[22px] leading-none font-bold tracking-tight text-sky-700 mt-2 tabular-nums">
-                {archive.listeningHours.toLocaleString()}h
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
-              <div className="text-[11px] font-medium text-stone-500">
-                {s.statsLifetimeCoins}
-              </div>
-              <div className="text-[22px] leading-none font-bold tracking-tight text-amber-600 mt-2 tabular-nums">
-                {archive.earnedCoins.toLocaleString()}
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
-              <div className="text-[11px] font-medium text-stone-500">
-                {s.statsLingqsCreated}
-              </div>
-              <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
-                {archive.cardsCreated.toLocaleString()}
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
-              <div className="text-[11px] font-medium text-stone-500">
-                {s.statsLingqsLearned}
-              </div>
-              <div className="text-[22px] leading-none font-bold tracking-tight text-emerald-700 mt-2 tabular-nums">
-                {archive.cardsLearned.toLocaleString()}
-              </div>
-            </div>
-          </div>
-
-          {recentMonths.length > 0 && (
-            <div className="space-y-3.5 pt-3 border-t border-stone-100">
-              {/* Interactive Chart Controls: Metric + Range + Line/Bar Switcher */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-xl bg-stone-100 text-[11px] font-semibold">
-                  {(
-                    [
-                      { id: "reading", label: s.statsTabReading },
-                      { id: "listening", label: s.statsTabListening },
-                      { id: "known", label: s.statsTabKnown },
-                      { id: "coins", label: s.statsTabCoins },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setChartMetric(item.id)}
-                      className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                        chartMetric === item.id
-                          ? "bg-white text-stone-950 shadow-2xs"
-                          : "text-stone-500 hover:text-stone-800"
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-px bg-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {s.statsTotalStudyTime}
                 </div>
+                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
+                  {archive.studyHours.toLocaleString()}h
+                </div>
+                <div className="text-[10.5px] text-slate-400 mt-2 tabular-nums">
+                  {s.statsReadListenSplit(archive.readingHours, archive.listeningHours)}
+                </div>
+              </div>
 
-                <div className="flex items-center gap-1.5">
-                  <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-stone-100 text-[11px] font-semibold">
+              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {s.statsTotalWordsRead}
+                </div>
+                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
+                  {archive.readWords.toLocaleString()}
+                </div>
+              </div>
+
+              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {s.statsTotalListening}
+                </div>
+                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
+                  {archive.listeningHours.toLocaleString()}h
+                </div>
+              </div>
+
+              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {s.statsLifetimeCoins}
+                </div>
+                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
+                  {archive.earnedCoins.toLocaleString()}
+                </div>
+              </div>
+
+              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {s.statsLingqsCreated}
+                </div>
+                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
+                  {archive.cardsCreated.toLocaleString()}
+                </div>
+              </div>
+
+              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {s.statsLingqsLearned}
+                </div>
+                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
+                  {archive.cardsLearned.toLocaleString()}
+                </div>
+              </div>
+            </div>
+
+            {recentMonths.length > 0 && (
+              <div className="space-y-3.5 pt-4 border-t border-slate-100">
+                {/* Interactive Chart Controls: Metric + Range + Line/Bar Switcher */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/80 text-[11px] font-medium">
                     {(
                       [
-                        { id: "6m", label: s.statsRange6m },
-                        { id: "12m", label: s.statsRange12m },
-                        { id: "all", label: s.statsRangeAll },
+                        { id: "reading", label: s.statsTabReading },
+                        { id: "listening", label: s.statsTabListening },
+                        { id: "known", label: s.statsTabKnown },
+                        { id: "coins", label: s.statsTabCoins },
                       ] as const
-                    ).map((r) => (
+                    ).map((item) => (
                       <button
-                        key={r.id}
+                        key={item.id}
                         type="button"
-                        onClick={() => setChartRange(r.id)}
-                        className={`px-2 py-1 rounded-lg transition cursor-pointer ${
-                          chartRange === r.id
-                            ? "bg-white text-stone-950 shadow-2xs"
-                            : "text-stone-500 hover:text-stone-800"
+                        onClick={() => setChartMetric(item.id)}
+                        className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                          chartMetric === item.id
+                            ? "bg-white text-slate-900 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                            : "text-slate-500 hover:text-slate-800"
                         }`}
                       >
-                        {r.label}
+                        {item.label}
                       </button>
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-stone-100 text-[11px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setChartType("line")}
-                      className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                        chartType === "line"
-                          ? "bg-white text-stone-950 shadow-2xs"
-                          : "text-stone-500 hover:text-stone-800"
-                      }`}
-                    >
-                      {s.statsChartLine}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChartType("bar")}
-                      className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                        chartType === "bar"
-                          ? "bg-white text-stone-950 shadow-2xs"
-                          : "text-stone-500 hover:text-stone-800"
-                      }`}
-                    >
-                      {s.statsChartBar}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Active / Hovered Month Summary Readout */}
-              {hoveredMonth && (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#fafaf9] border border-stone-200/70 text-xs tabular-nums">
-                  <span className="font-bold text-stone-800">
-                    {formatYM(hoveredMonth.period)}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-3 text-stone-600">
-                    <span className="font-bold" style={{ color: metricMeta.color }}>
-                      {metricMeta.label}：{metricMeta.format(metricMeta.get(hoveredMonth))}
-                    </span>
-                    <span className="text-stone-300">·</span>
-                    <span>
-                      {s.statsReadShort} {hoveredMonth.readingWords.toLocaleString()}
-                    </span>
-                    <span>
-                      {s.statsListenShort} {hoveredMonth.listeningHours}h
-                    </span>
-                    <span>
-                      +{hoveredMonth.knownAdded.toLocaleString()} {s.statsKnownShort}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Chart Canvas */}
-              {chartType === "line" ? (
-                <div className="w-full pt-2">
-                  {(() => {
-                    const W = 720;
-                    const H = 180;
-                    const padX = 24;
-                    const padTop = 16;
-                    const padBottom = 14;
-                    const plotW = W - padX * 2;
-                    const plotH = H - padTop - padBottom;
-                    const n = recentMonths.length;
-                    const pts = recentMonths.map((m, i) => {
-                      const val = metricMeta.get(m);
-                      const x = n === 1 ? W / 2 : padX + (i / (n - 1)) * plotW;
-                      const y = padTop + plotH - (val / maxChartVal) * plotH;
-                      return { x, y, val, m };
-                    });
-                    const lineD = pts
-                      .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-                      .join(" ");
-                    const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
-
-                    return (
-                      <>
-                        <svg
-                          viewBox={`0 0 ${W} ${H}`}
-                          className="w-full h-44 overflow-visible"
-                          role="img"
-                          aria-label={metricMeta.label}
-                        >
-                          <defs>
-                            <linearGradient id="lektioLineGrad" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor={metricMeta.color} stopOpacity="0.22" />
-                              <stop offset="100%" stopColor={metricMeta.color} stopOpacity="0.01" />
-                            </linearGradient>
-                          </defs>
-                          {/* Subtle horizontal guide lines */}
-                          {[0, 0.5, 1].map((frac) => {
-                            const gy = padTop + plotH * (1 - frac);
-                            return (
-                              <line
-                                key={frac}
-                                x1={padX}
-                                y1={gy}
-                                x2={W - padX}
-                                y2={gy}
-                                stroke="#e7e5e4"
-                                strokeDasharray="3 3"
-                                strokeWidth="1"
-                              />
-                            );
-                          })}
-                          <path d={areaD} fill="url(#lektioLineGrad)" />
-                          <path
-                            d={lineD}
-                            fill="none"
-                            stroke={metricMeta.color}
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                          {pts.map((p) => {
-                            const isActive = hoveredMonth?.period === p.m.period;
-                            return (
-                              <g
-                                key={p.m.period}
-                                onMouseEnter={() => setHoveredPeriod(p.m.period)}
-                                className="cursor-pointer"
-                              >
-                                <circle cx={p.x} cy={p.y} r="14" fill="transparent" />
-                                <circle
-                                  cx={p.x}
-                                  cy={p.y}
-                                  r={isActive ? 5.5 : 3.5}
-                                  fill="#ffffff"
-                                  stroke={metricMeta.color}
-                                  strokeWidth={isActive ? 3 : 2}
-                                />
-                              </g>
-                            );
-                          })}
-                        </svg>
-                        <div className="flex items-center justify-between px-2 pt-1 text-[10px] font-mono text-stone-400">
-                          {recentMonths.map((m, idx) => {
-                            const step = recentMonths.length > 12 ? 2 : 1;
-                            const show = idx % step === 0 || idx === recentMonths.length - 1;
-                            return (
-                              <span
-                                key={m.period}
-                                onMouseEnter={() => setHoveredPeriod(m.period)}
-                                className={`cursor-pointer transition ${
-                                  hoveredMonth?.period === m.period
-                                    ? "text-stone-900 font-bold"
-                                    : ""
-                                }`}
-                              >
-                                {show ? formatYM(m.period) : ""}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </>
-                    );
-                  })()}
-                </div>
-              ) : (
-                <div className="h-44 flex items-end gap-1.5 sm:gap-2 pt-3">
-                  {recentMonths.map((m) => {
-                    const val = metricMeta.get(m);
-                    const pct = Math.max(4, Math.round((val / maxChartVal) * 100));
-                    const isActive = hoveredMonth?.period === m.period;
-                    return (
-                      <div
-                        key={m.period}
-                        onMouseEnter={() => setHoveredPeriod(m.period)}
-                        className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end cursor-pointer"
-                      >
-                        <div className="w-full flex-1 flex items-end">
-                          <div
-                            className="w-full rounded-t-lg transition-all"
-                            style={{
-                              height: `${pct}%`,
-                              backgroundColor: metricMeta.color,
-                              opacity: isActive ? 1 : 0.72,
-                            }}
-                          />
-                        </div>
-                        <span
-                          className={`text-[10px] font-mono truncate max-w-full ${
-                            isActive ? "text-stone-900 font-bold" : "text-stone-400"
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/80 text-[11px] font-medium">
+                      {(
+                        [
+                          { id: "6m", label: s.statsRange6m },
+                          { id: "12m", label: s.statsRange12m },
+                          { id: "all", label: s.statsRangeAll },
+                        ] as const
+                      ).map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => setChartRange(r.id)}
+                          className={`px-2 py-1 rounded-lg transition cursor-pointer ${
+                            chartRange === r.id
+                              ? "bg-white text-slate-900 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                              : "text-slate-500 hover:text-slate-800"
                           }`}
                         >
-                          {formatYM(m.period)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+                          {r.label}
+                        </button>
+                      ))}
+                    </div>
 
-      <div className="bg-[#faf8f0] border border-stone-200/80 rounded-2xl p-5 space-y-2.5 text-xs text-stone-600">
-        <div className="font-bold text-stone-900 flex items-center gap-1.5 text-sm">
-          <Sparkles className="w-4 h-4 text-emerald-600" />
-          <span>{s.statsRulesTitle}</span>
+                    <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/80 text-[11px] font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setChartType("line")}
+                        className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                          chartType === "line"
+                            ? "bg-white text-slate-900 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                            : "text-slate-500 hover:text-slate-800"
+                        }`}
+                      >
+                        {s.statsChartLine}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setChartType("bar")}
+                        className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                          chartType === "bar"
+                            ? "bg-white text-slate-900 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                            : "text-slate-500 hover:text-slate-800"
+                        }`}
+                      >
+                        {s.statsChartBar}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Active / Hovered Month Summary Readout */}
+                {hoveredMonth && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-50/80 text-xs tabular-nums">
+                    <span className="font-semibold text-slate-800">
+                      {formatYM(hoveredMonth.period)}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-3 text-slate-500">
+                      <span className="font-semibold text-slate-900">
+                        {metricMeta.label}：{metricMeta.format(metricMeta.get(hoveredMonth))}
+                      </span>
+                      <span className="text-slate-300">·</span>
+                      <span>
+                        {s.statsReadShort} {hoveredMonth.readingWords.toLocaleString()}
+                      </span>
+                      <span>
+                        {s.statsListenShort} {hoveredMonth.listeningHours}h
+                      </span>
+                      <span>
+                        +{hoveredMonth.knownAdded.toLocaleString()} {s.statsKnownShort}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Chart Canvas */}
+                {chartType === "line" ? (
+                  <div className="w-full pt-2">
+                    {(() => {
+                      const W = 720;
+                      const H = 180;
+                      const padX = 24;
+                      const padTop = 16;
+                      const padBottom = 14;
+                      const plotW = W - padX * 2;
+                      const plotH = H - padTop - padBottom;
+                      const n = recentMonths.length;
+                      const pts = recentMonths.map((m, i) => {
+                        const val = metricMeta.get(m);
+                        const x = n === 1 ? W / 2 : padX + (i / (n - 1)) * plotW;
+                        const y = padTop + plotH - (val / maxChartVal) * plotH;
+                        return { x, y, val, m };
+                      });
+                      const lineD = pts
+                        .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+                        .join(" ");
+                      const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+
+                      return (
+                        <>
+                          <svg
+                            viewBox={`0 0 ${W} ${H}`}
+                            className="w-full h-44 overflow-visible"
+                            role="img"
+                            aria-label={metricMeta.label}
+                          >
+                            <defs>
+                              <linearGradient id="lektioLineGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor="#6B9E8A" stopOpacity="0.2" />
+                                <stop offset="100%" stopColor="#6B9E8A" stopOpacity="0.01" />
+                              </linearGradient>
+                            </defs>
+                            {[0, 0.5, 1].map((frac) => {
+                              const gy = padTop + plotH * (1 - frac);
+                              return (
+                                <line
+                                  key={frac}
+                                  x1={padX}
+                                  y1={gy}
+                                  x2={W - padX}
+                                  y2={gy}
+                                  stroke="#f1f5f9"
+                                  strokeWidth="1"
+                                />
+                              );
+                            })}
+                            <path d={areaD} fill="url(#lektioLineGrad)" />
+                            <path
+                              d={lineD}
+                              fill="none"
+                              stroke="#059669"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                            {pts.map((p) => {
+                              const isActive = hoveredMonth?.period === p.m.period;
+                              return (
+                                <g
+                                  key={p.m.period}
+                                  onMouseEnter={() => setHoveredPeriod(p.m.period)}
+                                  className="cursor-pointer"
+                                >
+                                  <circle cx={p.x} cy={p.y} r="14" fill="transparent" />
+                                  <circle
+                                    cx={p.x}
+                                    cy={p.y}
+                                    r={isActive ? 4.5 : 2.5}
+                                    fill="#ffffff"
+                                    stroke="#059669"
+                                    strokeWidth={isActive ? 2.5 : 1.75}
+                                  />
+                                </g>
+                              );
+                            })}
+                          </svg>
+                          <div className="flex items-center justify-between px-2 pt-1 text-[10px] text-slate-400 tabular-nums">
+                            {recentMonths.map((m, idx) => {
+                              const step = recentMonths.length > 12 ? 2 : 1;
+                              const show = idx % step === 0 || idx === recentMonths.length - 1;
+                              return (
+                                <span
+                                  key={m.period}
+                                  onMouseEnter={() => setHoveredPeriod(m.period)}
+                                  className={`cursor-pointer transition ${
+                                    hoveredMonth?.period === m.period
+                                      ? "text-slate-900 font-semibold"
+                                      : ""
+                                  }`}
+                                >
+                                  {show ? formatYM(m.period) : ""}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : (
+                  <div className="h-44 flex items-end gap-1.5 sm:gap-2 pt-3">
+                    {recentMonths.map((m) => {
+                      const val = metricMeta.get(m);
+                      const pct = Math.max(4, Math.round((val / maxChartVal) * 100));
+                      const isActive = hoveredMonth?.period === m.period;
+                      return (
+                        <div
+                          key={m.period}
+                          onMouseEnter={() => setHoveredPeriod(m.period)}
+                          className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end cursor-pointer"
+                        >
+                          <div className="w-full flex-1 flex items-end justify-center">
+                            <div
+                              className="w-full max-w-[26px] rounded-t-md transition-all"
+                              style={{
+                                height: `${pct}%`,
+                                backgroundColor: isActive ? "#5F8F7D" : "#9AA6B6",
+                                opacity: isActive ? 1 : 0.72,
+                              }}
+                            />
+                          </div>
+                          <span
+                            className={`text-[10px] truncate max-w-full tabular-nums ${
+                              isActive ? "text-slate-900 font-semibold" : "text-slate-400"
+                            }`}
+                          >
+                            {formatYM(m.period)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="bg-white rounded-2xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_rgba(15,23,42,0.03)] text-xs text-slate-600">
+          <div className="font-semibold text-slate-900 flex items-center gap-1.5 text-[14px] mb-3">
+            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+            <span>{s.statsRulesTitle}</span>
+          </div>
+          <ul className="divide-y divide-slate-100 leading-relaxed">
+            <li className="py-2.5 first:pt-0 last:pb-0">{s.statsRule1}</li>
+            <li className="py-2.5 first:pt-0 last:pb-0">{s.statsRule2}</li>
+            <li className="py-2.5 first:pt-0 last:pb-0">{s.statsRule3}</li>
+            <li className="py-2.5 first:pt-0 last:pb-0">{s.statsRule4}</li>
+          </ul>
         </div>
-        <ul className="space-y-1.5 leading-relaxed list-disc list-inside">
-          <li>{s.statsRule1}</li>
-          <li>{s.statsRule2}</li>
-          <li>{s.statsRule3}</li>
-          <li>{s.statsRule4}</li>
-        </ul>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }
