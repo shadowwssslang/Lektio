@@ -56,6 +56,15 @@ export const LEXILE_GRADED_COURSES_EN: CourseRecord[] = [
         content:
           "Sam hurries to the shop door and tries the handle. It is locked from the outside. Through the glass, an older man in a brown apron waves both hands and points to a heavy brass key lying under the doormat.\n\nSam lifts the mat, grabs the key, and unlocks the door. The watchmaker steps out and laughs with relief. \"Thank goodness!\" he says. \"The wind blew the door shut while I was fixing a shelf, and my phone is dead.\"\n\nHe looks down and picks up the gray cat. \"And thank you, Pip! I knew you would find someone kind at the station.\"\n\nThe watchmaker invites Sam inside for hot cocoa. On the wall, forty clocks chime six thirty together. From that day on, Sam never rides the morning train without saying hello to Pip on Platform 3.",
       },
+      {
+        num: "05",
+        title: "05 - The Missing Silver Pocket Watch",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 889,
+        content:
+          "On Friday morning, the air on Platform 3 is cool and bright. Sam walks to the far bench with a small bag of chicken treats. Pip is already sitting on the wood, twitching one white ear. Before Sam can open the bag, the gray cat jumps down and drops a tiny silver key beside his shoes.\n\nSam picks up the key and turns it in his fingers. It is not a house key. It is thin and round at the top, like a key for an old watch. Pip rubs against Sam's leg and lets out a short, worried meow. The blue train arrives, so Sam puts the silver key safely inside his coat pocket.\n\nAfter work, Sam walks straight down the narrow street behind the bakery. The yellow lamp in Miller's Clock Shop is on, and the front door is open. Inside, Mr. Miller is down on his knees with a small flashlight, looking under a heavy wooden desk. His brown apron is dusty, and he looks upset. \"Hello, Mr. Miller,\" Sam says gently. \"Did you lose something?\"\n\nThe watchmaker stands up and sighs. \"A lady left her grandfather's silver pocket watch on my counter this morning,\" he says. \"I stepped into the back room for two minutes to make tea. When I came back, the watch was gone.\" Sam reaches into his coat and holds out the tiny key. Mr. Miller's eyes go wide. \"That is the winding key for her watch!\"\n\nJust then, Pip leaps softly onto the shelf by the side window. The window latch is open just a crack. Caught on the brass hook is a bright red thread from a coat sleeve. Pip sniffs the red thread and looks back at Sam. A new mystery has just begun.",
+      },
     ],
   },
   {
@@ -105,6 +114,15 @@ export const LEXILE_GRADED_COURSES_EN: CourseRecord[] = [
         likes: 990,
         content:
           "By the end of the afternoon, Leo had straightened the robot's bent arm and plugged it into a fresh charging port. The station crew gathered in the greenhouse to plant the first row of wildflower seeds under the warm LED lights.\n\nAfterward, everyone floated back to Maya's cafe. For the first time all week, nobody was rushing to fix a broken valve or answer an urgent report. They held their warm drink pouches and drifted near the wide observation window.\n\nBelow them, Earth curved gently against the velvet black sky. A thin golden line of sunrise slid across the Pacific Ocean, turning the white clouds bright pink and orange.\n\nThe little silver robot hovered beside Maya, blinking its blue sensor light in quiet satisfaction. Even four hundred kilometers from home, Maya thought, a warm drink and a good surprise can make the universe feel friendly.",
+      },
+      {
+        num: "05",
+        title: "05 - The Mystery of the Vanishing Sugar",
+        level: "Beginner 2",
+        shortLevel: "Beg 2",
+        likes: 962,
+        content:
+          "One week after the wildflower seeds went into the soil, the first tiny green shoots finally pushed up under the greenhouse lamps. The crew decided to name the little silver repair robot Spark, because its blue sensor flashed happily every time someone said hello. For a few peaceful days, life on Horizon Station felt almost ordinary.\n\nThen, on Monday morning, Maya opened her cafe storage locker and frowned. Three sealed packs of cinnamon sugar and a full pouch of cocoa powder were missing. At first, she laughed and shook her head. Night-shift engineers often sneaked in for late snacks. She stuck a bright yellow note inside the locker door: \"Please leave a credit chip if you raid the cocoa!\"\n\nThe next morning, however, the yellow note was gone too—along with a fresh packet of dried mint leaves. When Leo floated in for his usual espresso, Maya told him what had happened. \"Nobody on the night shift likes mint tea,\" Leo said, raising an eyebrow. \"Let's check the hallway camera before we blame the engineers.\"\n\nLeo pulled up the midnight video on his tablet and fast-forwarded until two o'clock in the morning. Suddenly, Maya pointed at the screen. There was Spark, gliding silently past the cafe hatch with a blue pouch of cocoa tucked tightly under one metal arm. The little robot paused, glanced left and right, and slipped through an old maintenance vent near the water recycler.\n\nMaya clipped two fresh flashlights to her belt, and Leo pushed off toward the narrow service tunnel. As they drifted closer to the closed vent, a faint, steady sound echoed through the metal wall. Someone—or something—was playing soft piano music deep inside the station's unused storage deck.",
       },
     ],
   },
