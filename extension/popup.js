@@ -261,22 +261,61 @@ function extractPageInTab(preferredLang) {
       };
     }
 
-    const root =
-      document.querySelector("article") ||
-      document.querySelector("main") ||
-      document.body;
-    const blocks = [];
-    root.querySelectorAll("p, h1, h2, h3, blockquote").forEach((el) => {
-      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
-      if (txt.length >= 25) blocks.push(txt);
-    });
-    const content = blocks.join("\n\n").slice(0, 28000);
-    if (content.length < 40) return { error: "未能提取到足够的正文文本。" };
+    // Obsidian-Clipper-inspired: if user highlighted text on the page, clip the selection directly
+    const selText = (window.getSelection ? String(window.getSelection() || "") : "").trim();
+    const ogTitle = document.querySelector('meta[property="og:title"]')?.getAttribute("content")?.trim();
+    const h1Title = document.querySelector("article h1, main h1, h1")?.textContent?.replace(/\s+/g, " ").trim();
+    const rawTitle = ogTitle || h1Title || document.title.trim() || window.location.hostname;
+    const cleanTitle = rawTitle.replace(/\s+(?:\||—|–|·|::)\s+[^|—–·]{2,36}$/, "").trim() || rawTitle;
     const docLang = (document.documentElement.lang || "").split("-")[0].toLowerCase().trim();
     const resolvedPageLang =
       preferredLang && preferredLang !== "auto" ? preferredLang.split("-")[0] : docLang || "en";
+
+    if (selText.length >= 40) {
+      return {
+        title: `${cleanTitle} (节选)`,
+        content: selText.slice(0, 28000),
+        language: resolvedPageLang,
+        sourceUrl: url,
+      };
+    }
+
+    // Defuddle-inspired semantic article root + clone-and-scrub noise removal
+    const candidate =
+      document.querySelector('[itemprop="articleBody"]') ||
+      document.querySelector(".post-content, .entry-content, .article-body, .article-content, .story-body, .markdown-body") ||
+      document.querySelector("article") ||
+      document.querySelector("main") ||
+      document.body;
+    const clone = candidate.cloneNode(true);
+    clone
+      .querySelectorAll(
+        'script, style, noscript, svg, iframe, nav, header, footer, aside, form, button, figcaption, dialog, menu, [role="navigation"], [role="banner"], [role="complementary"], [aria-hidden="true"], .sidebar, .related, .comments, .newsletter, .subscribe, .share, .social, .cookie, .ad, .advertisement, .promo, .breadcrumb, .author-bio'
+      )
+      .forEach((n) => n.remove());
+
+    const boilerplateRe =
+      /^(cookie|we use cookies|subscribe|sign up|log in|sign in|privacy policy|terms of service|all rights reserved|read more|related articles|share this|follow us|advertisement|sponsored)/i;
+    const seen = new Set();
+    const blocks = [];
+    clone.querySelectorAll("p, h2, h3, blockquote, li").forEach((el) => {
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      const minLen = el.tagName === "H2" || el.tagName === "H3" ? 8 : 25;
+      if (txt.length < minLen || boilerplateRe.test(txt)) return;
+      const linkLen = Array.from(el.querySelectorAll("a")).reduce(
+        (sum, a) => sum + (a.textContent || "").trim().length,
+        0
+      );
+      if (linkLen > 0 && linkLen / txt.length > 0.75 && txt.length < 180) return;
+      const key = txt.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      blocks.push(txt);
+    });
+    const content = blocks.join("\n\n").slice(0, 28000);
+    if (content.length < 40) return { error: "未能提取到足够的正文文本（可先选中段落再点导入）。" };
     return {
-      title: document.title.trim() || window.location.hostname,
+      title: cleanTitle,
       content,
       language: resolvedPageLang,
       sourceUrl: url,

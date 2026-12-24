@@ -12,36 +12,76 @@ function decodeHtmlEntities(str: string): string {
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 }
 
+const NOISE_BLOCK_ATTR_RE =
+  /\b(sidebar|side-bar|related|recommend|comment|comments|disqus|newsletter|subscribe|signup|sign-up|share|social|cookie|consent|banner|advert|ad-slot|adsbox|promo|breadcrumb|author-bio|byline-bio|paywall|popup|modal|toc|table-of-contents|footer|masthead|navbar|nav-bar|menu)\b/i;
+
+const BOILERPLATE_LINE_RE =
+  /^(cookie|we use cookies|subscribe|sign up|log in|sign in|privacy policy|terms of service|all rights reserved|read more|related articles|share this|follow us|advertisement|sponsored|already a subscriber|create a free account|continue reading)/i;
+
+function cleanSiteSuffix(rawTitle: string): string {
+  const t = rawTitle.replace(/\s+/g, " ").trim();
+  const stripped = t.replace(/\s+(?:\||—|–|·|::)\s+[^|—–·]{2,36}$/, "").trim();
+  return stripped.length >= 4 ? stripped : t;
+}
+
 function extractArticleFromHtml(html: string, fallbackUrl: string): { title: string; content: string } {
   const ogTitle =
     html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
-    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i)?.[1];
+    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i)?.[1] ||
+    html.match(/<meta[^>]+name=["']twitter:title["'][^>]+content=["']([^"']+)["']/i)?.[1];
+  const h1Title = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]?.replace(/<[^>]+>/g, " ");
   const titleTag = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
-  const title = decodeHtmlEntities((ogTitle || titleTag || fallbackUrl).replace(/\s+/g, " ").trim());
+  const rawTitle = decodeHtmlEntities((ogTitle || h1Title || titleTag || fallbackUrl).replace(/\s+/g, " ").trim());
+  const title = cleanSiteSuffix(rawTitle);
 
-  // Prefer <article> or <main> if present
-  const articleMatch =
+  // Defuddle-inspired semantic article root priority
+  const semanticBody =
+    html.match(/<[^>]+itemprop=["']articleBody["'][^>]*>([\s\S]*?)<\/(?:div|section|article)>/i)?.[1] ||
+    html.match(/<(?:div|section)\b[^>]+(?:class|id)=["'][^"']*\b(?:post-content|entry-content|article-body|article-content|story-body|markdown-body)\b[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|section)>/i)?.[1] ||
     html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1] ||
     html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ||
     html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ||
     html;
 
-  // Strip noisy non-content tags
-  const cleaned = articleMatch
-    .replace(/<(script|style|noscript|svg|iframe|nav|header|footer|aside|form|button)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ");
+  // Strip noisy non-content tags & common boilerplate containers
+  const cleaned = semanticBody
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|iframe|nav|header|footer|aside|form|button|figcaption|dialog|menu)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(
+      /<(?:div|section|aside|ul)\b[^>]+(?:class|id|role)=["'][^"']*(?:sidebar|related|recommend|comment|newsletter|subscribe|share|social|cookie|banner|advert|promo|breadcrumb|author-bio|paywall|navigation|complementary)[^"']*["'][^>]*>[\s\S]*?<\/(?:div|section|aside|ul)>/gi,
+      " "
+    );
 
-  // Extract meaningful paragraphs and headings
+  // Extract meaningful paragraphs, headings & quotes while filtering boilerplate and link-heavy nav items
   const blocks: string[] = [];
-  const blockRe = /<(?:p|h1|h2|h3|blockquote|li)\b[^>]*>([\s\S]*?)<\/(?:p|h1|h2|h3|blockquote|li)>/gi;
+  const seen = new Set<string>();
+  const blockRe = /<(p|h1|h2|h3|blockquote|li)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
   let m: RegExpExecArray | null;
   while ((m = blockRe.exec(cleaned)) !== null) {
-    const text = decodeHtmlEntities(m[1].replace(/<[^>]+>/g, " "))
+    const tag = m[1].toLowerCase();
+    const attrs = m[2] || "";
+    const inner = m[3] || "";
+    if (NOISE_BLOCK_ATTR_RE.test(attrs)) continue;
+
+    const text = decodeHtmlEntities(inner.replace(/<[^>]+>/g, " "))
       .replace(/\s+/g, " ")
       .trim();
-    if (text.length >= 28 && !/^(cookie|subscribe|sign up|log in|privacy policy)/i.test(text)) {
-      blocks.push(text);
-    }
+    if (!text) continue;
+    const minLen = tag === "h2" || tag === "h3" ? 8 : 28;
+    if (text.length < minLen) continue;
+    if (BOILERPLATE_LINE_RE.test(text)) continue;
+
+    // Skip link-dense nav/related lists (>75% of text inside <a>)
+    const linkChars = Array.from(inner.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)).reduce(
+      (sum, lm) => sum + lm[1].replace(/<[^>]+>/g, "").trim().length,
+      0
+    );
+    if (linkChars > 0 && linkChars / text.length > 0.75 && text.length < 180) continue;
+
+    const dedupeKey = text.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    blocks.push(text);
   }
 
   let content = blocks.join("\n\n").trim();
@@ -49,7 +89,7 @@ function extractArticleFromHtml(html: string, fallbackUrl: string): { title: str
     content = decodeHtmlEntities(cleaned.replace(/<[^>]+>/g, "\n"))
       .split(/\n+/)
       .map((l) => l.trim())
-      .filter((l) => l.length >= 30)
+      .filter((l) => l.length >= 30 && !BOILERPLATE_LINE_RE.test(l))
       .join("\n\n");
   }
 
