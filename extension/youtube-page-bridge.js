@@ -184,6 +184,31 @@
   window.addEventListener("message", async (event) => {
     if (event.source !== window || !event.data || event.data.source !== "lektio-yt-companion") return;
 
+    if (event.data.type === "PLAYER_CONTROL") {
+      try {
+        const player = document.getElementById("movie_player");
+        const action = event.data.action;
+        if (action === "pause") {
+          if (player && typeof player.pauseVideo === "function") {
+            player.pauseVideo();
+          } else {
+            const v = player?.querySelector("video.html5-main-video") || document.querySelector("video.html5-main-video");
+            if (v) v.pause();
+          }
+        } else if (action === "play") {
+          if (player && typeof player.playVideo === "function") {
+            player.playVideo();
+          } else {
+            const v = player?.querySelector("video.html5-main-video") || document.querySelector("video.html5-main-video");
+            if (v) v.play().catch(() => {});
+          }
+        }
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
     if (event.data.type === "REQUEST_PLAYER_TRACKS") {
       try {
         const vid = currentVideoId();

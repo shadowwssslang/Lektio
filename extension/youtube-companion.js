@@ -98,6 +98,18 @@
     );
   }
 
+  function pauseMainPlayer() {
+    window.postMessage({ source: "lektio-yt-companion", type: "PLAYER_CONTROL", action: "pause" }, "*");
+    const v = getVideoEl();
+    if (v && !v.paused) v.pause();
+  }
+
+  function playMainPlayer() {
+    window.postMessage({ source: "lektio-yt-companion", type: "PLAYER_CONTROL", action: "play" }, "*");
+    const v = getVideoEl();
+    if (v && v.paused) v.play().catch(() => {});
+  }
+
   function isEditableElement(el) {
     if (!el || el.nodeType !== 1) return false;
     const tag = el.tagName;
@@ -490,8 +502,7 @@
     if (tip) tip.remove();
     if (shouldResume && pausedByHover && !document.getElementById(POPUP_ID)) {
       pausedByHover = false;
-      const video = getVideoEl();
-      if (video && video.paused) video.play().catch(() => {});
+      playMainPlayer();
     }
   }
 
@@ -500,7 +511,7 @@
     activeHoverWord = term;
     const video = getVideoEl();
     if (video && !video.paused) {
-      video.pause();
+      pauseMainPlayer();
       pausedByHover = true;
     }
     const rect = spanEl.getBoundingClientRect();
@@ -807,8 +818,7 @@
     if (old) old.remove();
     if (pausedByPopup) {
       pausedByPopup = false;
-      const video = getVideoEl();
-      if (video && video.paused) video.play().catch(() => {});
+      playMainPlayer();
     }
   }
 
@@ -850,7 +860,7 @@
     }
     const video = getVideoEl();
     if (video && !video.paused) {
-      video.pause();
+      pauseMainPlayer();
       pausedByPopup = true;
     }
 
@@ -1935,7 +1945,7 @@
         t >= cues[currentCueIdx].end - 0.08
       ) {
         lastAutoPausedIdx = currentCueIdx;
-        video.pause();
+        pauseMainPlayer();
         return;
       }
 
