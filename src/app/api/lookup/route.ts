@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import {
   CORE_FRAMEWORK_PROMPT_TEMPLATE,
   formatFrameworkNote,
@@ -59,8 +59,21 @@ async function isEnglishBridgeKnown(
  * Checks lookup_cache first for instant reuse, otherwise runs the V3.0/V3.5 AI prompt
  * and persists successful explanations into lookup_cache.
  */
-const CACHE_READ_BUDGET_MS = 500;
+const CACHE_READ_BUDGET_MS = 380;
 const CACHE_WRITE_BUDGET_MS = 900;
+const FAST_GATE_BUDGET_MS = 350;
+const NOISE_MEANING_RE = /^(无普通实义噪音|无实义噪音|噪音词?|拼写错误|无意义|noise|typo)$/i;
+
+// Warm-instance hot LRU cache (<1ms hit for repeated lookups inside the same serverless instance)
+const hotLookupCache = new Map<string, LookupResult>();
+const HOT_CACHE_MAX = 500;
+function setHotLookupCache(key: string, val: LookupResult) {
+  if (hotLookupCache.size >= HOT_CACHE_MAX) {
+    const firstKey = hotLookupCache.keys().next().value;
+    if (firstKey) hotLookupCache.delete(firstKey);
+  }
+  hotLookupCache.set(key, val);
+}
 
 interface LookupCacheRow {
   phonetic: string;
@@ -495,79 +508,112 @@ export async function POST(req: NextRequest) {
         CACHE_READ_BUDGET_MS
       );
 
-    // ---------- All lookups go through AI (with shared lookup_cache first) ----------
+    const hotCacheKey = `${targetLang}|${uiLocale}|${normalizedTerm}|${sentenceHash}`;
+    if (!noCache) {
+      const hotHit = hotLookupCache.get(hotCacheKey);
+      if (hotHit) {
+        return NextResponse.json({ ...hotHit, term, cached: true } satisfies LookupResult);
+      }
+    }
+
+    // ---------- All lookups go through AI (with parallelized cache + fast gates first) ----------
     const ctx = await getAuthCtx();
     if (!noCache) {
-      const cachedRow = await readCache();
+      const isSingleEnWord = shortLang === "en" && !/\s/.test(term);
+      const isProperCandidate = isMidSentenceProperNounOrBrand(term, sentence);
+
+      // Run all pre-AI gates concurrently in 1 round-trip instead of a 4-step sequential waterfall
+      const [cachedRow, fastProper, lemmaRow, fastClassA] = await Promise.all([
+        readCache(),
+        isProperCandidate
+          ? withBudget(lookupFastProperNounDict(term, sentence, shortLang, uiLocale, true), null, FAST_GATE_BUDGET_MS)
+          : Promise.resolve(null),
+        isSingleEnWord
+          ? withBudget(readSimpleLemmaCacheRow(ctx, targetLang, uiLocale, normalizedTerm), null, CACHE_READ_BUDGET_MS)
+          : Promise.resolve(null),
+        isSingleEnWord && term.length >= 6
+          ? withBudget(lookupStrictMonosemousClassA(term, shortLang, uiLocale), null, FAST_GATE_BUDGET_MS)
+          : Promise.resolve(null),
+      ]);
+
       if (
         cachedRow &&
         !cachedRow.meaning.includes("专有名词 / 品牌") &&
-        !cachedRow.meaning.includes("Proper noun / brand")
+        !cachedRow.meaning.includes("Proper noun / brand") &&
+        !NOISE_MEANING_RE.test(cachedRow.meaning.trim())
       ) {
-        return NextResponse.json(cachedRowToAiResult(term, cachedRow));
+        const resObj = cachedRowToAiResult(term, cachedRow);
+        setHotLookupCache(hotCacheKey, resObj);
+        return NextResponse.json(resObj);
       }
 
-      // Fast dictionary path (~120ms) for mid-sentence proper nouns & brands (e.g. Trelawney, George, Tesla, Chanel)
-      if (isMidSentenceProperNounOrBrand(term, sentence)) {
-        const fastProper = await lookupFastProperNounDict(term, sentence, shortLang, uiLocale, true);
-        if (fastProper?.meaning) {
-          await withBudget(
-            getAuthCtx().then((authCtx) =>
-              writeLookupCacheRow(authCtx, {
-                languageCode: targetLang,
-                uiLocale,
-                normalizedTerm,
-                sentenceHash,
-                phonetic: "",
-                meaning: fastProper.meaning,
-                grammarNote: "",
-              })
-            ),
+      if (fastProper?.meaning) {
+        const resObj: LookupResult = {
+          term,
+          phonetic: "",
+          meaning: fastProper.meaning,
+          grammarNote: "",
+          context_meaning: fastProper.meaning,
+          skip: true,
+          dictionaries: [],
+          source: "dictionary",
+          mode: "fast",
+          cached: false,
+        };
+        setHotLookupCache(hotCacheKey, resObj);
+        after(() =>
+          withBudget(
+            writeLookupCacheRow(ctx, {
+              languageCode: targetLang,
+              uiLocale,
+              normalizedTerm,
+              sentenceHash,
+              phonetic: "",
+              meaning: fastProper.meaning,
+              grammarNote: "",
+            }),
             undefined,
             CACHE_WRITE_BUDGET_MS
-          );
-          return NextResponse.json({
-            term,
-            phonetic: "",
-            meaning: fastProper.meaning,
-            grammarNote: "",
-            context_meaning: fastProper.meaning,
-            skip: true,
-            dictionaries: [],
-            source: "dictionary",
-            mode: "fast",
-            cached: false,
-          } satisfies LookupResult);
-        }
+          )
+        );
+        return NextResponse.json(resObj);
       }
 
-      // Gate 2 (~20ms): Reuse certified Class-A base lemma from lookup_cache for regular English inflections
-      if (shortLang === "en" && !/\s/.test(term)) {
-        const lemmaRow = await withBudget(
-          readSimpleLemmaCacheRow(ctx, targetLang, uiLocale, normalizedTerm),
-          null,
-          CACHE_READ_BUDGET_MS
-        );
-        if (lemmaRow?.meaning) {
-          return NextResponse.json({
-            term,
-            phonetic: lemmaRow.phonetic,
-            meaning: lemmaRow.meaning,
-            grammarNote: "",
-            context_meaning: lemmaRow.meaning,
-            entry_class: "A",
-            skip: false,
-            dictionaries: [],
-            source: "ai",
-            mode: "fast",
-            cached: true,
-          } satisfies LookupResult);
-        }
+      if (lemmaRow?.meaning) {
+        const resObj: LookupResult = {
+          term,
+          phonetic: lemmaRow.phonetic,
+          meaning: lemmaRow.meaning,
+          grammarNote: "",
+          context_meaning: lemmaRow.meaning,
+          entry_class: "A",
+          skip: false,
+          dictionaries: [],
+          source: "ai",
+          mode: "fast",
+          cached: true,
+        };
+        setHotLookupCache(hotCacheKey, resObj);
+        return NextResponse.json(resObj);
+      }
 
-        // Gate 3 (~120ms): Strictly monosemous Class-A English concrete words (len >= 6, 1 non-verb POS, <= 2 glosses)
-        const fastClassA = await lookupStrictMonosemousClassA(term, shortLang, uiLocale);
-        if (fastClassA) {
-          await withBudget(
+      if (fastClassA) {
+        const resObj: LookupResult = {
+          term,
+          phonetic: "",
+          meaning: fastClassA,
+          grammarNote: "",
+          context_meaning: fastClassA,
+          entry_class: "A",
+          skip: false,
+          dictionaries: [],
+          source: "dictionary",
+          mode: "fast",
+          cached: false,
+        };
+        setHotLookupCache(hotCacheKey, resObj);
+        after(() =>
+          withBudget(
             writeLookupCacheRow(ctx, {
               languageCode: targetLang,
               uiLocale,
@@ -579,21 +625,9 @@ export async function POST(req: NextRequest) {
             }),
             undefined,
             CACHE_WRITE_BUDGET_MS
-          );
-          return NextResponse.json({
-            term,
-            phonetic: "",
-            meaning: fastClassA,
-            grammarNote: "",
-            context_meaning: fastClassA,
-            entry_class: "A",
-            skip: false,
-            dictionaries: [],
-            source: "dictionary",
-            mode: "fast",
-            cached: false,
-          } satisfies LookupResult);
-        }
+          )
+        );
+        return NextResponse.json(resObj);
       }
     }
 
@@ -624,32 +658,50 @@ export async function POST(req: NextRequest) {
         if (!uid) return null;
         if (!rateLimit(`lookup-ai:${uid}`, 150, 10 * 60_000)) return null;
       }
+      const hasCustomTemplate = Boolean(customAi?.promptTemplate?.trim() || bodyPromptTemplate);
       const activeTemplate =
         customAi?.promptTemplate?.trim() ||
         bodyPromptTemplate ||
         CORE_FRAMEWORK_PROMPT_TEMPLATE;
-      const prompt = renderCustomPrompt(activeTemplate, {
-        word: term,
-        sentence,
-        targetLang: `${langConfig.name} (${targetLang})`,
-        meaningLang: `${uiLangName} (${uiLocale})`,
-      });
       const isExplicitEnEn = /english-to-english|everyday english/i.test(activeTemplate);
       const isBeginnerTrack = shortLang === "es" || shortLang === "it";
       const hardRules = isExplicitEnEn
         ? ""
-        : ` HARD RULES (override the template if it conflicts): (1) Never use grammar jargon in any field (e.g. 冠词, 人称变位, 时态, 虚拟式, 分词, 词性, article, conjugation, subjunctive, part of speech). (2) If you output branches, the branch marked （当前语境） MUST match how the word is actually used in the given sentence AND match context_meaning; if unsure, leave core_framework and branches empty. (3) IDIOM & FIGURATIVE PRIORITY vs TERM BOUNDARY: Translate ONLY the selected term/phrase itself without absorbing unrelated neighboring proper nouns (e.g., if term is "Great Fire" in "The Great Fire of London.", return "大火", NOT "伦敦大火"). HOWEVER, when the selected word is used figuratively or inside an idiom (e.g., "cobwebs" in "blow away the cobwebs"), context_meaning MUST express its figurative meaning in this sentence (e.g., "昏沉倦意" / "滞重感", NOT literal "蜘蛛网"), and you MUST mark the figurative/idiom branch — NEVER the literal branch — with （当前语境）. (4) PROPER NOUNS, NAMES & BRANDS: For ANY brand, company, app, person name, surname, or place (e.g. Tesla, Chanel, Trelawney, George, OpenAI, Twitter), context_meaning MUST give its standard ${uiLangName} name or transliteration (e.g. "特斯拉", "香奈儿", "特里劳尼", "乔治", "推特", "OpenAI") — NEVER leave context_meaning empty and NEVER replace a brand with only a generic category like "人工智能公司". (5) TYPOS & ASR MISSPELLINGS: If the selected word is a non-word typo (e.g. "Chizik" for "Chiswick", "imprortant" for "important"), set context_meaning to the corrected word's concise meaning and put "原文拼写有误，正确拼写：<correct>" in extra_note (even for Class A/L). If the selected word is a real word misheard by speech-to-text (e.g. "footies" in "sushi made footies"), set context_meaning to the word's OWN real meaning (e.g. "短袜") OR the clear intended word's meaning — NEVER invent a fake meaning from surrounding words (e.g. NEVER translate "footies" as "寿司饭团"), and context_meaning MUST be 100% consistent with extra_note.${
+        : ` HARD RULES (override template if conflicting): (1) Zero grammar jargon in any field (no 冠词/人称变位/时态/虚拟式/分词/词性/article/conjugation/subjunctive). (2) Branch marked （当前语境） MUST match the sentence usage and context_meaning; otherwise leave core_framework and branches empty. (3) Translate ONLY the selected term without absorbing neighboring words (e.g. "Great Fire" in "The Great Fire of London" -> "大火"), EXCEPT idioms/figurative uses must give the figurative meaning in context_meaning and mark the figurative branch （当前语境）. (4) Proper nouns/brands/names/places must give their standard ${uiLangName} name/transliteration (never empty, never generic category only). (5) TYPOS & ASR MISSPELLINGS: If the word is a non-word typo/ASR error (e.g. "Disintent" for "Discontent", "Chizik" for "Chiswick"), context_meaning MUST give the corrected word's concise ${uiLangName} meaning (e.g. "不满", "奇西克") — NEVER output "无普通实义噪音", "噪音", or "拼写错误" — AND put "原文拼写有误，正确拼写：<correct>（<meaning>）" in extra_note (even for Class A/L). If it is a real word misheard by ASR (e.g. "footies" in "sushi made footies"), context_meaning MUST be the word's OWN real meaning ("短袜") or the clear intended word's meaning — NEVER invent a meaning from adjacent words (never "寿司饭团") — and stay 100% consistent with extra_note.${
             isBeginnerTrack
-              ? ` (4) The target language is Spanish/Italian (beginner track): return BOTH "en_bridge" (ultra-simple natural English <=120 chars, including subject/object for verbs & enclitics like hablan -> "they speak", dármelo -> "give it to me", dimmelo -> "tell me it", plus "[≠ false_friend]" when applicable) AND "context_meaning" (concise ${uiLangName} fallback, 2-8 Han chars if Chinese, also keeping "[≠ false_friend]" when applicable). Leave core_framework, branches and extra_note empty.`
+              ? ` (6) Beginner track (es/it): return BOTH "en_bridge" (simple natural English <=120 chars, e.g. hablan->"they speak", plus "[≠ false_friend]" if needed) AND "context_meaning" (2-8 Han chars in ${uiLangName}); leave core_framework, branches, extra_note empty.`
               : ""
           }`;
-      const systemRule =
-        (isExplicitEnEn
-          ? "You are a precise learner's dictionary. Always return strictly valid JSON matching the requested schema."
-          : isBeginnerTrack
-          ? "You are a precise language learning dictionary for beginners. Always return strictly valid JSON."
-          : `You are a precise language learning dictionary. CRITICAL RULE: Unless the user template explicitly asks for another language, ALL output text (context_meaning, meaning, core_framework, branches, extra_note, grammarNote) MUST be written strictly in ${uiLangName} (${uiLocale}). Never reply in English when the explanation language is ${uiLangName}. Always return strictly valid JSON.`) +
-        hardRules;
+
+      // Prefix-cache optimization: for default template, keep static rules in `system` (100% KV-cacheable
+      // across lookups on DeepSeek/OpenAI/Gemini) and send only a tiny 2-line `user` payload.
+      let systemRule: string;
+      let userMessage: string;
+      if (!hasCustomTemplate) {
+        const staticSpec = CORE_FRAMEWORK_PROMPT_TEMPLATE
+          .replace(/\{\{targetLang\}\}/g, `${langConfig.name} (${targetLang})`)
+          .replace(/\{\{meaningLang\}\}/g, `${uiLangName} (${uiLocale})`)
+          .replace(/当前词\/短语："\{\{word\}\}"\r?\n所在原句："\{\{sentence\}\}"\r?\n?/, "");
+        systemRule =
+          `Precise language-learning dictionary. Output strictly valid JSON in ${uiLangName} (${uiLocale}).\n` +
+          staticSpec +
+          hardRules;
+        userMessage = `词: "${term}"\n句: "${sentence}"`;
+      } else {
+        userMessage = renderCustomPrompt(activeTemplate, {
+          word: term,
+          sentence,
+          targetLang: `${langConfig.name} (${targetLang})`,
+          meaningLang: `${uiLangName} (${uiLocale})`,
+        });
+        systemRule =
+          (isExplicitEnEn
+            ? "You are a precise learner's dictionary. Always return strictly valid JSON matching the requested schema."
+            : isBeginnerTrack
+            ? "You are a precise language learning dictionary for beginners. Always return strictly valid JSON."
+            : `You are a precise language learning dictionary. CRITICAL RULE: Unless the user template explicitly asks for another language, ALL output text MUST be written strictly in ${uiLangName} (${uiLocale}). Always return strictly valid JSON.`) +
+          hardRules;
+      }
 
       try {
         const aiFetch = await fetch(`${effectiveBaseUrl}/chat/completions`, {
@@ -662,7 +714,7 @@ export async function POST(req: NextRequest) {
           body: JSON.stringify({
             model: effectiveModel,
             temperature: 0.2,
-            max_tokens: 260,
+            max_tokens: 210,
             ...(process.env.AI_THINKING_DISABLED !== "false" &&
             (/deepseek/i.test(effectiveModel) || /deepseek/i.test(effectiveBaseUrl))
               ? { thinking: { type: "disabled" } }
@@ -673,7 +725,7 @@ export async function POST(req: NextRequest) {
               : {}),
             messages: [
               { role: "system", content: systemRule },
-              { role: "user", content: prompt },
+              { role: "user", content: userMessage },
             ],
             response_format: { type: "json_object" },
           }),
@@ -735,7 +787,11 @@ export async function POST(req: NextRequest) {
             source: "ai",
           };
         }
-        const contextMeaning = sanitizedNativeMeaning;
+        let contextMeaning = sanitizedNativeMeaning;
+        if (NOISE_MEANING_RE.test(contextMeaning)) {
+          const m = extraNote.match(/正确拼写[：:]\s*[^（(]+[（(]([^）)]+)[）)]/);
+          contextMeaning = m?.[1]?.trim() || "";
+        }
         const structuredNote =
           coreFramework || branches.length > 0
             ? formatFrameworkNote(coreFramework, branches, extraNote)
@@ -777,25 +833,7 @@ export async function POST(req: NextRequest) {
       const isDynamicBridgeTrack =
         (shortLang === "es" || shortLang === "it") && !uiLocale.toLowerCase().startsWith("en");
       const isGenericSkipFallback = skippedMeaning.includes("专有名词 / 品牌") || skippedMeaning.includes("Proper noun / brand");
-      if (!isGenericSkipFallback && !isDynamicBridgeTrack && (skippedMeaning || grammarNoteOut)) {
-        await withBudget(
-          getAuthCtx().then((authCtx) =>
-            writeLookupCacheRow(authCtx, {
-              languageCode: targetLang,
-              uiLocale,
-              normalizedTerm,
-              sentenceHash,
-              phonetic: phoneticOut,
-              meaning: skippedMeaning,
-              grammarNote: grammarNoteOut,
-            })
-          ),
-          undefined,
-          CACHE_WRITE_BUDGET_MS
-        );
-      }
-
-      return NextResponse.json({
+      const finalResult: LookupResult = {
         term,
         phonetic: phoneticOut,
         meaning: skippedMeaning,
@@ -809,7 +847,27 @@ export async function POST(req: NextRequest) {
         source: "ai",
         mode: "ai",
         cached: false,
-      } satisfies LookupResult);
+      };
+      if (!isGenericSkipFallback && !isDynamicBridgeTrack && !NOISE_MEANING_RE.test(skippedMeaning) && (skippedMeaning || grammarNoteOut)) {
+        setHotLookupCache(hotCacheKey, finalResult);
+        after(() =>
+          withBudget(
+            writeLookupCacheRow(ctx, {
+              languageCode: targetLang,
+              uiLocale,
+              normalizedTerm,
+              sentenceHash,
+              phonetic: phoneticOut,
+              meaning: skippedMeaning,
+              grammarNote: grammarNoteOut,
+            }),
+            undefined,
+            CACHE_WRITE_BUDGET_MS
+          )
+        );
+      }
+
+      return NextResponse.json(finalResult);
     }
 
     // AI unavailable / failed / rate-limited → return empty fallback (never free dictionary echo).

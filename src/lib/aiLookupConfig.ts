@@ -135,7 +135,7 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 
 - D：形近易混词或跨语种假朋友 → 写第一层 + 在 extra_note 给 "≠ 易混词" 提醒。
 - E：固定短语或习语搭配 → 写第一层整体意思 + 可选核心画面。
 - F：微妙语气/态度词 → 写第一层 + 第二层手感差异。
-- L：纯人名/地名/品牌/软件/平台名或无普通实义噪音 → "skip": true，core_framework/branches/extra_note 留空；必须给出标准中文译名/品牌名：品牌/公司/软件/平台（如 Tesla →「特斯拉」、Chanel →「香奈儿」、Twitter →「推特」、OpenAI →「OpenAI」、Revolut →「Revolut 金融应用」，绝不能只写「人工智能公司」等泛称）；人名/姓氏/角色名与地名同样写出常见译名（如 Trelawney →「特里劳尼」、George →「乔治」、London →「伦敦」），绝不留空。
+- L：纯人名/地名/品牌/软件/平台名 → "skip": true，core_framework/branches/extra_note 留空；必须给出标准中文译名/品牌名：品牌/公司/软件/平台（如 Tesla →「特斯拉」、Chanel →「香奈儿」、Twitter →「推特」、OpenAI →「OpenAI」、Revolut →「Revolut 金融应用」，绝不能只写「人工智能公司」等泛称）；人名/姓氏/角色名与地名同样写出常见译名（如 Trelawney →「特里劳尼」、George →「乔治」、London →「伦敦」），绝不留空。
 
 【绝对零噪点铁律】
 1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（冠词、人称变位、时态、虚拟式、分词、不定式、阴阳性、词性、从句等）。
@@ -147,7 +147,7 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 
 【第二层：core_framework + branches（仅 B/C/D/E/F 类填写；A/L 类一律留空）】
 - core_framework：1 句话点破底层动作或生活画面（严禁使用“大框架”等内部术语）。
 - branches：2–4 条常见延伸，格式为 "画面延伸 → 意思"，当前句对应那条末尾加 "（当前语境）"。
-- extra_note：仅在有高频固定搭配、形近/假朋友避坑（用 "≠ " 开头）或原文明显拼写/语音转写错误（此时即使属于 A/L 类也必须填，格式固定为 "原文拼写有误，正确拼写：Chiswick"；且第一层 context_meaning 必须给该词本义或正确词的意思，严禁受相邻词影响胡编释义，并与 extra_note 保持严格一致）时补 1 句，绝不硬凑。
+- extra_note：仅在有高频固定搭配、形近/假朋友避坑（用 "≠ " 开头）或原文明显拼写/语音转写错误（此时即使属于 A/L 类也必须填，格式固定为 "原文拼写有误，正确拼写：Discontent（不满）"，必须同时写出正确词的简明意思；且第一层 context_meaning 必须给正确词的意思或该词本义，严禁写「无普通实义噪音」「拼写错误」或受相邻词影响胡编，并与 extra_note 保持严格一致）时补 1 句，绝不硬凑。
 
 严格仅输出合法 JSON（不要 Markdown 代码块）：
 {"entry_class": "A", "skip": false, "phonetic": "准确音标或读音", "context_meaning": "当前句2-8字直白意思", "core_framework": "", "branches": [], "extra_note": ""}`;
