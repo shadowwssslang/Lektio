@@ -122,7 +122,8 @@
   function normalizeWord(w) {
     return String(w || "")
       .toLowerCase()
-      .replace(/^['’\-]+|['’\-]+$/g, "")
+      .replace(/[\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07]/g, "'")
+      .replace(/^['\-]+|['\-]+$/g, "")
       .trim();
   }
 
@@ -161,9 +162,9 @@
       }
       return out;
     }
-    return str.split(/(\p{L}[\p{L}'’-]*)/gu).filter(Boolean).map((tok) => ({
+    return str.split(/(\p{L}(?:[\p{L}-]|['\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07](?=\p{L}))*)/gu).filter(Boolean).map((tok) => ({
       text: tok,
-      isWord: /^\p{L}[\p{L}'’-]*$/u.test(tok),
+      isWord: /^\p{L}(?:[\p{L}-]|['\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07](?=\p{L}))*$/u.test(tok),
     }));
   }
 

@@ -77,6 +77,7 @@ function normalizeTerm(raw) {
   return String(raw ?? "")
     .trim()
     .toLowerCase()
+    .replace(/[\u2018\u2019\u02bc\u2032\u0060\u00b4\uff07]/g, "'")
     .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, "")
     .replace(/\s+/g, " ");
 }
