@@ -1492,6 +1492,7 @@ export function StatsView({
         uiLocale={uiLocale}
         initialMetric={selectedMetric}
         refreshKey={historyRefreshTick}
+        wpm={archive?.wpm}
       />
 
       {/* Imported LingQ Lifetime History Dashboard */}
