@@ -1,5 +1,6 @@
 import { VocabItem, VocabStatus } from "./types";
 import { bulkImportHistoricalDailyStats, DailyStatRow, recordDailyStat } from "./dailyStats";
+import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
 
 export interface UserActivityStats {
   totalCoins: number;
@@ -429,6 +430,62 @@ export function getLingqHistoryArchive(
     return raw ? (JSON.parse(raw) as LingqLangHistoryArchive) : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Hydrate LingQ lifetime archive & coin baseline from Supabase `user_profiles.preferences_json.lingq_archives`
+ * so any browser/device automatically displays lifetime totals without re-uploading JSON.
+ */
+export async function fetchCloudLingqHistoryArchive(
+  userId: string,
+  langCode: string
+): Promise<{ archive: LingqLangHistoryArchive | null; coinsUpdated: boolean }> {
+  if (typeof window === "undefined" || !userId || !langCode || !isSupabaseConfigured()) {
+    return { archive: null, coinsUpdated: false };
+  }
+  try {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return { archive: null, coinsUpdated: false };
+    const { data, error } = await supabase
+      .from("user_profiles")
+      .select("preferences_json")
+      .eq("id", userId)
+      .maybeSingle();
+    if (error || !data?.preferences_json) {
+      return { archive: null, coinsUpdated: false };
+    }
+    const prefs = data.preferences_json as {
+      lingq_archives?: Record<string, LingqLangHistoryArchive>;
+    };
+    const archives = prefs.lingq_archives;
+    if (!archives || typeof archives !== "object") {
+      return { archive: null, coinsUpdated: false };
+    }
+    const lower = langCode.toLowerCase();
+    const fallbackShort = lower.includes("-") ? null : lower;
+    const found =
+      archives[langCode] ||
+      (fallbackShort ? archives[fallbackShort] : undefined) ||
+      null;
+    if (!found) return { archive: null, coinsUpdated: false };
+
+    window.localStorage.setItem(
+      `${HISTORY_STORAGE_PREFIX}${userId}_${langCode}`,
+      JSON.stringify(found)
+    );
+    let coinsUpdated = false;
+    const curStats = getActivityStats(userId, langCode);
+    if ((found.earnedCoins || 0) > curStats.totalCoins) {
+      window.localStorage.setItem(
+        `${STATS_STORAGE_PREFIX}${userId}_${langCode}`,
+        JSON.stringify({ ...curStats, totalCoins: Math.round(found.earnedCoins) })
+      );
+      coinsUpdated = true;
+    }
+    return { archive: found, coinsUpdated };
+  } catch {
+    return { archive: null, coinsUpdated: false };
   }
 }
 
