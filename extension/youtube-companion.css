@@ -319,6 +319,16 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   text-decoration: none;
 }
 
+/* Active clicked/selected word or phrase highlight (high contrast over white/blue/yellow captions) */
+.lektio-sub-primary .lektio-word.is-selected,
+.lektio-sub-primary .lektio-phrase-hint.is-selected {
+  background: rgba(16, 185, 129, 0.44) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.96);
+  border-radius: 4px;
+  text-decoration: none !important;
+}
+
 /* Sound-effect / stage cues like [screaming], [music], ♪ ... ♪ */
 .lektio-sub-primary .lektio-sfx {
   color: rgba(226, 232, 240, 0.78);
@@ -700,6 +710,23 @@ html[dark] .lektio-sb-text .lektio-word.st-l4 {
   background: rgba(254, 249, 195, 0.1);
   color: #fefce8;
   box-shadow: inset 0 0 0 1px rgba(254, 240, 138, 0.28);
+}
+
+/* Active clicked/selected word or phrase highlight in sidebar */
+.lektio-sb-text .lektio-word.is-selected,
+.lektio-sb-text .lektio-phrase-hint.is-selected {
+  background: rgba(16, 185, 129, 0.24) !important;
+  color: #064e3b !important;
+  box-shadow: 0 0 0 2px #10b981;
+  border-radius: 4px;
+}
+
+html[dark] .lektio-sb-text .lektio-word.is-selected,
+html[dark] .lektio-sb-text .lektio-phrase-hint.is-selected {
+  background: rgba(16, 185, 129, 0.4) !important;
+  color: #ecfdf5 !important;
+  box-shadow: 0 0 0 2px #34d399;
+  border-radius: 4px;
 }
 
 /* Lektio Reader-Matched Word Popup (Layer 1 Capsule + 1/2/3/4/K/Ignore Strip + Expandable Layer 2) */
