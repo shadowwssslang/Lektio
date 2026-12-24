@@ -16,11 +16,11 @@ export type TrendMetricId = "reading" | "listening" | "lingqs" | "known" | "coin
 const PINNED_METRIC_KEY = "lektio_pinned_stats_metric_v1";
 
 const W = 720;
-const H = 176;
-const PAD_LEFT = 36;
+const H = 186;
+const PAD_LEFT = 42;
 const PAD_RIGHT = 18;
-const PAD_TOP = 24;
-const PAD_BOTTOM = 26;
+const PAD_TOP = 26;
+const PAD_BOTTOM = 28;
 const PLOT_W = W - PAD_LEFT - PAD_RIGHT;
 const PLOT_H = H - PAD_TOP - PAD_BOTTOM;
 
@@ -67,7 +67,13 @@ function smoothPath(pts: Pt[]): string {
   return d;
 }
 
-interface AreaChartProps {
+function formatAxisTick(key: string): string {
+  if (/^\d{4}-\d{2}$/.test(key)) return key.slice(2).replace("-", "/");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(key)) return key.slice(5).replace("-", "/");
+  return key;
+}
+
+interface ChartCommonProps {
   legendLabel: string;
   keys: string[];
   values: number[];
@@ -76,7 +82,6 @@ interface AreaChartProps {
   unit: string;
   hoverIdx: number | null;
   onHover: (idx: number | null) => void;
-  rangeDays: number;
 }
 
 function TrendAreaChart({
@@ -88,8 +93,7 @@ function TrendAreaChart({
   unit,
   hoverIdx,
   onHover,
-  rangeDays,
-}: AreaChartProps) {
+}: ChartCommonProps) {
   const n = values.length;
   const rawMax = Math.max(0, ...values);
   const axisMax = niceAxisMax(rawMax);
@@ -110,8 +114,7 @@ function TrendAreaChart({
       ? `${lineD} L ${pts[pts.length - 1].x.toFixed(2)} ${baseline.toFixed(2)} L ${pts[0].x.toFixed(2)} ${baseline.toFixed(2)} Z`
       : "";
 
-  const labelStep = n <= 7 ? 1 : Math.max(1, Math.ceil(n / 6));
-  const xStep = n <= 7 ? 1 : Math.max(1, Math.ceil(n / 6));
+  const tickStep = n <= 7 ? 1 : Math.max(1, Math.ceil((n - 1) / 6));
 
   function handleMove(e: React.PointerEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -125,14 +128,14 @@ function TrendAreaChart({
   const hoverDate = hovered?.key || "";
   const hoverText = hovered ? `${hovered.value.toLocaleString()} ${unit}` : "";
   const tipW = Math.min(
-    230,
-    Math.max(116, Math.max(hoverDate.length * 6.2 + 22, (hoverText.length + 6) * 6.4 + 22))
+    220,
+    Math.max(116, Math.max(hoverDate.length * 6.5 + 24, (hoverText.length + 3) * 6.8 + 24))
   );
-  const tipH = 42;
+  const tipH = 44;
   const tipX = hovered
     ? Math.max(PAD_LEFT, Math.min(W - tipW - 4, hovered.x - tipW / 2))
     : 0;
-  const tipY = hovered ? Math.max(2, hovered.y - tipH - 10) : 0;
+  const tipY = hovered ? Math.max(2, hovered.y - tipH - 12) : 0;
 
   const yTicks = [
     { frac: 1, val: axisMax },
@@ -141,7 +144,17 @@ function TrendAreaChart({
   ];
 
   return (
-    <div className="space-y-1">
+    <div className="rounded-xl border border-stone-200/70 bg-stone-50/40 px-3 pt-3 pb-2">
+      <div className="flex items-center justify-between px-1 pb-1">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
+          {legendLabel}
+        </span>
+        <span className="text-[11px] font-semibold text-stone-400 tabular-nums">
+          {keys[0]} → {keys[keys.length - 1]}
+        </span>
+      </div>
+
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="w-full h-auto block select-none touch-pan-y"
@@ -152,13 +165,11 @@ function TrendAreaChart({
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-            <stop offset="60%" stopColor={color} stopOpacity="0.1" />
+            <stop offset="0%" stopColor={color} stopOpacity="0.22" />
             <stop offset="100%" stopColor={color} stopOpacity="0.01" />
           </linearGradient>
         </defs>
 
-        {/* Left Y-axis ticks & dashed horizontal guides (LingQ-style) */}
         {yTicks.map((tick) => {
           const gy = PAD_TOP + PLOT_H * (1 - tick.frac);
           return (
@@ -168,7 +179,7 @@ function TrendAreaChart({
                 y1={gy}
                 x2={W - PAD_RIGHT}
                 y2={gy}
-                stroke="#e2e8f0"
+                stroke={tick.frac === 0 ? "#cbd5e1" : "#e7e5e4"}
                 strokeDasharray={tick.frac === 0 ? undefined : "3 4"}
                 strokeWidth="1"
               />
@@ -191,7 +202,7 @@ function TrendAreaChart({
             d={lineD}
             fill="none"
             stroke={color}
-            strokeWidth="2.2"
+            strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -199,54 +210,36 @@ function TrendAreaChart({
 
         {pts.map((p, i) => {
           const active = hoverIdx === i;
-          if (n > 120 && !active) return null;
+          if (!active && n > 14) return null;
           return (
             <circle
               key={p.key || i}
               cx={p.x}
               cy={p.y}
-              r={active ? 4.5 : n > 45 ? 1.5 : 2.6}
-              fill={active ? "#ffffff" : color}
+              r={active ? 4.8 : 2.8}
+              fill="#ffffff"
               stroke={color}
-              strokeWidth={active ? 2.4 : 0}
+              strokeWidth={active ? 2.5 : 1.8}
             />
           );
         })}
 
-        {pts.map((p, i) => {
-          const show = n <= 7 || i % labelStep === 0 || i === n - 1 || hoverIdx === i;
-          if (!show) return null;
-          const isHovered = hoverIdx === i;
-          return (
-            <text
-              key={`v-${p.key || i}`}
-              x={Math.max(PAD_LEFT + 6, Math.min(W - PAD_RIGHT - 6, p.x))}
-              y={Math.max(12, p.y - 8)}
-              textAnchor="middle"
-              fontSize="10"
-              fontWeight={isHovered ? 700 : 500}
-              fill={isHovered ? color : "#64748b"}
-            >
-              {compactValue(p.value)}
-            </text>
-          );
-        })}
-
         {keys.map((k, i) => {
-          if (i % xStep !== 0 && i !== n - 1) return null;
-          const x = Math.max(PAD_LEFT + 10, Math.min(W - PAD_RIGHT - 10, pts[i]?.x ?? 0));
-          const axisLabel =
-            n > 200 ? k.slice(2, 7).replace("-", "/") : k.slice(5).replace("-", "/");
+          const isLast = i === n - 1;
+          const show = i === 0 || isLast || (i % tickStep === 0 && n - 1 - i >= tickStep * 0.55);
+          if (!show) return null;
+          const x = Math.max(PAD_LEFT + 12, Math.min(W - PAD_RIGHT - 12, pts[i]?.x ?? 0));
           return (
             <text
               key={`x-${k}`}
               x={x}
-              y={H - 6}
+              y={H - 7}
               textAnchor="middle"
               fontSize="10"
-              fill="#64748b"
+              fill={hoverIdx === i ? "#0f172a" : "#94a3b8"}
+              fontWeight={hoverIdx === i ? 600 : 400}
             >
-              {axisLabel}
+              {formatAxisTick(k)}
             </text>
           );
         })}
@@ -261,25 +254,25 @@ function TrendAreaChart({
               stroke="#94a3b8"
               strokeWidth="1"
               strokeDasharray="3 3"
-              opacity="0.6"
+              opacity="0.7"
             />
             <rect
               x={tipX}
               y={tipY}
               width={tipW}
               height={tipH}
-              rx="9"
+              rx="10"
               fill="#ffffff"
               stroke="#e2e8f0"
               strokeWidth="1"
             />
-            <text x={tipX + 11} y={tipY + 16} fontSize="10" fill="#64748b">
+            <text x={tipX + 12} y={tipY + 17} fontSize="10" fill="#64748b">
               {hoverDate}
             </text>
             <text
-              x={tipX + 11}
-              y={tipY + 32}
-              fontSize="11.5"
+              x={tipX + 12}
+              y={tipY + 34}
+              fontSize="12"
               fontWeight="700"
               fill={color}
             >
@@ -288,20 +281,190 @@ function TrendAreaChart({
           </g>
         )}
       </svg>
+    </div>
+  );
+}
 
-      {/* Centered LingQ-style series legend */}
-      <div className="flex items-center justify-center gap-1.5 pt-0.5 pb-1">
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color }}>
-          <span className="w-3 h-[2px] rounded-full" style={{ backgroundColor: color }} />
-          <span
-            className="w-2 h-2 rounded-full border-[1.5px] bg-white"
-            style={{ borderColor: color }}
-          />
-          <span className="w-3 h-[2px] rounded-full" style={{ backgroundColor: color }} />
-          <span className="ms-1">{legendLabel}</span>
+function TrendBarChart({
+  legendLabel,
+  keys,
+  values,
+  color,
+  gradientId,
+  unit,
+  hoverIdx,
+  onHover,
+}: ChartCommonProps) {
+  const n = values.length;
+  const rawMax = Math.max(0, ...values);
+  const axisMax = niceAxisMax(rawMax);
+  const axisMid = Math.round((axisMax / 2) * 10) / 10;
+  const baseline = PAD_TOP + PLOT_H;
+  const slotW = n > 0 ? PLOT_W / n : PLOT_W;
+  const barW = Math.max(4, Math.min(34, slotW * 0.62));
+  const tickStep = n <= 8 ? 1 : Math.max(1, Math.ceil(n / 7));
+
+  function handleMove(e: React.PointerEvent<SVGSVGElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || n === 0) return;
+    const vx = ((e.clientX - rect.left) / rect.width) * W;
+    const idx = Math.floor((vx - PAD_LEFT) / slotW);
+    onHover(Math.max(0, Math.min(n - 1, idx)));
+  }
+
+  const hoveredVal = hoverIdx !== null && hoverIdx >= 0 && hoverIdx < n ? values[hoverIdx] : null;
+  const hoveredKey = hoverIdx !== null && hoverIdx >= 0 && hoverIdx < n ? keys[hoverIdx] : "";
+  const hoveredCenterX = hoverIdx !== null ? PAD_LEFT + (hoverIdx + 0.5) * slotW : 0;
+  const hoveredTopY =
+    hoveredVal !== null ? PAD_TOP + PLOT_H - (hoveredVal / axisMax) * PLOT_H : 0;
+  const hoverText = hoveredVal !== null ? `${hoveredVal.toLocaleString()} ${unit}` : "";
+  const tipW = Math.min(
+    220,
+    Math.max(116, Math.max(hoveredKey.length * 6.5 + 24, (hoverText.length + 3) * 6.8 + 24))
+  );
+  const tipH = 44;
+  const tipX = Math.max(PAD_LEFT, Math.min(W - tipW - 4, hoveredCenterX - tipW / 2));
+  const tipY = Math.max(2, hoveredTopY - tipH - 10);
+
+  const yTicks = [
+    { frac: 1, val: axisMax },
+    { frac: 0.5, val: axisMid },
+    { frac: 0, val: 0 },
+  ];
+
+  return (
+    <div className="rounded-xl border border-stone-200/70 bg-stone-50/40 px-3 pt-3 pb-2">
+      <div className="flex items-center justify-between px-1 pb-1">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+          <span className="w-2.5 h-2.5 rounded-[3px]" style={{ backgroundColor: color }} />
+          {legendLabel}
+        </span>
+        <span className="text-[11px] font-semibold text-stone-400 tabular-nums">
+          {keys.length > 0 ? `${keys[0]} → ${keys[keys.length - 1]}` : ""}
         </span>
       </div>
-      <span className="sr-only">{`${legendLabel} · ${rangeDays}d`}</span>
+
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full h-auto block select-none touch-pan-y"
+        role="img"
+        aria-label={legendLabel}
+        onPointerMove={handleMove}
+        onPointerLeave={() => onHover(null)}
+      >
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity="0.92" />
+            <stop offset="100%" stopColor={color} stopOpacity="0.58" />
+          </linearGradient>
+        </defs>
+
+        {yTicks.map((tick) => {
+          const gy = PAD_TOP + PLOT_H * (1 - tick.frac);
+          return (
+            <g key={tick.frac}>
+              <line
+                x1={PAD_LEFT}
+                y1={gy}
+                x2={W - PAD_RIGHT}
+                y2={gy}
+                stroke={tick.frac === 0 ? "#cbd5e1" : "#e7e5e4"}
+                strokeDasharray={tick.frac === 0 ? undefined : "3 4"}
+                strokeWidth="1"
+              />
+              <text
+                x={PAD_LEFT - 8}
+                y={gy + 3.5}
+                textAnchor="end"
+                fontSize="10"
+                fill="#94a3b8"
+              >
+                {compactValue(tick.val)}
+              </text>
+            </g>
+          );
+        })}
+
+        {values.map((val, i) => {
+          const h = Math.max(val > 0 ? 3 : 0, (val / axisMax) * PLOT_H);
+          const x = PAD_LEFT + (i + 0.5) * slotW - barW / 2;
+          const y = baseline - h;
+          const active = hoverIdx === i;
+          const dimmed = hoverIdx !== null && !active;
+          return (
+            <g key={keys[i] || i}>
+              <rect
+                x={x}
+                y={y}
+                width={barW}
+                height={h}
+                rx={Math.min(4, barW / 2)}
+                fill={active ? color : `url(#${gradientId})`}
+                opacity={dimmed ? 0.42 : 1}
+              />
+              {n <= 12 && val > 0 && (
+                <text
+                  x={x + barW / 2}
+                  y={Math.max(14, y - 6)}
+                  textAnchor="middle"
+                  fontSize="9.5"
+                  fontWeight={active ? 700 : 500}
+                  fill={active ? color : "#64748b"}
+                >
+                  {compactValue(val)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+        {keys.map((k, i) => {
+          const isLast = i === n - 1;
+          const show = i === 0 || isLast || (i % tickStep === 0 && n - 1 - i >= tickStep * 0.55);
+          if (!show) return null;
+          const cx = PAD_LEFT + (i + 0.5) * slotW;
+          return (
+            <text
+              key={`bx-${k}`}
+              x={Math.max(PAD_LEFT + 12, Math.min(W - PAD_RIGHT - 12, cx))}
+              y={H - 7}
+              textAnchor="middle"
+              fontSize="10"
+              fill={hoverIdx === i ? "#0f172a" : "#94a3b8"}
+              fontWeight={hoverIdx === i ? 600 : 400}
+            >
+              {formatAxisTick(k)}
+            </text>
+          );
+        })}
+
+        {hoverIdx !== null && hoveredVal !== null && (
+          <g pointerEvents="none">
+            <rect
+              x={tipX}
+              y={tipY}
+              width={tipW}
+              height={tipH}
+              rx="10"
+              fill="#ffffff"
+              stroke="#e2e8f0"
+              strokeWidth="1"
+            />
+            <text x={tipX + 12} y={tipY + 17} fontSize="10" fill="#64748b">
+              {hoveredKey}
+            </text>
+            <text
+              x={tipX + 12}
+              y={tipY + 34}
+              fontSize="12"
+              fontWeight="700"
+              fill={color}
+            >
+              {hoverText}
+            </text>
+          </g>
+        )}
+      </svg>
     </div>
   );
 }
@@ -319,38 +482,38 @@ function getMetricMethodCopy(metric: TrendMetricId, isZh: boolean): MetricMethod
     const map: Record<TrendMetricId, MetricMethodCopy> = {
       known: {
         title: "Known Words",
-        what: "Tracks every single word you understand while reading — including words you explicitly mark Known (✓) and blue words auto-graduated when finishing a page.",
-        why: "Comprehension comes first. Reaching 95%+ word coverage (~4.5%–5.5% unknown) unlocks effortless extensive reading and natural listening.",
-        how: "Mark words Known directly in the reader, or turn pages so untouched blue words graduate automatically. Multi-word phrases are tracked separately.",
-        bottomLine: "Read, listen, create LingQs, and watch your Known Words curve climb steadily.",
+        what: "Every single word you understand while reading — marked Known (✓) or auto-graduated blue words (phrases excluded).",
+        why: "95%+ coverage (~4.5%–5.5% unknown) unlocks effortless extensive reading and natural listening.",
+        how: "Mark Known in the reader or finish a page to graduate untouched blue words automatically.",
+        bottomLine: "Read, listen, and save LingQs steadily — your curve climbs naturally.",
       },
       reading: {
         title: "Words of Reading",
-        what: "Counts total words read across Lektio lessons plus any offline book reading logged manually via the pencil button.",
-        why: "High-volume comprehensible reading is the fastest driver of vocabulary acquisition and grammatical intuition.",
-        how: "Completing a lesson awards 1 Coin per 10 words read; manual logs sync immediately into your daily and cumulative charts.",
-        bottomLine: "Consistent daily reading volume compounds faster than occasional marathon sessions.",
+        what: "Total words read across Lektio lessons plus offline reading logged manually.",
+        why: "High-volume comprehensible reading is the fastest driver of vocabulary and grammar intuition.",
+        how: "1 Coin per 10 words read; manual logs sync straight into daily and cumulative charts.",
+        bottomLine: "Consistent daily volume compounds faster than occasional marathons.",
       },
       listening: {
         title: "Hours of Listening",
-        what: "Tracks audio minutes listened inside Lektio (books, podcasts, YouTube) plus external podcast time logged manually.",
-        why: "Repeated listening builds phonological memory, natural pacing, and real-time spoken comprehension.",
-        how: "Audio playback and manual listening logs convert at 300 Coins per hour (5 Coins per minute).",
-        bottomLine: "Pair audio with texts you have already read to multiply retention.",
+        what: "Audio minutes listened in Lektio (books, podcasts, YouTube) plus manual external logs.",
+        why: "Repeated listening builds phonological memory and real-time spoken comprehension.",
+        how: "300 Coins per hour (5 Coins per minute), synced into both charts.",
+        bottomLine: "Pair audio with texts you already read to multiply retention.",
       },
       lingqs: {
         title: "LingQs Created",
-        what: "Counts new vocabulary cards saved from blue words or phrases into your active learning queue (Status 1–4).",
-        why: "Highlighting uncertain words turns passive encounters into spaced-repetition touchpoints across future chapters.",
-        how: "Every new LingQ earns 5 × word-frequency multiplier Coins (1×–4×) and feeds your FSRS review deck.",
-        bottomLine: "Save high-value words in context rather than memorizing isolated wordlists.",
+        what: "New vocabulary cards saved into your active learning queue (Status 1–4).",
+        why: "Highlighting uncertain words turns encounters into spaced-repetition touchpoints.",
+        how: "5 × frequency multiplier Coins per new LingQ, feeding your FSRS review deck.",
+        bottomLine: "Collect useful words in context rather than memorizing isolated lists.",
       },
       coins: {
         title: "Coins",
-        what: "Unified daily activity score combining reading (1/10 words), listening (300/hr), creating LingQs (5×freq), and leveling up words (1×freq).",
-        why: "Keeps daily habits balanced across reading, listening, and vocabulary review without penalizing any single mode.",
-        how: "Hit your daily Coin goal to keep your streak alive, or spend 50 Coins to repair/activate a missed day.",
-        bottomLine: "Focus on steady daily Coins rather than perfection.",
+        what: "Unified activity score: reading (1/10 words), listening (300/hr), new/known (5×freq), level-up (1×freq).",
+        why: "Keeps daily habits balanced across reading, listening, and review.",
+        how: "Hit your daily goal to keep the streak alive, or spend 50 Coins to repair a missed day.",
+        bottomLine: "Steady daily Coins beat single-day sprints.",
       },
     };
     return map[metric];
@@ -359,37 +522,37 @@ function getMetricMethodCopy(metric: TrendMetricId, isZh: boolean): MetricMethod
   const mapZh: Record<TrendMetricId, MetricMethodCopy> = {
     known: {
       title: "已知词（Known Words）",
-      what: "统计你在精读过程中已掌握的独立单词总数，包含手动标熟（✓）以及完成页面时自动标熟的蓝色单词（短语词组单独统计，不计入已知词总数）。",
-      why: "语言习得从可理解输入开始。已知词越丰富，能流畅阅读的原版书和播客就越多；保持 4.5%–5.5% 生词率是扩词效率最高的黄金区间。",
-      how: "在阅读器中点 ✓ 标熟，或完成一页/一章让未标蓝词自动毕业；标熟新词同时按「5 × 词频倍率（1×–4×）」结算硬币。",
-      bottomLine: "坚持每天读原版、听播客、收词卡，已知词曲线会自然稳步爬升。",
+      what: "精读中已掌握的独立单词总数，含手动标熟（✓）和翻页自动毕业的蓝词（短语单独统计）。",
+      why: "保持 4.5%–5.5% 生词率（约 95% 覆盖率）是自然扩词与流畅阅读的黄金区间。",
+      how: "阅读器点 ✓ 或完成一页自动标熟；新词按「5 × 词频倍率（1×–4×）」结算硬币。",
+      bottomLine: "坚持每天读原版、听播客、收词卡，已知词曲线会稳步爬升。",
     },
     reading: {
       title: "阅读字数（Words of Reading）",
-      what: "累计你在 Lektio 内完成的课程阅读字数，以及通过弹窗铅笔图标手动补录的纸质书/外部阅读字数。",
-      why: "大量可理解阅读是扩大词汇量、内化地道表达和语感最稳妥的引擎。",
-      how: "完成课程或手动补录阅读字数时，按「每读 10 词 = +1 硬币」自动计入今日进度和趋势曲线。",
+      what: "累计 Lektio 课程阅读字数，以及手动补录的纸质书/外部阅读字数。",
+      why: "大量可理解阅读是扩大词汇量、建立语感最稳妥的引擎。",
+      how: "每读 10 词 = +1 硬币，完成课程或补录后实时同步趋势图。",
       bottomLine: "每天稳定读 500–1,000 词，长期复利远胜偶尔突击。",
     },
     listening: {
       title: "听力时长（Hours of Listening）",
-      what: "记录你在 Lektio 听有声书、播客、YouTube 的时长，以及手动补录的通勤/外部播客听力分钟数。",
-      why: "高频听力输入能建立声音与词义的直接连接，打破「看得懂但听不懂」的瓶颈。",
-      how: "听力时长按「每小时 +300 硬币（每分钟 +5 硬币）」实时结算，并同步绘制累计与每日双曲线。",
-      bottomLine: "先精读再泛听同一章节或播客，理解度和留存率最高。",
+      what: "记录 Lektio 内有声书、播客、YouTube 时长及手动补录的外部听力。",
+      why: "高频听力建立声音与词义的直接连接，打破「看得懂听不懂」。",
+      how: "每小时 +300 硬币（每分钟 +5 硬币），实时同步累计与分期柱图。",
+      bottomLine: "先精读再泛听同一章节或播客，留存率最高。",
     },
     lingqs: {
       title: "新建词卡（LingQs Created）",
-      what: "统计你把蓝色生词或地道表达保存为学习中词卡（状态 1–4）的数量。",
-      why: "把语境里遇到的高频生词变成高亮词卡，下次在别的章节再遇到时就能触发自然复现。",
-      how: "每新建一张生词卡奖励「5 × 词频倍率（1×–4×）」硬币，并自动进入 FSRS 科学复习队列。",
-      bottomLine: "优先收集反复出现、能说出口的实用词与短语，不必见词就存。",
+      what: "把蓝色生词或地道表达保存为学习中词卡（状态 1–4）的数量。",
+      why: "语境高亮让高频生词在后续章节自然复现。",
+      how: "每张新词卡奖励「5 × 词频倍率」硬币，并进入 FSRS 科学复习。",
+      bottomLine: "优先收集反复出现的实用词与短语，不必见词就存。",
     },
     coins: {
       title: "硬币（Coins）",
-      what: "综合衡量每日学习投入的统一积分：阅读（10 词=1 币）+ 听力（1 小时=300 币）+ 新建/标熟（5×词频倍率）+ 熟悉度升级（1×词频倍率）。",
-      why: "把读、听、查词、复习换算成同一把尺子，无论今天偏听还是偏读都能拿到正反馈。",
-      how: "达到每日硬币目标即可点亮当日打卡；若某天太忙，也可用已赚硬币消费 50 币「补签 / 激活今日」保持连胜。",
+      what: "阅读（10 词=1 币）+ 听力（1h=300 币）+ 新建/标熟（5×词频）+ 升级（1×词频）。",
+      why: "把读、听、查词、复习换算成同一把尺子，偏听或偏读都有正反馈。",
+      how: "达标即点亮打卡；忙时可用 50 币补签保持弹性连胜。",
       bottomLine: "用每日硬币稳住节奏，比单次冲刺更重要。",
     },
   };
@@ -441,7 +604,7 @@ export function LearningTrendCharts({
     };
   }, [userId, langCode, refreshKey]);
 
-  const { keys, dailyValues, cumulativeValues, total } = useMemo(() => {
+  const { keys, periodValues, cumulativeValues, total, bucketMode } = useMemo(() => {
     const dateKeys = buildDateKeysForRange(timeRange, Object.keys(rows));
     const field: keyof DailyStatRow =
       metric === "reading"
@@ -453,21 +616,55 @@ export function LearningTrendCharts({
             : metric === "known"
               ? "lexemes_graduated"
               : "coins_earned";
-    let running = 0;
-    const daily: number[] = [];
-    const cum: number[] = [];
-    for (const k of dateKeys) {
-      const row = rows[k];
-      const raw = row ? Number(row[field]) || 0 : 0;
-      const val = Math.max(0, raw);
-      running += val;
-      daily.push(val);
-      cum.push(running);
+
+    const mode: "daily" | "weekly" | "monthly" =
+      timeRange === "all" || timeRange === "180d" || dateKeys.length > 120
+        ? "monthly"
+        : timeRange === "90d"
+          ? "weekly"
+          : "daily";
+
+    const bucketMap = new Map<string, number>();
+    if (mode === "monthly") {
+      for (const k of dateKeys) {
+        const ym = k.slice(0, 7);
+        const val = Math.max(0, Number(rows[k]?.[field]) || 0);
+        bucketMap.set(ym, (bucketMap.get(ym) ?? 0) + val);
+      }
+    } else if (mode === "weekly") {
+      for (let i = 0; i < dateKeys.length; i += 7) {
+        const slice = dateKeys.slice(i, i + 7);
+        const label = slice[0];
+        let sum = 0;
+        for (const k of slice) sum += Math.max(0, Number(rows[k]?.[field]) || 0);
+        bucketMap.set(label, Math.round(sum * 10) / 10);
+      }
+    } else {
+      for (const k of dateKeys) {
+        bucketMap.set(k, Math.max(0, Number(rows[k]?.[field]) || 0));
+      }
     }
-    return { keys: dateKeys, dailyValues: daily, cumulativeValues: cum, total: running };
+
+    const outKeys = Array.from(bucketMap.keys());
+    const outPeriod: number[] = [];
+    const outCum: number[] = [];
+    let running = 0;
+    for (const k of outKeys) {
+      const v = Math.round((bucketMap.get(k) ?? 0) * 10) / 10;
+      running = Math.round((running + v) * 10) / 10;
+      outPeriod.push(v);
+      outCum.push(running);
+    }
+    return {
+      keys: outKeys,
+      periodValues: outPeriod,
+      cumulativeValues: outCum,
+      total: running,
+      bucketMode: mode,
+    };
   }, [rows, metric, timeRange]);
 
-  const hasData = dailyValues.some((v) => v > 0);
+  const hasData = periodValues.some((v) => v > 0);
   const metricOptions: { id: TrendMetricId; label: string; unit: string }[] = [
     { id: "known", label: isZh ? "新增已知词" : "Known Words", unit: isZh ? "词" : "words" },
     { id: "reading", label: isZh ? "阅读字数" : "Words of Reading", unit: isZh ? "词" : "words" },
@@ -477,16 +674,29 @@ export function LearningTrendCharts({
   ];
   const rangeOptions: { id: StatsTimeRange; label: string }[] = [
     { id: "today", label: isZh ? "今日" : "Today" },
-    { id: "7d", label: isZh ? "近 7 天" : "Last 7 days" },
-    { id: "30d", label: isZh ? "近 30 天" : "Last 30 days" },
-    { id: "month", label: isZh ? "本月" : "This month" },
-    { id: "90d", label: isZh ? "近 3 个月" : "Last 3 months" },
-    { id: "180d", label: isZh ? "近 6 个月" : "Last 6 months" },
-    { id: "all", label: isZh ? "全部时间" : "All Time" },
+    { id: "7d", label: isZh ? "近 7 天" : "7d" },
+    { id: "30d", label: isZh ? "近 30 天" : "30d" },
+    { id: "month", label: isZh ? "本月" : "Month" },
+    { id: "90d", label: isZh ? "近 3 个月" : "3m" },
+    { id: "180d", label: isZh ? "近 6 个月" : "6m" },
+    { id: "all", label: isZh ? "全部时间" : "All" },
   ];
   const currentMeta = metricOptions.find((m) => m.id === metric) ?? metricOptions[0];
   const rangeLabel = rangeOptions.find((r) => r.id === timeRange)?.label ?? t.trendRange7;
   const methodCopy = getMetricMethodCopy(metric, isZh);
+
+  const periodLegend =
+    bucketMode === "monthly"
+      ? isZh
+        ? "每月新增 (Monthly)"
+        : "Monthly"
+      : bucketMode === "weekly"
+        ? isZh
+          ? "每周新增 (Weekly)"
+          : "Weekly"
+        : isZh
+          ? "每日趋势 (Daily)"
+          : "Daily";
 
   function togglePin() {
     const next = pinnedMetric === metric ? null : metric;
@@ -498,8 +708,8 @@ export function LearningTrendCharts({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Metric Selector + Period Summary + Stacked Cumulative & Daily Area Charts */}
+    <div className="space-y-4">
+      {/* Main Trend Card */}
       <div className="bg-white border border-stone-200/85 rounded-2xl p-5 space-y-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -554,15 +764,17 @@ export function LearningTrendCharts({
           </div>
         </div>
 
-        {/* Period Summary Banner */}
-        <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        {/* Summary Banner */}
+        <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/65 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-[11px] font-semibold text-emerald-800/80 uppercase tracking-wider">
+            <div className="text-[11px] font-semibold text-emerald-800/80 tracking-wide">
               {rangeLabel} · {currentMeta.label}
             </div>
-            <div className="font-serif text-2xl font-bold text-slate-900 tabular-nums leading-tight mt-0.5">
-              {total > 0 ? `+${total.toLocaleString()}` : "0"}
-              <span className="text-xs font-semibold text-emerald-700 ms-1.5">
+            <div className="flex items-baseline gap-1.5 mt-0.5 leading-none">
+              <span className="font-serif text-[26px] font-bold text-slate-900 tabular-nums">
+                {total > 0 ? `+${total.toLocaleString()}` : "0"}
+              </span>
+              <span className="text-xs font-semibold text-emerald-700">
                 {currentMeta.unit}
               </span>
             </div>
@@ -597,7 +809,7 @@ export function LearningTrendCharts({
           </div>
         )}
 
-        <div className="space-y-3 pt-1">
+        <div className="space-y-3">
           <TrendAreaChart
             legendLabel={isZh ? "累计趋势 (Cumulative)" : "Cumulative"}
             keys={keys}
@@ -607,53 +819,53 @@ export function LearningTrendCharts({
             unit={currentMeta.unit}
             hoverIdx={hoverIdx}
             onHover={setHoverIdx}
-            rangeDays={keys.length}
           />
-          <TrendAreaChart
-            legendLabel={isZh ? "每日趋势 (Daily)" : "Daily"}
+          <TrendBarChart
+            legendLabel={periodLegend}
             keys={keys}
-            values={dailyValues}
+            values={periodValues}
             color="#0284c7"
-            gradientId="lektioTrendDailyGrad"
+            gradientId="lektioTrendPeriodGrad"
             unit={currentMeta.unit}
             hoverIdx={hoverIdx}
             onHover={setHoverIdx}
-            rangeDays={keys.length}
           />
         </div>
       </div>
 
-      {/* LingQ-style Structured Method Card (Dynamic per selected metric) */}
-      <div className="bg-white border border-stone-200/85 rounded-2xl p-5 space-y-4 shadow-2xs text-xs text-slate-600 leading-relaxed">
-        <div className="space-y-1.5">
-          <div className="px-3 py-1.5 rounded-lg bg-slate-100/80 text-[11px] font-bold uppercase tracking-wider text-slate-700">
+      {/* Compact 2x2 Method Card */}
+      <div className="bg-white border border-stone-200/85 rounded-2xl p-5 shadow-2xs">
+        <div className="flex items-center justify-between mb-3.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
             {isZh ? "LEKTIO 统计口径" : "THE LEKTIO METHOD"}
-          </div>
-          <div className="px-1 pt-1">
-            <div className="text-sm font-bold text-slate-900 mb-1">{methodCopy.title}</div>
+          </span>
+          <span className="text-xs font-bold text-slate-900">{methodCopy.title}</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600 leading-relaxed">
+          <div className="rounded-xl bg-stone-50/75 border border-stone-200/60 p-3">
+            <div className="text-[11px] font-bold text-slate-800 mb-1">
+              {isZh ? "统计内容" : "What it tracks"}
+            </div>
             <p>{methodCopy.what}</p>
           </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="px-3 py-1.5 rounded-lg bg-slate-100/80 text-[11px] font-bold uppercase tracking-wider text-slate-700">
-            {isZh ? "为什么这项指标重要" : "WHY IT IS IMPORTANT"}
+          <div className="rounded-xl bg-stone-50/75 border border-stone-200/60 p-3">
+            <div className="text-[11px] font-bold text-slate-800 mb-1">
+              {isZh ? "为什么重要" : "Why it matters"}
+            </div>
+            <p>{methodCopy.why}</p>
           </div>
-          <p className="px-1 pt-0.5">{methodCopy.why}</p>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="px-3 py-1.5 rounded-lg bg-slate-100/80 text-[11px] font-bold uppercase tracking-wider text-slate-700">
-            {isZh ? "如何增长与计分" : "HOW IT CHANGES"}
+          <div className="rounded-xl bg-stone-50/75 border border-stone-200/60 p-3">
+            <div className="text-[11px] font-bold text-slate-800 mb-1">
+              {isZh ? "如何计分" : "How it changes"}
+            </div>
+            <p>{methodCopy.how}</p>
           </div>
-          <p className="px-1 pt-0.5">{methodCopy.how}</p>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="px-3 py-1.5 rounded-lg bg-slate-100/80 text-[11px] font-bold uppercase tracking-wider text-slate-700">
-            {isZh ? "核心原则" : "THE BOTTOM LINE"}
+          <div className="rounded-xl bg-emerald-50/60 border border-emerald-200/60 p-3">
+            <div className="text-[11px] font-bold text-emerald-900 mb-1">
+              {isZh ? "核心原则" : "The bottom line"}
+            </div>
+            <p className="text-emerald-900/90 font-medium">{methodCopy.bottomLine}</p>
           </div>
-          <p className="px-1 pt-0.5 font-medium text-slate-800">{methodCopy.bottomLine}</p>
         </div>
       </div>
     </div>

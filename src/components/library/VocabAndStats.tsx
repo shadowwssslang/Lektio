@@ -1235,7 +1235,7 @@ export function StatsView({
   const [archive, setArchive] = useState<LingqLangHistoryArchive | null>(() =>
     userId ? getLingqHistoryArchive(userId, activeLang.code) : null
   );
-  const [chartType, setChartType] = useState<"line" | "bar">("line");
+  const [chartType, setChartType] = useState<"line" | "bar">("bar");
   const [chartMetric, setChartMetric] = useState<"reading" | "listening" | "known" | "coins">("reading");
   const [chartRange, setChartRange] = useState<"6m" | "12m" | "all">("all");
   const [hoveredPeriod, setHoveredPeriod] = useState<string | null>(null);
@@ -1397,46 +1397,53 @@ export function StatsView({
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 items-stretch">
         <button
           type="button"
           onClick={() => setSelectedMetric("coins")}
-          className="text-left bg-white hover:border-amber-300 border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs transition cursor-pointer"
+          className="text-left bg-white hover:border-amber-300 border border-stone-200/85 rounded-2xl p-4 h-[108px] flex flex-col justify-between shadow-2xs transition cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500">
-            <span>{s.statsTodayCoins}</span>
-            <span className="text-[11px] font-bold text-amber-600 tabular-nums">
-              {useZhLabels ? `余额 ${activity.totalCoins}` : `${activity.totalCoins} total`}
+          <div className="h-5 flex items-center justify-between gap-2 text-xs font-medium text-stone-500">
+            <span className="truncate">{s.statsTodayCoins}</span>
+            <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/70 px-1.5 py-0.5 rounded-md tabular-nums shrink-0">
+              {useZhLabels
+                ? `余额 ${activity.totalCoins.toLocaleString()}`
+                : activity.totalCoins.toLocaleString()}
             </span>
           </div>
-          <div className="text-2xl font-black text-amber-600 tabular-nums">
-            {activity.todayCoins}
-            <span className="text-xs font-semibold text-stone-400 ml-1">
-              / {activity.dailyGoal}
+          <div className="flex items-baseline gap-1 leading-none text-[26px] font-bold tracking-tight text-amber-600 tabular-nums">
+            <span>{activity.todayCoins.toLocaleString()}</span>
+            <span className="text-xs font-semibold text-stone-400">
+              / {activity.dailyGoal.toLocaleString()}
             </span>
           </div>
-          <div className="h-1.5 rounded-full bg-stone-100 overflow-hidden">
-            <div
-              className="h-full bg-amber-500 transition-all"
-              style={{ width: `${goalPct}%` }}
-            />
+          <div className="h-2.5 flex items-end">
+            <div className="h-1.5 w-full rounded-full bg-stone-100 overflow-hidden">
+              <div
+                className="h-full bg-amber-500 rounded-full transition-all"
+                style={{ width: `${goalPct}%` }}
+              />
+            </div>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setSelectedMetric("reading")}
-          className="text-left bg-[#FAFAF9] dark:bg-[#1C1B19] hover:border-emerald-300 border border-stone-200/85 dark:border-stone-800 rounded-2xl p-4 space-y-2 shadow-2xs transition cursor-pointer"
+          className="text-left bg-white hover:border-emerald-300 border border-stone-200/85 rounded-2xl p-4 h-[108px] flex flex-col justify-between shadow-2xs transition cursor-pointer"
         >
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">
+          <div className="h-5 flex items-center text-xs font-medium text-stone-500">
             {useZhLabels ? "连续学习天数" : "Streak Days"}
           </div>
-          <div className="text-2xl font-black text-[#0C0A09] dark:text-[#E2DDD3] tabular-nums">
-            <span>
-              {activity.streakDays}
-              <span className="text-xs font-semibold text-stone-500 dark:text-stone-400 ml-0.5">
-                {s.statsDaysUnit}
-              </span>
+          <div className="flex items-baseline gap-1 leading-none text-[26px] font-bold tracking-tight text-slate-900 tabular-nums">
+            <span>{activity.streakDays.toLocaleString()}</span>
+            <span className="text-xs font-semibold text-stone-400">
+              {s.statsDaysUnit}
+            </span>
+          </div>
+          <div className="h-2.5 flex items-end">
+            <span className="text-[10px] font-medium text-stone-400 leading-none">
+              {useZhLabels ? "弹性连胜保护中" : "Elastic streak active"}
             </span>
           </div>
         </button>
@@ -1444,24 +1451,36 @@ export function StatsView({
         <button
           type="button"
           onClick={() => setSelectedMetric("known")}
-          className="text-left bg-white hover:border-emerald-300 border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs transition cursor-pointer"
+          className="text-left bg-white hover:border-emerald-300 border border-stone-200/85 rounded-2xl p-4 h-[108px] flex flex-col justify-between shadow-2xs transition cursor-pointer"
         >
-          <div className="text-xs font-medium text-stone-500">{t.knownWords}</div>
-          <div className="text-2xl font-black text-emerald-700 tabular-nums">
+          <div className="h-5 flex items-center text-xs font-medium text-stone-500">
+            {t.knownWords}
+          </div>
+          <div className="flex items-baseline leading-none text-[26px] font-bold tracking-tight text-emerald-700 tabular-nums">
             {knownCount.toLocaleString()}
+          </div>
+          <div className="h-2.5 flex items-end">
+            <span className="text-[10px] font-medium text-stone-400 leading-none">
+              {useZhLabels ? "仅计独立单词" : "Single words only"}
+            </span>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setSelectedMetric("lingqs")}
-          className="text-left bg-white hover:border-sky-300 border border-stone-200/85 rounded-2xl p-4 space-y-2 shadow-2xs transition cursor-pointer"
+          className="text-left bg-white hover:border-sky-300 border border-stone-200/85 rounded-2xl p-4 h-[108px] flex flex-col justify-between shadow-2xs transition cursor-pointer"
         >
-          <div className="text-xs font-medium text-stone-500">
+          <div className="h-5 flex items-center text-xs font-medium text-stone-500">
             {s.statsVocabWeight}
           </div>
-          <div className="text-2xl font-black text-sky-700 tabular-nums">
+          <div className="flex items-baseline leading-none text-[26px] font-bold tracking-tight text-sky-700 tabular-nums">
             {weightScore.toLocaleString()}
+          </div>
+          <div className="h-2.5 flex items-end">
+            <span className="text-[10px] font-medium text-stone-400 leading-none">
+              {useZhLabels ? "状态 1–5 加权分" : "Status 1–5 weighted"}
+            </span>
           </div>
         </button>
       </div>
@@ -1492,60 +1511,60 @@ export function StatsView({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
-              <div className="text-[11px] font-semibold text-stone-500">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 items-stretch">
+            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
+              <div className="text-[11px] font-medium text-stone-500">
                 {s.statsTotalStudyTime}
               </div>
-              <div className="text-xl font-black text-stone-950 mt-0.5 tabular-nums">
+              <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
                 {archive.studyHours.toLocaleString()}h
               </div>
-              <div className="text-[10px] text-stone-400 mt-0.5 tabular-nums">
+              <div className="text-[10px] text-stone-400 mt-2 tabular-nums">
                 {s.statsReadListenSplit(archive.readingHours, archive.listeningHours)}
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
-              <div className="text-[11px] font-semibold text-stone-500">
+            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
+              <div className="text-[11px] font-medium text-stone-500">
                 {s.statsTotalWordsRead}
               </div>
-              <div className="text-xl font-black text-emerald-700 mt-0.5 tabular-nums">
+              <div className="text-[22px] leading-none font-bold tracking-tight text-emerald-700 mt-2 tabular-nums">
                 {archive.readWords.toLocaleString()}
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
-              <div className="text-[11px] font-semibold text-stone-500">
+            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
+              <div className="text-[11px] font-medium text-stone-500">
                 {s.statsTotalListening}
               </div>
-              <div className="text-xl font-black text-sky-700 mt-0.5 tabular-nums">
+              <div className="text-[22px] leading-none font-bold tracking-tight text-sky-700 mt-2 tabular-nums">
                 {archive.listeningHours.toLocaleString()}h
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
-              <div className="text-[11px] font-semibold text-stone-500">
+            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
+              <div className="text-[11px] font-medium text-stone-500">
                 {s.statsLifetimeCoins}
               </div>
-              <div className="text-xl font-black text-amber-600 mt-0.5 tabular-nums">
+              <div className="text-[22px] leading-none font-bold tracking-tight text-amber-600 mt-2 tabular-nums">
                 {archive.earnedCoins.toLocaleString()}
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
-              <div className="text-[11px] font-semibold text-stone-500">
+            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
+              <div className="text-[11px] font-medium text-stone-500">
                 {s.statsLingqsCreated}
               </div>
-              <div className="text-xl font-black text-stone-900 mt-0.5 tabular-nums">
+              <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
                 {archive.cardsCreated.toLocaleString()}
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#fafaf9] border border-stone-200/70 px-4 py-3">
-              <div className="text-[11px] font-semibold text-stone-500">
+            <div className="rounded-xl bg-stone-50/75 border border-stone-200/65 px-4 py-3.5 min-h-[90px] flex flex-col justify-start">
+              <div className="text-[11px] font-medium text-stone-500">
                 {s.statsLingqsLearned}
               </div>
-              <div className="text-xl font-black text-emerald-700 mt-0.5 tabular-nums">
+              <div className="text-[22px] leading-none font-bold tracking-tight text-emerald-700 mt-2 tabular-nums">
                 {archive.cardsLearned.toLocaleString()}
               </div>
             </div>
