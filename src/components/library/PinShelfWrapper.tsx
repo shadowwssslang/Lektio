@@ -24,6 +24,17 @@ export const DEFAULT_SHELF_ORDER: ShelfId[] = [
   "books",
 ];
 
+/** 0 -> Beg 1 icebreaker order: video (sound+visual) -> mini stories -> slow podcasts -> text */
+export const ICEBREAKER_SHELF_ORDER: ShelfId[] = [
+  "youtube",
+  "ministories",
+  "podcasts",
+  "imported",
+  "foryou",
+  "graded",
+  "books",
+];
+
 interface PinShelfWrapperProps {
   shelfId: ShelfId;
   pinnedIndex: number;

@@ -31,7 +31,7 @@ const CHANNELS_BY_LANG: Record<string, ChannelDef[]> = {
     { channelId: "UCHnyfMqiRRG1u-2MsSQLbXA", name: "Veritasium", level: "Advanced 1", shortLevel: "Adv 1", topic: "Science" },
   ],
   es: [
-    { channelId: "UCouyFdE9-Lrjo3M_2idKq1A", name: "Dreaming Spanish", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
+    { channelId: "UCouyFdE9-Lrjo3M_2idKq1A", name: "Dreaming Spanish", level: "Beginner 1", shortLevel: "Beg 1", topic: "Comprehensible Input" },
     { channelId: "UCoHJ7PkM6T92LwgJgrnDhWA", name: "Español con Juan", level: "Intermediate 1", shortLevel: "Int 1", topic: "Language" },
     { channelId: "UCAL4AMMMXKxHDu3FqZV6CbQ", name: "Easy Spanish", level: "Intermediate 1", shortLevel: "Int 1", topic: "Culture" },
     { channelId: "UCX16cLWl6dCjlZMgUBxgGkA", name: "CuriosaMente", level: "Intermediate 1", shortLevel: "Int 1", topic: "Science" },
