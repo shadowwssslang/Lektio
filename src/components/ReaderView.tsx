@@ -51,6 +51,8 @@ import {
   resolveTimeForSentence,
   saveAudioSyncCalibration,
   SentenceTimestamp,
+  setSyncHeadAnchor,
+  setSyncTailAnchor,
   upsertSyncAnchor,
 } from "@/lib/audioSync";
 import { makePocketItemId, upsertOutputPocketItem } from "@/lib/localDb";
@@ -2545,9 +2547,26 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     [chapterCurrentTime, chapterDuration, lesson.id, sentenceAudioMap, sentenceTimestamps, sentences.length]
   );
 
+  const audioFollowUnit: "paragraph" | "sentence" =
+    appearance.audioFollowMode === "paragraph" ? "paragraph" : "sentence";
+
   const handleShiftSyncSentence = useCallback(
-    (deltaSentences: number) => {
-      const targetIdx = Math.max(0, Math.min(sentences.length - 1, activeSentenceIdx + deltaSentences));
+    (deltaUnits: number) => {
+      let targetIdx = Math.max(0, Math.min(sentences.length - 1, activeSentenceIdx + deltaUnits));
+      if (audioFollowUnit === "paragraph" && sentences.length > 0) {
+        const curPara = sentences[activeSentenceIdx]?.paragraphIndex ?? 0;
+        const paraStarts: number[] = [];
+        for (let i = 0; i < sentences.length; i += 1) {
+          if (i === 0 || sentences[i].paragraphIndex !== sentences[i - 1].paragraphIndex) {
+            paraStarts.push(i);
+          }
+        }
+        const curPos = paraStarts.findIndex((startIdx) => sentences[startIdx]?.paragraphIndex === curPara);
+        if (curPos >= 0) {
+          const nextPos = Math.max(0, Math.min(paraStarts.length - 1, curPos + deltaUnits));
+          targetIdx = paraStarts[nextPos];
+        }
+      }
       const curTime = chapterAudioRef.current ? chapterAudioRef.current.currentTime : chapterCurrentTime;
       setActiveSentenceIdx(targetIdx);
       setAudioSyncCal((prev) => {
@@ -2556,22 +2575,95 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         return next;
       });
     },
-    [activeSentenceIdx, chapterCurrentTime, lesson.id, sentences.length]
+    [activeSentenceIdx, audioFollowUnit, chapterCurrentTime, lesson.id, sentences]
   );
 
   const handlePinAudioAnchor = useCallback(() => {
     const curTime = chapterAudioRef.current ? chapterAudioRef.current.currentTime : chapterCurrentTime;
+    let targetIdx = activeSentenceIdx;
+    if (audioFollowUnit === "paragraph" && sentences.length > 0) {
+      const curPara = sentences[activeSentenceIdx]?.paragraphIndex ?? 0;
+      const paraFirst = sentences.findIndex((s) => s.paragraphIndex === curPara);
+      if (paraFirst >= 0) targetIdx = paraFirst;
+    }
+    setActiveSentenceIdx(targetIdx);
     setAudioSyncCal((prev) => {
-      const next = upsertSyncAnchor(prev, activeSentenceIdx, curTime);
+      const next = upsertSyncAnchor(prev, targetIdx, curTime);
       saveAudioSyncCalibration(lesson.id, next);
       return next;
     });
+    const isZhLocale = profile.ui_locale === "zh-CN" || profile.ui_locale === "zh-TW";
     showToast(
-      profile.ui_locale === "zh-CN" || profile.ui_locale === "zh-TW"
-        ? `已将当前播放点锚定到第 ${activeSentenceIdx + 1} 句`
-        : `Pinned audio sync to sentence #${activeSentenceIdx + 1}`
+      isZhLocale
+        ? audioFollowUnit === "paragraph"
+          ? "已将当前播放点锚定为本段开头"
+          : `已将当前播放点锚定到第 ${targetIdx + 1} 句开头`
+        : `Pinned audio sync to #${targetIdx + 1}`
     );
-  }, [activeSentenceIdx, chapterCurrentTime, lesson.id, profile.ui_locale, showToast]);
+  }, [activeSentenceIdx, audioFollowUnit, chapterCurrentTime, lesson.id, profile.ui_locale, sentences, showToast]);
+
+  const handlePinAudioHead = useCallback(() => {
+    const el = chapterAudioRef.current;
+    const curTime = el ? el.currentTime : chapterCurrentTime;
+    setAudioSyncCal((prev) => {
+      const next = setSyncHeadAnchor(prev, curTime);
+      saveAudioSyncCalibration(lesson.id, next);
+      return next;
+    });
+    setActiveSentenceIdx(0);
+    const m = Math.floor(curTime / 60);
+    const s = Math.floor(curTime % 60);
+    const tsLabel = `${m}:${String(s).padStart(2, "0")}`;
+    const isZhLocale = profile.ui_locale === "zh-CN" || profile.ui_locale === "zh-TW";
+    showToast(
+      isZhLocale
+        ? audioFollowUnit === "paragraph"
+          ? `段落首对齐已设为 ${tsLabel}（跳过片头介绍）`
+          : `句子首对齐已设为 ${tsLabel}（跳过片头介绍）`
+        : `Head sync pinned at ${tsLabel}`
+    );
+  }, [audioFollowUnit, chapterCurrentTime, lesson.id, profile.ui_locale, showToast]);
+
+  const handlePinAudioTail = useCallback(() => {
+    const el = chapterAudioRef.current;
+    const dur = el && Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
+    const curTime = el ? el.currentTime : chapterCurrentTime;
+    const isZhLocale = profile.ui_locale === "zh-CN" || profile.ui_locale === "zh-TW";
+    if (typeof audioSyncCal.headSec === "number" && curTime <= audioSyncCal.headSec + 1) {
+      showToast(isZhLocale ? "结尾时间必须晚于开头时间" : "End time must be after start time");
+      return;
+    }
+    setAudioSyncCal((prev) => {
+      const next = setSyncTailAnchor(prev, curTime);
+      saveAudioSyncCalibration(lesson.id, next);
+      if (dur > 0 && sentences.length > 0) {
+        const idx = resolveSentenceAtTime(curTime, dur, sentenceAudioMap, next, sentenceTimestamps);
+        setActiveSentenceIdx(idx);
+      }
+      return next;
+    });
+    const m = Math.floor(curTime / 60);
+    const s = Math.floor(curTime % 60);
+    const tsLabel = `${m}:${String(s).padStart(2, "0")}`;
+    showToast(
+      isZhLocale
+        ? audioFollowUnit === "paragraph"
+          ? `段落尾对齐已设为 ${tsLabel}（跳过片尾）`
+          : `句子尾对齐已设为 ${tsLabel}（跳过片尾）`
+        : `Tail sync pinned at ${tsLabel}`
+    );
+  }, [
+    audioFollowUnit,
+    audioSyncCal.headSec,
+    chapterCurrentTime,
+    chapterDuration,
+    lesson.id,
+    profile.ui_locale,
+    sentenceAudioMap,
+    sentenceTimestamps,
+    sentences.length,
+    showToast,
+  ]);
 
   const handleResetAudioSync = useCallback(() => {
     saveAudioSyncCalibration(lesson.id, EMPTY_AUDIO_SYNC_CALIBRATION);
@@ -4709,8 +4801,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         hasFullAudio={hasFullAudio}
         replayingSlowSentence={replayingSlowSentence}
         newWordsCount={newWordsCount}
+        followMode={audioFollowUnit}
         audioSyncOffsetSec={audioSyncCal.offsetSec}
         audioSyncAnchorCount={audioSyncCal.anchors.length}
+        audioSyncHeadSec={audioSyncCal.headSec ?? null}
+        audioSyncTailSec={audioSyncCal.tailSec ?? null}
         hasExactTimestamps={Boolean(
           sentenceTimestamps && sentenceTimestamps.length === sentences.length
         )}
@@ -4734,6 +4829,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         onNudgeAudioOffset={handleNudgeAudioOffset}
         onShiftSyncSentence={handleShiftSyncSentence}
         onPinAudioAnchor={handlePinAudioAnchor}
+        onPinAudioHead={handlePinAudioHead}
+        onPinAudioTail={handlePinAudioTail}
         onResetAudioSync={handleResetAudioSync}
         onAutoAlignAudio={handleAutoAlignAudio}
         onMarkAllKnown={handleMarkRemainingKnown}
