@@ -162,6 +162,36 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   transform: scale(1.08);
 }
 
+.lektio-rail-btn.is-active {
+  background: #10b981;
+  color: #ffffff;
+  text-shadow: none;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.45);
+}
+
+#lektio-yt-toast {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-6px);
+  z-index: 95;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  backdrop-filter: blur(6px);
+}
+
+#lektio-yt-toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 /* LR-style Right Edge Rail (AP Auto-Pause + Subtitle Vertical Position) */
 #lektio-yt-ap-rail {
   position: absolute;
