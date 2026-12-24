@@ -343,40 +343,114 @@ async function lookupFastProperNounDict(
 }
 
 /**
- * Gate 2: Deterministic English inflection -> base lemma candidates.
+ * Gate 2: Deterministic inflection -> base lemma candidates for EN / ES / IT / FR / DE.
  * Only reused when the base lemma is ALREADY cached in lookup_cache as a certified Class-A word (empty grammar_note).
  */
-function getEnglishLemmaCandidates(norm: string): string[] {
-  if (!/^[a-z]{4,32}$/.test(norm)) return [];
+function getLemmaCandidates(langBase: string, norm: string): string[] {
   const out: string[] = [];
   const push = (w: string) => {
     if (w.length >= 3 && w !== norm && !out.includes(w)) out.push(w);
   };
-  if (norm.endsWith("ies") && norm.length >= 5) push(`${norm.slice(0, -3)}y`);
-  if (norm.endsWith("es") && norm.length >= 5) {
-    push(norm.slice(0, -2));
-    push(norm.slice(0, -1));
-  }
-  if (norm.endsWith("s") && !norm.endsWith("ss") && !norm.endsWith("us") && !norm.endsWith("is")) {
-    push(norm.slice(0, -1));
-  }
-  if (norm.endsWith("ied") && norm.length >= 5) push(`${norm.slice(0, -3)}y`);
-  if (norm.endsWith("ed") && norm.length >= 5) {
-    const stem = norm.slice(0, -2);
-    push(stem);
-    push(norm.slice(0, -1));
-    if (stem.length >= 4 && stem[stem.length - 1] === stem[stem.length - 2]) {
-      push(stem.slice(0, -1));
+
+  if (langBase === "en") {
+    if (!/^[a-z]{4,32}$/.test(norm)) return [];
+    if (norm.endsWith("ies") && norm.length >= 5) push(`${norm.slice(0, -3)}y`);
+    if (norm.endsWith("es") && norm.length >= 5) {
+      push(norm.slice(0, -2));
+      push(norm.slice(0, -1));
     }
-  }
-  if (norm.endsWith("ing") && norm.length >= 6) {
-    const stem = norm.slice(0, -3);
-    push(stem);
-    push(`${stem}e`);
-    if (stem.length >= 4 && stem[stem.length - 1] === stem[stem.length - 2]) {
-      push(stem.slice(0, -1));
+    if (norm.endsWith("s") && !norm.endsWith("ss") && !norm.endsWith("us") && !norm.endsWith("is")) {
+      push(norm.slice(0, -1));
     }
+    if (norm.endsWith("ied") && norm.length >= 5) push(`${norm.slice(0, -3)}y`);
+    if (norm.endsWith("ed") && norm.length >= 5) {
+      const stem = norm.slice(0, -2);
+      push(stem);
+      push(norm.slice(0, -1));
+      if (stem.length >= 4 && stem[stem.length - 1] === stem[stem.length - 2]) {
+        push(stem.slice(0, -1));
+      }
+    }
+    if (norm.endsWith("ing") && norm.length >= 6) {
+      const stem = norm.slice(0, -3);
+      push(stem);
+      push(`${stem}e`);
+      if (stem.length >= 4 && stem[stem.length - 1] === stem[stem.length - 2]) {
+        push(stem.slice(0, -1));
+      }
+    }
+    return out;
   }
+
+  if (!/^[\p{L}]{4,32}$/u.test(norm)) return [];
+
+  if (langBase === "es") {
+    if (norm.endsWith("ces") && norm.length >= 5) push(`${norm.slice(0, -3)}z`);
+    if (norm.endsWith("es") && norm.length >= 5) push(norm.slice(0, -2));
+    if (norm.endsWith("s") && norm.length >= 4) push(norm.slice(0, -1));
+    if (norm.endsWith("as") && norm.length >= 5) push(`${norm.slice(0, -2)}o`);
+    if (norm.endsWith("a") && norm.length >= 5) push(`${norm.slice(0, -1)}o`);
+    if (norm.endsWith("ando") && norm.length >= 6) push(`${norm.slice(0, -4)}ar`);
+    if (norm.endsWith("iendo") && norm.length >= 7) {
+      push(`${norm.slice(0, -5)}er`);
+      push(`${norm.slice(0, -5)}ir`);
+    }
+    if ((norm.endsWith("ado") || norm.endsWith("ada") || norm.endsWith("ados") || norm.endsWith("adas")) && norm.length >= 6) {
+      push(`${norm.replace(/ad[oa]s?$/, "")}ar`);
+    }
+    if ((norm.endsWith("ido") || norm.endsWith("ida") || norm.endsWith("idos") || norm.endsWith("idas")) && norm.length >= 6) {
+      const stem = norm.replace(/id[oa]s?$/, "");
+      push(`${stem}er`);
+      push(`${stem}ir`);
+    }
+    return out;
+  }
+
+  if (langBase === "it") {
+    if (norm.endsWith("i") && norm.length >= 4) {
+      push(`${norm.slice(0, -1)}o`);
+      push(`${norm.slice(0, -1)}e`);
+    }
+    if (norm.endsWith("e") && norm.length >= 4) push(`${norm.slice(0, -1)}a`);
+    if (norm.endsWith("a") && norm.length >= 5) push(`${norm.slice(0, -1)}o`);
+    if (norm.endsWith("ando") && norm.length >= 6) push(`${norm.slice(0, -4)}are`);
+    if (norm.endsWith("endo") && norm.length >= 6) {
+      push(`${norm.slice(0, -4)}ere`);
+      push(`${norm.slice(0, -4)}ire`);
+    }
+    if (/at[oaie]$/.test(norm) && norm.length >= 6) push(`${norm.slice(0, -3)}are`);
+    if (/ut[oaie]$/.test(norm) && norm.length >= 6) push(`${norm.slice(0, -3)}ere`);
+    if (/it[oaie]$/.test(norm) && norm.length >= 6) push(`${norm.slice(0, -3)}ire`);
+    return out;
+  }
+
+  if (langBase === "fr") {
+    if (norm.endsWith("aux") && norm.length >= 5) push(`${norm.slice(0, -3)}al`);
+    if ((norm.endsWith("s") || norm.endsWith("x")) && norm.length >= 4) push(norm.slice(0, -1));
+    if (norm.endsWith("es") && norm.length >= 5) push(norm.slice(0, -2));
+    if (norm.endsWith("e") && norm.length >= 5) push(norm.slice(0, -1));
+    if (norm.endsWith("ant") && norm.length >= 6) push(`${norm.slice(0, -3)}er`);
+    if (/ée?s?$/.test(norm) && norm.length >= 5) push(`${norm.replace(/ée?s?$/, "")}er`);
+    if (/(ais|ait|aient|ons|ez)$/.test(norm) && norm.length >= 6) {
+      push(`${norm.replace(/(ais|ait|aient|ons|ez)$/, "")}er`);
+    }
+    return out;
+  }
+
+  if (langBase === "de") {
+    if (norm.endsWith("en") && norm.length >= 5) push(norm.slice(0, -2));
+    if (norm.endsWith("er") && norm.length >= 5) push(norm.slice(0, -2));
+    if (norm.endsWith("es") && norm.length >= 5) push(norm.slice(0, -2));
+    if (norm.endsWith("em") && norm.length >= 5) push(norm.slice(0, -2));
+    if (norm.endsWith("te") && norm.length >= 5) push(`${norm.slice(0, -2)}en`);
+    if (norm.endsWith("ten") && norm.length >= 6) push(`${norm.slice(0, -3)}en`);
+    if (norm.endsWith("st") && norm.length >= 5) push(`${norm.slice(0, -2)}en`);
+    if (norm.endsWith("e") && norm.length >= 4) push(norm.slice(0, -1));
+    if (norm.endsWith("n") && norm.length >= 4) push(norm.slice(0, -1));
+    if (norm.endsWith("s") && norm.length >= 4) push(norm.slice(0, -1));
+    return out;
+  }
+
   return out;
 }
 
@@ -386,8 +460,9 @@ async function readSimpleLemmaCacheRow(
   uiLocale: string,
   normalizedTerm: string
 ): Promise<LookupCacheRow | null> {
-  if (!ctx || languageCode.split("-")[0].toLowerCase() !== "en") return null;
-  const candidates = getEnglishLemmaCandidates(normalizedTerm);
+  const langBase = languageCode.split("-")[0].toLowerCase();
+  if (!ctx || !["en", "es", "it", "fr", "de"].includes(langBase)) return null;
+  const candidates = getLemmaCandidates(langBase, normalizedTerm);
   if (candidates.length === 0) return null;
   try {
     const { data, error } = await ctx.supabase

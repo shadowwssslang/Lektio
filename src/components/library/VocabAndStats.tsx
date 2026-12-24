@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { LearningTrendCharts, type TrendMetricId } from "@/components/library/LearningTrendCharts";
-import { QuickKnownModal } from "@/components/library/QuickKnownModal";
+import { QUICK_KNOWN_SUPPORTED_LANGS, QuickKnownModal } from "@/components/library/QuickKnownModal";
 import { SrsReviewModal } from "@/components/review/SrsReviewModal";
 import {
   getLingqHistoryArchive,
@@ -594,7 +594,7 @@ export function VocabListView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {userId && activeLang.code.toLowerCase().startsWith("en") && (
+          {userId && QUICK_KNOWN_SUPPORTED_LANGS.has(activeLang.code.split("-")[0].toLowerCase()) && (
             <button
               type="button"
               onClick={() => setQuickKnownOpen(true)}
@@ -1193,7 +1193,7 @@ export function VocabListView({
         onClose={() => setReviewOpen(false)}
       />
 
-      {userId && activeLang.code.toLowerCase().startsWith("en") && (
+      {userId && QUICK_KNOWN_SUPPORTED_LANGS.has(activeLang.code.split("-")[0].toLowerCase()) && (
         <QuickKnownModal
           open={quickKnownOpen}
           onClose={() => setQuickKnownOpen(false)}
