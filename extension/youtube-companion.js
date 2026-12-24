@@ -412,15 +412,27 @@
   let pausedByHover = false;
   let activeHoverToken = null;
 
+  const STALE_NOISE_MEANING_RE = /^(无普通实义噪音|无实义噪音|噪音词?|拼写错误|无意义)$/i;
+  function isStaleNoiseLookup(v) {
+    const m = String(v?.meaning || v?.primary || "").trim();
+    return !m || STALE_NOISE_MEANING_RE.test(m);
+  }
+
   // Hydrate persistent local lookup cache so previously looked-up words open in 0ms across refreshes & videos
   try {
     if (chrome?.storage?.local) {
       chrome.storage.local.get(PERSIST_LOOKUP_KEY, (res) => {
         const raw = res?.[PERSIST_LOOKUP_KEY];
         if (raw && typeof raw === "object") {
+          let purged = false;
           for (const [k, v] of Object.entries(raw)) {
-            if (v && typeof v === "object" && (v.meaning || v.primary)) lookupCache.set(k, v);
+            if (v && typeof v === "object" && !isStaleNoiseLookup(v)) {
+              lookupCache.set(k, v);
+            } else {
+              purged = true;
+            }
           }
+          if (purged) schedulePersistLookupCache();
         }
       });
     }
@@ -470,25 +482,42 @@
     });
   }
 
-  function fetchWordLookupCached(term, sentence) {
+  function fetchWordLookupCached(term, sentence, forceRefresh = false) {
     const key = wordCacheKey(term);
-    if (lookupCache.has(key)) return Promise.resolve(lookupCache.get(key));
-    if (inFlightLookups.has(key)) return inFlightLookups.get(key);
+    if (!forceRefresh) {
+      if (lookupCache.has(key)) {
+        const cached = lookupCache.get(key);
+        if (!isStaleNoiseLookup(cached)) return Promise.resolve(cached);
+        lookupCache.delete(key);
+        schedulePersistLookupCache();
+      }
+      if (inFlightLookups.has(key)) return inFlightLookups.get(key);
+    } else {
+      lookupCache.delete(key);
+      fastMeaningCache.delete(key);
+    }
 
     const p = getCachedConfig()
       .then(
         (cfg) =>
           new Promise((resolve, reject) => {
             if (!chrome?.runtime?.sendMessage) return reject(new Error("runtime unavailable"));
+            const body = {
+              term,
+              sentence,
+              targetLang: currentLang,
+              uiLocale: translateLang || cfg.translateLang,
+              ...(forceRefresh ? { noCache: true } : { mode: "fast" }),
+            };
             chrome.runtime.sendMessage(
               {
                 type: "LEKTIO_API_POST",
                 url: `${cfg.serverUrl}/api/lookup`,
-                body: { term, sentence, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang, mode: "fast" },
+                body,
               },
               (resp) => {
                 if (chrome.runtime.lastError || !resp?.ok) return reject(new Error(resp?.error || "lookup failed"));
-                if (resp.data && (resp.data.meaning || resp.data.primary)) {
+                if (resp.data && !isStaleNoiseLookup(resp.data)) {
                   lookupCache.set(key, resp.data);
                   schedulePersistLookupCache();
                 }
@@ -498,10 +527,10 @@
           })
       )
       .finally(() => {
-        inFlightLookups.delete(key);
+        if (inFlightLookups.get(key) === p) inFlightLookups.delete(key);
       });
 
-    inFlightLookups.set(key, p);
+    if (!forceRefresh) inFlightLookups.set(key, p);
     return p;
   }
 
@@ -986,6 +1015,50 @@
     expandBtn.onclick = toggleDetails;
     mainCol.onclick = toggleDetails;
 
+    const refreshBtn = document.createElement("button");
+    refreshBtn.className = "lektio-pop-icon-btn";
+    refreshBtn.type = "button";
+    refreshBtn.title = "跳过缓存重新查词";
+    refreshBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.75v2.75h-2.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    let refreshingLookup = false;
+    refreshBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (refreshingLookup) return;
+      refreshingLookup = true;
+      refreshBtn.disabled = true;
+      refreshBtn.style.opacity = "0.45";
+      hasAiDetails = false;
+      meaningEl.textContent = "重新查询中...";
+      if (detailsBox.classList.contains("is-open")) {
+        setDetailsStatusText("AI 重新解析中...");
+      } else {
+        detailsBox.innerHTML = "";
+      }
+      fetchWordLookupCached(term, sentence, true)
+        .then((data) => {
+          initialLookupDone = true;
+          if (!meaningEl.isConnected) return;
+          fillDetails(data);
+          if (meaningEl.textContent === "重新查询中...") {
+            meaningEl.textContent = "暂未获取到释义";
+          }
+          if (!hasAiDetails && detailsBox.classList.contains("is-open")) {
+            setDetailsStatusText("暂无更多 AI 深度解析");
+          }
+        })
+        .catch(() => {
+          if (!meaningEl.isConnected) return;
+          meaningEl.textContent = "重新查询失败，请重试";
+        })
+        .finally(() => {
+          refreshingLookup = false;
+          if (refreshBtn.isConnected) {
+            refreshBtn.disabled = false;
+            refreshBtn.style.opacity = "";
+          }
+        });
+    };
+
     const closeBtn = document.createElement("button");
     closeBtn.className = "lektio-pop-icon-btn";
     closeBtn.type = "button";
@@ -993,7 +1066,7 @@
     closeBtn.textContent = "×";
     closeBtn.onclick = closePopup;
 
-    row1.append(spkBtn, mainCol, expandBtn, closeBtn);
+    row1.append(spkBtn, mainCol, refreshBtn, expandBtn, closeBtn);
     popup.append(row1, detailsBox);
 
     // Row 2: Exact Lektio 1 / 2 / 3 / 4 / K / 无视 Familiarity Strip
@@ -1104,7 +1177,7 @@
     };
 
     const cacheKey = wordCacheKey(term);
-    if (lookupCache.has(cacheKey)) {
+    if (lookupCache.has(cacheKey) && !isStaleNoiseLookup(lookupCache.get(cacheKey))) {
       initialLookupDone = true;
       fillDetails(lookupCache.get(cacheKey));
       if (meaningEl.textContent === "查询中...") runLastResortFallback();
