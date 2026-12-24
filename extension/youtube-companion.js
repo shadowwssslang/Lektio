@@ -602,11 +602,12 @@
       }
       span.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (Date.now() - lastDragPhraseAt < 250) return;
         const sel = window.getSelection();
         if (sel && sel.toString().trim().includes(" ")) return;
         hideHoverTip(false);
         speakWord(tok);
-        showLookupPopup(tok, sentence, span.getBoundingClientRect(), false);
+        showLookupPopup(tok, sentence, span.getBoundingClientRect(), false, [span]);
       });
       return span;
     };
@@ -651,7 +652,7 @@
             e.stopPropagation();
             hideHoverTip(false);
             speakWord(r.phrase);
-            showLookupPopup(r.phrase, sentence, pWrap.getBoundingClientRect(), true);
+            showLookupPopup(r.phrase, sentence, pWrap.getBoundingClientRect(), true, [pWrap]);
           }
         });
         renderPlainOrWords(part.slice(r.start, r.end), pWrap);
@@ -761,8 +762,30 @@
   }
 
   /* ---------- Lookup Popup ---------- */
+  let activeSelectedEls = [];
+  let lastDragPhraseAt = 0;
+
+  function clearActiveWordHighlight() {
+    for (const el of activeSelectedEls) {
+      if (el && el.classList) el.classList.remove("is-selected");
+    }
+    activeSelectedEls = [];
+  }
+
+  function setActiveWordHighlight(els) {
+    clearActiveWordHighlight();
+    if (!Array.isArray(els)) return;
+    for (const el of els) {
+      if (el && el.classList) {
+        el.classList.add("is-selected");
+        activeSelectedEls.push(el);
+      }
+    }
+  }
+
   function closePopup() {
     activePopupController = null;
+    clearActiveWordHighlight();
     const old = document.getElementById(POPUP_ID);
     if (old) old.remove();
     if (pausedByPopup) {
@@ -803,8 +826,11 @@
     );
   }
 
-  function showLookupPopup(term, sentence, anchorRect, isPhrase = false) {
+  function showLookupPopup(term, sentence, anchorRect, isPhrase = false, activeEls = null) {
     closePopup();
+    if (activeEls && activeEls.length > 0) {
+      setActiveWordHighlight(activeEls);
+    }
     const video = getVideoEl();
     if (video && !video.paused) {
       video.pause();
@@ -1363,14 +1389,22 @@
         }
         const phrase = range.toString().replace(/\s+/g, " ").trim();
         if (phrase && phrase.includes(" ")) {
+          const phraseRect = range.getBoundingClientRect();
+          const matchedWords = Array.from(box.querySelectorAll(".lektio-word")).filter((el) => {
+            try {
+              return range.intersectsNode(el);
+            } catch {
+              return false;
+            }
+          });
+          lastDragPhraseAt = Date.now();
           try {
             sel.removeAllRanges();
-            sel.addRange(range);
           } catch {
-            // ignore selection update errors
+            // ignore selection clear errors
           }
           hideHoverTip(false);
-          showLookupPopup(phrase, bar.dataset.sentence || phrase, range.getBoundingClientRect(), true);
+          showLookupPopup(phrase, bar.dataset.sentence || phrase, phraseRect, true, matchedWords);
           e.stopPropagation();
         }
       });

@@ -469,7 +469,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           <span
             key={`drag-ph-${i}-${spanEnd}`}
             onClick={(e) => e.stopPropagation()}
-            className="ling-selected rounded px-1 -mx-0.5"
+            className="ling-selected !bg-amber-300/45 !ring-2 !ring-amber-500/95 rounded-[4px] px-1 -mx-0.5"
           >
             {sliceTokens.map((tItem, offset) => (
               <span key={i + offset} data-token-idx={i + offset} className={tItem.isWordLike ? "ling-word" : undefined}>
@@ -523,7 +523,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 startIdx
               );
             }}
-            className={`ling-word ${statusClass} ${phraseGrayClass} ${isPhraseSelected ? "ling-selected" : ""}`}
+            className={`ling-word ${statusClass} ${phraseGrayClass} ${isPhraseSelected ? "ling-selected !bg-amber-300/45 !ring-2 !ring-amber-500/95 !rounded-[4px]" : ""}`}
           >
             {innerTokens.map((innerTok, offset) => {
               const absIdx = startIdx + offset;
@@ -577,7 +577,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                     }
                   }}
                   className={`${innerStatusClass ? `rounded px-0.5 ${innerStatusClass}` : ""} ${
-                    isInnerSelected ? "ling-selected rounded px-0.5" : ""
+                    isInnerSelected ? "ling-selected !bg-amber-300/45 !ring-2 !ring-amber-500/95 !rounded-[4px] px-0.5" : ""
                   }`}
                 >
                   {renderTokenText(innerTok, s.index)}
@@ -604,14 +604,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         }
       } else {
         const st = vocabMap[tok.normalized]?.status ?? 0;
+        const isGreyPhrase =
+          st === 0 && tok.text.includes("-") && tok.text.length >= 4;
         const isSelected =
-          !selectedToken?.isPhrase &&
+          (!selectedToken?.isPhrase || isGreyPhrase) &&
           selectedToken?.token.sentenceIndex === tok.sentenceIndex &&
           (selectedToken.tokenIdx === undefined
             ? selectedToken.token.normalized === tok.normalized
             : selectedToken.tokenIdx === idx);
-        const isGreyPhrase =
-          st === 0 && tok.text.includes("-") && tok.text.length >= 4;
         nodes.push(
           <span
             key={idx}
@@ -667,7 +667,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             }}
             className={`ling-word ${
               isGreyPhrase ? "ling-status-0" : `ling-status-${st}`
-            } ${isSelected ? "ling-selected" : ""}`}
+            } ${isSelected ? "ling-selected !bg-amber-300/45 !ring-2 !ring-amber-500/95 !rounded-[4px]" : ""}`}
           >
             {renderTokenText(tok, s.index)}
           </span>
