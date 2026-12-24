@@ -80,6 +80,67 @@ export function splitElidedWordSegment(
   ];
 }
 
+const DIALOGUE_SPEAKER_RE = /^(?:\([^)]{1,28}\)|[A-Z][A-Za-z .'-]{0,24}):\s*/;
+const SENTENCE_END_RE = /[.!?。！？]$/;
+const LINE_TERMINATOR_RE = /[.!?。！？:："”'’)\]]$/;
+
+/**
+ * Detects subtitle/ASR transcripts imported with hard blank lines every 5-10 words
+ * (e.g. YouTube/podcast captions with no sentence punctuation) and reflows them into
+ * comfortable full-width reading paragraphs without altering normal books or dialogues.
+ */
+function reflowSubtitleParagraphs(paragraphs: string[], bcp47: string): string[] {
+  if (paragraphs.length < 8) return paragraphs;
+
+  const isNoSpaceLang = /^(zh|ja|th|lo|km|my)\b/i.test(bcp47 || "");
+  let shortCount = 0;
+  let unterminatedShort = 0;
+  let dialogueCount = 0;
+
+  for (const raw of paragraphs) {
+    const p = raw.replace(/\s+/g, " ").trim();
+    if (DIALOGUE_SPEAKER_RE.test(p)) dialogueCount++;
+    if (p.length < 72) {
+      shortCount++;
+      if (!LINE_TERMINATOR_RE.test(p)) unterminatedShort++;
+    }
+  }
+
+  // Never reflow structured dialogue scripts (e.g. "JAMES: ..." / "(Melanie): ...")
+  if (dialogueCount / paragraphs.length >= 0.3) return paragraphs;
+  if (shortCount / paragraphs.length < 0.65) return paragraphs;
+  if (unterminatedShort / Math.max(1, shortCount) < 0.55) return paragraphs;
+
+  const out: string[] = [];
+  let startIdx = 0;
+
+  // Keep an opening title line standalone (e.g. "1 Introduction Part 1")
+  const first = paragraphs[0].replace(/\s+/g, " ").trim();
+  const second = paragraphs[1].replace(/\s+/g, " ").trim();
+  if (
+    first.length < 72 &&
+    !SENTENCE_END_RE.test(first) &&
+    (/^\d+\s+/.test(first) || (/^[A-Z]/.test(first) && /^[a-z]/.test(second)))
+  ) {
+    out.push(first);
+    startIdx = 1;
+  }
+
+  const joiner = isNoSpaceLang ? "" : " ";
+  let buf = "";
+  for (let i = startIdx; i < paragraphs.length; i++) {
+    const piece = paragraphs[i].replace(/\n+/g, " ").replace(/\s{2,}/g, " ").trim();
+    if (!piece) continue;
+    buf = buf ? `${buf}${joiner}${piece}` : piece;
+    if ((buf.length >= 180 && SENTENCE_END_RE.test(piece)) || buf.length >= 380) {
+      out.push(buf);
+      buf = "";
+    }
+  }
+  if (buf) out.push(buf);
+  return out;
+}
+
 /**
  * Splits any language text into sentences and word-like tokens using standard Intl.Segmenter.
  * Works for space-delimited (EN/FR/ES/DE/RU/AR) and non-space languages (JA/ZH/TH).
@@ -92,7 +153,8 @@ export function tokenizeText(text: string, bcp47: string): SentenceBlock[] {
   const hasSegmenter = typeof Intl !== "undefined" && "Segmenter" in Intl;
 
   const rawEntries: { text: string; paragraphIndex: number }[] = [];
-  const paragraphs = cleaned.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const rawParagraphs = cleaned.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const paragraphs = reflowSubtitleParagraphs(rawParagraphs, bcp47);
 
   paragraphs.forEach((paraText, paragraphIndex) => {
     const normalizedPara = paraText.replace(/\n+/g, " ").replace(/\s{2,}/g, " ").trim();
