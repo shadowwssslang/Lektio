@@ -22,7 +22,7 @@ const LEVEL_SHORT: Record<LevelName, string> = {
 
 // Curated public-domain graded picks for English (Beg 2 -> Adv 1) and Spanish (Beg 2 -> Int 1+)
 const CURATED_LEVEL_BY_ID: Record<number, LevelName> = {
-  // English
+  // English — fun mystery, comedy, sci-fi & short-story classics prioritized
   21: "Beginner 2",    // Aesop's Fables
   2591: "Beginner 2",  // Grimm's Fairy Tales
   16: "Intermediate 1", // Peter Pan
@@ -30,6 +30,12 @@ const CURATED_LEVEL_BY_ID: Record<number, LevelName> = {
   55: "Intermediate 1", // The Wonderful Wizard of Oz
   74: "Intermediate 1", // The Adventures of Tom Sawyer
   120: "Intermediate 1", // Treasure Island
+  863: "Intermediate 1", // The Mysterious Affair at Styles (Agatha Christie)
+  2776: "Intermediate 1", // The Four Million (O. Henry)
+  8164: "Intermediate 2", // My Man Jeeves (P. G. Wodehouse)
+  2852: "Intermediate 2", // The Hound of the Baskervilles (Conan Doyle)
+  5230: "Intermediate 2", // The Invisible Man (H. G. Wells)
+  36: "Intermediate 2", // The War of the Worlds (H. G. Wells)
   1661: "Intermediate 2", // The Adventures of Sherlock Holmes
   46: "Intermediate 2", // A Christmas Carol
   35: "Intermediate 2", // The Time Machine
@@ -50,7 +56,7 @@ const CURATED_LEVEL_BY_ID: Record<number, LevelName> = {
 };
 
 const CURATED_IDS_BY_LANG: Record<string, number[]> = {
-  en: [21, 2591, 11, 16, 55, 74, 120, 236, 1661, 46, 35, 164, 76, 64317, 1342, 1260, 174, 84, 345],
+  en: [863, 8164, 2776, 2852, 5230, 36, 1661, 35, 64317, 120, 74, 11, 16, 55, 21, 2591, 46, 1342, 1260, 174, 84, 345],
   es: [31173, 13507, 15007, 1619, 17340, 320, 49836, 17013, 17073, 14300, 15532, 2000],
   zh: [27166, 25271, 23962, 23950, 23863, 24264, 24032, 25124, 23839, 7337],
   ja: [1982, 20683, 31617, 31757, 33307, 35327, 34636],

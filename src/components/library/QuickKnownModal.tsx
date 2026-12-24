@@ -19,80 +19,74 @@ interface TierDef {
   sampleWords: string[];
 }
 
-const EN_TIERS: TierDef[] = [
-  {
-    id: "1k",
-    count: 1000,
-    titleZh: "基础 1,000 高频词形",
-    titleEn: "Top 1,000 Wordforms",
-    badgeZh: "覆盖约 75% 日常语料",
-    badgeEn: "~75% daily coverage",
-    coverageZh: "清掉 the / going / didn't / people / different 等最高频基础蓝词，适合初高中起步。",
-    coverageEn: "Clears everyday basics like going, didn't, people, and different.",
-    sampleWords: [
-      "because",
-      "different",
-      "remember",
-      "decided",
-      "between",
-      "usually",
-      "outside",
-      "morning",
-      "already",
-      "believe",
-      "continue",
-      "decision",
-    ],
+export const QUICK_KNOWN_SUPPORTED_LANGS = new Set(["en", "es", "it", "fr", "de"]);
+
+const SAMPLES_BY_LANG: Record<string, { "1k": string[]; "2.5k": string[]; "4k": string[] }> = {
+  en: {
+    "1k": ["because", "different", "remember", "decided", "between", "usually", "outside", "morning", "already", "believe", "continue", "decision"],
+    "2.5k": ["afford", "avoid", "concern", "familiar", "improve", "manage", "notice", "ordinary", "reduce", "despite", "provide", "conference"],
+    "4k": ["abandon", "accurate", "consistent", "distinguish", "gradual", "hesitate", "interpret", "moderate", "persist", "temporary", "effective", "proposal"],
   },
-  {
-    id: "2.5k",
-    count: 2500,
-    titleZh: "日常 2,500 高频词形",
-    titleEn: "Top 2,500 Wordforms",
-    badgeZh: "覆盖约 85% 日常语料",
-    badgeEn: "~85% daily coverage",
-    coverageZh: "清掉常见对话、视频与一般文章里的基础词形，保留真正的中高阶生词。推荐四级/日常读物起步。",
-    coverageEn: "Clears common conversational & article wordforms while keeping true mid/upper blind spots.",
-    sampleWords: [
-      "afford",
-      "avoid",
-      "concern",
-      "familiar",
-      "improve",
-      "manage",
-      "notice",
-      "ordinary",
-      "reduce",
-      "despite",
-      "provide",
-      "conference",
-    ],
+  es: {
+    "1k": ["porque", "siempre", "después", "tiempo", "mismo", "ahora", "todavía", "trabajo", "verdad", "momento", "personas", "entender"],
+    "2.5k": ["evitar", "conseguir", "decisión", "suficiente", "aparecer", "mantener", "preocupar", "diferente", "oportunidad", "recuerdo", "necesario", "seguridad"],
+    "4k": ["abandonar", "preciso", "constante", "distinguir", "gradual", "dudar", "interpretar", "moderar", "persistir", "temporal", "eficaz", "propuesta"],
   },
-  {
-    id: "4k",
-    count: 4000,
-    titleZh: "进阶 4,000 高频词形",
-    titleEn: "Top 4,000 Wordforms",
-    badgeZh: "覆盖约 90% 播客/小说",
-    badgeEn: "~90% podcast/novel coverage",
-    coverageZh: "适合六级/雅思/长期看英文视频的读者，仅清掉真实高频词形，中低频词留待阅读中自然暴露。",
-    coverageEn: "For upper-intermediate readers; clears real high-frequency wordforms without inflating rare words.",
-    sampleWords: [
-      "abandon",
-      "accurate",
-      "consistent",
-      "distinguish",
-      "gradual",
-      "hesitate",
-      "interpret",
-      "moderate",
-      "persist",
-      "temporary",
-      "effective",
-      "proposal",
-    ],
+  it: {
+    "1k": ["perché", "sempre", "tempo", "stesso", "ancora", "lavoro", "verità", "momento", "persone", "capire", "adesso", "giorno"],
+    "2.5k": ["evitare", "riuscire", "decisione", "abbastanza", "apparire", "mantenere", "preoccupare", "diverso", "occasione", "ricordo", "necessario", "sicurezza"],
+    "4k": ["abbandonare", "preciso", "costante", "distinguere", "graduale", "esitare", "interpretare", "moderato", "persistere", "temporaneo", "efficace", "proposta"],
   },
-];
+  fr: {
+    "1k": ["parce", "toujours", "temps", "encore", "travail", "vérité", "moment", "personnes", "comprendre", "maintenant", "jamais", "histoire"],
+    "2.5k": ["éviter", "réussir", "décision", "suffisant", "apparaître", "maintenir", "inquiéter", "différent", "occasion", "souvenir", "nécessaire", "sécurité"],
+    "4k": ["abandonner", "précis", "constant", "distinguer", "progressif", "hésiter", "interpréter", "modéré", "persister", "temporaire", "efficace", "proposition"],
+  },
+  de: {
+    "1k": ["immer", "wieder", "vielleicht", "wirklich", "warum", "arbeit", "wahrheit", "moment", "menschen", "verstehen", "bleiben", "einfach"],
+    "2.5k": ["vermeiden", "erreichen", "entscheidung", "ausreichend", "erscheinen", "behalten", "sorgen", "verschieden", "gelegenheit", "erinnerung", "notwendig", "sicherheit"],
+    "4k": ["aufgeben", "genau", "konstant", "unterscheiden", "allmählich", "zögern", "deuten", "mäßig", "beharren", "vorübergehend", "wirksam", "vorschlag"],
+  },
+};
+
+function buildTiersForLang(langBase: string): TierDef[] {
+  const samples = SAMPLES_BY_LANG[langBase] || SAMPLES_BY_LANG.en;
+  return [
+    {
+      id: "1k",
+      count: 1000,
+      titleZh: "基础 1,000 高频词形",
+      titleEn: "Top 1,000 Wordforms",
+      badgeZh: "覆盖约 75% 日常语料",
+      badgeEn: "~75% daily coverage",
+      coverageZh: "清掉最高频基础蓝词，适合初学已有基本语法与入门词汇的读者。",
+      coverageEn: "Clears the highest-frequency basics for learners with an elementary foundation.",
+      sampleWords: samples["1k"],
+    },
+    {
+      id: "2.5k",
+      count: 2500,
+      titleZh: "日常 2,500 高频词形",
+      titleEn: "Top 2,500 Wordforms",
+      badgeZh: "覆盖约 85% 日常语料",
+      badgeEn: "~85% daily coverage",
+      coverageZh: "清掉常见对话、视频与一般文章里的基础词形，保留真正的中高阶生词。推荐中级起步。",
+      coverageEn: "Clears common conversational & article wordforms while keeping true mid/upper blind spots.",
+      sampleWords: samples["2.5k"],
+    },
+    {
+      id: "4k",
+      count: 4000,
+      titleZh: "进阶 4,000 高频词形",
+      titleEn: "Top 4,000 Wordforms",
+      badgeZh: "覆盖约 90% 播客/小说",
+      badgeEn: "~90% podcast/novel coverage",
+      coverageZh: "适合中高级/长期看原版视频的读者，仅清掉真实高频词形，中低频词留待阅读中自然暴露。",
+      coverageEn: "For upper-intermediate readers; clears real high-frequency wordforms without inflating rare words.",
+      sampleWords: samples["4k"],
+    },
+  ];
+}
 
 const PASS_THRESHOLD = 9; // 9 / 12 = 75%
 
@@ -149,10 +143,13 @@ export function QuickKnownModal({
   onCompleted?: () => Promise<void>;
 }) {
   const isZh = !uiLocale || uiLocale === "zh-CN" || uiLocale === "zh-TW";
+  const langBase = activeLang.code.split("-")[0].toLowerCase();
+  const tiers = useMemo(() => buildTiersForLang(langBase), [langBase]);
   const [tab, setTab] = useState<"quiz" | "tier">("quiz");
   const [checkedWords, setCheckedWords] = useState<Set<string>>(() => new Set());
   const [pickedTierId, setPickedTierId] = useState<"1k" | "2.5k" | "4k">("2.5k");
   const [wordlist, setWordlist] = useState<string[] | null>(null);
+  const [loadedLang, setLoadedLang] = useState<string>("");
   const [loadingList, setLoadingList] = useState(false);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number; label: string } | null>(null);
@@ -173,9 +170,11 @@ export function QuickKnownModal({
     setNotice("");
     setError("");
     setUndoRec(loadUndoRecord(userId, activeLang.code));
-    if (wordlist) return;
+    if (wordlist && loadedLang === langBase) return;
+    setCheckedWords(new Set());
+    setWordlist(null);
     setLoadingList(true);
-    fetch("/wordlists/en-top-4000.txt")
+    fetch(`/wordlists/${langBase}-top-4000.txt`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.text();
@@ -186,16 +185,17 @@ export function QuickKnownModal({
           .map((line) => line.trim())
           .filter(Boolean);
         setWordlist(list);
+        setLoadedLang(langBase);
       })
       .catch(() => {
-        setError(isZh ? "加载词频表失败，请刷新重试。" : "Failed to load frequency wordlist.");
+        setError(isZh ? "当前语种词频表尚未就绪或加载失败。" : "Frequency wordlist is not available for this language yet.");
       })
       .finally(() => setLoadingList(false));
-  }, [open, userId, activeLang.code, wordlist, isZh]);
+  }, [open, userId, activeLang.code, langBase, wordlist, loadedLang, isZh]);
 
   const quizRecommendedTier = useMemo<TierDef | null>(() => {
     let best: TierDef | null = null;
-    for (const tier of EN_TIERS) {
+    for (const tier of tiers) {
       const hits = tier.sampleWords.filter((w) => checkedWords.has(w)).length;
       if (hits >= PASS_THRESHOLD) {
         best = tier;
@@ -204,12 +204,12 @@ export function QuickKnownModal({
       }
     }
     return best;
-  }, [checkedWords]);
+  }, [tiers, checkedWords]);
 
   const activeTier = useMemo<TierDef | null>(() => {
     if (tab === "quiz") return quizRecommendedTier;
-    return EN_TIERS.find((t) => t.id === pickedTierId) || null;
-  }, [tab, quizRecommendedTier, pickedTierId]);
+    return tiers.find((t) => t.id === pickedTierId) || null;
+  }, [tab, quizRecommendedTier, tiers, pickedTierId]);
 
   const pendingNewCount = useMemo(() => {
     if (!activeTier || !wordlist) return null;
@@ -431,7 +431,7 @@ export function QuickKnownModal({
 
           {tab === "quiz" ? (
             <div className="space-y-3">
-              {EN_TIERS.map((tier) => {
+              {tiers.map((tier) => {
                 const hits = tier.sampleWords.filter((w) => checkedWords.has(w)).length;
                 const passed = hits >= PASS_THRESHOLD;
                 const allOn = hits === tier.sampleWords.length;
@@ -506,7 +506,7 @@ export function QuickKnownModal({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {EN_TIERS.map((tier) => {
+              {tiers.map((tier) => {
                 const selected = pickedTierId === tier.id;
                 return (
                   <button
