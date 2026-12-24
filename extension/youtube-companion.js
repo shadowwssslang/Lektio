@@ -959,7 +959,15 @@
     );
   }
 
+  function stripEdgePunct(s) {
+    return String(s || "")
+      .replace(/^["'“”‘’()\[\]{}<>.,!?;:…—–\-]+|["'“”‘’()\[\]{}<>.,!?;:…—–\-]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   function showLookupPopup(term, sentence, anchorRect, isPhrase = false, activeEls = null) {
+    term = stripEdgePunct(term) || String(term || "").trim();
     closePopup();
     popupOpenedAt = Date.now();
     if (activeEls && activeEls.length > 0) {
@@ -1181,7 +1189,11 @@
     // Fill Layer 1 & Layer 2 exclusively from Lektio /api/lookup (cache + proper noun/brand/place dict + fast AI)
     const fillDetails = (data) => {
       if (!data) return;
-      if (data.phonetic) phonEl.textContent = `[${data.phonetic}]`;
+      if (data.phonetic) {
+        const cleanPhon = String(data.phonetic).trim().replace(/^[\[\s/]+|[\]\s/]+$/g, "");
+        const showPhon = cleanPhon && (!isPhrase || cleanPhon.includes(" "));
+        phonEl.textContent = showPhon ? `/${cleanPhon}/` : "";
+      }
       let best = String(data.meaning || data.primary || "").trim();
       // Guard against broken 1-char truncated glosses (e.g. "比..撑得更久" cut to "比")
       if ((best.length <= 1 || /\.\.$/.test(best)) && Array.isArray(data.branches) && data.branches.length > 0) {
@@ -1623,7 +1635,7 @@
         if (endWord && box.contains(endWord)) {
           range.setEndAfter(endWord);
         }
-        const phrase = range.toString().replace(/\s+/g, " ").trim();
+        const phrase = stripEdgePunct(range.toString());
         if (phrase && phrase.includes(" ")) {
           const phraseRect = range.getBoundingClientRect();
           const matchedWords = Array.from(box.querySelectorAll(".lektio-word")).filter((el) => {
