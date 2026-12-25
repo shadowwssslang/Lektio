@@ -1201,8 +1201,8 @@ export function SettingsView({
                             ? "当前账号已解锁完整 V3.5 核心义与高频引申分支总结，无需手动维护提示词。"
                             : "Full V3.5 core-meaning & extension framework is unlocked for your account."
                           : useZhLabels
-                          ? "免费版每日提供 5 次 V3.5 核心义深度查词体验，超出后自动切换为基础语境释义；升级 Pro 或永久会员即可无限使用。"
-                          : "Free plan includes 5 V3.5 deep lookups/day, then switches to concise context meanings. Upgrade to Pro or Lifetime for unlimited V3.5."}
+                          ? "免费版每日提供 20 次 V3.5 核心义深度查词体验，超出后自动切换为免费词典基础释义；升级 Pro 或永久会员即可无限使用。"
+                          : "Free plan includes 20 V3.5 deep lookups/day, then switches to free dictionary meanings. Upgrade to Pro or Lifetime for unlimited V3.5."}
                       </p>
                     </div>
                   )}

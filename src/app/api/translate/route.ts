@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
-import { getRequestUserId, rateLimit } from "@/lib/supabase/server";
+import { getRequestAuthContext, rateLimit } from "@/lib/supabase/server";
 
 function getLocaleName(code: string): string {
   return UI_LOCALES.find((l) => l.code === code)?.label ?? "Simplified Chinese";
@@ -33,9 +33,25 @@ export async function POST(req: NextRequest) {
     ).replace(/\/+$/, "");
     const model = process.env.AI_MODEL || "gemini-2.5-flash";
 
-    // 1. Server AI only for signed-in users (anonymous traffic uses free Google Translate below)
-    const userId = await getRequestUserId(req);
-    const aiAllowed = Boolean(userId) && rateLimit(`translate-ai:${userId}`, 120, 10 * 60_000);
+    // 1. Server AI translation is reserved for paid members (pro / lifetime / admin);
+    // free and anonymous users go straight to free Google Translate -> MyMemory ($0 AI cost).
+    const ctx = await getRequestAuthContext(req);
+    let isPaidUser = false;
+    if (ctx?.userId) {
+      const appPlan = ctx.appMetadata?.plan_tier;
+      if (appPlan === "pro" || appPlan === "lifetime") {
+        isPaidUser = true;
+      } else {
+        const { data: adminRow } = await ctx.supabase
+          .from("user_profiles")
+          .select("role")
+          .eq("id", ctx.userId)
+          .maybeSingle();
+        isPaidUser = adminRow?.role === "admin";
+      }
+    }
+    const aiAllowed =
+      isPaidUser && Boolean(ctx?.userId) && rateLimit(`translate-ai:${ctx!.userId}`, 120, 10 * 60_000);
     if (aiAllowed && apiKey && !apiKey.includes("your-ai-api-key")) {
       try {
         const aiRes = await fetch(`${baseUrl}/chat/completions`, {

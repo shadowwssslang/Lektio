@@ -539,6 +539,101 @@ async function lookupStrictMonosemousClassA(
   }
 }
 
+const FREE_V35_DAILY_LIMIT = 20;
+
+function toFreeDictGoogleLang(code: string): string {
+  if (code === "zh-CN") return "zh-CN";
+  if (code === "zh-TW") return "zh-TW";
+  return code.split("-")[0].toLowerCase();
+}
+
+/**
+ * Zero-cost free dictionary lookup (Google Translate gloss + Free Dictionary API phonetic + MyMemory fallback).
+ * Used for free-tier users after their daily V3.5 taste quota is exhausted.
+ */
+async function lookupFreeDictionary(
+  term: string,
+  targetLang: string,
+  uiLocale: string
+): Promise<LookupResult> {
+  const sl = toFreeDictGoogleLang(targetLang);
+  const tl = toFreeDictGoogleLang(uiLocale);
+  const isSingleEn = sl === "en" && !/\s/.test(term);
+
+  const [gtMeaning, enPhonetic] = await Promise.all([
+    (async (): Promise<string> => {
+      try {
+        const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(term)}`;
+        const res = await fetch(url, {
+          headers: { "User-Agent": "Mozilla/5.0" },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) return "";
+        const data = await res.json();
+        if (Array.isArray(data) && typeof data[0] === "string") return data[0].trim();
+        if (Array.isArray(data?.[0]) && typeof data[0][0] === "string") return data[0][0].trim();
+        return "";
+      } catch {
+        return "";
+      }
+    })(),
+    isSingleEn
+      ? (async (): Promise<string> => {
+          try {
+            const res = await fetch(
+              `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(term.toLowerCase())}`,
+              { signal: AbortSignal.timeout(2500) }
+            );
+            if (!res.ok) return "";
+            const arr = await res.json();
+            const entry = Array.isArray(arr) ? arr[0] : null;
+            const raw = String(
+              entry?.phonetic ||
+                entry?.phonetics?.find((p: { text?: string }) => p?.text)?.text ||
+                ""
+            ).trim();
+            return raw;
+          } catch {
+            return "";
+          }
+        })()
+      : Promise.resolve(""),
+  ]);
+
+  let meaning = gtMeaning;
+  if (!meaning) {
+    try {
+      const fromCode = targetLang.toLowerCase() === "zh-tw" ? "zh-TW" : targetLang.split("-")[0];
+      const toCode = uiLocale === "zh-CN" || uiLocale === "zh-TW" ? uiLocale : uiLocale.split("-")[0];
+      const mmRes = await fetch(
+        `https://api.mymemory.translated.net/get?q=${encodeURIComponent(term)}&langpair=${encodeURIComponent(`${fromCode}|${toCode}`)}`,
+        { signal: AbortSignal.timeout(5000) }
+      );
+      if (mmRes.ok) {
+        const mmData = await mmRes.json();
+        meaning = String(mmData?.responseData?.translatedText || "").trim();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return {
+    term,
+    phonetic: enPhonetic,
+    meaning,
+    context_meaning: meaning,
+    grammarNote: "",
+    core_framework: "",
+    branches: [],
+    extra_note: "",
+    dictionaries: [],
+    source: "dictionary",
+    mode: "fast",
+    cached: false,
+  };
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -605,7 +700,7 @@ export async function POST(req: NextRequest) {
       const hasV35Payload = Boolean(res.core_framework || (res.branches && res.branches.length > 0));
       if (isPaidUser || !hasV35Payload) return res;
       const uid = ctx?.userId ?? null;
-      if (uid && rateLimit(`lookup-v35-free:${uid}`, 5, 24 * 60 * 60_000)) {
+      if (uid && rateLimit(`lookup-v35-free:${uid}`, FREE_V35_DAILY_LIMIT, 24 * 60 * 60_000)) {
         return res;
       }
       return {
@@ -775,11 +870,15 @@ export async function POST(req: NextRequest) {
         (rawCustomTemplate.includes("core_framework") && rawCustomTemplate.includes("branches"));
       const hasCustomTemplate = Boolean(rawCustomTemplate) && !isCoreFrameworkRequest;
 
-      // Lock V3.5 method behind paid tier; free signed-in users get 5/day V3.5 taste lookups,
-      // then gracefully fall back to concise basic meaning without exposing V3.5 rules.
+      // Lock V3.5 method behind paid tier; free signed-in users get 20/day V3.5 taste lookups.
+      // After 20/day (without BYOK), skip server AI completely ($0 cost) and use free dictionary fallback below.
       let allowV35 = isPaidUser;
       if (!allowV35 && isCoreFrameworkRequest && !byokKey && uid) {
-        allowV35 = rateLimit(`lookup-v35-free:${uid}`, 5, 24 * 60 * 60_000);
+        allowV35 = rateLimit(`lookup-v35-free:${uid}`, FREE_V35_DAILY_LIMIT, 24 * 60 * 60_000);
+        if (!allowV35) {
+          isDowngradedFreeLookup = true;
+          return null;
+        }
       }
 
       const activeTemplate = hasCustomTemplate
@@ -999,7 +1098,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(finalResult);
     }
 
-    // AI unavailable / failed / rate-limited → return empty fallback (never free dictionary echo).
+    // Free-tier quota exhausted (or unauthenticated) -> zero-cost free dictionary lookup.
+    if (isDowngradedFreeLookup || (!isPaidUser && !byokKey)) {
+      const freeDictResult = await lookupFreeDictionary(term, targetLang, uiLocale);
+      return NextResponse.json(freeDictResult);
+    }
+
+    // Paid AI unavailable / failed / rate-limited → return empty fallback.
     return NextResponse.json({
       term,
       phonetic: "",
