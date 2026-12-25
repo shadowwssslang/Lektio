@@ -135,12 +135,12 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 
 - D：形近易混词或跨语种假朋友 → 写第一层 + 在 extra_note 给 "≠ 易混词" 提醒。
 - E：固定短语或习语搭配 → 写第一层整体意思 + 可选核心画面。
 - F：微妙语气/态度词 → 写第一层 + 第二层手感差异。
-- L：纯人名/地名/品牌/软件/平台名 → "skip": true，core_framework/branches/extra_note 留空；必须给出标准中文译名/品牌名：品牌/公司/软件/平台（如 Tesla →「特斯拉」、Chanel →「香奈儿」、Twitter →「推特」、OpenAI →「OpenAI」、Revolut →「Revolut 金融应用」，绝不能只写「人工智能公司」等泛称）；人名/姓氏/角色名与地名同样写出常见译名（如 Trelawney →「特里劳尼」、George →「乔治」、London →「伦敦」），绝不留空。
+- L：仅限目标语中**没有常见普通实义**的纯人名/地名/品牌/软件/平台名 → "skip": true，core_framework/branches/extra_note 留空；必须给出标准中文译名/品牌名：品牌/公司/软件/平台（如 Tesla →「特斯拉」、Chanel →「香奈儿」、Twitter →「推特」、OpenAI →「OpenAI」、Revolut →「Revolut 金融应用」，绝不能只写「人工智能公司」等泛称）；人名/姓氏/角色名与地名同样写出常见译名（如 Trelawney →「特里劳尼」、George →「乔治」、London →「伦敦」），绝不留空。**反例（最高优先级）**：若 "{{word}}" 本身是常见普通英语/外语词（如 Clash、Critters、Willows、Baker、Fire、Shadow），即使在句中首字母大写、出现在游戏名/书名/片名/角色名里（如 "Clash of Critters" 里的 "Clash"），**绝不能判为 L 类、绝不能跳过、更绝不能把整串英文标题写成《Clash of Critters》**，必须按普通词归入 A/B/C/D/F 类并正常给出词义与第二层画面解析！
 
 【绝对零噪点铁律】
 1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（冠词、人称变位、时态、虚拟式、分词、不定式、阴阳性、词性、从句等）。
 2. 第一层 context_meaning 若为中文：严格 2–8 个汉字（硬上限 12 字），只给当前句最精准直白的 1 个意思；严禁出现 、 / | ； ; () 括号、音标或省略号。
-3. 词界隔离铁律（严禁吞并相邻词，最高优先级）：context_meaning 必须严格只翻译 "{{word}}" 自身、且脱离前后词独立出现也能成立的意思；严禁把相邻名词、动词或地名前缀揉进去！反例（严禁）：① 名词修饰名词如 "sabre cut" 里查 "sabre" 只能写「军刀」（绝不能吞并 cut 写成「刀伤」或「军刀砍伤」），"inn door" 里查 "inn" 只能写「客栈」（绝不能写成「客栈门」）；② 形容词/副词如 "a headlong brook" 里查 "headlong" 只能写「猛冲的」（绝不能写成「水流湍急」）；③ 多词地名/专有名词如 "Dry Tortugas" 里查 "Tortugas" 只能写「托尔图加斯」（绝不能吞并 Dry 写成「干龟群岛」）。整体搭配意思只允许放进 extra_note。
+3. 词界隔离铁律（严禁吞并相邻词，最高优先级）：context_meaning 必须严格只翻译 "{{word}}" 自身、且脱离前后词独立出现也能成立的意思；严禁把相邻名词、动词或地名前缀揉进去！反例（严禁）：① 名词修饰名词如 "sabre cut" 里查 "sabre" 只能写「军刀」（绝不能吞并 cut 写成「刀伤」或「军刀砍伤」），"inn door" 里查 "inn" 只能写「客栈」（绝不能写成「客栈门」）；② 形容词/副词如 "a headlong brook" 里查 "headlong" 只能写「猛冲的」（绝不能写成「水流湍急」）；③ 多词地名/专有名词如 "Dry Tortugas" 里查 "Tortugas" 只能写「托尔图加斯」（绝不能吞并 Dry 写成「干龟群岛」）；④ 游戏名/书名/片名如 "Clash of Critters" 里查 "Clash" 只能按普通词写「冲突」或「猛烈碰撞」（绝不能吞并整串标题写成《Clash of Critters》）。整体搭配意思只允许放进 extra_note。
 4. 若目标语言为西班牙语(es)或意大利语(it)（入门轨）：同时返回 "en_bridge"（极简自然英文，≤120字符，如 hablan → "they speak"、dármelo → "give it to me"、dimmelo → "tell me it"、levantarse → "get up"，假朋友末尾加 "[≠ 易混英文]" 如 embarazada → "pregnant [≠ embarrassed]"、parenti → "relatives [≠ parents]"）和 "context_meaning"（2–8字中文兜底，假朋友同样保留 "[≠ 易混英文]"）；core_framework/branches/extra_note 全部留空；严禁任何语法术语。
 5. 自洽铁律：branches 中标“（当前语境）”的那一条必须与 context_meaning 意思一致；否则宁可把 core_framework 与 branches 留空。
 
