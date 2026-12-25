@@ -70,7 +70,7 @@ interface LandingCopy {
 
 const COPY: Record<CopyPackKey, LandingCopy> = {
   "zh-CN": {
-    edition: "PRIVATE EDITION",
+    edition: "OPEN EDITION",
     nav: [
       { id: "science", label: "学习原理" },
       { id: "library", label: "多媒介书房" },
@@ -119,7 +119,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       "后来我实在忍不住，跑去网上到处找别的方法，想知道是不是我哪里学错了。就是那时候，我刷到了罗肖尼。听他把二语习得和“可理解输入”讲回人话，我才第一次反应过来：原来不是我记性差，是光靠孤立背词和抠语法，本来就很容易卡死。",
       "顺着这条线，我又认识了 Steve Kaufmann，开始用 LingQ 边听边读真正感兴趣的内容。第一次不靠查遍全篇、顺顺当当读完一整篇外语故事时，心里那种松一口气的感觉，至今记得。",
       "只是用得久了，我也慢慢生出一点小执念：想要一张更安静、更耐看的书桌——没有糖果色连胜和红点，不塞满半屏例句和术语，把分级短片、成人图文、播客、原版书和轻巧的 2–8 字语境查词收在一起。这就是 Lektio 的由来。",
-      "目前它以 Private Edition（邀请制共读）运行。如果你想看这段经历里一路照亮我的人、对 LingQ 的致谢，以及背后 8 项实证实验的原文出处，可以翻到旁边的《致谢与谱系》。",
+      "现在书房已经开放免费注册，推开门就能直接开始读。如果你想看这段经历里一路照亮我的人、对 LingQ 的致谢，以及背后 8 项实证实验的原文出处，可以翻到旁边的《致谢与谱系》。",
     ],
     manifestoSign: "— Lektio 发起人手记 · 2026",
     faqKicker: "FAQ · 常见问题",
@@ -142,17 +142,17 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
         a: "比起周末熬夜突击三小时，每天轻松读听 20–40 分钟管用得多。坚持几周，高频词会开始不用查就顺眼滑过去；坚持几个月，你会发现原本觉得飞快的母语语速好像慢慢降下来了。",
       },
       {
-        q: "Private Edition 的邀请码怎么获取？",
-        a: "现阶段由发起人与熟人圈子直接发放，用于保障稳定的阅读与神经语音体验。没有邀请码也可以点击「申请一席」留邮箱排队，有空位时会通知你。",
+        q: "免费版和会员版有什么区别？需要邀请码吗？",
+        a: "不需要邀请码，注册即可免费使用书房里的全部公共分级课程、精准语音同步与免费词典查词，并每天附赠 20 次 AI 深度语境查词体验；如需无限 AI 深度查词、AI 句意翻译与个人导入音频的云端精准对齐，可在设置中升级会员或配置自己的 API Key。",
       },
     ],
     closingHeading: "推开这扇门，今天安静读二十分钟。",
-    closingSub: "带上邀请码入座，或直接登录继续你上次停下的那一页。",
+    closingSub: "免费注册即可入座，或直接登录继续你上次停下的那一页。",
     footerNote: "Lektio · 为认真阅读与长期语言习得而设的独立书房。",
   },
 
   "zh-TW": {
-    edition: "PRIVATE EDITION",
+    edition: "OPEN EDITION",
     nav: [
       { id: "science", label: "學習原理" },
       { id: "library", label: "多媒介書房" },
@@ -201,7 +201,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       "後來我實在忍不住，跑去網上到處找別的方法，想知道是不是我哪裡學錯了。就是那時候，我刷到了羅肖尼。聽他把二語習得和「可理解輸入」講回人話，我才第一次反應過來：原來不是我記性差，是光靠孤立背詞和摳文法，本來就很容易卡死。",
       "順著這條線，我又認識了 Steve Kaufmann，開始用 LingQ 邊聽邊讀真正感興趣的內容。第一次不靠查遍全篇、順順當當讀完一整篇外語故事時，心裡那種鬆一口氣的感覺，至今記得。",
       "只是用得久了，我也慢慢生出一點小執念：想要一張更安靜、更耐看的書桌——沒有糖果色連勝和紅點，不塞滿半屏例句和術語，把分級短片、成人圖文、Podcast、原版書和輕巧的 2–8 字語境查詞收在一起。這就是 Lektio 的由來。",
-      "目前它以 Private Edition（邀請制共讀）運行。如果你想看這段經歷裡一路照亮我的人、對 LingQ 的致謝，以及背後 8 項實證實驗的原文出處，可以翻到旁邊的《致謝與譜系》。",
+      "現在書房已經開放免費註冊，推開門就能直接開始讀。如果你想看這段經歷裡一路照亮我的人、對 LingQ 的致謝，以及背後 8 項實證實驗的原文出處，可以翻到旁邊的《致謝與譜系》。",
     ],
     manifestoSign: "— Lektio 發起人手記 · 2026",
     faqKicker: "FAQ · 常見問題",
@@ -224,17 +224,17 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
         a: "比起週末熬夜突擊三小時，每天輕鬆讀聽 20–40 分鐘管用得多。堅持幾週，高頻詞會開始不用查就順眼滑過去；堅持幾個月，你會發現原本覺得飛快的母語語速好像慢慢降下來了。",
       },
       {
-        q: "Private Edition 的邀請碼怎麼獲取？",
-        a: "現階段由發起人與熟人圈子直接發放，用於保障穩定的閱讀與神經語音體驗。沒有邀請碼也可以點擊「申請一席」留信箱排隊，有空位時會通知你。",
+        q: "免費版和會員版有什麼區別？需要邀請碼嗎？",
+        a: "不需要邀請碼，註冊即可免費使用書房裡的全部公共分級課程、精準語音同步與免費詞典查詞，並每天附贈 20 次 AI 深度語境查詞體驗；如需無限 AI 深度查詞、AI 句意翻譯與個人匯入音訊的雲端精準對齊，可在設定中升級會員或填寫自己的 API Key。",
       },
     ],
     closingHeading: "推開這扇門，今天安靜讀二十分鐘。",
-    closingSub: "帶上邀請碼入座，或直接登入繼續你上次停下的那一頁。",
+    closingSub: "免費註冊即可入座，或直接登入繼續你上次停下的那一頁。",
     footerNote: "Lektio · 為認真閱讀與長期語言習得而設的獨立書房。",
   },
 
   en: {
-    edition: "PRIVATE EDITION",
+    edition: "OPEN EDITION",
     nav: [
       { id: "science", label: "How We Learn" },
       { id: "library", label: "Library" },
@@ -283,7 +283,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       "Eventually I went searching online to figure out what I was doing wrong. That is when I stumbled onto Shawney (罗肖尼). Hearing him explain second-language acquisition and comprehensible input in plain language clicked immediately: maybe the problem wasn't my memory at all.",
       "Following that thread led me to Steve Kaufmann and LingQ, where I started reading and listening to things I actually cared about. Finishing my first full foreign-language story without looking up every word felt like coming up for air.",
       "Over time, a few quiet preferences sharpened: I wanted a calmer desk without streak badges or half-screen dictionary jargon—just graded films, adult visual stories, podcasts, unabridged books, and compact 2–8 character contextual lookup. That became Lektio.",
-      "It runs as an invite-only Private Edition for now. For the full story, our thank-you to LingQ, and links to the eight empirical studies behind it, visit Acknowledgements & Lineage.",
+      "Lektio is now open for free registration—step right in and start reading. For the full story, our thank-you to LingQ, and links to the eight empirical studies behind it, visit Acknowledgements & Lineage.",
     ],
     manifestoSign: "— Founder's Note · 2026",
     faqKicker: "FAQ · BEFORE YOU BEGIN",
@@ -306,17 +306,17 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
         a: "Aim for 20 to 40 relaxed minutes each day. Calm consistency compounds far better than occasional weekend cramming.",
       },
       {
-        q: "How do I get an invite code for Private Edition?",
-        a: "Invites are shared directly by the founder and existing members. You can also request a seat with your email from the top bar.",
+        q: "Is Lektio free to use? Do I need an invite code?",
+        a: "No invite code needed. Sign up for free to access the full public library, exact audio sync on public courses, free dictionary lookup, and 20 daily AI contextual lookups—or upgrade to Pro / bring your own API key for unlimited AI lookup and cloud alignment on personal imports.",
       },
     ],
     closingHeading: "Step inside. Read quietly for twenty minutes today.",
-    closingSub: "Join with your invite code, or sign in right where you left off.",
+    closingSub: "Create a free account in seconds, or sign in right where you left off.",
     footerNote: "Lektio · An independent studio for patient, immersive language reading.",
   },
 
   ja: {
-    edition: "PRIVATE EDITION",
+    edition: "OPEN EDITION",
     nav: [
       { id: "science", label: "学習原理" },
       { id: "library", label: "書斎" },
@@ -363,7 +363,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     manifestoParas: [
       "世の中の語学アプリの多くは、ゲーム感覚の連続記録に偏るか、古びた管理画面のような煩雑さに陥っています。",
       "Lektio は、どの言語を学ぶときも毎日気持ちよく開ける静かな書斎を自分たちと仲間のために作ることから始まりました。",
-      "現在は招待制の Private Edition として細部まで丁寧に磨き上げています。",
+      "現在はどなたでも無料登録ですぐに書斎を使い始められます。",
     ],
     manifestoSign: "— Lektio 創設ノート · 2026",
     faqKicker: "FAQ · よくある質問",
@@ -382,17 +382,17 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
         a: "毎日 20〜60 分の継続がおすすめです。",
       },
       {
-        q: "招待コードはどうすれば手に入りますか？",
-        a: "現在は創設者や既存メンバーから直接共有しています。",
+        q: "無料で使えますか？招待コードは必要ですか？",
+        a: "招待コードは不要です。無料登録で公開ライブラリ、無料辞書、1日20回のAI文脈辞書をすぐにお使いいただけます。",
       },
     ],
     closingHeading: "扉を開けて、今日は静かに二十分だけ。",
-    closingSub: "招待コードで席に着くか、前回の続きから再開しましょう。",
+    closingSub: "無料登録ですぐに始めるか、前回の続きから再開しましょう。",
     footerNote: "Lektio · じっくり読む人のための独立した多言語書斎。",
   },
 
   es: {
-    edition: "PRIVATE EDITION",
+    edition: "OPEN EDITION",
     nav: [
       { id: "science", label: "Cómo aprendemos" },
       { id: "library", label: "Biblioteca" },
@@ -439,7 +439,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     manifestoParas: [
       "Muchas aplicaciones de idiomas caen en dos extremos: juegos llenos de rachas o plataformas recargadas con interfaces envejecidas.",
       "Lektio nació para ofrecernos un espacio sereno donde reunir videos, relatos visuales, pódcasts, libros y léxico personal para cualquier idioma.",
-      "Hoy funciona como Private Edition por invitación para cuidar cada detalle con calma.",
+      "Hoy está abierto con registro gratuito para que puedas entrar y leer desde el primer minuto.",
     ],
     manifestoSign: "— Nota del fundador · 2026",
     faqKicker: "FAQ · PREGUNTAS FRECUENTES",
@@ -458,12 +458,12 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
         a: "Con 20 a 60 minutos diarios constantes notarás cambios claros en pocas semanas.",
       },
       {
-        q: "¿Cómo consigo un código de invitación?",
-        a: "Por ahora se comparten directamente desde el círculo fundador y miembros actuales.",
+        q: "¿Es gratis? ¿Necesito un código de invitación?",
+        a: "No necesitas invitación. Regístrate gratis para leer toda la biblioteca pública con diccionario gratuito y 20 consultas diarias de IA en contexto.",
       },
     ],
     closingHeading: "Abre la puerta y lee veinte minutos en calma hoy.",
-    closingSub: "Ingresa con tu invitación o retoma exactamente donde lo dejaste.",
+    closingSub: "Crea tu cuenta gratis en segundos o retoma exactamente donde lo dejaste.",
     footerNote: "Lektio · Un estudio independiente para la lectura inmersiva.",
   },
 };
