@@ -414,7 +414,9 @@ export async function listLessons(userId: string, languageCode: string): Promise
         break;
       }
       if (!data || data.length === 0) break;
-      all.push(...(data as Lesson[]));
+      for (const row of data as Lesson[]) {
+        all.push(isR2Pointer(row.content) ? { ...row, content: "" } : row);
+      }
       if (data.length < PAGE) break;
       from += PAGE;
     }
