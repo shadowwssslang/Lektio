@@ -1,17 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import {
-  ArrowUpRight,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
-  Inbox,
   KeyRound,
   Link2,
   Plus,
   RefreshCw,
-  Shield,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -49,6 +47,9 @@ interface AdminPanelProps {
   isZh?: boolean;
 }
 
+const CARD_CLASS =
+  "bg-white rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.025)]";
+
 function generateRandomCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let suffix = "";
@@ -60,11 +61,12 @@ function generateRandomCode(): string {
 
 export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
   const s = getSettingsStrings(uiLocale || profile.ui_locale, isZh);
+  const zh = isZh !== false;
+
   const [codes, setCodes] = useState<InviteCodeRow[]>([]);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [sharedMemberIds, setSharedMemberIds] = useState<Set<string>>(new Set());
   const [memberPlans, setMemberPlans] = useState<Record<string, PlanTier>>({});
-  const [pendingRequestCount, setPendingRequestCount] = useState<number | null>(null);
   const [togglingMemberId, setTogglingMemberId] = useState<string | null>(null);
   const [updatingPlanId, setUpdatingPlanId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,7 +81,8 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
   const [copiedCred, setCopiedCred] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
 
-  // Invite code management state
+  // Legacy invite codes accordion (collapsed by default)
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [newCode, setNewCode] = useState(() => generateRandomCode());
   const [newMaxUses, setNewMaxUses] = useState("10");
   const [newNote, setNewNote] = useState("");
@@ -99,7 +102,7 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
 
-      const [codesRes, membersRes, sharedRes, invitesRes] = await Promise.all([
+      const [codesRes, membersRes, sharedRes] = await Promise.all([
         supabase
           .from("invite_codes")
           .select("code, max_uses, used_count, disabled, note, created_at")
@@ -109,11 +112,6 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
           .select("id, email, display_name, role, invited_by_code, created_at")
           .order("created_at", { ascending: true }),
         fetch("/api/admin/members", {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
-        fetch("/api/admin/invites?status=pending", {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
           .then((r) => (r.ok ? r.json() : null))
@@ -128,9 +126,6 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
       }
       if (sharedRes && sharedRes.memberPlans && typeof sharedRes.memberPlans === "object") {
         setMemberPlans(sharedRes.memberPlans as Record<string, PlanTier>);
-      }
-      if (invitesRes && typeof invitesRes?.counts?.pending === "number") {
-        setPendingRequestCount(invitesRes.counts.pending);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : s.adminLoadFailed);
@@ -241,9 +236,9 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
       setMemberPlans((prev) => ({ ...prev, [m.id]: nextPlan }));
       const name = m.display_name || m.email || "User";
       setNotice(
-        isZh !== false
+        zh
           ? nextPlan === "lifetime"
-            ? `已将 ${name} 设为永久会员`
+            ? `已将 ${name} 设为永久会员（重新登录或刷新后立即生效）`
             : `已将 ${name} 调整为免费版`
           : nextPlan === "lifetime"
           ? `Granted Lifetime Pro to ${name}`
@@ -339,89 +334,209 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
     return null;
   }
 
+  const sharedCount = members.filter(
+    (m) => m.role === "admin" || sharedMemberIds.has(m.id)
+  ).length;
+  const lifetimeCount = members.filter(
+    (m) => m.role === "admin" || m.id === profile.id || memberPlans[m.id] === "lifetime"
+  ).length;
+
   return (
-    <div className="space-y-5">
-      {/* Section 0: Access Requests Review Queue (/admin/invites) */}
-      <div className="bg-white border border-stone-200/80 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white shrink-0">
-            <Inbox className="w-4 h-4" />
-          </div>
+    <div className="space-y-4">
+      {/* Card 1: Site Members & Membership Management (Primary) */}
+      <div className={`${CARD_CLASS} overflow-hidden`}>
+        <div className="px-6 py-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="font-serif text-lg font-semibold text-stone-950">
-                {isZh !== false ? "内测加入申请审核" : "Access Requests"}
+              <Users className="w-4 h-4 text-emerald-600" />
+              <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                {zh ? "站点成员与会员管理" : "Members & Plans"}
               </h2>
-              {pendingRequestCount !== null && (
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
-                    pendingRequestCount > 0
-                      ? "bg-amber-100 text-amber-800"
-                      : "bg-stone-100 text-stone-500"
-                  }`}
-                >
-                  {isZh !== false ? `待审核 ${pendingRequestCount}` : `${pendingRequestCount} pending`}
-                </span>
-              )}
             </div>
-            <p className="text-xs text-stone-500 mt-0.5">
-              {isZh !== false
-                ? "查看首页「申请一席」提交的邮箱与理由，一键通过并开通登录权限"
-                : "Review waitlist applications and approve access in one click"}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11.5px] text-slate-400">
+              <span>
+                {zh ? `共 ${members.length} 位成员` : `${members.length} members`}
+              </span>
+              <span>·</span>
+              <span>
+                {zh ? `永久会员 ${lifetimeCount} 人` : `${lifetimeCount} lifetime`}
+              </span>
+              <span>·</span>
+              <span>
+                {zh
+                  ? `共享书库 ${sharedCount}/${members.length}`
+                  : `Shared library ${sharedCount}/${members.length}`}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              disabled={loading}
+              className="h-8.5 px-3 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+              {s.adminRefresh}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSyncExistingMembers()}
+              disabled={syncingAll}
+              className="h-8.5 px-3 rounded-xl bg-[#EBF6F1] hover:bg-emerald-100/80 text-emerald-700 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingAll ? "animate-spin" : ""}`} />
+              {s.adminSyncAllBtn}
+            </button>
           </div>
         </div>
-        <Link
-          href="/admin/invites"
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition shrink-0"
-        >
-          <span>{isZh !== false ? "打开申请审核后台" : "Open Review Queue"}</span>
-          <ArrowUpRight className="w-3.5 h-3.5" />
-        </Link>
+
+        {(error || notice) && (
+          <div className="px-6 pt-4 space-y-2">
+            {error && (
+              <div className="rounded-xl bg-red-50 border border-red-200/80 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                {error}
+              </div>
+            )}
+            {notice && (
+              <div className="rounded-xl bg-[#EBF6F1] border border-emerald-200/70 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+                {notice}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="divide-y divide-slate-100">
+          {members.map((m) => {
+            const isOwner = m.role === "admin" || m.id === profile.id;
+            const inShared = isOwner || sharedMemberIds.has(m.id);
+            const plan: PlanTier = isOwner ? "lifetime" : memberPlans[m.id] || "free";
+            const busy = togglingMemberId === m.id;
+            const planBusy = updatingPlanId === m.id;
+
+            return (
+              <div
+                key={m.id}
+                className="px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/50 transition"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13.5px] font-semibold text-slate-900 truncate">
+                        {m.display_name || m.email || "User"}
+                      </span>
+                      <span
+                        className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                          plan === "lifetime"
+                            ? "bg-amber-50 text-amber-700 border border-amber-200/70"
+                            : plan === "pro"
+                            ? "bg-[#EBF6F1] text-emerald-700 border border-emerald-200/70"
+                            : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {plan === "lifetime"
+                          ? zh
+                            ? "永久会员"
+                            : "Lifetime"
+                          : plan === "pro"
+                          ? "Pro"
+                          : zh
+                          ? "免费版"
+                          : "Free"}
+                      </span>
+                      {m.role === "admin" && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-900 text-white shrink-0">
+                          admin
+                        </span>
+                      )}
+                    </div>
+                    {m.email && (
+                      <div className="text-[11.5px] text-slate-400 truncate mt-0.5">{m.email}</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {!isOwner && (
+                    <button
+                      type="button"
+                      disabled={planBusy}
+                      onClick={() =>
+                        void handleSetPlan(m, plan === "lifetime" ? "free" : "lifetime")
+                      }
+                      className={`h-7.5 px-2.5 rounded-lg text-[11.5px] font-medium transition cursor-pointer disabled:opacity-50 ${
+                        plan === "lifetime"
+                          ? "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                          : "bg-amber-50 text-amber-700 hover:bg-amber-100/90 border border-amber-200/70 font-semibold"
+                      }`}
+                    >
+                      {planBusy
+                        ? "..."
+                        : plan === "lifetime"
+                        ? zh
+                          ? "降为免费"
+                          : "Set Free"
+                        : zh
+                        ? "设为永久会员"
+                        : "Set Lifetime"}
+                    </button>
+                  )}
+
+                  {isOwner ? (
+                    <span className="inline-flex items-center gap-1 h-7.5 px-2.5 rounded-lg bg-[#EBF6F1] text-emerald-700 text-[11.5px] font-medium">
+                      <Check className="w-3 h-3" />
+                      {s.adminInSharedLib}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleToggleSharedMember(m, inShared)}
+                      className={`inline-flex items-center gap-1 h-7.5 px-2.5 rounded-lg text-[11.5px] font-medium transition cursor-pointer disabled:opacity-50 ${
+                        inShared
+                          ? "bg-[#EBF6F1] text-emerald-700 hover:bg-red-50 hover:text-red-600"
+                          : "bg-slate-100 text-slate-600 hover:bg-emerald-600 hover:text-white"
+                      }`}
+                    >
+                      {busy ? (
+                        "..."
+                      ) : inShared ? (
+                        <>
+                          <Check className="w-3 h-3" />
+                          {s.adminInSharedLib}
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-3 h-3" />
+                          {s.adminAddMember}
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Section 1: 1-Click Direct Add Friend (Zero Signup Friction) */}
-      <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-stone-900 flex items-center justify-center text-white shrink-0">
-              <UserPlus className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="font-serif text-xl font-semibold text-stone-950">
-                {s.adminDirectAddTitle}
-              </h2>
-              <p className="text-xs text-stone-500">
-                {s.adminDirectAddDesc}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition cursor-pointer shrink-0"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            {s.adminRefresh}
-          </button>
+      {/* Card 2: 1-Click Create Friend Lifetime Account */}
+      <div className={`${CARD_CLASS} p-6 space-y-4`}>
+        <div>
+          <h2 className="text-[15.5px] font-semibold text-slate-900 tracking-tight">
+            {zh ? "一键给朋友开通永久会员（免注册）" : "Create Lifetime Account for a Friend"}
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">
+            {zh
+              ? "输入朋友邮箱直接生成已激活的永久会员账号并拉入共享书库，把账号密码发给他即可秒登。"
+              : "Instantly create an activated Lifetime Pro account and add it to the shared library."}
+          </p>
         </div>
-
-        {error && (
-          <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700">
-            {error}
-          </div>
-        )}
-
-        {notice && (
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
-            {notice}
-          </div>
-        )}
 
         <form onSubmit={handleDirectAddFriend} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-5">
-            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">
               {s.adminFriendEmail}
             </label>
             <input
@@ -430,11 +545,11 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
               value={friendEmail}
               onChange={(e) => setFriendEmail(e.target.value)}
               placeholder="friend@example.com"
-              className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3 py-2 text-xs text-stone-900 focus:outline-none focus:border-stone-400"
+              className="w-full h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
             />
           </div>
           <div className="sm:col-span-4">
-            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">
               {s.adminFriendName}
             </label>
             <input
@@ -442,38 +557,35 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
               value={friendName}
               onChange={(e) => setFriendName(e.target.value)}
               placeholder={s.adminFriendNamePlaceholder}
-              className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3 py-2 text-xs text-stone-900 focus:outline-none focus:border-stone-400"
+              className="w-full h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
             />
           </div>
           <div className="sm:col-span-3 flex items-end">
             <button
               type="submit"
               disabled={addingFriend}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-stone-950 hover:bg-stone-800 disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+              className="w-full h-9.5 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5" />
-              {addingFriend ? s.adminAdding : s.adminAddNow}
+              {addingFriend ? s.adminAdding : zh ? "一键开通" : s.adminAddNow}
             </button>
           </div>
         </form>
 
         {createdCred && (
-          <div className="rounded-xl bg-emerald-50/90 border border-emerald-200 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl bg-[#F1F9F5] border border-emerald-200/80 p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1 text-xs text-emerald-950">
-              <p className="font-semibold">
-                {s.adminAccountReady(createdCred.displayName)}
-              </p>
-              <p className="font-mono text-[11px]">
+              <p className="font-semibold">{s.adminAccountReady(createdCred.displayName)}</p>
+              <p className="font-mono text-[11.5px] text-emerald-800">
                 {s.adminEmailPrefix}
-                <strong>{createdCred.email}</strong> &nbsp;|&nbsp;{" "}
-                {s.adminPasswordPrefix}
-                <strong>{createdCred.password}</strong>
+                {createdCred.email} &nbsp;|&nbsp; {s.adminPasswordPrefix}
+                {createdCred.password}
               </p>
             </div>
             <button
               type="button"
               onClick={handleCopyCreatedCredential}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer"
             >
               {copiedCred ? (
                 <>
@@ -491,314 +603,179 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
         )}
       </div>
 
-      {/* Section 2: Site Members + 1-Click Shared Library Sync */}
-      <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-stone-900">
-            <Users className="w-4 h-4 text-stone-500" />
-            <span>
-              {s.adminSiteMembersTitle(
-                members.length,
-                members.filter((m) => m.role === "admin" || sharedMemberIds.has(m.id)).length
-              )}
+      {/* Card 3: Legacy Invite Codes (Collapsed Accordion by Default) */}
+      <div className={`${CARD_CLASS} overflow-hidden`}>
+        <button
+          type="button"
+          onClick={() => setInviteOpen((prev) => !prev)}
+          className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50/60 transition cursor-pointer"
+        >
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-slate-400" />
+            <span className="text-[13.5px] font-semibold text-slate-700">
+              {zh ? "旧版邀请码工具（选填，已开放自由注册）" : "Legacy Invite Codes (Optional)"}
             </span>
+            <span className="text-[11px] text-slate-400 tabular-nums">({codes.length})</span>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleSyncExistingMembers()}
-            disabled={syncingAll}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 disabled:opacity-60 text-xs font-semibold text-stone-800 transition cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncingAll ? "animate-spin" : ""}`} />
-            {s.adminSyncAllBtn}
-          </button>
-        </div>
+          {inviteOpen ? (
+            <ChevronUp className="w-4 h-4 text-slate-400" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-slate-400" />
+          )}
+        </button>
 
-        <div className="divide-y divide-stone-100 border border-stone-200/80 rounded-xl overflow-hidden">
-          {members.map((m) => {
-            const isOwner = m.role === "admin" || m.id === profile.id;
-            const inShared = isOwner || sharedMemberIds.has(m.id);
-            const plan: PlanTier = isOwner ? "lifetime" : memberPlans[m.id] || "free";
-            const busy = togglingMemberId === m.id;
-            const planBusy = updatingPlanId === m.id;
-            return (
-              <div
-                key={m.id}
-                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs bg-white"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="font-semibold text-stone-900 truncate">
-                    {m.display_name || m.email || "User"}
-                  </span>
-                  {m.email && <span className="text-stone-400 truncate">{m.email}</span>}
-                  <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-                      plan === "lifetime"
-                        ? "bg-amber-50 text-amber-700 border border-amber-200/80"
-                        : plan === "pro"
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-                        : "bg-stone-100 text-stone-500"
-                    }`}
+        {inviteOpen && (
+          <div className="px-6 pb-5 pt-4 border-t border-slate-100 space-y-4">
+            <form onSubmit={handleCreateCode} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-4">
+                <label className="block text-[11.5px] font-medium text-slate-600 mb-1">
+                  {s.adminNewInviteCode}
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    required
+                    value={newCode}
+                    onChange={(e) => setNewCode(e.target.value.toUpperCase())}
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono tracking-wider text-slate-800 focus:outline-none focus:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setNewCode(generateRandomCode())}
+                    className="px-2.5 h-9 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 shrink-0 cursor-pointer"
+                    title={s.adminRandomizeTip}
                   >
-                    {plan === "lifetime"
-                      ? isZh !== false
-                        ? "永久会员"
-                        : "Lifetime"
-                      : plan === "pro"
-                      ? "Pro"
-                      : isZh !== false
-                      ? "免费版"
-                      : "Free"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {!isOwner && (
-                    <button
-                      type="button"
-                      disabled={planBusy}
-                      onClick={() => void handleSetPlan(m, plan === "lifetime" ? "free" : "lifetime")}
-                      className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition cursor-pointer disabled:opacity-50 ${
-                        plan === "lifetime"
-                          ? "border border-stone-200 text-stone-500 hover:text-amber-700 hover:border-amber-200"
-                          : "bg-amber-500 text-white hover:bg-amber-600"
-                      }`}
-                    >
-                      {planBusy
-                        ? "..."
-                        : plan === "lifetime"
-                        ? isZh !== false
-                          ? "降为免费"
-                          : "Set Free"
-                        : isZh !== false
-                        ? "设为永久会员"
-                        : "Set Lifetime"}
-                    </button>
-                  )}
-                  <span
-                    className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                      inShared
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-                        : "bg-stone-100 text-stone-500"
-                    }`}
-                  >
-                    {inShared ? (
-                      <>
-                        <Check className="w-3 h-3" />
-                        {s.adminInSharedLib}
-                      </>
-                    ) : (
-                      s.adminNotAdded
-                    )}
-                  </span>
-                  {!isOwner && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleToggleSharedMember(m, inShared)}
-                      className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition cursor-pointer disabled:opacity-50 ${
-                        inShared
-                          ? "border border-stone-200 text-stone-500 hover:text-red-600 hover:border-red-200"
-                          : "bg-stone-900 text-white hover:bg-stone-800"
-                      }`}
-                    >
-                      {busy ? "..." : inShared ? s.adminRemoveMember : s.adminAddMember}
-                    </button>
-                  )}
-                  <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                      m.role === "admin"
-                        ? "bg-stone-900 text-white"
-                        : "bg-stone-100 text-stone-600"
-                    }`}
-                  >
-                    {m.role}
-                  </span>
+                    {s.adminRandShort}
+                  </button>
                 </div>
               </div>
-            );
-          })}
-        </div>
-      </div>
 
-      {/* Section 3: Invite Codes (Optional Self-Signup Links) */}
-      <div className="bg-white border border-stone-200/80 rounded-2xl p-6 space-y-5">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-700">
-            <Shield className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold text-stone-950">
-              {s.adminSelfSignupTitle}
-            </h3>
-            <p className="text-xs text-stone-500">
-              {s.adminSelfSignupDesc}
-            </p>
-          </div>
-        </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11.5px] font-medium text-slate-600 mb-1">
+                  {s.adminMaxUses}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={newMaxUses}
+                  onChange={(e) => setNewMaxUses(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
 
-        <form onSubmit={handleCreateCode} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-4">
-            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-              {s.adminNewInviteCode}
-            </label>
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                required
-                value={newCode}
-                onChange={(e) => setNewCode(e.target.value.toUpperCase())}
-                className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3 py-2 text-xs font-mono tracking-wider text-stone-900 focus:outline-none focus:border-stone-400"
-              />
-              <button
-                type="button"
-                onClick={() => setNewCode(generateRandomCode())}
-                className="px-2.5 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-medium text-stone-600 shrink-0 cursor-pointer"
-                title={s.adminRandomizeTip}
-              >
-                {s.adminRandShort}
-              </button>
-            </div>
-          </div>
+              <div className="sm:col-span-4">
+                <label className="block text-[11.5px] font-medium text-slate-600 mb-1">
+                  {s.adminNoteOptional}
+                </label>
+                <input
+                  type="text"
+                  value={newNote}
+                  onChange={(e) => setNewNote(e.target.value)}
+                  placeholder={s.adminNotePlaceholder}
+                  className="w-full h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
 
-          <div className="sm:col-span-2">
-            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-              {s.adminMaxUses}
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={1000}
-              value={newMaxUses}
-              onChange={(e) => setNewMaxUses(e.target.value)}
-              className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3 py-2 text-xs text-stone-900 focus:outline-none focus:border-stone-400"
-            />
-          </div>
+              <div className="sm:col-span-2 flex items-end">
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="w-full h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {s.adminCreateBtn}
+                </button>
+              </div>
+            </form>
 
-          <div className="sm:col-span-4">
-            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-              {s.adminNoteOptional}
-            </label>
-            <input
-              type="text"
-              value={newNote}
-              onChange={(e) => setNewNote(e.target.value)}
-              placeholder={s.adminNotePlaceholder}
-              className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3 py-2 text-xs text-stone-900 focus:outline-none focus:border-stone-400"
-            />
-          </div>
-
-          <div className="sm:col-span-2 flex items-end">
-            <button
-              type="submit"
-              disabled={creating}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-stone-950 hover:bg-stone-800 disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              {s.adminCreateBtn}
-            </button>
-          </div>
-        </form>
-
-        <div className="space-y-2 pt-1">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-700">
-            <KeyRound className="w-3.5 h-3.5 text-stone-500" />
-            <span>
-              {s.adminExistingCodes(codes.length)}
-            </span>
-          </div>
-
-          {loading ? (
-            <div className="text-xs text-stone-400 py-4">{s.adminLoading}</div>
-          ) : codes.length === 0 ? (
-            <div className="text-xs text-stone-400 py-4">
-              {s.adminNoCodes}
-            </div>
-          ) : (
-            <div className="divide-y divide-stone-100 border border-stone-200/80 rounded-xl overflow-hidden">
-              {codes.map((row) => {
-                const exhausted = row.used_count >= row.max_uses;
-                const inactive = row.disabled || exhausted;
-                return (
-                  <div
-                    key={row.code}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-white hover:bg-stone-50/60 transition"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <code className="text-xs font-mono font-bold text-stone-900 bg-stone-100 px-2.5 py-1 rounded-lg">
-                        {row.code}
-                      </code>
-                      <span className="text-xs text-stone-600 tabular-nums">
-                        {row.used_count} / {row.max_uses}
-                      </span>
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                          inactive
-                            ? "bg-stone-100 text-stone-500"
-                            : "bg-emerald-50 text-emerald-700 border border-emerald-200/70"
-                        }`}
-                      >
-                        {row.disabled
-                          ? s.adminDisabled
-                          : exhausted
+            {codes.length > 0 && (
+              <div className="divide-y divide-slate-100 border-t border-slate-100 pt-2">
+                {codes.map((row) => {
+                  const exhausted = row.used_count >= row.max_uses;
+                  const inactive = row.disabled || exhausted;
+                  return (
+                    <div
+                      key={row.code}
+                      className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <code className="text-xs font-mono font-semibold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg">
+                          {row.code}
+                        </code>
+                        <span className="text-xs text-slate-500 tabular-nums">
+                          {row.used_count} / {row.max_uses}
+                        </span>
+                        <span
+                          className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full ${
+                            inactive
+                              ? "bg-slate-100 text-slate-500"
+                              : "bg-[#EBF6F1] text-emerald-700"
+                          }`}
+                        >
+                          {row.disabled
+                            ? s.adminDisabled
+                            : exhausted
                             ? s.adminExhausted
                             : s.adminActive}
-                      </span>
-                      {row.note && (
-                        <span className="text-xs text-stone-400 truncate max-w-[180px]">
-                          {row.note}
                         </span>
-                      )}
-                    </div>
+                        {row.note && (
+                          <span className="text-xs text-slate-400 truncate max-w-[180px]">
+                            {row.note}
+                          </span>
+                        )}
+                      </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyLink(row.code)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition cursor-pointer"
-                      >
-                        {copiedLink === row.code ? (
-                          <>
-                            <Check className="w-3 h-3" />
-                            {s.adminLinkCopied}
-                          </>
-                        ) : (
-                          <>
-                            <Link2 className="w-3 h-3" />
-                            {s.adminCopyInviteLink}
-                          </>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(row.code)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 text-xs font-medium text-stone-700 hover:bg-stone-100 transition cursor-pointer"
-                      >
-                        {copiedCode === row.code ? (
-                          <>
-                            <Check className="w-3 h-3 text-emerald-600" />
-                            {s.adminCopied}
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3" />
-                            {s.adminCopyCode}
-                          </>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleDisabled(row)}
-                        className="px-2.5 py-1 rounded-lg border border-stone-200 text-xs font-medium text-stone-600 hover:bg-stone-100 transition cursor-pointer"
-                      >
-                        {row.disabled ? s.adminEnable : s.adminDisable}
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(row.code)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EBF6F1] hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition cursor-pointer"
+                        >
+                          {copiedLink === row.code ? (
+                            <>
+                              <Check className="w-3 h-3" />
+                              {s.adminLinkCopied}
+                            </>
+                          ) : (
+                            <>
+                              <Link2 className="w-3 h-3" />
+                              {s.adminCopyInviteLink}
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(row.code)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200/80 hover:bg-slate-50 text-slate-600 text-xs font-medium transition cursor-pointer"
+                        >
+                          {copiedCode === row.code ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              {s.adminCopied}
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              {s.adminCopyCode}
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleDisabled(row)}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200/80 hover:bg-slate-50 text-slate-500 text-xs font-medium transition cursor-pointer"
+                        >
+                          {row.disabled ? s.adminEnable : s.adminDisable}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
