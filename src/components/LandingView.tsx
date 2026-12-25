@@ -468,6 +468,18 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
   },
 };
 
+const LANDING_SUPPORTED_LOCALES: ReadonlySet<UILocale> = new Set([
+  "zh-CN",
+  "zh-TW",
+  "en",
+  "ja",
+  "es",
+]);
+
+function resolveLandingLocale(locale: UILocale): UILocale {
+  return LANDING_SUPPORTED_LOCALES.has(locale) ? locale : "en";
+}
+
 function resolveCopyPack(locale: UILocale): LandingCopy {
   if (locale === "zh-CN") return COPY["zh-CN"];
   if (locale === "zh-TW") return COPY["zh-TW"];
@@ -620,16 +632,16 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
           </nav>
 
           <div className="flex items-center gap-2.5 sm:gap-3">
-            {/* Full 16-locale Language Switcher */}
+            {/* Landing Language Switcher (only locales with full translated copy) */}
             <div className="relative flex items-center">
               <Globe className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
               <select
                 aria-label="Interface language"
-                value={uiLocale}
-                onChange={(e) => setUiLocale(e.target.value as UILocale)}
+                value={resolveLandingLocale(uiLocale)}
+                onChange={(e) => setUiLocale(resolveLandingLocale(e.target.value as UILocale))}
                 className="appearance-none bg-slate-50 border border-slate-200/90 hover:border-emerald-300 rounded-full pl-7 pr-6 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer focus:outline-none focus:border-emerald-500 transition-colors"
               >
-                {UI_LOCALES.map((loc) => (
+                {UI_LOCALES.filter((loc) => LANDING_SUPPORTED_LOCALES.has(loc.code)).map((loc) => (
                   <option key={loc.code} value={loc.code}>
                     {loc.nativeLabel}
                   </option>

@@ -9,6 +9,7 @@ import {
   type DailyStatRow,
   type StatsTimeRange,
 } from "@/lib/dailyStats";
+import { useUiTheme } from "@/lib/uiTheme";
 import type { UILocale } from "@/lib/types";
 
 export type TrendMetricId = "study" | "reading" | "listening" | "lingqs" | "known" | "coins";
@@ -283,6 +284,7 @@ function TrendBarChart({
   legendLabel,
   keys,
   values,
+  color,
   unit,
   shortUnit,
   hoverIdx,
@@ -392,8 +394,8 @@ function TrendBarChart({
           const y = baseline - h;
           const active = hoverIdx === i;
           const isRecentHalf = i <= Math.floor(n / 2);
-          const restColor = isRecentHalf ? "#7DA696" : "#9AA6B6";
-          const fill = active ? "#5B8E7A" : restColor;
+          const restColor = isRecentHalf ? color : "#9AA6B6";
+          const fill = active ? color : restColor;
           const dimmed = hoverIdx !== null && !active;
 
           return (
@@ -405,8 +407,8 @@ function TrendBarChart({
                   width={Math.max(barW + 10, slotW * 0.56)}
                   height={PLOT_H}
                   rx="6"
-                  fill="#f1f5f9"
-                  opacity="0.7"
+                  fill={color}
+                  opacity="0.10"
                 />
               )}
               <rect
@@ -416,7 +418,7 @@ function TrendBarChart({
                 height={h}
                 rx={Math.min(4, barW / 2)}
                 fill={fill}
-                opacity={dimmed ? 0.45 : 0.92}
+                opacity={dimmed ? 0.35 : active ? 1 : isRecentHalf ? 0.78 : 0.65}
               />
               {n <= 12 && val > 0 && !active && (
                 <text
@@ -466,7 +468,7 @@ function TrendBarChart({
               stroke="#e2e8f0"
               strokeWidth="1"
             />
-            <circle cx={tipX + 12} cy={tipY + tipH / 2} r="3" fill="#059669" />
+            <circle cx={tipX + 12} cy={tipY + tipH / 2} r="3" fill={color} />
             <text
               x={tipX + 21}
               y={tipY + 18}
@@ -608,6 +610,7 @@ export function LearningTrendCharts({
   refreshKey?: number;
   wpm?: number;
 }) {
+  const { theme } = useUiTheme();
   const isZh = !uiLocale || uiLocale.startsWith("zh");
   const effectiveWpm = wpm && wpm > 0 ? wpm : 72;
   const [pinnedMetric, setPinnedMetric] = useState<TrendMetricId | null>(() => {
@@ -835,7 +838,7 @@ export function LearningTrendCharts({
   return (
     <div className="space-y-5">
       {/* Main Borderless Trend Card */}
-      <div className="bg-white rounded-2xl p-6 space-y-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_rgba(15,23,42,0.03)]">
+      <div className={`rounded-2xl p-6 space-y-5 ${theme.card}`}>
         {/* Top Row: Metric Select + Pin on Left, Segmented Range Pills on Right */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -847,7 +850,7 @@ export function LearningTrendCharts({
                   setMetric(e.target.value as TrendMetricId);
                   setHoverIdx(null);
                 }}
-                className="h-9 ps-3.5 pe-8 rounded-xl border border-slate-200/80 bg-white text-[13px] font-semibold text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus:outline-none focus:border-emerald-500 cursor-pointer appearance-none"
+                className={`h-9 ps-3.5 pe-8 rounded-xl text-[13px] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus:outline-none cursor-pointer appearance-none ${theme.inputBg}`}
               >
                 {metricOptions.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -872,8 +875,8 @@ export function LearningTrendCharts({
               onClick={togglePin}
               className={`h-9 px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer ${
                 pinnedMetric === metric
-                  ? "bg-emerald-50/70 border-emerald-200 text-emerald-700"
-                  : "bg-white border-slate-200/80 text-slate-400 hover:text-slate-700 hover:bg-slate-50"
+                  ? `${theme.navActive} border-current/20`
+                  : `${theme.secondaryBtn} opacity-75 hover:opacity-100`
               }`}
               title={isZh ? "置顶为默认展示指标" : "Pin as default metric"}
             >
@@ -881,7 +884,7 @@ export function LearningTrendCharts({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-0.5 p-1 rounded-xl bg-slate-100/80 text-[11.5px]">
+          <div className={`flex flex-wrap items-center gap-0.5 p-1 rounded-xl text-[11.5px] ${theme.isDark ? "bg-[#0D1520] border border-[#223247]" : "bg-slate-100/80"}`}>
             {rangeOptions.map((r) => {
               const active = !isCustomRange && timeRange === r.id;
               return (
@@ -897,8 +900,8 @@ export function LearningTrendCharts({
                   }}
                   className={`px-3 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
                     active
-                      ? "bg-white text-emerald-700 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                      : "text-slate-500 font-medium hover:text-slate-800"
+                      ? `${theme.isDark ? "bg-[#1E2E42]" : "bg-white"} ${theme.accentText} font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]`
+                      : `${theme.mutedText} font-medium hover:opacity-100`
                   }`}
                 >
                   {r.label}
@@ -934,7 +937,7 @@ export function LearningTrendCharts({
                 setHoverIdx(null);
               }}
               aria-label={isZh ? "开始日期" : "Start date"}
-              className="h-7 px-2 rounded-lg border border-slate-200/70 bg-slate-50/70 text-[11px] text-slate-600 focus:outline-none focus:border-emerald-500 focus:bg-white"
+              className={`h-7 px-2 rounded-lg text-[11px] focus:outline-none ${theme.inputBg}`}
             />
             <span className="text-slate-300">→</span>
             <input
@@ -950,7 +953,7 @@ export function LearningTrendCharts({
                 setHoverIdx(null);
               }}
               aria-label={isZh ? "结束日期" : "End date"}
-              className="h-7 px-2 rounded-lg border border-slate-200/70 bg-slate-50/70 text-[11px] text-slate-600 focus:outline-none focus:border-emerald-500 focus:bg-white"
+              className={`h-7 px-2 rounded-lg text-[11px] focus:outline-none ${theme.inputBg}`}
             />
             {isCustomRange && (
               <button
@@ -978,19 +981,19 @@ export function LearningTrendCharts({
             legendLabel={isZh ? "累计趋势" : "Cumulative"}
             keys={keys}
             values={cumulativeValues}
-            color="#059669"
+            color={theme.ringStroke}
             gradientId="lektioTrendCumGrad"
             unit={currentMeta.unit}
             shortUnit={currentMeta.shortUnit}
             hoverIdx={hoverIdx}
             onHover={setHoverIdx}
           />
-          <div className="border-t border-slate-100 pt-5">
+          <div className={`border-t pt-5 ${theme.divider}`}>
             <TrendBarChart
               legendLabel={periodLegend}
               keys={keys}
               values={periodValues}
-              color="#7DA696"
+              color={theme.ringStroke}
               gradientId="lektioTrendPeriodGrad"
               unit={currentMeta.unit}
               shortUnit={currentMeta.shortUnit}
@@ -1056,7 +1059,7 @@ export function LearningTrendCharts({
               </span>
               <span>
                 {isZh ? "新增已知 " : "Known "}
-                <strong className="text-emerald-700 font-semibold">
+                <strong className={`${theme.accentText} font-semibold`}>
                   +{(activeDayRow?.lexemes_graduated ?? 0).toLocaleString()}
                 </strong>
               </span>

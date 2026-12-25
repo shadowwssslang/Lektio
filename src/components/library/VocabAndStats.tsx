@@ -45,6 +45,7 @@ import {
   getImplicitKnownMap,
   revertImplicitKnownStateInSupabase,
 } from "@/lib/readingLogic";
+import { useUiTheme } from "@/lib/uiTheme";
 import { LookupResult, UILocale, VocabItem, VocabStatus } from "@/lib/types";
 
 type VocabSubTab = "all" | "phrases" | "srs" | "implicit";
@@ -1230,6 +1231,7 @@ export function StatsView({
   initialMetric?: TrendMetricId;
   onHistoryImported?: () => void;
 }) {
+  const { theme } = useUiTheme();
   const s = getSettingsStrings(uiLocale);
   const useZhLabels = uiLocale === "zh-CN" || uiLocale === "zh-TW";
   const [archive, setArchive] = useState<LingqLangHistoryArchive | null>(() =>
@@ -1343,16 +1345,16 @@ export function StatsView({
   }, [initialMetric]);
 
   return (
-    <div className="bg-[#F6F7F9] -mx-3 sm:-mx-4 px-3 sm:px-6 pt-5 pb-10 rounded-3xl">
+    <div className={`${theme.isDark ? "bg-[#0B121C]/40" : theme.id === "mint" ? "bg-[#F6F7F9]" : ""} -mx-3 sm:-mx-4 px-3 sm:px-6 pt-5 pb-10 rounded-3xl`}>
       <section className="space-y-5 max-w-4xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <CountryFlag langCode={activeLang.code} size={24} />
             <div className="flex flex-wrap items-baseline gap-2.5">
-              <h1 className="text-[22px] font-bold text-slate-900 tracking-tight">
+              <h1 className={`text-[22px] font-bold tracking-tight ${theme.headingText}`}>
                 {activeLang.nativeName} · {useZhLabels ? "学习统计" : s.statsHeadingSuffix}
               </h1>
-              <span className="text-[11px] font-medium text-slate-500 bg-slate-200/60 px-2 py-0.5 rounded-full">
+              <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${theme.isDark ? "bg-[#192638] text-slate-300" : "text-slate-500 bg-slate-200/60"}`}>
                 {s.statsSubtitle}
               </span>
             </div>
@@ -1384,7 +1386,7 @@ export function StatsView({
             className={`rounded-2xl px-4 py-3 text-xs font-medium flex items-center justify-between gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
               importNotice.err
                 ? "bg-red-50 text-red-700"
-                : "bg-white text-emerald-700"
+                : `${theme.card} ${theme.accentText}`
             }`}
           >
             <span>{importNotice.err || importNotice.msg}</span>
@@ -1399,28 +1401,28 @@ export function StatsView({
         )}
 
         {/* Unified Single Borderless KPI Strip */}
-        <div className="bg-white rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_rgba(15,23,42,0.03)] overflow-hidden grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+        <div className={`rounded-2xl overflow-hidden grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x ${theme.card} ${theme.isDark ? "divide-[#223247]" : "divide-slate-100"}`}>
           <button
             type="button"
             onClick={() => setSelectedMetric("coins")}
-            className="text-left px-5 py-4 min-h-[104px] flex flex-col justify-between hover:bg-slate-50/70 transition cursor-pointer"
+            className={`text-left px-5 py-4 min-h-[104px] flex flex-col justify-between transition cursor-pointer ${theme.isDark ? "hover:bg-[#192638]" : "hover:bg-slate-50/70"}`}
           >
-            <div className="h-5 flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+            <div className={`h-5 flex items-center justify-between gap-2 text-xs font-medium ${theme.mutedText}`}>
               <span className="truncate">{s.statsTodayCoins}</span>
-              <span className="text-[11px] font-medium text-slate-400 tabular-nums shrink-0">
+              <span className="text-[11px] font-medium opacity-75 tabular-nums shrink-0">
                 {activity.totalCoins.toLocaleString()}
               </span>
             </div>
-            <div className="flex items-baseline gap-1 leading-none text-[26px] font-bold tracking-tight text-slate-900 tabular-nums">
+            <div className={`flex items-baseline gap-1 leading-none text-[26px] font-bold tracking-tight tabular-nums ${theme.headingText}`}>
               <span>{activity.todayCoins.toLocaleString()}</span>
-              <span className="text-xs font-medium text-slate-400">
+              <span className="text-xs font-medium opacity-60">
                 / {activity.dailyGoal.toLocaleString()}
               </span>
             </div>
             <div className="h-2.5 flex items-end">
-              <div className="h-1 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div className={`h-1 w-full rounded-full overflow-hidden ${theme.barTrack}`}>
                 <div
-                  className="h-full bg-[#D4A359] rounded-full transition-all"
+                  className={`h-full rounded-full transition-all ${theme.barFill}`}
                   style={{ width: `${goalPct}%` }}
                 />
               </div>
@@ -1707,8 +1709,8 @@ export function StatsView({
                           >
                             <defs>
                               <linearGradient id="lektioLineGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#6B9E8A" stopOpacity="0.2" />
-                                <stop offset="100%" stopColor="#6B9E8A" stopOpacity="0.01" />
+                                <stop offset="0%" stopColor={theme.ringStroke} stopOpacity="0.2" />
+                                <stop offset="100%" stopColor={theme.ringStroke} stopOpacity="0.01" />
                               </linearGradient>
                             </defs>
                             {[0, 0.5, 1].map((frac) => {
@@ -1720,7 +1722,7 @@ export function StatsView({
                                   y1={gy}
                                   x2={W - padX}
                                   y2={gy}
-                                  stroke="#f1f5f9"
+                                  stroke={theme.isDark ? "#1E2E42" : "#f1f5f9"}
                                   strokeWidth="1"
                                 />
                               );
@@ -1729,7 +1731,7 @@ export function StatsView({
                             <path
                               d={lineD}
                               fill="none"
-                              stroke="#059669"
+                              stroke={theme.ringStroke}
                               strokeWidth="2"
                               strokeLinecap="round"
                               strokeLinejoin="round"
@@ -1747,8 +1749,8 @@ export function StatsView({
                                     cx={p.x}
                                     cy={p.y}
                                     r={isActive ? 4.5 : 2.5}
-                                    fill="#ffffff"
-                                    stroke="#059669"
+                                    fill={theme.isDark ? "#141F2E" : "#ffffff"}
+                                    stroke={theme.ringStroke}
                                     strokeWidth={isActive ? 2.5 : 1.75}
                                   />
                                 </g>
@@ -1795,7 +1797,7 @@ export function StatsView({
                               className="w-full max-w-[26px] rounded-t-md transition-all"
                               style={{
                                 height: `${pct}%`,
-                                backgroundColor: isActive ? "#5F8F7D" : "#9AA6B6",
+                                backgroundColor: isActive ? theme.ringStroke : "#9AA6B6",
                                 opacity: isActive ? 1 : 0.72,
                               }}
                             />
@@ -1837,9 +1839,9 @@ export function StatsView({
           </div>
         )}
 
-        <div className="bg-white rounded-2xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_rgba(15,23,42,0.03)] text-xs text-slate-600">
-          <div className="font-semibold text-slate-900 flex items-center gap-1.5 text-[14px] mb-3">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+        <div className={`rounded-2xl p-6 text-xs ${theme.card} ${theme.bodyText}`}>
+          <div className={`font-semibold flex items-center gap-1.5 text-[14px] mb-3 ${theme.headingText}`}>
+            <Sparkles className={`w-3.5 h-3.5 ${theme.accentText}`} />
             <span>{s.statsRulesTitle}</span>
           </div>
           <ul className="divide-y divide-slate-100 leading-relaxed">
