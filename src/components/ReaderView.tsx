@@ -4789,28 +4789,28 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[var(--reader-muted)]">
                   <div className="p-3 rounded-xl bg-[var(--reader-surface-2)]/60">
-                    <strong className="text-[var(--reader-ink)]">1 / 2 / 3 / 4</strong> —{" "}
-                    {r.readerShortcutStatus}
+                    <strong className="text-[var(--reader-ink)]">← / → / B</strong> —{" "}
+                    {isZhUI ? "上/下一个生词 · 下一个蓝词" : "Prev/next word · next blue word"}
                   </div>
                   <div className="p-3 rounded-xl bg-[var(--reader-surface-2)]/60">
-                    <strong className="text-[var(--reader-ink)]">K / Enter</strong> —{" "}
-                    {r.readerShortcutKnown}
+                    <strong className="text-[var(--reader-ink)]">Shift + ← / →</strong> —{" "}
+                    {isZhUI ? "上一页 / 下一页" : "Prev / next page"}
                   </div>
                   <div className="p-3 rounded-xl bg-[var(--reader-surface-2)]/60">
-                    <strong className="text-[var(--reader-ink)]">X</strong> —{" "}
-                    {r.readerShortcutIgnore}
+                    <strong className="text-[var(--reader-ink)]">1–4 / K / X</strong> —{" "}
+                    {isZhUI ? "熟悉度 1–4 / 标熟 / 忽略" : "Status 1–4 / Known / Ignore"}
                   </div>
                   <div className="p-3 rounded-xl bg-[var(--reader-surface-2)]/60">
-                    <strong className="text-[var(--reader-ink)]">Shift + Click</strong> —{" "}
-                    {isZhUI ? "合并连续词组短语" : "Merge multi-word phrase"}
+                    <strong className="text-[var(--reader-ink)]">E / S</strong> —{" "}
+                    {isZhUI ? "展开 V3.5 详解 / 朗读当前词" : "Expand V3.5 detail / Speak word"}
                   </div>
                   <div className="p-3 rounded-xl bg-[var(--reader-surface-2)]/60">
-                    <strong className="text-[var(--reader-ink)]">Shift + R</strong> —{" "}
-                    {isZhUI ? "0.85x 重听当前句（有音频）" : "0.85x replay current sentence"}
+                    <strong className="text-[var(--reader-ink)]">A / Shift + A / R</strong> —{" "}
+                    {isZhUI ? "播本句 / 0.85x 慢速 / 单句循环" : "Play / 0.85x slow / Loop sentence"}
                   </div>
                   <div className="p-3 rounded-xl bg-[var(--reader-surface-2)]/60">
-                    <strong className="text-[var(--reader-ink)]">B / H</strong> —{" "}
-                    {isZhUI ? "盲听滤镜 / 纯净无标模式" : "Listening Lens / Pure Reading"}
+                    <strong className="text-[var(--reader-ink)]">H / V</strong> —{" "}
+                    {isZhUI ? "盲听模式 / 纯净无标模式" : "Blind Listening / Pure Reading"}
                   </div>
                 </div>
               </div>
