@@ -79,11 +79,11 @@ const ZH_CN_LINEAGE: LineageStrings = {
   backHome: "返回首页",
   kicker: "COLOPHON & LINEAGE · 后记",
   title: "致谢与谱系",
-  subtitle: "一间安静的书房，从来不是凭空盖起来的。",
+  subtitle: "一个好用的语言阅读空间，从来不是凭空长出来的。",
   openingParas: [
     "最开始学外语的时候，我也和绝大多数人一样，老老实实背单词、记语法。可背了就忘，尤其是背多了以后，每天打开软件待复习的数字越滚越大，前面刚背过的词，一放到真实文章里还是像陌生人一样。那种“明明每天都在花时间，却好像一直在原地打转”的感觉，真的让人非常焦虑。",
     "后来实在受不了了，我就跑去网上到处找别的方法，想知道是不是自己哪里学错了。就是那时候，我刷到了罗肖尼。听他把二语习得和“可理解输入”用特别实在的话讲出来，我才突然松了一口气——原来不是我记性差，是孤立背词和抠语法这条路，本来就很容易把人卡死。",
-    "Lektio 不是什么“独家学习黑科技”，背后也没有什么秘密算法。它只是我走出那个焦虑循环之后，顺着罗肖尼、Steve Kaufmann 和 LingQ 的光，回头给自己搭的一张安静书桌。这一页就像书末的长后记，想把一路帮过我的人、工具和几篇特别打动我的实证研究，老老实实地记下来。",
+    "Lektio 不是什么“独家学习黑科技”，背后也没有什么秘密算法。它只是我走出那个焦虑循环之后，顺着罗肖尼、Steve Kaufmann 和 LingQ 的光，回头给自己搭的一个现代、顺手又好玩的外语阅读空间。这一页就像书末的长后记，想把一路帮过我的人、工具和几篇特别打动我的实证研究，老老实实地记下来。",
   ],
   guidesHeading: "先说引路人",
   guidesIntro:
@@ -111,8 +111,8 @@ const ZH_CN_LINEAGE: LineageStrings = {
   lingqHeading: "致谢 LingQ",
   lingqParas: [
     "写下 Lektio 第一行代码之前，我一直是 LingQ 的长期重度用户，到现在也依然非常感谢它。正是在 LingQ 里，我第一次真切尝到了“把生词留在真实句子里、读完一本又一本原版材料”的甜头——那些以前靠背词表死活记不住的表达，在故事里撞见个三五次，某天突然就不用查、直接顺眼滑过去了。",
-    "用得越久，我也慢慢长出了一点自己的小执念：我想要一个更像纸质书房的阅读器——留白再多一点，界面再素一点，查词弹窗轻到只给当前语境里最核心的 2 到 8 个字，不塞满无关的例句和词源术语，听和读之间的切换再顺手一点。",
-    "所以 Lektio 从来不是为了替代谁，更不敢自比前辈。它只是带着对 LingQ 的感激，按我自己的阅读审美搭出来的一间私享书房。如果你正在找一个成熟、稳定、覆盖数十种语言、拥有庞大书库和学习社区的平台，我真心建议你直接去用 LingQ。",
+    "用得越久，我也慢慢长出了一点自己的小执念：我想要一个更现代、更轻快也更好玩的阅读器——可以按心情切换多套主题，查词弹窗轻到只给当前语境里最核心的 2 到 8 个字，不塞满无关的例句和词源术语，听和读之间的切换再顺手一点。",
+    "所以 Lektio 从来不是为了替代谁，更不敢自比前辈。它只是带着对 LingQ 的感激，按我自己的阅读审美搭出来的个人阅读空间。如果你正在找一个成熟、稳定、覆盖数十种语言、拥有庞大书库和学习社区的平台，我真心建议你直接去用 LingQ。",
   ],
   lingqLinkLabel: "前往 LingQ 了解 Steve Kaufmann 的沉浸式方法",
   lingqLinkMeta: "lingq.com",
@@ -252,7 +252,7 @@ const ZH_CN_LINEAGE: LineageStrings = {
     "除了上面提到的名字，这条路上还有无数把严谨证据带给普通学习者的二语习得与认知心理学研究者。正是有他们一次次耐心地做实验、算数据、写报告，我们今天才能在打开一本书的时候，少一点盲目焦虑，多一点踏实底气。",
   boundaryNote:
     "边界声明：Lektio 为独立、非商业的个人项目。本页所提及的个人、频道、平台、文献与研究机构均为作者学习道路上的启发与致谢对象，Lektio 与上述各方之间不存在任何隶属、商业合作、授权代理或官方背书关系。",
-  colophon: "写于 Lektio 书房 · 谨记来路",
+  colophon: "写于 Lektio · 谨记来路",
 };
 
 const ZH_TW_LINEAGE: LineageStrings = {
@@ -260,11 +260,11 @@ const ZH_TW_LINEAGE: LineageStrings = {
   backHome: "返回首頁",
   kicker: "COLOPHON & LINEAGE · 後記",
   title: "致謝與譜系",
-  subtitle: "一間安靜的書房，從來不是憑空蓋起來的。",
+  subtitle: "一個好用的語言閱讀空間，從來不是憑空長出來的。",
   openingParas: [
     "最開始學外語的時候，我也和絕大多數人一樣，老老實實背單字、記文法。可背了就忘，尤其是背多了以後，每天打開軟體待複習的數字越滾越大，前面剛背過的詞，一放到真實文章裡還是像陌生人一樣。那種「明明每天都在花時間，卻好像一直在原地打轉」的感覺，真的讓人非常焦慮。",
     "後來實在受不了了，我就跑去網上到處找別的方法，想知道是不是自己哪裡學錯了。就是那時候，我刷到了羅肖尼。聽他把二語習得和「可理解輸入」用特別實在的話講出來，我才突然鬆了一口氣——原來不是我記性差，是孤立背詞和摳文法這條路，本來就很容易把人卡死。",
-    "Lektio 不是什麼「獨家學習黑科技」，背後也沒有什麼秘密演算法。它只是我走出那個焦慮循環之後，順著羅肖尼、Steve Kaufmann 和 LingQ 的光，回頭給自己搭的一張安靜書桌。這一頁就像書末的長後記，想把一路幫過我的人、工具和幾篇特別打動我的實證研究，老老實實地記下來。",
+    "Lektio 不是什麼「獨家學習黑科技」，背後也沒有什麼秘密演算法。它只是我走出那個焦慮循環之後，順著羅肖尼、Steve Kaufmann 和 LingQ 的光，回頭給自己搭的一個現代、順手又好玩的外語閱讀空間。這一頁就像書末的長後記，想把一路幫過我的人、工具和幾篇特別打動我的實證研究，老老實實地記下來。",
   ],
   guidesHeading: "先說引路人",
   guidesIntro:
@@ -292,8 +292,8 @@ const ZH_TW_LINEAGE: LineageStrings = {
   lingqHeading: "致謝 LingQ",
   lingqParas: [
     "寫下 Lektio 第一行程式碼之前，我一直是 LingQ 的長期重度使用者，到現在也依然非常感謝它。正是在 LingQ 裡，我第一次真切嘗到了「把生詞留在真實句子裡、讀完一本又一本原版材料」的甜頭——那些以前靠背詞表死活記不住的表達，在故事裡撞見個三五次，某天突然就不用查、直接順眼滑過去了。",
-    "用得越久，我也慢慢長出了一點自己的小執念：我想要一個更像紙本書房的閱讀器——留白再多一點，介面再素一點，查詞彈窗輕到只給當前語境裡最核心的 2 到 8 個字，不塞滿無關的例句和詞源術語，聽和讀之間的切換再順手一點。",
-    "所以 Lektio 從來不是為了替代誰，更不敢自比前輩。它只是帶著對 LingQ 的感激，按我自己的閱讀審美搭出來的一間私享書房。如果你正在找一個成熟、穩定、覆蓋數十種語言、擁有龐大書庫和學習社群的平台，我真心建議你直接去用 LingQ。",
+    "用得越久，我也慢慢長出了一點自己的小執念：我想要一個更現代、更輕快也更好玩的閱讀器——可以按心情切換多套主題，查詞彈窗輕到只給當前語境裡最核心的 2 到 8 個字，不塞滿無關的例句和詞源術語，聽和讀之間的切換再順手一點。",
+    "所以 Lektio 從來不是為了替代誰，更不敢自比前輩。它只是帶著對 LingQ 的感激，按我自己的閱讀審美搭出來的個人閱讀空間。如果你正在找一個成熟、穩定、覆蓋數十種語言、擁有龐大書庫和學習社群的平台，我真心建議你直接去用 LingQ。",
   ],
   lingqLinkLabel: "前往 LingQ 了解 Steve Kaufmann 的沉浸式方法",
   lingqLinkMeta: "lingq.com",
@@ -433,7 +433,7 @@ const ZH_TW_LINEAGE: LineageStrings = {
     "除了上面提到的名字，這條路上還有無數把嚴謹證據帶給普通學習者的二語習得與認知心理學研究者。正是有他們一次次耐心地做實驗、算數據、寫報告，我們今天才能在打開一本書的時候，少一點盲目焦慮，多一點踏實底氣。",
   boundaryNote:
     "邊界聲明：Lektio 為獨立、非商業的個人專案。本頁所提及的個人、頻道、平台、文獻與研究機構均為作者學習道路上的啟發與致謝對象，Lektio 與上述各方之間不存在任何隸屬、商業合作、授權代理或官方背書關係。",
-  colophon: "寫於 Lektio 書房 · 謹記來路",
+  colophon: "寫於 Lektio · 謹記來路",
 };
 
 const EN_LINEAGE: LineageStrings = {
@@ -441,11 +441,11 @@ const EN_LINEAGE: LineageStrings = {
   backHome: "Back to Home",
   kicker: "COLOPHON & LINEAGE",
   title: "Acknowledgements & Lineage",
-  subtitle: "A quiet reading room is never built out of thin air.",
+  subtitle: "A great language reading space is never built out of thin air.",
   openingParas: [
     "At the very beginning, I did what almost everyone does: memorized word lists and drilled grammar rules. The trouble was forgetting them right after—especially once the pile grew huge. Every day the review queue climbed higher, yet words I had just drilled still looked like strangers inside a real article. Putting in the hours while feeling stuck in place was genuinely anxious.",
     "Eventually I went searching online to figure out what I was doing wrong. That is when I found Shawney (罗肖尼). Hearing him explain second-language acquisition and comprehensible input in plain, honest language felt like a weight lifting: my memory wasn't broken—isolated cramming was simply the wrong road.",
-    "Lektio is not an “exclusive learning hack,” and there is no secret algorithm under the hood. It is simply a quiet desk I built after stepping out of that loop, guided by Shawney, Steve Kaufmann, and LingQ. Consider this page a full afterword recording the people, library, and empirical studies that lit the way.",
+    "Lektio is not an “exclusive learning hack,” and there is no secret algorithm under the hood. It is simply a modern, lively reading space I built after stepping out of that loop, guided by Shawney, Steve Kaufmann, and LingQ. Consider this page a full afterword recording the people, library, and empirical studies that lit the way.",
   ],
   guidesHeading: "First, the Guides",
   guidesIntro:
@@ -473,8 +473,8 @@ const EN_LINEAGE: LineageStrings = {
   lingqHeading: "Thanking LingQ",
   lingqParas: [
     "Before writing a single line of code for Lektio, I was a longtime, devoted LingQ user—and I remain genuinely grateful for it. LingQ was where I first felt the quiet magic of keeping unfamiliar words inside real sentences and finishing book after book. Expressions that refused to stick on flashcards suddenly became transparent after crossing my path four or five times inside a story.",
-    "Over time, a few personal preferences grew sharper: I wanted a reader that felt a little more like a printed study room—more whitespace, a calmer interface, popups pared down to the core 2–8 character meaning for the exact context, and effortless switching between reading and listening.",
-    "So Lektio was never built to replace anyone. Think of it as a personal reading room built with gratitude for LingQ's example. If you want a mature, time-tested platform with a massive library and community across dozens of languages, I genuinely encourage you to use LingQ.",
+    "Over time, a few personal preferences grew sharper: I wanted a fresher, more enjoyable reader—switchable themes that fit your mood, popups pared down to the core 2–8 character meaning for the exact context, and effortless switching between reading and listening.",
+    "So Lektio was never built to replace anyone. Think of it as a personal reading space built with gratitude for LingQ's example. If you want a mature, time-tested platform with a massive library and community across dozens of languages, I genuinely encourage you to use LingQ.",
   ],
   lingqLinkLabel: "Explore LingQ and Steve Kaufmann's approach",
   lingqLinkMeta: "lingq.com",

@@ -503,9 +503,9 @@ export default function LandingExtendedSections({
                 >
                   {isZh
                     ? isTw
-                      ? "推開書房門，安靜讀半小時。"
-                      : "推开书房门，安静读半小时。"
-                    : "Open the door. Read quietly for half an hour."}
+                      ? "打開一篇喜歡的內容，輕鬆讀半小時。"
+                      : "打开一篇喜欢的内容，轻松读半小时。"
+                    : "Open something you love. Read effortlessly for half an hour."}
                 </h2>
               </Reveal>
 
@@ -513,9 +513,9 @@ export default function LandingExtendedSections({
                 <p className="text-base leading-[1.9] text-stone-600">
                   {isZh
                     ? isTw
-                      ? "試著點右邊句子裡的高亮詞。沒有半屏詞源術語，沒有花哨動效，只有貼合當前語境的 2–8 字核心釋義、統一的神經語音，和會自己慢慢變淡的 1 / 2 / 3 / 4 / ✓。"
-                      : "试着点右边句子里的高亮词。没有半屏词源术语，没有花哨动效，只有贴合当前语境的 2–8 字核心释义、统一的神经语音，和会自己慢慢变淡的 1 / 2 / 3 / 4 / ✓。"
-                    : "Click any highlighted word on the right. No half-screen jargon, no bouncing confetti—just a 2–8 character contextual meaning, natural neural voice, and a quiet 1 / 2 / 3 / 4 / ✓ fade."}
+                      ? "試著點右邊句子裡的高亮詞。沒有半屏詞源術語，只有貼合當前語境的 2–8 字核心釋義、流暢的神經語音，和會自己慢慢變淡的 1 / 2 / 3 / 4 / ✓。"
+                      : "试着点右边句子里的高亮词。没有半屏词源术语，只有贴合当前语境的 2–8 字核心释义、流畅的神经语音，和会自己慢慢变淡的 1 / 2 / 3 / 4 / ✓。"
+                    : "Click any highlighted word on the right. No half-screen jargon—just a crisp 2–8 character contextual meaning, natural neural voice, and a smooth 1 / 2 / 3 / 4 / ✓ fade."}
                 </p>
               </Reveal>
 
