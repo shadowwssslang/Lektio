@@ -13,7 +13,8 @@ export interface YouTubeFeedItem {
 }
 
 interface ChannelDef {
-  channelId: string;
+  channelId?: string;
+  playlistId?: string;
   name: string;
   level: string;
   shortLevel: string;
@@ -22,6 +23,7 @@ interface ChannelDef {
 
 const CHANNELS_BY_LANG: Record<string, ChannelDef[]> = {
   en: [
+    { playlistId: "PLcetZ6gSk96_IQnT7zKUjp7GtQeeGDI1a", name: "BBC Easy English", level: "Beginner 1", shortLevel: "Beg 1", topic: "Superbeginner" },
     { channelId: "UCxJGMJbjokfnr2-s4_WgBYQ", name: "Speak English With Vanessa", level: "Beginner 2", shortLevel: "Beg 2", topic: "Daily English" },
     { channelId: "UCz4tgANd4yy8Oe0iXCdSWfA", name: "English with Lucy", level: "Intermediate 1", shortLevel: "Int 1", topic: "Modern British" },
     { channelId: "UCHaHD477h-FeBbVh9Sh7syA", name: "BBC Learning English", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
@@ -31,7 +33,9 @@ const CHANNELS_BY_LANG: Record<string, ChannelDef[]> = {
     { channelId: "UCHnyfMqiRRG1u-2MsSQLbXA", name: "Veritasium", level: "Advanced 1", shortLevel: "Adv 1", topic: "Science" },
   ],
   es: [
-    { channelId: "UCouyFdE9-Lrjo3M_2idKq1A", name: "Dreaming Spanish", level: "Beginner 1", shortLevel: "Beg 1", topic: "Comprehensible Input" },
+    { playlistId: "PLlpPf-YgbU7GbOHc3siOGQ5KmVSngZucl", name: "Dreaming Spanish · Superbeginner", level: "Beginner 1", shortLevel: "Beg 1", topic: "Superbeginner CI" },
+    { playlistId: "PLVEBdbWPoaQ-1uuSlh-QXjKfZLseM0I7P", name: "Dreaming Spanish · Beginner", level: "Beginner 2", shortLevel: "Beg 2", topic: "Beginner CI" },
+    { channelId: "UCouyFdE9-Lrjo3M_2idKq1A", name: "Dreaming Spanish", level: "Intermediate 1", shortLevel: "Int 1", topic: "Comprehensible Input" },
     { channelId: "UCoHJ7PkM6T92LwgJgrnDhWA", name: "Español con Juan", level: "Intermediate 1", shortLevel: "Int 1", topic: "Language" },
     { channelId: "UCAL4AMMMXKxHDu3FqZV6CbQ", name: "Easy Spanish", level: "Intermediate 1", shortLevel: "Int 1", topic: "Culture" },
     { channelId: "UCX16cLWl6dCjlZMgUBxgGkA", name: "CuriosaMente", level: "Intermediate 1", shortLevel: "Int 1", topic: "Science" },
@@ -39,6 +43,7 @@ const CHANNELS_BY_LANG: Record<string, ChannelDef[]> = {
     { channelId: "UCT4Jg8h03dD0iN3Pb5L0PMA", name: "DW Español", level: "Intermediate 2", shortLevel: "Int 2", topic: "News" },
   ],
   zh: [
+    { playlistId: "PLJqCvvdEL3dFt4m0JOD3Z1gkLXRVMHCbL", name: "Comprehensible Chinese · Beginner", level: "Beginner 1", shortLevel: "Beg 1", topic: "Superbeginner CI" },
     { channelId: "UC2fAiRQHRQT9aj9P_ijYeow", name: "Mandarin Corner", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
     { channelId: "UC5p8WSPGtnSWpeQzXv9F7XQ", name: "Chinese Zero to Hero", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
     { channelId: "UCAYkj2Fz9EvAe2fGJEGMXnQ", name: "CCTV纪录", level: "Intermediate 2", shortLevel: "Int 2", topic: "Documentary" },
@@ -63,6 +68,7 @@ const CHANNELS_BY_LANG: Record<string, ChannelDef[]> = {
     { channelId: "UCegEedDeryCYSVT7e6z7P0g", name: "Podcast Italiano", level: "Intermediate 2", shortLevel: "Int 2", topic: "Language" },
   ],
   ja: [
+    { playlistId: "PLPdNX2arS9Mb1iiA0xHkxj3KVwssHQxYP", name: "Comprehensible Japanese · Complete Beginner", level: "Beginner 1", shortLevel: "Beg 1", topic: "Superbeginner CI" },
     { channelId: "UCkdmU8hGK4Fg3LghTVtKltQ", name: "Miku Real Japanese", level: "Beginner 2", shortLevel: "Beg 2", topic: "Language" },
     { channelId: "UC0ujXryUUwILURRKt9Eh7Nw", name: "Sambon Juku 三本塾", level: "Intermediate 1", shortLevel: "Int 1", topic: "Language" },
     { channelId: "UCQ_MqAw18jFTlBB-f8BP7dw", name: "QuizKnock", level: "Intermediate 2", shortLevel: "Int 2", topic: "Culture" },
@@ -86,38 +92,58 @@ function decodeXml(str: string): string {
     .trim();
 }
 
+function resolveVideoLevel(title: string, ch: ChannelDef): { level: string; shortLevel: string } {
+  if (ch.playlistId) return { level: ch.level, shortLevel: ch.shortLevel };
+  const t = title.toLowerCase();
+  if (/\b(superbeginner|super\s*easy|complete\s*beginner|absolute\s*beginner|a0|a1)\b/.test(t)) {
+    return { level: "Beginner 1", shortLevel: "Beg 1" };
+  }
+  if (/\b(advanced|c1|c2)\b/.test(t)) {
+    return { level: "Advanced 1", shortLevel: "Adv 1" };
+  }
+  if (/\b(intermediate|b1|b2|podcast)\b/.test(t) && (ch.shortLevel === "Beg 1" || ch.shortLevel === "Beg 2")) {
+    return { level: "Intermediate 1", shortLevel: "Int 1" };
+  }
+  return { level: ch.level, shortLevel: ch.shortLevel };
+}
+
 async function fetchChannelFeed(ch: ChannelDef): Promise<YouTubeFeedItem[]> {
   try {
+    const feedUrl = ch.playlistId
+      ? `https://www.youtube.com/feeds/videos.xml?playlist_id=${encodeURIComponent(ch.playlistId)}`
+      : ch.channelId
+      ? `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(ch.channelId)}`
+      : "";
+    if (!feedUrl) return [];
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5500);
-    const res = await fetch(
-      `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(ch.channelId)}`,
-      {
-        signal: controller.signal,
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; LingFlowBot/1.0)" },
-        next: { revalidate: 900 },
-      }
-    );
+    const res = await fetch(feedUrl, {
+      signal: controller.signal,
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; LingFlowBot/1.0)" },
+      next: { revalidate: 900 },
+    });
     clearTimeout(timer);
     if (!res.ok) return [];
     const xml = await res.text();
     const entries = xml.match(/<entry>[\s\S]*?<\/entry>/gi) || [];
     const items: YouTubeFeedItem[] = [];
-    for (const entry of entries.slice(0, 6)) {
+    for (const entry of entries.slice(0, 8)) {
       const idMatch = /<yt:videoId>([^<]+)<\/yt:videoId>/i.exec(entry);
       const titleMatch = /<title>([\s\S]*?)<\/title>/i.exec(entry);
       const pubMatch = /<published>([^<]+)<\/published>/i.exec(entry);
       if (!idMatch || !titleMatch) continue;
       const videoId = idMatch[1].trim();
+      const title = decodeXml(titleMatch[1]);
+      const { level, shortLevel } = resolveVideoLevel(title, ch);
       items.push({
         videoId,
-        title: decodeXml(titleMatch[1]),
+        title,
         channelName: ch.name,
         thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
         videoUrl: `https://www.youtube.com/watch?v=${videoId}`,
         publishedAt: pubMatch ? pubMatch[1].trim() : "",
-        level: ch.level,
-        shortLevel: ch.shortLevel,
+        level,
+        shortLevel,
         topic: ch.topic,
       });
     }
