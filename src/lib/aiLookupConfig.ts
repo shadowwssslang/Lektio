@@ -147,7 +147,7 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 
 【第二层：core_framework + branches（仅 B/C/D/E/F 类填写；A/L 类一律留空）】
 - core_framework：1 句话点破底层动作或生活画面（严禁使用“大框架”等内部术语）。
 - branches：2–4 条常见延伸，格式为 "画面延伸 → 意思"，当前句对应那条末尾加 "（当前语境）"。
-- extra_note：仅在有高频固定搭配、形近/假朋友避坑（用 "≠ " 开头）或原文明显拼写/语音转写错误（此时即使属于 A/L 类也必须填，格式固定为 "原文拼写有误，正确拼写：Discontent（不满）"，必须同时写出正确词的简明意思；且第一层 context_meaning 必须给正确词的意思或该词本义，严禁写「无普通实义噪音」「拼写错误」或受相邻词影响胡编，并与 extra_note 保持严格一致）时补 1 句，绝不硬凑。
+- extra_note：仅在有高频固定搭配、形近/假朋友避坑（用 "≠ " 开头）或**确实存在字母拼错/语音转写错词**（仅当正确拼写与 "{{word}}" 的字母确实不同才允许写；严禁把拼写完全正确的词、首字母大写词或复数词如 Critters 误判为拼写错误！确认拼错时格式为 "原文拼写有误，正确拼写：Discontent（不满）"，且第一层 context_meaning 必须给正确词的意思，严禁写「无普通实义噪音」「拼写错误」）时补 1 句，绝不硬凑。
 
 严格仅输出合法 JSON（不要 Markdown 代码块）：
 {"entry_class": "A", "skip": false, "phonetic": "准确音标或读音", "context_meaning": "当前句2-8字直白意思", "core_framework": "", "branches": [], "extra_note": ""}`;

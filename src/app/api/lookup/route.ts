@@ -982,8 +982,28 @@ export async function POST(req: NextRequest) {
                 .filter((b) => Boolean(b) && !V34_GRAMMAR_JARGON.test(b))
                 .slice(0, 4)
             : [];
-        const rawExtraText = scrubInternalTerms(String(parsed.extra_note || "").trim());
-        const isTypoCorrectionNote = /拼写|错拼|typo|misspell/i.test(rawExtraText);
+        let rawExtraText = scrubInternalTerms(String(parsed.extra_note || "").trim());
+        const typoClaimMatch = rawExtraText.match(
+          /(?:正确拼写|correct\s+spelling)[：:\s]+([A-Za-zÀ-ÖØ-öø-ÿ'-]+)/i
+        );
+        const normOrigTerm = term.trim().toLowerCase().replace(/[^a-zà-öø-ÿ'-]/gi, "");
+        const normClaimedSpell = (typoClaimMatch?.[1] || "")
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-zà-öø-ÿ'-]/gi, "");
+        const isBogusSameWordTypo =
+          Boolean(normClaimedSpell) && Boolean(normOrigTerm) && normClaimedSpell === normOrigTerm;
+        if (isBogusSameWordTypo) {
+          // Strip hallucinated "原文拼写有误，正确拼写：X（...）" when X is identical to the queried word
+          rawExtraText = rawExtraText
+            .replace(
+              /原文拼写有误[，,、\s]*(?:正确拼写[：:]\s*[^；;。.\n]+[（(][^）)]+[）)]?)?[；;。.\s]*/g,
+              ""
+            )
+            .trim();
+        }
+        const isTypoCorrectionNote =
+          !isBogusSameWordTypo && /拼写|错拼|typo|misspell/i.test(rawExtraText);
         const extraNoteRaw = isSimpleClass && !isTypoCorrectionNote ? "" : rawExtraText;
         // Drop grammar-jargon notes (V3.4: zero grammar terms)
         const extraNote =
