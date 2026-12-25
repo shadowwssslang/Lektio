@@ -1,30 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  KeyRound,
-  Link2,
-  Plus,
-  RefreshCw,
-  UserPlus,
-  Users,
-} from "lucide-react";
+import { Check, Copy, Plus, RefreshCw, UserPlus, Users } from "lucide-react";
 import { getSettingsStrings } from "@/lib/i18n-settings";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { PlanTier, UILocale, UserProfile } from "@/lib/types";
-
-interface InviteCodeRow {
-  code: string;
-  max_uses: number;
-  used_count: number;
-  disabled: boolean;
-  note: string;
-  created_at: string;
-}
 
 interface MemberRow {
   id: string;
@@ -50,20 +30,10 @@ interface AdminPanelProps {
 const CARD_CLASS =
   "bg-white rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.025)]";
 
-function generateRandomCode(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let suffix = "";
-  for (let i = 0; i < 6; i++) {
-    suffix += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return `LEKTIO-${suffix}`;
-}
-
 export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
   const s = getSettingsStrings(uiLocale || profile.ui_locale, isZh);
   const zh = isZh !== false;
 
-  const [codes, setCodes] = useState<InviteCodeRow[]>([]);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [sharedMemberIds, setSharedMemberIds] = useState<Set<string>>(new Set());
   const [memberPlans, setMemberPlans] = useState<Record<string, PlanTier>>({});
@@ -81,15 +51,6 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
   const [copiedCred, setCopiedCred] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
 
-  // Legacy invite codes accordion (collapsed by default)
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [newCode, setNewCode] = useState(() => generateRandomCode());
-  const [newMaxUses, setNewMaxUses] = useState("10");
-  const [newNote, setNewNote] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
-  const [copiedLink, setCopiedLink] = useState<string | null>(null);
-
   const loadData = useCallback(async () => {
     if (!isSupabaseConfigured()) {
       setLoading(false);
@@ -102,11 +63,7 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
 
-      const [codesRes, membersRes, sharedRes] = await Promise.all([
-        supabase
-          .from("invite_codes")
-          .select("code, max_uses, used_count, disabled, note, created_at")
-          .order("created_at", { ascending: false }),
+      const [membersRes, sharedRes] = await Promise.all([
         supabase
           .from("user_profiles")
           .select("id, email, display_name, role, invited_by_code, created_at")
@@ -117,9 +74,7 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
       ]);
-      if (codesRes.error) throw codesRes.error;
       if (membersRes.error) throw membersRes.error;
-      setCodes((codesRes.data as InviteCodeRow[]) || []);
       setMembers((membersRes.data as MemberRow[]) || []);
       if (sharedRes && Array.isArray(sharedRes.sharedMemberIds)) {
         setSharedMemberIds(new Set<string>(sharedRes.sharedMemberIds));
@@ -261,75 +216,6 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
     setTimeout(() => setCopiedCred(false), 2000);
   }
 
-  async function handleCreateCode(e: React.FormEvent) {
-    e.preventDefault();
-    if (!isSupabaseConfigured()) return;
-    const clean = newCode.trim().toUpperCase();
-    const maxUses = Math.max(1, parseInt(newMaxUses, 10) || 1);
-    if (!clean) return;
-
-    setCreating(true);
-    setError("");
-    try {
-      const supabase = getSupabaseBrowserClient()!;
-      const { error: insertErr } = await supabase.from("invite_codes").insert({
-        code: clean,
-        max_uses: maxUses,
-        used_count: 0,
-        disabled: false,
-        note: newNote.trim(),
-        created_by: profile.id,
-      });
-      if (insertErr) throw insertErr;
-      setNewCode(generateRandomCode());
-      setNewNote("");
-      await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : s.adminCreateCodeFailed);
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  async function handleToggleDisabled(row: InviteCodeRow) {
-    if (!isSupabaseConfigured()) return;
-    setError("");
-    try {
-      const supabase = getSupabaseBrowserClient()!;
-      const { error: updErr } = await supabase
-        .from("invite_codes")
-        .update({ disabled: !row.disabled })
-        .eq("code", row.code);
-      if (updErr) throw updErr;
-      setCodes((prev) =>
-        prev.map((c) => (c.code === row.code ? { ...c, disabled: !row.disabled } : c))
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Update failed");
-    }
-  }
-
-  function handleCopy(code: string) {
-    if (typeof navigator === "undefined" || !navigator.clipboard) return;
-    navigator.clipboard.writeText(code).catch(() => {});
-    setCopiedCode(code);
-    setTimeout(() => setCopiedCode(null), 1500);
-  }
-
-  function handleCopyLink(code: string) {
-    if (
-      typeof window === "undefined" ||
-      typeof navigator === "undefined" ||
-      !navigator.clipboard
-    ) {
-      return;
-    }
-    const url = `${window.location.origin}/?invite=${encodeURIComponent(code)}`;
-    navigator.clipboard.writeText(url).catch(() => {});
-    setCopiedLink(code);
-    setTimeout(() => setCopiedLink(null), 1800);
-  }
-
   if (profile.role !== "admin") {
     return null;
   }
@@ -343,7 +229,7 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
 
   return (
     <div className="space-y-4">
-      {/* Card 1: Site Members & Membership Management (Primary) */}
+      {/* Card 1: Site Members & Membership Management */}
       <div className={`${CARD_CLASS} overflow-hidden`}>
         <div className="px-6 py-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -354,13 +240,9 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11.5px] text-slate-400">
-              <span>
-                {zh ? `共 ${members.length} 位成员` : `${members.length} members`}
-              </span>
+              <span>{zh ? `共 ${members.length} 位成员` : `${members.length} members`}</span>
               <span>·</span>
-              <span>
-                {zh ? `永久会员 ${lifetimeCount} 人` : `${lifetimeCount} lifetime`}
-              </span>
+              <span>{zh ? `永久会员 ${lifetimeCount} 人` : `${lifetimeCount} lifetime`}</span>
               <span>·</span>
               <span>
                 {zh
@@ -599,181 +481,6 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
                 </>
               )}
             </button>
-          </div>
-        )}
-      </div>
-
-      {/* Card 3: Legacy Invite Codes (Collapsed Accordion by Default) */}
-      <div className={`${CARD_CLASS} overflow-hidden`}>
-        <button
-          type="button"
-          onClick={() => setInviteOpen((prev) => !prev)}
-          className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50/60 transition cursor-pointer"
-        >
-          <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-slate-400" />
-            <span className="text-[13.5px] font-semibold text-slate-700">
-              {zh ? "旧版邀请码工具（选填，已开放自由注册）" : "Legacy Invite Codes (Optional)"}
-            </span>
-            <span className="text-[11px] text-slate-400 tabular-nums">({codes.length})</span>
-          </div>
-          {inviteOpen ? (
-            <ChevronUp className="w-4 h-4 text-slate-400" />
-          ) : (
-            <ChevronDown className="w-4 h-4 text-slate-400" />
-          )}
-        </button>
-
-        {inviteOpen && (
-          <div className="px-6 pb-5 pt-4 border-t border-slate-100 space-y-4">
-            <form onSubmit={handleCreateCode} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-4">
-                <label className="block text-[11.5px] font-medium text-slate-600 mb-1">
-                  {s.adminNewInviteCode}
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    required
-                    value={newCode}
-                    onChange={(e) => setNewCode(e.target.value.toUpperCase())}
-                    className="w-full h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono tracking-wider text-slate-800 focus:outline-none focus:border-emerald-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setNewCode(generateRandomCode())}
-                    className="px-2.5 h-9 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 shrink-0 cursor-pointer"
-                    title={s.adminRandomizeTip}
-                  >
-                    {s.adminRandShort}
-                  </button>
-                </div>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-[11.5px] font-medium text-slate-600 mb-1">
-                  {s.adminMaxUses}
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={1000}
-                  value={newMaxUses}
-                  onChange={(e) => setNewMaxUses(e.target.value)}
-                  className="w-full h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div className="sm:col-span-4">
-                <label className="block text-[11.5px] font-medium text-slate-600 mb-1">
-                  {s.adminNoteOptional}
-                </label>
-                <input
-                  type="text"
-                  value={newNote}
-                  onChange={(e) => setNewNote(e.target.value)}
-                  placeholder={s.adminNotePlaceholder}
-                  className="w-full h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div className="sm:col-span-2 flex items-end">
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="w-full h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  {s.adminCreateBtn}
-                </button>
-              </div>
-            </form>
-
-            {codes.length > 0 && (
-              <div className="divide-y divide-slate-100 border-t border-slate-100 pt-2">
-                {codes.map((row) => {
-                  const exhausted = row.used_count >= row.max_uses;
-                  const inactive = row.disabled || exhausted;
-                  return (
-                    <div
-                      key={row.code}
-                      className="flex flex-wrap items-center justify-between gap-3 py-2.5"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <code className="text-xs font-mono font-semibold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg">
-                          {row.code}
-                        </code>
-                        <span className="text-xs text-slate-500 tabular-nums">
-                          {row.used_count} / {row.max_uses}
-                        </span>
-                        <span
-                          className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full ${
-                            inactive
-                              ? "bg-slate-100 text-slate-500"
-                              : "bg-[#EBF6F1] text-emerald-700"
-                          }`}
-                        >
-                          {row.disabled
-                            ? s.adminDisabled
-                            : exhausted
-                            ? s.adminExhausted
-                            : s.adminActive}
-                        </span>
-                        {row.note && (
-                          <span className="text-xs text-slate-400 truncate max-w-[180px]">
-                            {row.note}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyLink(row.code)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EBF6F1] hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition cursor-pointer"
-                        >
-                          {copiedLink === row.code ? (
-                            <>
-                              <Check className="w-3 h-3" />
-                              {s.adminLinkCopied}
-                            </>
-                          ) : (
-                            <>
-                              <Link2 className="w-3 h-3" />
-                              {s.adminCopyInviteLink}
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(row.code)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200/80 hover:bg-slate-50 text-slate-600 text-xs font-medium transition cursor-pointer"
-                        >
-                          {copiedCode === row.code ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              {s.adminCopied}
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" />
-                              {s.adminCopyCode}
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleDisabled(row)}
-                          className="px-2.5 py-1 rounded-lg border border-slate-200/80 hover:bg-slate-50 text-slate-500 text-xs font-medium transition cursor-pointer"
-                        >
-                          {row.disabled ? s.adminEnable : s.adminDisable}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </div>
         )}
       </div>
