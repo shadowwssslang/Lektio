@@ -7,7 +7,9 @@ const VIDEO_KEYWORDS_RE =
   /\b(youtube|yt|tv\s*ontario|tv\s*show|video\s*course|vlog|documentary|ted-ed|teded|jenniferesl|video\s*lesson)\b/i;
 
 const MINI_STORY_KEYWORDS_RE =
-  /\b(mini\s*stor(?:y|ies)|short\s*stor(?:y|ies)|dialogue|dialogues|conversation|conversations|everyday\s*english|one\s*story\s*a\s*day|englishme|esl\/?efl|esl|efl|speak|speaking|situational)\b/i;
+  /(?:\b(mini\s*stor(?:y|ies)|mini\s*historias?|short\s*stor(?:y|ies)|historias?\s*(?:simples?|cotidianas?)|spanish\s*beginners?|spanish\s*stories|talk\s*about|una\s*boda|una\s*extranjera|la\s*carta|dialogue|dialogues|conversation|conversations|everyday\s*english|one\s*story\s*a\s*day|englishme|esl\/?efl|esl|efl|speak|speaking|situational|storybooks|kiddostories|greetings|a1|a2)\b|迷你故事|短篇|日常对话|初级汉语|中文天天读|物語|ストーリー|初級|日常会話)/i;
+
+const NON_MINI_TEXTBOOK_RE = /\b(fsi|headstart|f[aá]bulas\s+en\s+verso)\b/i;
 
 export type CourseMediaKind = "podcast" | "video" | "book";
 
@@ -49,6 +51,7 @@ export function isMiniStoryOrDialogueCourse(
 ): boolean {
   if (isPodcastCourse(course) || isVideoCourse(course)) return false;
   const hay = `${course.title} ${course.author || ""} ${course.description || ""} ${(course.tags || []).join(" ")}`.toLowerCase();
+  if (NON_MINI_TEXTBOOK_RE.test(hay)) return false;
   return MINI_STORY_KEYWORDS_RE.test(hay);
 }
 

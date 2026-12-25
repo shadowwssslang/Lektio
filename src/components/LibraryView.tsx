@@ -80,6 +80,7 @@ import { CircleCourseRecord, PrivateCircle, countCircleBooks, publishCourseToCir
 import {
   formatCourseDisplayTitle,
   getCourseDedupeKey,
+  isMiniStoryOrDialogueCourse,
   isPodcastCourse,
   isReadableBookCourse,
 } from "@/lib/courseMedia";
@@ -1059,22 +1060,24 @@ export default function LibraryView({
     }
 
     const gradedKeys = new Set<string>(importedKeys);
-    const gradedSources = [...circleCourses, ...filteredSavedCourses, ...getGradedCoursesForLang(activeLang.code)];
-    let gradedAdded = 0;
-    for (const c of gradedSources) {
-      if (gradedAdded >= 10) break;
-      if (!isReadableBookCourse(c)) continue;
-      const key = getCourseDedupeKey(c.title);
-      if (!key || gradedKeys.has(key)) continue;
-      gradedKeys.add(key);
-      gradedAdded++;
+    if (orderedShelfIds.includes("graded")) {
+      const gradedSources = [...circleCourses, ...filteredSavedCourses, ...getGradedCoursesForLang(activeLang.code)];
+      let gradedAdded = 0;
+      for (const c of gradedSources) {
+        if (gradedAdded >= 10) break;
+        if (!isReadableBookCourse(c) || isMiniStoryOrDialogueCourse(c)) continue;
+        const key = getCourseDedupeKey(c.title);
+        if (!key || gradedKeys.has(key)) continue;
+        gradedKeys.add(key);
+        gradedAdded++;
+      }
     }
 
     return {
       forGraded: importedKeys,
       forMiniStories: gradedKeys,
     };
-  }, [circleCourses, filteredSavedCourses, activeLang.code]);
+  }, [circleCourses, filteredSavedCourses, activeLang.code, orderedShelfIds]);
 
   async function handleLoadSample() {
     const lesson = await createSampleLesson(profile.id, profile.active_target_lang);
