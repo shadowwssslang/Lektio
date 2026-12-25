@@ -1763,6 +1763,38 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     return ttsCacheHandleRef.current;
   }, []);
 
+  const normalizeWordForTts = useCallback(
+    (rawText: string, isWord: boolean): string => {
+      if (!isWord) return rawText;
+      const cleanWord = rawText.trim();
+      if (!cleanWord) return rawText;
+      const lowerClean = cleanWord.toLowerCase();
+      const isEnglish = (lesson.language_code || "").toLowerCase().startsWith("en");
+      if (isEnglish) {
+        // Prevent Microsoft Neural TTS from spelling out normal English words as acronyms (e.g. "ups" -> "U-P-S")
+        const SPOKEN_OVERRIDE_MAP: Record<string, string> = {
+          ups: "upps",
+          lol: "loll",
+          lolz: "lolls",
+          lols: "lolls",
+          rofl: "roffle",
+          asap: "a-sap",
+        };
+        if (SPOKEN_OVERRIDE_MAP[lowerClean]) {
+          return SPOKEN_OVERRIDE_MAP[lowerClean];
+        }
+        if (
+          /^[A-Z]{3,}$/.test(cleanWord) &&
+          !["USA", "FBI", "CIA", "CEO", "BBC", "NYC", "DIY", "FAQ", "GDP", "DNA", "RNA", "CPU", "GPU", "API", "URL", "PDF", "VIP", "UFO", "ATM", "GPS"].includes(cleanWord)
+        ) {
+          return lowerClean;
+        }
+      }
+      return rawText;
+    },
+    [lesson.language_code]
+  );
+
   const fetchAndCacheTtsUrl = useCallback(
     async (
       text: string,
@@ -1770,7 +1802,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       ttsText: string,
       options?: { timeoutMs?: number }
     ): Promise<string> => {
-      const normKeyText = text.trim().toLowerCase();
+      const normKeyText = (ttsText || text).trim().toLowerCase();
       const cacheKey = `${voiceId}::${rateParam}::${normKeyText}`;
       const mem = audioCacheRef.current.get(cacheKey);
       if (mem) return mem;
@@ -1841,7 +1873,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     (rawText: string) => {
       const text = rawText.trim();
       if (!text || text.length > 48) return;
-      const cacheKey = `${voiceId}::+0%::${text.toLowerCase()}`;
+      const ttsText = normalizeWordForTts(text, true);
+      const cacheKey = `${voiceId}::+0%::${ttsText.trim().toLowerCase()}`;
       if (
         audioCacheRef.current.has(cacheKey) ||
         ttsInFlightRef.current.has(cacheKey) ||
@@ -1851,7 +1884,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       }
       if (ttsPrefetchingRef.current.size >= 8) return;
       ttsPrefetchingRef.current.add(cacheKey);
-      void fetchAndCacheTtsUrl(text, "+0%", text)
+      void fetchAndCacheTtsUrl(text, "+0%", ttsText)
         .catch(() => {
           // silent background prefetch
         })
@@ -1859,7 +1892,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           ttsPrefetchingRef.current.delete(cacheKey);
         });
     },
-    [fetchAndCacheTtsUrl, voiceId]
+    [fetchAndCacheTtsUrl, normalizeWordForTts, voiceId]
   );
 
   // Background pre-warmer: silently cache blue & learning words on the current visible page
@@ -1896,7 +1929,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           const word = queue[cursor++];
           if (!word) break;
           try {
-            await fetchAndCacheTtsUrl(word, "+0%", word, { timeoutMs: 4500 });
+            const ttsWord = normalizeWordForTts(word, true);
+            await fetchAndCacheTtsUrl(word, "+0%", ttsWord, { timeoutMs: 4500 });
           } catch {
             // silent pre-warm miss
           }
@@ -1909,7 +1943,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [fetchAndCacheTtsUrl, lesson.id, pageIdx, pages, voiceId]);
+  }, [fetchAndCacheTtsUrl, lesson.id, normalizeWordForTts, pageIdx, pages, voiceId]);
 
   // Background AI lookup pre-warmer: silently pre-fetch AI explanations for up to 12 uncached
   // blue words on the current visible page (2-way low-priority concurrency) into memory/sessionStorage
@@ -2003,26 +2037,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       stopAudio();
       const myReqId = ++audioReqIdRef.current;
       const rateParam = options?.slow ? "-15%" : "+0%";
-      const cacheKey = `${voiceId}::${rateParam}::${text.trim().toLowerCase()}`;
-      // Keep natural spoken mapping for casual slang (e.g. LOL -> "loll") while routing ALL words & phrases
-      // through unified /api/tts Microsoft Neural voices (speechSynthesis is only used as offline fallback below).
-      const cleanWord = text.trim();
-      const SPOKEN_SLANG_MAP: Record<string, string> = {
-        lol: "loll",
-        lolz: "lolls",
-        lols: "lolls",
-        rofl: "roffle",
-        asap: "a-sap",
-      };
-      const lowerClean = cleanWord.toLowerCase();
-      const ttsText =
-        key.startsWith("word-") && SPOKEN_SLANG_MAP[lowerClean]
-          ? SPOKEN_SLANG_MAP[lowerClean]
-          : key.startsWith("word-") &&
-              /^[A-Z]{3,}$/.test(cleanWord) &&
-              !["USA", "FBI", "CIA", "CEO", "BBC", "NYC", "DIY", "FAQ"].includes(cleanWord)
-            ? lowerClean
-            : text;
+      const ttsText = normalizeWordForTts(text, key.startsWith("word-"));
+      const cacheKey = `${voiceId}::${rateParam}::${ttsText.trim().toLowerCase()}`;
 
       try {
         let url = audioCacheRef.current.get(cacheKey);

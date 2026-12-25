@@ -40,11 +40,62 @@ LANG_TO_BCP47 = {
 NODE_SPLIT_SCRIPT = r"""
 const fs = require("fs");
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
-const cleaned = String(input.text || "").replace(/\r\n/g, "\n").trim();
+const INVISIBLE_FORMAT_RE = /[\u00ad\u200b-\u200d\u2060\ufeff]/g;
+const DIALOGUE_SPEAKER_RE = /^(?:\([^)]{1,28}\)|[A-Z][A-Za-z .'-]{0,24}):\s*/;
+const SENTENCE_END_RE = /[.!?。！？]$/;
+const LINE_TERMINATOR_RE = /[.!?。！？:："”'’)\]]$/;
+
+function reflowSubtitleParagraphs(paragraphs, bcp47) {
+  if (paragraphs.length < 8) return paragraphs;
+  const isNoSpaceLang = /^(zh|ja|th|lo|km|my)\b/i.test(bcp47 || "");
+  let shortCount = 0;
+  let unterminatedShort = 0;
+  let dialogueCount = 0;
+  for (const raw of paragraphs) {
+    const p = raw.replace(/\s+/g, " ").trim();
+    if (DIALOGUE_SPEAKER_RE.test(p)) dialogueCount++;
+    if (p.length < 72) {
+      shortCount++;
+      if (!LINE_TERMINATOR_RE.test(p)) unterminatedShort++;
+    }
+  }
+  if (dialogueCount / paragraphs.length >= 0.3) return paragraphs;
+  if (shortCount / paragraphs.length < 0.65) return paragraphs;
+  if (unterminatedShort / Math.max(1, shortCount) < 0.55) return paragraphs;
+
+  const out = [];
+  let startIdx = 0;
+  const first = paragraphs[0].replace(/\s+/g, " ").trim();
+  const second = paragraphs[1].replace(/\s+/g, " ").trim();
+  if (
+    first.length < 72 &&
+    !SENTENCE_END_RE.test(first) &&
+    (/^\d+\s+/.test(first) || (/^[A-Z]/.test(first) && /^[a-z]/.test(second)))
+  ) {
+    out.push(first);
+    startIdx = 1;
+  }
+  const joiner = isNoSpaceLang ? "" : " ";
+  let buf = "";
+  for (let i = startIdx; i < paragraphs.length; i++) {
+    const piece = paragraphs[i].replace(/\n+/g, " ").replace(/\s{2,}/g, " ").trim();
+    if (!piece) continue;
+    buf = buf ? `${buf}${joiner}${piece}` : piece;
+    if ((buf.length >= 180 && SENTENCE_END_RE.test(piece)) || buf.length >= 380) {
+      out.push(buf);
+      buf = "";
+    }
+  }
+  if (buf) out.push(buf);
+  return out;
+}
+
+const cleaned = String(input.text || "").replace(/\r\n/g, "\n").replace(INVISIBLE_FORMAT_RE, "").trim();
 const bcp47 = String(input.bcp47 || "en-US");
 const out = [];
 if (cleaned) {
-  const paragraphs = cleaned.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const rawParagraphs = cleaned.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const paragraphs = reflowSubtitleParagraphs(rawParagraphs, bcp47);
   const seg = new Intl.Segmenter(bcp47, { granularity: "sentence" });
   for (const paraText of paragraphs) {
     const norm = paraText.replace(/\n+/g, " ").replace(/\s{2,}/g, " ").trim();
