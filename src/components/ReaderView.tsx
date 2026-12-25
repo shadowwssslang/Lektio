@@ -9,14 +9,9 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Languages,
   Loader2,
   MoreVertical,
-  Pause,
-  Play,
   RefreshCw,
-  Repeat,
-  RotateCcw,
   Sparkles,
   Target,
   Volume2,
@@ -718,18 +713,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const slowReplayStopAtRef = useRef<number | null>(null);
   const slowReplayPrevRateRef = useRef<number | null>(null);
   const sentenceStopAtRef = useRef<number | null>(null);
-  const [sentenceTransOpen, setSentenceTransOpen] = useState(false);
-  const [sentenceTransText, setSentenceTransText] = useState("");
-  const [sentenceTransLoading, setSentenceTransLoading] = useState(false);
-  const sentenceTransCacheRef = useRef<Record<number, string>>({});
-  const [snippetPopup, setSnippetPopup] = useState<{
-    text: string;
-    translation: string;
-    loading: boolean;
-    x: number;
-    y: number;
-    bottom: number;
-  } | null>(null);
   const [showReaderGuide, setShowReaderGuide] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -3068,126 +3051,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   // - Audio mode: Space/P play-pause, J/L/Arrows seek 5s, [/] speed (0.75x floor), Shift+R 0.85x replay, B listening lens
   // - Word grading: 1-4 familiarity, K/Enter known, X ignore, H pure reading, ? help
   useEffect(() => {
-    sentenceTransCacheRef.current = {};
-    setSentenceTransOpen(false);
-    setSentenceTransText("");
-    setSentenceTransLoading(false);
-  }, [lesson.id]);
-
-  useEffect(() => {
-    setSentenceTransOpen(false);
-    setSentenceTransText(sentenceTransCacheRef.current[activeSentenceIdx] ?? "");
-    setSentenceTransLoading(false);
-  }, [activeSentenceIdx]);
-
-  const fetchSentenceTranslation = useCallback(
-    async (sentenceIdx: number, sentenceText: string, force = false) => {
-      const clean = sentenceText.trim();
-      if (!clean) return;
-      if (!force && sentenceTransCacheRef.current[sentenceIdx]) {
-        setSentenceTransText(sentenceTransCacheRef.current[sentenceIdx]);
-        return;
-      }
-      const targetLocale =
-        lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
-      const zhUi = profile.ui_locale.startsWith("zh");
-      setSentenceTransLoading(true);
-      try {
-        const res = await fetch("/api/translate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sentence: clean,
-            targetLang: lesson.language_code,
-            uiLocale: targetLocale,
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        const translated = typeof data?.translation === "string" ? data.translation.trim() : "";
-        if (translated) {
-          sentenceTransCacheRef.current[sentenceIdx] = translated;
-          setSentenceTransText(translated);
-        } else {
-          setSentenceTransText(zhUi ? "暂时无法获取译文，请稍后重试。" : "Translation unavailable.");
-        }
-      } catch {
-        setSentenceTransText(zhUi ? "翻译请求失败，请稍后重试。" : "Translation failed.");
-      } finally {
-        setSentenceTransLoading(false);
-      }
-    },
-    [lesson.language_code, lookupLocaleOverride, profile]
-  );
-
-  const handleToggleSentenceTranslation = useCallback(async () => {
-    const targetSentence = sentences[activeSentenceIdx] ?? sentences[0];
-    if (!targetSentence) return;
-    if (sentenceTransOpen) {
-      setSentenceTransOpen(false);
-      return;
-    }
-    setSentenceTransOpen(true);
-    await fetchSentenceTranslation(targetSentence.index, targetSentence.text, false);
-  }, [sentences, activeSentenceIdx, sentenceTransOpen, fetchSentenceTranslation]);
-
-  const translateSnippet = useCallback(
-    async (rawText: string, anchorPos: { x: number; y: number; bottom: number }) => {
-      const clean = rawText.replace(/\s+/g, " ").trim().slice(0, 600);
-      if (!clean) return;
-      const targetLocale =
-        lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
-      const zhUi = profile.ui_locale.startsWith("zh");
-      setInlineAnchor(null);
-      setSelectedToken(null);
-      setActivePhraseSpan(null);
-      setSelectionPill(null);
-      setSnippetPopup({
-        text: clean,
-        translation: "",
-        loading: true,
-        x: anchorPos.x,
-        y: anchorPos.y,
-        bottom: anchorPos.bottom,
-      });
-      try {
-        const res = await fetch("/api/translate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sentence: clean,
-            targetLang: lesson.language_code,
-            uiLocale: targetLocale,
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        const translated = typeof data?.translation === "string" ? data.translation.trim() : "";
-        setSnippetPopup((prev) =>
-          prev && prev.text === clean
-            ? {
-                ...prev,
-                loading: false,
-                translation:
-                  translated ||
-                  (zhUi ? "暂时无法获取该片段译文，请稍后重试。" : "Translation unavailable."),
-              }
-            : prev
-        );
-      } catch {
-        setSnippetPopup((prev) =>
-          prev && prev.text === clean
-            ? {
-                ...prev,
-                loading: false,
-                translation: zhUi ? "片段翻译请求失败，请稍后重试。" : "Translation failed.",
-              }
-            : prev
-        );
-      }
-    },
-    [lesson.language_code, lookupLocaleOverride, profile]
-  );
-
-  useEffect(() => {
     const RATES = ALLOWED_PLAYBACK_RATES;
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
@@ -3215,7 +3078,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         setInlineAnchor(null);
         setSelectedToken(null);
         setActivePhraseSpan(null);
-        setSnippetPopup(null);
         setShortcutsOpen(false);
         return;
       }
@@ -3244,13 +3106,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (lower === "h" && effectiveAudioUrl) {
         e.preventDefault();
         setListeningLens((v) => !v);
-        return;
-      }
-
-      // Sentence Mode translation toggle: T
-      if (lower === "t" && mode === "sentence" && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault();
-        void handleToggleSentenceTranslation();
         return;
       }
 
@@ -3748,14 +3603,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         setInlineAnchor(null);
         setSelectedToken(null);
         setActivePhraseSpan(null);
-        setSnippetPopup(null);
       }}
       className="h-[100dvh] overflow-hidden flex flex-col transition-colors duration-200"
     >
       <ZhTwAutoConvert active={profile.ui_locale === "zh-TW"} />
 
       {/* Quiet Single-Row Header: Top-Left Chapter Capsule | Right Ruby, Aa, More */}
-      <header className="shrink-0 z-40 relative px-4 sm:px-8 h-[60px] flex items-center justify-between gap-3">
+      <header className="shrink-0 z-40 relative px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
         <ChapterCapsule
           lesson={lesson}
           langNativeName={langConfig.nativeName}
@@ -4054,8 +3908,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           </div>
         </div>
 
-        {/* Unified Single Hairline Progress Bar for Sentence & Page Mode */}
-        {(mode === "sentence" || mode === "page") && (
+        {/* Hairline Sentence Mode Progress Bar */}
+        {mode === "sentence" && (
           <div
             dir="ltr"
             className="absolute bottom-0 inset-x-0 h-[2px] bg-[var(--reader-border)]"
@@ -4063,13 +3917,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             <div
               className="h-full bg-[var(--reader-accent)] transition-all duration-300"
               style={{
-                width: `${
-                  mode === "sentence"
-                    ? Math.round(((activeSentenceIdx + 1) / Math.max(1, sentences.length)) * 100)
-                    : totalPages <= 1
-                      ? 100
-                      : Math.round((pageIdx / (totalPages - 1)) * 100)
-                }%`,
+                width: `${Math.round(((activeSentenceIdx + 1) / Math.max(1, sentences.length)) * 100)}%`,
               }}
             />
           </div>
@@ -4292,43 +4140,26 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           />
 
           {/* Page Mode Side Turn-Page Controls (balanced 64–76px margin zones) */}
-          {/* LingQ-style Full-Height Edge Hit-Zones (Page Mode & Sentence Mode) */}
-          {((mode === "page" && totalPages > 1 && pageIdx > 0) ||
-            (mode === "sentence" && activeSentenceIdx > 0)) && (
+          {mode === "page" && totalPages > 1 && pageIdx > 0 && (
             <button
               type="button"
-              onClick={() => {
-                if (mode === "page") {
-                  goToPage(pageIdx - 1);
-                } else {
-                  stopAudio();
-                  setActiveSentenceIdx((i) => Math.max(0, i - 1));
-                }
-              }}
-              title={mode === "page" ? r.readerPrevPage : t.previousSentence}
-              aria-label={mode === "page" ? r.readerPrevPage : t.previousSentence}
-              className="hidden sm:flex items-center justify-center absolute left-2 sm:left-3 top-3 bottom-3 w-16 lg:w-20 z-10 rounded-2xl hover:bg-[var(--reader-surface-2)]/55 text-[var(--reader-muted)]/60 hover:text-[var(--reader-ink)] transition cursor-pointer"
+              onClick={() => goToPage(pageIdx - 1)}
+              title={r.readerPrevPage}
+              aria-label={r.readerPrevPage}
+              className="hidden sm:flex items-center justify-center absolute left-2 top-2 bottom-2 w-16 lg:w-[76px] z-10 rounded-xl hover:bg-[var(--reader-surface-2)]/30 text-[var(--reader-muted)]/70 hover:text-[var(--reader-ink)] transition cursor-pointer"
             >
-              <ChevronLeft className="w-6 h-6 stroke-[1.75]" />
+              <ChevronLeft className="w-5 h-5 stroke-[1.75]" />
             </button>
           )}
-          {((mode === "page" && totalPages > 1 && pageIdx < totalPages - 1) ||
-            (mode === "sentence" && activeSentenceIdx < sentences.length - 1)) && (
+          {mode === "page" && totalPages > 1 && pageIdx < totalPages - 1 && (
             <button
               type="button"
-              onClick={() => {
-                if (mode === "page") {
-                  goToPage(pageIdx + 1);
-                } else {
-                  stopAudio();
-                  setActiveSentenceIdx((i) => Math.min(sentences.length - 1, i + 1));
-                }
-              }}
-              title={mode === "page" ? r.readerNextPage : t.nextSentence}
-              aria-label={mode === "page" ? r.readerNextPage : t.nextSentence}
-              className="hidden sm:flex items-center justify-center absolute right-2 sm:right-3 top-3 bottom-3 w-16 lg:w-20 z-10 rounded-2xl hover:bg-[var(--reader-surface-2)]/55 text-[var(--reader-muted)]/60 hover:text-[var(--reader-ink)] transition cursor-pointer"
+              onClick={() => goToPage(pageIdx + 1)}
+              title={r.readerNextPage}
+              aria-label={r.readerNextPage}
+              className="hidden sm:flex items-center justify-center absolute right-2 top-2 bottom-2 w-16 lg:w-[76px] z-10 rounded-xl hover:bg-[var(--reader-surface-2)]/30 text-[var(--reader-muted)]/70 hover:text-[var(--reader-ink)] transition cursor-pointer"
             >
-              <ChevronRight className="w-6 h-6 stroke-[1.75]" />
+              <ChevronRight className="w-5 h-5 stroke-[1.75]" />
             </button>
           )}
 
@@ -4342,29 +4173,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 const range = sel.getRangeAt(0);
                 if (!textScrollRef.current?.contains(range.commonAncestorContainer)) return;
 
-                const rect = range.getBoundingClientRect();
-                const anchorPos = {
-                  x: rect.left + rect.width / 2,
-                  y: rect.top,
-                  bottom: rect.bottom,
-                };
-
-                // LingQ-style: snap selection endpoints to FULL word tokens
+                // LingQ-style: snap selection endpoints to FULL word tokens (never chop half a word like "eying back")
                 const resolveWordEl = (node: Node): HTMLElement | null => {
                   const el = node.nodeType === 1 ? (node as HTMLElement) : node.parentElement;
                   return (el?.closest("[data-token-idx]") as HTMLElement | null) ?? null;
                 };
                 const startEl = resolveWordEl(range.startContainer);
                 const endEl = resolveWordEl(range.endContainer);
-                const rawSelectedText = sel.toString().replace(/\s+/g, " ").trim();
-
-                if (!startEl || !endEl) {
-                  if (rawSelectedText.length >= 6) {
-                    sel.removeAllRanges();
-                    void translateSnippet(rawSelectedText, anchorPos);
-                  }
-                  return;
-                }
+                if (!startEl || !endEl) return;
 
                 const startSentEl = startEl.closest("[data-sentence-idx]") as HTMLElement | null;
                 const endSentEl = endEl.closest("[data-sentence-idx]") as HTMLElement | null;
@@ -4372,15 +4188,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
                 const sIdx = Number(startSentEl.dataset.sentenceIdx);
                 const endSIdx = Number(endSentEl.dataset.sentenceIdx);
-
-                // Dual-Track Rule: Cross-sentence selection -> Lightweight Snippet Translation Bubble (never pollutes vocab bank)
-                if (sIdx !== endSIdx) {
-                  if (rawSelectedText.length >= 4) {
-                    sel.removeAllRanges();
-                    void translateSnippet(rawSelectedText, anchorPos);
-                  }
-                  return;
-                }
+                if (sIdx !== endSIdx) return; // keep phrase within one sentence
 
                 const sentObj = sentences.find((s) => s.index === sIdx);
                 if (!sentObj) return;
@@ -4393,7 +4201,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 const spannedWords = sentObj.tokens
                   .slice(startIdx, endIdx + 1)
                   .filter((tk) => tk.isWordLike || /\d/.test(tk.text));
-                if (spannedWords.length < 2) return;
+                if (spannedWords.length < 2 || spannedWords.length > 8) return;
 
                 const phraseText = sentObj.tokens
                   .slice(startIdx, endIdx + 1)
@@ -4403,17 +4211,16 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   .trim();
                 if (!phraseText) return;
 
-                // Dual-Track Rule: 7+ words -> Lightweight Snippet Translation Bubble; 2-6 words -> Saveable Phrase Popup
-                if (spannedWords.length > 6) {
-                  sel.removeAllRanges();
-                  void translateSnippet(phraseText, anchorPos);
-                  return;
-                }
+                const rect = range.getBoundingClientRect();
+                const anchorPos = {
+                  x: rect.left + rect.width / 2,
+                  y: rect.top,
+                  bottom: rect.bottom,
+                };
 
                 // Immediately replace native browser selection with unified LingQ phrase highlight & open popup
                 sel.removeAllRanges();
                 setSelectionPill(null);
-                setSnippetPopup(null);
                 setActivePhraseSpan({
                   sentenceIndex: sentObj.index,
                   startTokenIdx: startIdx,
@@ -4432,34 +4239,65 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             }}
             className={`flex-1 min-h-0 ling-scroll ${
               mode === "page"
-                ? "overflow-y-auto sm:overflow-y-hidden px-6 sm:px-24 pt-5 pb-24"
+                ? "overflow-y-auto sm:overflow-y-hidden px-6 sm:px-16 pt-3 pb-4"
                 : mode === "sentence"
-                  ? "overflow-y-auto px-6 sm:px-24 pt-8 pb-24"
-                  : "overflow-y-auto px-5 sm:px-14 pt-6 pb-24"
+                  ? "overflow-y-auto px-5 sm:px-14 pt-6 pb-8"
+                  : "overflow-y-auto px-5 sm:px-12 pt-5 pb-12"
             } flex justify-center`}
           >
             {mode === "sentence" ? (
-              /* LingQ-Proportioned Focus Sentence Mode: zero clutter above, 36-40px tactile controls below */
-              <div className="w-full max-w-[780px] min-h-[64dvh] mx-auto flex flex-col justify-center gap-6 py-6">
-                {/* Subtle Previous Sentence Context */}
-                {activeSentenceIdx > 0 && sentences[activeSentenceIdx - 1] && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopAudio();
-                      setActiveSentenceIdx((i) => Math.max(0, i - 1));
-                    }}
-                    dir={langConfig.rtl ? "rtl" : "ltr"}
-                    style={{ fontFamily: fontOpt.fontFamily }}
-                    className="text-left text-[15px] sm:text-[16.5px] leading-relaxed text-[var(--reader-muted)] opacity-45 hover:opacity-75 transition line-clamp-2 cursor-pointer"
-                  >
-                    {sentences[activeSentenceIdx - 1].text}
-                  </button>
-                )}
+              /* Studio Focus Sentence Mode: subtle prev/next context + counter + replay pill */
+              <div className="w-full max-w-[1120px] min-h-[62dvh] flex items-center justify-between gap-6 sm:gap-10 py-6">
+                <button
+                  type="button"
+                  disabled={activeSentenceIdx <= 0}
+                  onClick={() => {
+                    stopAudio();
+                    setActiveSentenceIdx((i) => Math.max(0, i - 1));
+                  }}
+                  title={t.previousSentence}
+                  aria-label={t.previousSentence}
+                  className="w-11 h-11 rounded-full flex items-center justify-center border border-transparent hover:border-[var(--reader-border-strong)] hover:bg-[var(--reader-surface-2)]/60 text-[var(--reader-muted)] hover:text-[var(--reader-ink)] disabled:opacity-15 transition cursor-pointer shrink-0"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
 
-                {/* Active Focus Sentence */}
-                {currentSentence && (
-                  <div className="space-y-4">
+                <div className="flex-1 min-w-0 max-w-[860px] mx-auto flex flex-col justify-center gap-6">
+                  {/* Sentence Counter & Quick Replay Strip */}
+                  <div className="flex items-center justify-center gap-3 text-[12px] text-[var(--reader-muted)]">
+                    <span className="font-mono tabular-nums tracking-wide">
+                      {sentences.length > 0 ? activeSentenceIdx + 1 : 0} / {sentences.length}
+                    </span>
+                    {currentSentence && (
+                      <button
+                        type="button"
+                        onClick={() => playSingleSentence(currentSentence.index)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--reader-border)] bg-[var(--reader-surface)] hover:bg-[var(--reader-surface-2)] text-[var(--reader-ink)] transition cursor-pointer"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>{t.playSentence}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Subtle Previous Sentence Context */}
+                  {activeSentenceIdx > 0 && sentences[activeSentenceIdx - 1] && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopAudio();
+                        setActiveSentenceIdx((i) => Math.max(0, i - 1));
+                      }}
+                      dir={langConfig.rtl ? "rtl" : "ltr"}
+                      style={{ fontFamily: fontOpt.fontFamily }}
+                      className="text-left text-[15px] sm:text-[16px] leading-relaxed text-[var(--reader-muted)] opacity-45 hover:opacity-75 transition line-clamp-2 cursor-pointer"
+                    >
+                      {sentences[activeSentenceIdx - 1].text}
+                    </button>
+                  )}
+
+                  {/* Active Focus Sentence */}
+                  {currentSentence && (
                     <div
                       dir={langConfig.rtl ? "rtl" : "ltr"}
                       data-sentence-idx={currentSentence.index}
@@ -4473,166 +4311,67 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                       }}
                       style={{
                         ...typographyStyle,
-                        fontSize: Math.min(32, appearance.fontSize + 6),
-                        lineHeight: Math.max(1.72, appearance.lineHeight),
+                        fontSize: Math.min(30, appearance.fontSize + 5),
+                        lineHeight: Math.max(1.7, appearance.lineHeight),
                       }}
-                      className={`py-1 text-[var(--reader-ink)] ${
+                      className={`py-2 text-[var(--reader-ink)] ${
                         listeningLens && hasFullAudio ? "listening-lens-veil cursor-pointer" : ""
                       }`}
                     >
                       {renderSentenceTokens(currentSentence)}
                     </div>
+                  )}
 
-                    {/* Generous 36-40px Inline Sentence Action Row (LingQ comfortable scale) */}
-                    <div
-                      dir="ltr"
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex items-center justify-between gap-3 pt-1"
+                  {/* Subtle Next Sentence Context */}
+                  {activeSentenceIdx < sentences.length - 1 && sentences[activeSentenceIdx + 1] && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopAudio();
+                        setActiveSentenceIdx((i) => Math.min(sentences.length - 1, i + 1));
+                      }}
+                      dir={langConfig.rtl ? "rtl" : "ltr"}
+                      style={{ fontFamily: fontOpt.fontFamily }}
+                      className="text-left text-[15px] sm:text-[16px] leading-relaxed text-[var(--reader-muted)] opacity-45 hover:opacity-75 transition line-clamp-2 cursor-pointer"
                     >
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => playSingleSentence(currentSentence.index)}
-                          title={`${t.playSentence} (Space)`}
-                          className="w-10 h-10 rounded-full bg-[var(--reader-surface-2)] hover:bg-[var(--reader-border)]/70 text-[var(--reader-ink)] flex items-center justify-center transition cursor-pointer"
-                        >
-                          {chapterPlaying || playingKey === activeSentenceKey ? (
-                            <Pause className="w-[17px] h-[17px] fill-current" />
-                          ) : (
-                            <Play className="w-[17px] h-[17px] ml-0.5 fill-current" />
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleReplaySentenceSlow}
-                          title={isZhUI ? "0.85x 慢速重听本句 (Shift+A)" : "0.85x Slow Replay (Shift+A)"}
-                          className={`h-10 px-3.5 rounded-full text-[13px] font-mono font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                            replayingSlowSentence
-                              ? "bg-[var(--reader-accent)] text-white"
-                              : "bg-[var(--reader-surface-2)] text-[var(--reader-ink)] hover:bg-[var(--reader-border)]/70"
-                          }`}
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>0.85x</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setLoopSentence((v) => !v)}
-                          title={`${t.loopSentence} (R)`}
-                          className={`w-10 h-10 rounded-full flex items-center justify-center transition cursor-pointer ${
-                            loopSentence
-                              ? "bg-[var(--reader-accent)] text-white"
-                              : "bg-[var(--reader-surface-2)] text-[var(--reader-muted)] hover:text-[var(--reader-ink)]"
-                          }`}
-                        >
-                          <Repeat className="w-[17px] h-[17px]" />
-                        </button>
-
-                        {/* LingQ-style standalone 36x36px inline Translate button (default collapsed) */}
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleSentenceTranslation()}
-                          title={isZhUI ? "展开 / 收起本句译文 (T)" : "Toggle sentence translation (T)"}
-                          className={`w-9 h-9 rounded-xl text-[14px] font-semibold flex items-center justify-center transition cursor-pointer ${
-                            sentenceTransOpen
-                              ? "bg-[var(--reader-ink)] text-[var(--reader-surface)]"
-                              : "bg-[var(--reader-surface-2)] text-[var(--reader-muted)] hover:text-[var(--reader-ink)]"
-                          }`}
-                        >
-                          {isZhUI ? "译" : <Languages className="w-[17px] h-[17px]" />}
-                        </button>
-                      </div>
-
-                      <span className="text-[13px] font-mono tabular-nums text-[var(--reader-muted)]">
-                        {sentences.length > 0 ? activeSentenceIdx + 1 : 0} / {sentences.length}
-                      </span>
-                    </div>
-
-                    {/* On-demand Sentence Translation Line (default collapsed, auto-collapses on next sentence) */}
-                    {sentenceTransOpen && (
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="flex items-start justify-between gap-3 rounded-2xl bg-[var(--reader-surface-2)]/70 px-4 py-3 text-[15px] leading-relaxed text-[var(--reader-ink)]/90"
-                      >
-                        <div className="flex-1 min-w-0">
-                          {sentenceTransLoading ? (
-                            <span className="inline-flex items-center gap-2 text-[var(--reader-muted)] text-[14px]">
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              {isZhUI ? "正在翻译本句…" : "Translating sentence…"}
-                            </span>
-                          ) : (
-                            <span>{sentenceTransText}</span>
-                          )}
-                        </div>
-                        {!sentenceTransLoading && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void fetchSentenceTranslation(
-                                currentSentence.index,
-                                currentSentence.text,
-                                true
-                              )
-                            }
-                            title={isZhUI ? "重新翻译" : "Refresh translation"}
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface)] transition cursor-pointer shrink-0"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Subtle Next Sentence Context */}
-                {activeSentenceIdx < sentences.length - 1 && sentences[activeSentenceIdx + 1] && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopAudio();
-                      setActiveSentenceIdx((i) => Math.min(sentences.length - 1, i + 1));
-                    }}
-                    dir={langConfig.rtl ? "rtl" : "ltr"}
-                    style={{ fontFamily: fontOpt.fontFamily }}
-                    className="text-left text-[15px] sm:text-[16.5px] leading-relaxed text-[var(--reader-muted)] opacity-45 hover:opacity-75 transition line-clamp-2 cursor-pointer"
-                  >
-                    {sentences[activeSentenceIdx + 1].text}
-                  </button>
-                )}
-
-                {/* Mobile Sentence Prev/Next Controls */}
-                <div className="sm:hidden flex items-center justify-between gap-3 pt-4">
-                  <button
-                    type="button"
-                    disabled={activeSentenceIdx <= 0}
-                    onClick={() => {
-                      stopAudio();
-                      setActiveSentenceIdx((i) => Math.max(0, i - 1));
-                    }}
-                    className="h-10 px-4 rounded-xl bg-[var(--reader-surface-2)] text-[13.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-35 cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    {t.previousSentence}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={activeSentenceIdx >= sentences.length - 1}
-                    onClick={() => {
-                      stopAudio();
-                      setActiveSentenceIdx((i) => Math.min(sentences.length - 1, i + 1));
-                    }}
-                    className="h-10 px-4 rounded-xl bg-[var(--reader-surface-2)] text-[13.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-35 cursor-pointer"
-                  >
-                    {t.nextSentence}
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
+                      {sentences[activeSentenceIdx + 1].text}
+                    </button>
+                  )}
                 </div>
+
+                <button
+                  type="button"
+                  disabled={activeSentenceIdx >= sentences.length - 1}
+                  onClick={() => {
+                    stopAudio();
+                    setActiveSentenceIdx((i) => Math.min(sentences.length - 1, i + 1));
+                  }}
+                  title={t.nextSentence}
+                  aria-label={t.nextSentence}
+                  className="w-10 h-10 rounded-full flex items-center justify-center border border-transparent hover:border-[var(--reader-border-strong)] hover:bg-[var(--reader-surface-2)]/60 text-[var(--reader-muted)] hover:text-[var(--reader-ink)] disabled:opacity-15 transition cursor-pointer shrink-0"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
               </div>
             ) : (
               <article data-no-zhtw="true" className={`w-full py-2 ${pageWidthClass}`}>
+                {mode === "page" && (
+                  <div
+                    dir="ltr"
+                    className="w-full h-[2px] rounded-full bg-[var(--reader-border)] overflow-hidden mb-7"
+                  >
+                    <div
+                      className="h-full bg-[var(--reader-accent)] transition-all duration-300"
+                      style={{
+                        width: `${
+                          totalPages <= 1
+                            ? 100
+                            : Math.round((pageIdx / (totalPages - 1)) * 100)
+                        }%`,
+                      }}
+                    />
+                  </div>
+                )}
 
                 {(mode !== "page" || pageIdx === 0) && (
                   <h1
@@ -5014,74 +4753,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               color: "var(--reader-surface)",
               boxShadow: "var(--reader-shadow)",
             }}
-            className="fixed z-50 h-9 px-3.5 rounded-full text-[13px] font-medium inline-flex items-center gap-1.5 hover:opacity-90 transition cursor-pointer"
+            className="fixed z-50 h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 hover:opacity-90 transition cursor-pointer"
           >
-            <BookOpen className="w-4 h-4" />
+            <BookOpen className="w-3.5 h-3.5" />
             <span>{effectiveTranslationLocale.startsWith("zh") ? "翻译所选" : "Translate"}</span>
           </button>
-        )}
-
-        {/* Dual-Track Long Selection Snippet Translation Bubble (7+ words or cross-sentence; zero vocab pollution) */}
-        {snippetPopup && !inlineAnchor && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              left: Math.min(
-                Math.max(16, snippetPopup.x - 190),
-                typeof window !== "undefined" ? window.innerWidth - 396 : snippetPopup.x
-              ),
-              top:
-                snippetPopup.y > 190
-                  ? Math.max(68, snippetPopup.y - 148)
-                  : Math.min(
-                      typeof window !== "undefined" ? window.innerHeight - 190 : snippetPopup.bottom + 12,
-                      snippetPopup.bottom + 12
-                    ),
-              backgroundColor: "var(--reader-surface)",
-              color: "var(--reader-ink)",
-              borderColor: "var(--reader-border)",
-              boxShadow: "var(--reader-shadow)",
-            }}
-            className="ling-popup-enter fixed z-50 w-[380px] max-w-[calc(100vw-32px)] rounded-2xl border p-4 space-y-2.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[12px] font-semibold text-[var(--reader-muted)] inline-flex items-center gap-1.5">
-                <Languages className="w-3.5 h-3.5 text-[var(--reader-accent)]" />
-                {isZhUI ? "片段翻译（不加入生词本）" : "Snippet Translation"}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => playNativeTTS(snippetPopup.text, "snippet-tts")}
-                  title={isZhUI ? "朗读所选片段" : "Read selection aloud"}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition cursor-pointer"
-                >
-                  <Volume2 className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSnippetPopup(null)}
-                  title={isZhUI ? "关闭" : "Close"}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-            <p className="text-[13px] text-[var(--reader-muted)] line-clamp-2 leading-snug">
-              {snippetPopup.text}
-            </p>
-            <div className="pt-1 border-t border-[var(--reader-border)] text-[14.5px] leading-relaxed font-medium text-[var(--reader-ink)]">
-              {snippetPopup.loading ? (
-                <span className="inline-flex items-center gap-2 text-[var(--reader-muted)] text-[13.5px] font-normal">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  {isZhUI ? "正在翻译所选片段…" : "Translating selection…"}
-                </span>
-              ) : (
-                snippetPopup.translation
-              )}
-            </div>
-          </div>
         )}
 
         {/* V3.5 Two-Tier Floating Word Capsule / Mobile One-Handed dvh Sheet */}
@@ -5315,7 +4991,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   ["S", isZhUI ? "朗读当前选中词" : "Pronounce selected word"],
                   ["A / Shift+A", isZhUI ? "播放本句 / 0.85x 慢速重听" : "Play sentence / 0.85x replay"],
                   ["R", isZhUI ? "单句循环开关" : "Toggle sentence loop"],
-                  ["T", isZhUI ? "句子模式：展开 / 收起本句译文" : "Sentence mode: toggle translation"],
                   ["H", isZhUI ? "盲听模式开关" : "Toggle blind listening"],
                   ["J / L", isZhUI ? "音频快退 / 快进 5 秒" : "Seek audio -5s / +5s"],
                   ["[ / ]", isZhUI ? "调速（0.75x – 1.5x）" : "Speed (0.75x – 1.5x)"],
