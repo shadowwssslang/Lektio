@@ -1,4 +1,5 @@
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
+import { hydrateLessonContents, isR2Pointer } from "./r2Client";
 import { CourseChapter, CourseRecord, LevelName } from "./types";
 
 export type CircleCategoryId =
@@ -514,13 +515,14 @@ export async function publishCourseToCircle(params: {
         .eq("language_code", params.course.language_code)
         .or(`source_url.ilike.%${rawSlug}%,title.ilike.%${params.course.title}%`);
       if (lessonRows && lessonRows.length > 0) {
+        const hydratedRows = await hydrateLessonContents(lessonRows);
         const byBaseSource = new Map<
           string,
           { content: string; word_count?: number | null; audio_url?: string | null }
         >();
-        for (const r of lessonRows) {
+        for (const r of hydratedRows) {
           const content = String(r.content || "");
-          if (!content.trim() || !r.source_url) continue;
+          if (!content.trim() || isR2Pointer(content) || !r.source_url) continue;
           const base = String(r.source_url).split("?")[0];
           const prev = byBaseSource.get(base);
           if (!prev || (r.word_count || 0) > (prev.word_count || 0)) {
