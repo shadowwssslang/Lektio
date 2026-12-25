@@ -117,6 +117,7 @@ export function InlineWordPopup({
 
   // Reset expand/edit when switching to a different word
   useEffect(() => {
+    setExpanded(false);
     setEditing(false);
     setShowDicts(false);
   }, [term]);
