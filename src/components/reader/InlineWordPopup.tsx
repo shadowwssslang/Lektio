@@ -673,32 +673,73 @@ export function InlineWordPopup({
                     {isZh ? "常见延伸" : "Extensions"}
                   </div>
                   <ul className="space-y-1">
-                    {branches.slice(0, 4).map((br, idx) => {
-                      const active = isCurrentContextBranch(br);
-                      const cleanBranch = stripContextBadge(br);
-                      return (
-                        <li
-                          key={idx}
-                          className={`rounded-xl px-2.5 py-1.5 text-[12.5px] leading-snug flex items-start gap-2 ${
-                            active
-                              ? "bg-[var(--reader-accent-soft)] text-[var(--reader-ink)] font-medium border border-[var(--reader-accent)]/25"
-                              : "text-[var(--reader-muted)]"
-                          }`}
-                        >
-                          <span
-                            className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
-                              active ? "bg-[var(--reader-accent)]" : "bg-[var(--reader-border-strong)]"
+                    {(() => {
+                      const visibleBranches = branches.slice(0, 4);
+                      const cleanGlossChars = cleanMeaning
+                        .replace(/[\s\p{P}\p{S}的了着过地得]/gu, "")
+                        .toLowerCase();
+                      const scoreBranchMatch = (br: string): number => {
+                        if (!cleanGlossChars) return 0;
+                        const cleanBr = stripContextBadge(br).toLowerCase();
+                        const arrowParts = cleanBr.split(/[→=>＝]/);
+                        const glossSide = (arrowParts[arrowParts.length - 1] || cleanBr).replace(
+                          /[\s\p{P}\p{S}的了着过地得]/gu,
+                          ""
+                        );
+                        if (!glossSide) return 0;
+                        if (glossSide.includes(cleanGlossChars) || cleanGlossChars.includes(glossSide)) {
+                          return 100;
+                        }
+                        let hits = 0;
+                        for (const ch of new Set(cleanGlossChars)) {
+                          if (glossSide.includes(ch)) hits += 1;
+                        }
+                        return hits / Math.max(1, cleanGlossChars.length);
+                      };
+
+                      const aiMarkedIdx = visibleBranches.findIndex((b) => isCurrentContextBranch(b));
+                      let bestScoreIdx = -1;
+                      let bestScore = 0;
+                      visibleBranches.forEach((b, i) => {
+                        const sc = scoreBranchMatch(b);
+                        if (sc > bestScore) {
+                          bestScore = sc;
+                          bestScoreIdx = i;
+                        }
+                      });
+                      const aiMarkedScore = aiMarkedIdx >= 0 ? scoreBranchMatch(visibleBranches[aiMarkedIdx]) : 0;
+                      const resolvedActiveIdx =
+                        bestScoreIdx >= 0 && bestScore >= 0.5 && (aiMarkedIdx < 0 || aiMarkedScore < 0.3)
+                          ? bestScoreIdx
+                          : aiMarkedIdx;
+
+                      return visibleBranches.map((br, idx) => {
+                        const active = idx === resolvedActiveIdx;
+                        const cleanBranch = stripContextBadge(br);
+                        return (
+                          <li
+                            key={idx}
+                            className={`rounded-xl px-2.5 py-1.5 text-[12.5px] leading-snug flex items-start gap-2 ${
+                              active
+                                ? "bg-[var(--reader-accent-soft)] text-[var(--reader-ink)] font-medium border border-[var(--reader-accent)]/25"
+                                : "text-[var(--reader-muted)]"
                             }`}
-                          />
-                          <span className="flex-1">{cleanBranch}</span>
-                          {active && (
-                            <span className="shrink-0 text-[10px] font-semibold text-[var(--reader-accent)] mt-0.5">
-                              {isZh ? "当前" : "Here"}
-                            </span>
-                          )}
-                        </li>
-                      );
-                    })}
+                          >
+                            <span
+                              className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                                active ? "bg-[var(--reader-accent)]" : "bg-[var(--reader-border-strong)]"
+                              }`}
+                            />
+                            <span className="flex-1">{cleanBranch}</span>
+                            {active && (
+                              <span className="shrink-0 text-[10px] font-semibold text-[var(--reader-accent)] mt-0.5">
+                                {isZh ? "当前" : "Here"}
+                              </span>
+                            )}
+                          </li>
+                        );
+                      });
+                    })()}
                   </ul>
                 </div>
               )}
