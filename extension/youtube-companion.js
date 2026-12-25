@@ -507,6 +507,12 @@
         (cfg) =>
           new Promise((resolve, reject) => {
             if (!chrome?.runtime?.sendMessage) return reject(new Error("runtime unavailable"));
+            let settled = false;
+            const timer = setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              reject(new Error("lookup timeout"));
+            }, 9000);
             const body = {
               term,
               sentence,
@@ -514,21 +520,34 @@
               uiLocale: translateLang || cfg.translateLang,
               ...(forceRefresh ? { noCache: true } : { mode: "fast" }),
             };
-            chrome.runtime.sendMessage(
-              {
-                type: "LEKTIO_API_POST",
-                url: `${cfg.serverUrl}/api/lookup`,
-                body,
-              },
-              (resp) => {
-                if (chrome.runtime.lastError || !resp?.ok) return reject(new Error(resp?.error || "lookup failed"));
-                if (resp.data && !isStaleNoiseLookup(resp.data)) {
-                  lookupCache.set(key, resp.data);
-                  schedulePersistLookupCache();
+            try {
+              chrome.runtime.sendMessage(
+                {
+                  type: "LEKTIO_API_POST",
+                  url: `${cfg.serverUrl}/api/lookup`,
+                  body,
+                },
+                (resp) => {
+                  if (settled) return;
+                  settled = true;
+                  clearTimeout(timer);
+                  if (chrome.runtime.lastError || !resp?.ok) {
+                    return reject(new Error(resp?.error || `lookup failed (${resp?.status || 0})`));
+                  }
+                  if (resp.data && !isStaleNoiseLookup(resp.data)) {
+                    lookupCache.set(key, resp.data);
+                    schedulePersistLookupCache();
+                  }
+                  resolve(resp.data);
                 }
-                resolve(resp.data);
+              );
+            } catch (err) {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                reject(err);
               }
-            );
+            }
           })
       )
       .finally(() => {
@@ -554,44 +573,6 @@
     toastTimer = setTimeout(() => {
       toast.classList.remove("is-visible");
     }, 1600);
-  }
-
-  function scheduleCueLookupPrewarm(idx) {
-    if (prewarmTimer) clearTimeout(prewarmTimer);
-    if (!enabled || idx < 0 || !cues[idx]) return;
-    prewarmTimer = setTimeout(() => {
-      prewarmTimer = null;
-      if (!enabled || document.getElementById(POPUP_ID) || inFlightLookups.size >= 3) return;
-      const cue = cues[idx];
-      if (!cue?.text) return;
-      const cleaned = String(cue.text)
-        .replace(/\[[^\]]+\]|\([^)]+\)/g, " ")
-        .replace(/^>>\s*/gm, "")
-        .trim();
-      if (!cleaned) return;
-      const tokens = segmentSpokenTokens(cleaned, currentLang);
-      const seen = new Set();
-      const targets = [];
-      for (const tok of tokens) {
-        if (!tok.isWord) continue;
-        const norm = normalizeWord(tok.text);
-        if (!norm || seen.has(norm)) continue;
-        if (/^[a-z]$/i.test(norm)) continue;
-        seen.add(norm);
-        const st = getWordStatus(tok.text);
-        if (st === 5 || st === -1) continue;
-        const key = wordCacheKey(tok.text);
-        if (lookupCache.has(key) || inFlightLookups.has(key)) continue;
-        targets.push(tok.text);
-        if (targets.length >= 3) break;
-      }
-      targets.forEach((word, i) => {
-        setTimeout(() => {
-          if (!enabled || inFlightLookups.size >= 4) return;
-          fetchWordLookupCached(word, cue.text).catch(() => {});
-        }, i * 180);
-      });
-    }, 350);
   }
 
   let activeHoverWord = "";
@@ -721,9 +702,6 @@
       if (enableHover) {
         span.addEventListener("mouseenter", () => {
           if (document.getElementById(POPUP_ID)) return;
-          if (!lookupCache.has(wordCacheKey(tok))) {
-            fetchWordLookupCached(tok, sentence).catch(() => {});
-          }
           if (hoverTimer) clearTimeout(hoverTimer);
           hoverTimer = setTimeout(() => showHoverTip(tok, sentence, span), 140);
         });
@@ -824,12 +802,6 @@
       }
     }
 
-    // Trigger at most 1 smart priority prewarm per 2.8s on the active subtitle line
-    const nowMs = Date.now();
-    if (enableHover && bestPrewarm && nowMs - lastAutoPrewarmAt >= 2800) {
-      lastAutoPrewarmAt = nowMs;
-      fetchWordLookupCached(bestPrewarm.tok, sentence).catch(() => {});
-    }
     return frag;
   }
 
@@ -967,20 +939,37 @@
       (cfg) =>
         new Promise((resolve) => {
           if (!chrome?.runtime?.sendMessage) return resolve("");
-          chrome.runtime.sendMessage(
-            { type: "LEKTIO_FAST_DICT", term, sourceLang: currentLang, uiLocale: translateLang || cfg.translateLang },
-            (resp) => {
-              if (!chrome.runtime.lastError && resp?.ok && resp.meaning) {
-                fastMeaningCache.set(key, resp.meaning);
-                if (Array.isArray(resp.dictLines) && resp.dictLines.length > 0) {
-                  fastDictLinesCache.set(key, resp.dictLines);
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            resolve("");
+          }, 4500);
+          try {
+            chrome.runtime.sendMessage(
+              { type: "LEKTIO_FAST_DICT", term, sourceLang: currentLang, uiLocale: translateLang || cfg.translateLang },
+              (resp) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                if (!chrome.runtime.lastError && resp?.ok && resp.meaning) {
+                  fastMeaningCache.set(key, resp.meaning);
+                  if (Array.isArray(resp.dictLines) && resp.dictLines.length > 0) {
+                    fastDictLinesCache.set(key, resp.dictLines);
+                  }
+                  resolve(resp.meaning);
+                } else {
+                  resolve("");
                 }
-                resolve(resp.meaning);
-              } else {
-                resolve("");
               }
+            );
+          } catch {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve("");
             }
-          );
+          }
         })
     );
   }
@@ -1134,24 +1123,45 @@
       if (initialLookupDone && !hasAiDetails && !forceDetailFetching) {
         forceDetailFetching = true;
         getConfig().then((cfg) => {
-          chrome.runtime.sendMessage(
-            {
-              type: "LEKTIO_API_POST",
-              url: `${cfg.serverUrl}/api/lookup`,
-              body: { term, sentence, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang, noCache: true },
-            },
-            (resp) => {
-              forceDetailFetching = false;
-              if (!detailsBox.isConnected) return;
-              if (!chrome.runtime.lastError && resp?.ok && resp.data) {
-                lookupCache.set(wordCacheKey(term), resp.data);
-                fillDetails(resp.data);
-              }
-              if (!hasAiDetails) {
-                setDetailsStatusText("暂无更多 AI 深度解析");
-              }
+          let settled = false;
+          const detailTimer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            forceDetailFetching = false;
+            if (detailsBox.isConnected && !hasAiDetails) {
+              setDetailsStatusText("AI 解析超时，请点右上角刷新重试");
             }
-          );
+          }, 9500);
+          try {
+            chrome.runtime.sendMessage(
+              {
+                type: "LEKTIO_API_POST",
+                url: `${cfg.serverUrl}/api/lookup`,
+                body: { term, sentence, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang, noCache: true },
+              },
+              (resp) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(detailTimer);
+                forceDetailFetching = false;
+                if (!detailsBox.isConnected) return;
+                if (!chrome.runtime.lastError && resp?.ok && resp.data) {
+                  lookupCache.set(wordCacheKey(term), resp.data);
+                  fillDetails(resp.data);
+                }
+                if (!hasAiDetails) {
+                  setDetailsStatusText("暂无更多 AI 深度解析");
+                }
+              }
+            );
+          } catch {
+            if (!settled) {
+              settled = true;
+              clearTimeout(detailTimer);
+              forceDetailFetching = false;
+              setDetailsStatusText("插件连接已重置，请刷新页面重试");
+            }
+          }
         });
       }
     };
@@ -1449,8 +1459,14 @@
       if (meaningEl.textContent === "查询中...") runLastResortFallback();
     } else {
       meaningEl.textContent = "查询中...";
+      const fastFallbackTimer = setTimeout(() => {
+        if (!initialLookupDone && meaningEl.isConnected && meaningEl.textContent === "查询中...") {
+          runLastResortFallback();
+        }
+      }, 1500);
       fetchWordLookupCached(term, sentence)
         .then((data) => {
+          clearTimeout(fastFallbackTimer);
           initialLookupDone = true;
           if (!meaningEl.isConnected) return;
           fillDetails(data);
@@ -1462,6 +1478,7 @@
           }
         })
         .catch(() => {
+          clearTimeout(fastFallbackTimer);
           initialLookupDone = true;
           runLastResortFallback();
           if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
@@ -2365,7 +2382,6 @@
         currentCueIdx = found;
         renderActiveSubtitle(true);
         highlightSidebarRow(found);
-        scheduleCueLookupPrewarm(found);
       } else if (blindMode) {
         renderActiveSubtitle(false);
       }
