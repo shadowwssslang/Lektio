@@ -7,6 +7,13 @@ import {
 } from "./preloadedCatalog";
 import { countWords, normalizeTerm } from "./tokenizer";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
+import {
+  deleteR2ContentByPointer,
+  hydrateLessonContent,
+  hydrateLessonContents,
+  isR2Pointer,
+  offloadContentsToR2,
+} from "./r2Client";
 import { CourseChapter, CourseRecord, Lesson, PlanTier, UILocale, UserProfile, VocabItem, VocabStatus } from "./types";
 
 const DEMO_USERS_KEY = "lingflow_demo_users_v1";
@@ -477,7 +484,7 @@ export async function listLessonHeadersForLibrary(
     }
     for (const item of headers) {
       const full = contentById.get(item.id);
-      if (full !== undefined) item.content = full;
+      if (full !== undefined && !isR2Pointer(full)) item.content = full;
     }
   }
   return headers;
@@ -487,7 +494,7 @@ export async function getLessonById(lessonId: string): Promise<Lesson | null> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
     const { data } = await supabase.from("lessons").select("*").eq("id", lessonId).single();
-    return (data as Lesson) ?? null;
+    return data ? await hydrateLessonContent(data as Lesson) : null;
   }
 
   const all = readJson<Lesson[]>(DEMO_LESSONS_KEY, []);
@@ -508,13 +515,17 @@ export async function createLesson(params: {
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
+    const trimmedContent = params.content.trim();
+    const offloadId = crypto.randomUUID();
+    const pointers = await offloadContentsToR2([{ id: offloadId, content: trimmedContent }]);
+    const storedContent = pointers[offloadId] ?? trimmedContent;
     const { data, error } = await supabase
       .from("lessons")
       .insert({
         user_id: params.userId,
         language_code: params.languageCode,
         title: params.title.trim(),
-        content: params.content.trim(),
+        content: storedContent,
         source_url: params.sourceUrl ?? null,
         audio_url: params.audioUrl ?? null,
         word_count: wordCount,
@@ -523,7 +534,7 @@ export async function createLesson(params: {
       .select("*")
       .single();
     if (error || !data) throw new Error(error?.message || "Failed to create lesson");
-    return data as Lesson;
+    return { ...(data as Lesson), content: trimmedContent };
   }
 
   const lesson: Lesson = {
@@ -760,7 +771,7 @@ export async function loadCourseLessonsFromCloud(
   if (error || !data) {
     return [];
   }
-  return data as Lesson[];
+  return hydrateLessonContents(data as Lesson[]);
 }
 
 /**
@@ -831,6 +842,7 @@ export async function hydrateCourseChaptersFromCloud(
   if (cloudRows.length === 0) {
     return { chapters: course.chapters, matchedLessons: [] };
   }
+  cloudRows = await hydrateLessonContents(cloudRows);
 
   const bySource = new Map<string, Lesson>();
   const byTitleNorm = new Map<string, Lesson>();
@@ -1088,8 +1100,16 @@ export async function createSampleLesson(userId: string, languageCode: string): 
 export async function deleteLesson(lessonId: string): Promise<void> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
+    const { data: existing } = await supabase
+      .from("lessons")
+      .select("content")
+      .eq("id", lessonId)
+      .maybeSingle();
     const { error } = await supabase.from("lessons").delete().eq("id", lessonId);
     if (error) throw new Error(error.message);
+    if (existing?.content && isR2Pointer(existing.content)) {
+      void deleteR2ContentByPointer(existing.content);
+    }
     return;
   }
   const all = readJson<Lesson[]>(DEMO_LESSONS_KEY, []);
@@ -1422,7 +1442,16 @@ export async function bulkImportPrivateCourses(params: {
     let lastError: string | undefined;
     for (let i = 0; i < total; i += BATCH) {
       const slice = rows.slice(i, i + BATCH);
-      const { error } = await supabase.from("lessons").insert(slice);
+      const offloadItems = slice.map((r, idx) => ({
+        id: `${i + idx}-${crypto.randomUUID().slice(0, 8)}`,
+        content: r.content,
+      }));
+      const pointers = await offloadContentsToR2(offloadItems);
+      const payloadSlice = slice.map((r, idx) => ({
+        ...r,
+        content: pointers[offloadItems[idx].id] ?? r.content,
+      }));
+      const { error } = await supabase.from("lessons").insert(payloadSlice);
       if (error) {
         lastError = error.message;
       } else {

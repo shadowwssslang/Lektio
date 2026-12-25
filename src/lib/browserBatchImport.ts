@@ -3,6 +3,7 @@ import { CEFR_TO_LEVEL_NAME, CefrLevel, classifyDifficulty } from "./bookClassif
 import { splitBookIntoChapters } from "./bookSplitter";
 import { parseEpubToCourse } from "./epubParser";
 import { getLanguageConfig } from "./languages";
+import { offloadContentsToR2 } from "./r2Client";
 import { buildCourseSourceUrl, saveUserCourse } from "./storage";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
 import { countWords } from "./tokenizer";
@@ -826,7 +827,16 @@ export async function runBrowserBatchImport(params: {
       if (supabase) {
         for (let offset = 0; offset < rowsToInsert.length; offset += INSERT_BATCH_SIZE) {
           const slice = rowsToInsert.slice(offset, offset + INSERT_BATCH_SIZE);
-          const { error } = await supabase.from("lessons").insert(slice);
+          const offloadItems = slice.map((r, idx) => ({
+            id: `${finalCourse.slug}-${offset + idx}-${crypto.randomUUID().slice(0, 8)}`,
+            content: r.content,
+          }));
+          const pointers = await offloadContentsToR2(offloadItems);
+          const payloadSlice = slice.map((r, idx) => ({
+            ...r,
+            content: pointers[offloadItems[idx].id] ?? r.content,
+          }));
+          const { error } = await supabase.from("lessons").insert(payloadSlice);
           if (error) throw new Error(error.message);
         }
       } else {
