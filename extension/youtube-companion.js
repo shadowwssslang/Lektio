@@ -1296,30 +1296,106 @@
         }
       }
       if (best) meaningEl.textContent = best;
-      const lines = [];
-      if (data.core_framework) lines.push(`核心：${data.core_framework}`);
-      if (Array.isArray(data.branches) && data.branches.length > 0) {
-        data.branches.slice(0, 4).forEach((br, i) => lines.push(`${i + 1}. ${br}`));
-      }
-      if (Array.isArray(data.collocations) && data.collocations.length > 0) {
-        lines.push(`常见搭配：${data.collocations.slice(0, 3).join(" · ")}`);
-      }
-      if (data.extra_note) lines.push(data.extra_note);
-      if (lines.length === 0 && typeof data.grammarNote === "string" && data.grammarNote.trim()) {
-        data.grammarNote
+      const isCurrentCtx = (txt) => /当前语境|current\s*context|this\s*context|本句/i.test(txt);
+      const stripCtxTag = (txt) =>
+        String(txt || "")
+          .replace(/[（(]\s*(?:当前语境|current\s*context|this\s*context|本句)\s*[）)]/gi, "")
+          .trim();
+
+      const coreText = String(data.core_framework || "").trim();
+      const rawBranches = Array.isArray(data.branches)
+        ? data.branches.map((b) => String(b || "").trim()).filter(Boolean).slice(0, 4)
+        : [];
+      const collocs = Array.isArray(data.collocations)
+        ? data.collocations.map((c) => String(c || "").trim()).filter(Boolean).slice(0, 3)
+        : [];
+      const extraText = String(data.extra_note || "").trim();
+
+      let fallbackLines = [];
+      if (
+        !coreText &&
+        rawBranches.length === 0 &&
+        collocs.length === 0 &&
+        !extraText &&
+        typeof data.grammarNote === "string" &&
+        data.grammarNote.trim()
+      ) {
+        fallbackLines = data.grammarNote
           .split(/\r?\n+/)
           .map((s) => s.trim())
           .filter(Boolean)
-          .slice(0, 6)
-          .forEach((s) => lines.push(s));
+          .slice(0, 6);
       }
-      if (lines.length > 0) {
+
+      if (coreText || rawBranches.length > 0 || collocs.length > 0 || extraText || fallbackLines.length > 0) {
         hasAiDetails = true;
         detailsBox.innerHTML = "";
-        lines.forEach((txt) => {
+
+        if (coreText) {
+          const coreWrap = document.createElement("div");
+          coreWrap.className = "lektio-pop-core-box";
+          const coreLbl = document.createElement("div");
+          coreLbl.className = "lektio-pop-core-label";
+          coreLbl.textContent = "核心画面";
+          const coreBody = document.createElement("div");
+          coreBody.className = "lektio-pop-core-text";
+          coreBody.textContent = coreText;
+          coreWrap.appendChild(coreLbl);
+          coreWrap.appendChild(coreBody);
+          detailsBox.appendChild(coreWrap);
+        }
+
+        if (rawBranches.length > 0) {
+          const list = document.createElement("div");
+          list.className = "lektio-pop-branch-list";
+          rawBranches.forEach((br, i) => {
+            const current = isCurrentCtx(br);
+            const row = document.createElement("div");
+            row.className = current ? "lektio-pop-branch is-current" : "lektio-pop-branch";
+            const num = document.createElement("span");
+            num.className = "lektio-pop-branch-num";
+            num.textContent = `${i + 1}.`;
+            const body = document.createElement("span");
+            body.className = "lektio-pop-branch-text";
+            body.textContent = stripCtxTag(br);
+            row.appendChild(num);
+            row.appendChild(body);
+            if (current) {
+              const badge = document.createElement("span");
+              badge.className = "lektio-pop-branch-badge";
+              badge.textContent = "当前语境";
+              row.appendChild(badge);
+            }
+            list.appendChild(row);
+          });
+          detailsBox.appendChild(list);
+        }
+
+        if (collocs.length > 0) {
+          const cEl = document.createElement("div");
+          cEl.className = "lektio-pop-extra-line";
+          cEl.textContent = `常见搭配：${collocs.join(" · ")}`;
+          detailsBox.appendChild(cEl);
+        }
+
+        if (extraText) {
+          const eEl = document.createElement("div");
+          eEl.className = "lektio-pop-extra-line";
+          eEl.textContent = extraText;
+          detailsBox.appendChild(eEl);
+        }
+
+        fallbackLines.forEach((txt) => {
+          const current = isCurrentCtx(txt);
           const d = document.createElement("div");
-          d.className = "lektio-pop-detail-line";
-          d.textContent = txt;
+          d.className = current ? "lektio-pop-branch is-current" : "lektio-pop-detail-line";
+          d.textContent = current ? stripCtxTag(txt) : txt;
+          if (current) {
+            const badge = document.createElement("span");
+            badge.className = "lektio-pop-branch-badge";
+            badge.textContent = "当前语境";
+            d.appendChild(badge);
+          }
           detailsBox.appendChild(d);
         });
       }

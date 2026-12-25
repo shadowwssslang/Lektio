@@ -1062,6 +1062,45 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     endTokenIdx?: number;
   } | null>(null);
 
+  // Keep floating word popup anchored to the active .ling-selected word on scroll / auto-scroll / resize
+  const hasInlineAnchor = inlineAnchor !== null;
+  useEffect(() => {
+    if (typeof window === "undefined" || !hasInlineAnchor || !selectedToken) return;
+    let rafId = 0;
+    const syncAnchor = () => {
+      rafId = 0;
+      const el = document.querySelector(".ling-selected") as HTMLElement | null;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) return;
+      setInlineAnchor((prev) => {
+        if (!prev) return prev;
+        const nextX = r.left + r.width / 2;
+        const nextY = r.top;
+        const nextBottom = r.bottom;
+        if (
+          Math.abs(prev.x - nextX) < 1 &&
+          Math.abs(prev.y - nextY) < 1 &&
+          Math.abs((prev.bottom ?? 0) - nextBottom) < 1
+        ) {
+          return prev;
+        }
+        return { x: nextX, y: nextY, bottom: nextBottom };
+      });
+    };
+    const scheduleSync = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(syncAnchor);
+    };
+    scheduleSync();
+    window.addEventListener("scroll", scheduleSync, { passive: true, capture: true });
+    window.addEventListener("resize", scheduleSync, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleSync, true);
+      window.removeEventListener("resize", scheduleSync);
+    };
+  }, [hasInlineAnchor, selectedToken]);
+
   const [meaningInput, setMeaningInput] = useState("");
   const [phoneticInput, setPhoneticInput] = useState("");
   const [grammarNote, setGrammarNote] = useState("");
