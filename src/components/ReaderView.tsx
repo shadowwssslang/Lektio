@@ -700,6 +700,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const moreRef = useRef<HTMLDivElement | null>(null);
 
   const [mode, setMode] = useState<ReaderMode>("scroll");
+  const modeRef = useRef<ReaderMode>(mode);
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
   const [textLayout, setTextLayout] = useState<TextLayoutMode>("paragraphs");
   const [pureReadingMode, setPureReadingMode] = useState(false);
   const [listeningLens, setListeningLens] = useState(false);
@@ -708,6 +712,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [replayingSlowSentence, setReplayingSlowSentence] = useState(false);
   const slowReplayStopAtRef = useRef<number | null>(null);
   const slowReplayPrevRateRef = useRef<number | null>(null);
+  const sentenceStopAtRef = useRef<number | null>(null);
   const [showReaderGuide, setShowReaderGuide] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1728,6 +1733,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const stopAudio = useCallback(() => {
     audioReqIdRef.current += 1;
     slowReplayStopAtRef.current = null;
+    sentenceStopAtRef.current = null;
     if (slowReplayPrevRateRef.current !== null && chapterAudioRef.current) {
       chapterAudioRef.current.playbackRate = slowReplayPrevRateRef.current;
       slowReplayPrevRateRef.current = null;
@@ -2081,8 +2087,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             audio.play().catch(() => stopAudio());
             return;
           }
-          // Auto-advance continuous sentence playback + smooth scroll tracking
+          // Auto-advance continuous sentence playback + smooth scroll tracking (disabled in Sentence Mode)
           if (
+            modeRef.current !== "sentence" &&
             options?.allowLoop &&
             autoAdvanceRef.current &&
             typeof options.sentenceIndex === "number" &&
@@ -2493,13 +2500,123 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     ]
   );
 
+  const resolveSentenceRange = useCallback(
+    (idx: number, dur: number): { startSec: number; endSec: number } => {
+      const startSec = resolveTimeForSentence(
+        idx,
+        dur,
+        sentenceAudioMap,
+        audioSyncCal,
+        sentenceTimestamps
+      );
+      let endSec =
+        idx + 1 < sentences.length
+          ? resolveTimeForSentence(
+              idx + 1,
+              dur,
+              sentenceAudioMap,
+              audioSyncCal,
+              sentenceTimestamps
+            )
+          : dur;
+      if (sentenceTimestamps && sentenceTimestamps.length === sentences.length) {
+        const ts = sentenceTimestamps[idx];
+        const rawEnd =
+          typeof ts?.endSec === "number" && Number.isFinite(ts.endSec)
+            ? ts.endSec
+            : typeof ts?.end === "number" && Number.isFinite(ts.end)
+              ? ts.end
+              : undefined;
+        if (rawEnd !== undefined) {
+          const calibratedEnd = Math.min(dur, Math.max(0, rawEnd + (audioSyncCal.offsetSec || 0)));
+          if (calibratedEnd > startSec + 0.15) {
+            endSec = calibratedEnd;
+          }
+        }
+      }
+      if (endSec <= startSec + 0.15) {
+        endSec = dur;
+      }
+      return { startSec, endSec };
+    },
+    [audioSyncCal, sentenceAudioMap, sentenceTimestamps, sentences.length]
+  );
+
+  const playSingleSentence = useCallback(
+    (targetIdx: number) => {
+      const clamped = Math.max(0, Math.min(sentences.length - 1, targetIdx));
+      const target = sentences[clamped];
+      if (!target) return;
+      setActiveSentenceIdx(clamped);
+
+      slowReplayStopAtRef.current = null;
+      if (slowReplayPrevRateRef.current !== null && chapterAudioRef.current) {
+        chapterAudioRef.current.playbackRate = slowReplayPrevRateRef.current;
+        slowReplayPrevRateRef.current = null;
+      }
+      setReplayingSlowSentence(false);
+
+      if (effectiveAudioUrl && chapterAudioRef.current) {
+        const el = chapterAudioRef.current;
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
+        if (audioRef.current) {
+          audioRef.current.pause();
+          setPlayingKey(null);
+        }
+        if (dur > 0) {
+          const { startSec, endSec } = resolveSentenceRange(clamped, dur);
+          el.playbackRate = Math.max(0.75, playbackRate);
+          el.currentTime = startSec;
+          setChapterCurrentTime(startSec);
+          sentenceStopAtRef.current = endSec > startSec + 0.15 ? endSec : null;
+          el.play().catch(() => {
+            sentenceStopAtRef.current = null;
+            playNativeTTS(target.text, `sent-${target.index}`, {
+              allowLoop: false,
+              sentenceIndex: target.index,
+            });
+          });
+          return;
+        }
+      }
+
+      sentenceStopAtRef.current = null;
+      playNativeTTS(target.text, `sent-${target.index}`, {
+        allowLoop: false,
+        sentenceIndex: target.index,
+      });
+    },
+    [chapterDuration, effectiveAudioUrl, playbackRate, playNativeTTS, resolveSentenceRange, sentences]
+  );
+
   const togglePrimaryAudio = useCallback(() => {
+    // In Sentence Mode, strictly play/pause ONE sentence at a time and stop at its end
+    if (mode === "sentence") {
+      if (effectiveAudioUrl && chapterAudioRef.current) {
+        const el = chapterAudioRef.current;
+        if (!el.paused) {
+          sentenceStopAtRef.current = null;
+          el.pause();
+        } else {
+          playSingleSentence(activeSentenceIdx);
+        }
+        return;
+      }
+      const cur = sentences[activeSentenceIdx];
+      if (!cur) return;
+      const key = `sent-${cur.index}`;
+      if (playingKey === key) stopAudio();
+      else playNativeTTS(cur.text, key, { allowLoop: false, sentenceIndex: cur.index });
+      return;
+    }
+
     // When lesson has full original / generated audio, Space & main Play button control it directly
     if (effectiveAudioUrl && chapterAudioRef.current) {
       const el = chapterAudioRef.current;
       if (!el.paused) {
         el.pause();
       } else {
+        sentenceStopAtRef.current = null;
         if (audioRef.current) {
           audioRef.current.pause();
           setPlayingKey(null);
@@ -2521,7 +2638,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const key = `sent-${cur.index}`;
     if (playingKey === key) stopAudio();
     else playNativeTTS(cur.text, key, { allowLoop: true, sentenceIndex: cur.index });
-  }, [activeSentenceIdx, effectiveAudioUrl, playbackRate, playNativeTTS, playingKey, profile.ui_locale, sentences, showToast, stopAudio]);
+  }, [activeSentenceIdx, effectiveAudioUrl, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, profile.ui_locale, sentences, showToast, stopAudio]);
 
   const seekPrimaryAudio = useCallback(
     (deltaSec: number) => {
@@ -2545,8 +2662,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   const jumpToSentence = useCallback(
     (targetIdx: number, autoPlay = false) => {
+      if (mode === "sentence" && autoPlay) {
+        playSingleSentence(targetIdx);
+        return;
+      }
       const clamped = Math.max(0, Math.min(sentences.length - 1, targetIdx));
       setActiveSentenceIdx(clamped);
+      sentenceStopAtRef.current = null;
 
       if (effectiveAudioUrl && chapterAudioRef.current) {
         const el = chapterAudioRef.current;
@@ -2577,12 +2699,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (!target) return;
       if (autoPlay || playingKey) {
         playNativeTTS(target.text, `sent-${target.index}`, {
-          allowLoop: true,
+          allowLoop: mode !== "sentence",
           sentenceIndex: target.index,
         });
       }
     },
-    [audioSyncCal, chapterDuration, effectiveAudioUrl, playbackRate, playNativeTTS, playingKey, sentenceAudioMap, sentenceTimestamps, sentences]
+    [audioSyncCal, chapterDuration, effectiveAudioUrl, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, sentenceAudioMap, sentenceTimestamps, sentences]
   );
 
   const handleNudgeAudioOffset = useCallback(
@@ -2960,9 +3082,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         return;
       }
 
-      // Space: ONLY control audio when lesson actually has audio; in pure-text mode let Space scroll naturally!
+      // Space: control audio when lesson has audio OR in sentence mode (single-sentence play/pause)
       if (e.code === "Space") {
-        if (!effectiveAudioUrl) return;
+        if (!effectiveAudioUrl && mode !== "sentence") return;
         e.preventDefault();
         togglePrimaryAudio();
         return;
@@ -3894,6 +4016,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 setReplayingSlowSentence(false);
                 return;
               }
+              // Auto-stop single-sentence playback in Sentence Mode at sentence end
+              if (sentenceStopAtRef.current !== null && curTime >= sentenceStopAtRef.current) {
+                sentenceStopAtRef.current = null;
+                el.pause();
+                return;
+              }
               const sec = Math.floor(curTime);
               setChapterCurrentTime((prev) => (Math.floor(prev) === sec ? prev : curTime));
               // Real listening time tracking (LingQ formula: 1 coin per 12s = 300 coins/hour)
@@ -3915,7 +4043,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               }
               listenLastTimeRef.current = curTime;
               const dur = el.duration;
-              if (Number.isFinite(dur) && dur > 0 && sentences.length > 0) {
+              if (mode !== "sentence" && Number.isFinite(dur) && dur > 0 && sentences.length > 0) {
                 const lo = resolveSentenceAtTime(
                   curTime,
                   dur,
@@ -3967,6 +4095,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               setChapterPlaying(false);
               setReplayingSlowSentence(false);
               slowReplayStopAtRef.current = null;
+              sentenceStopAtRef.current = null;
             }}
             className="hidden"
           />
@@ -4139,10 +4268,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                     <span className="font-mono tabular-nums tracking-wide">
                       {sentences.length > 0 ? activeSentenceIdx + 1 : 0} / {sentences.length}
                     </span>
-                    {hasFullAudio && currentSentence && (
+                    {currentSentence && (
                       <button
                         type="button"
-                        onClick={() => jumpToSentence(currentSentence.index, true)}
+                        onClick={() => playSingleSentence(currentSentence.index)}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--reader-border)] bg-[var(--reader-surface)] hover:bg-[var(--reader-surface-2)] text-[var(--reader-ink)] transition cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
