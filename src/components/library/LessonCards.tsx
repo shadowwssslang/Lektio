@@ -159,6 +159,11 @@ export function ForYouShelf({
   useEffect(() => {
     setRefreshSeed(Math.floor(Math.random() * 1_000_000) + 1);
   }, []);
+  const knownVocabCount = useMemo(
+    () => Object.values(vocabMap).filter((v) => v.status === 5).length,
+    [vocabMap]
+  );
+  const isBeginnerIcebreaker = knownVocabCount < 500;
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
@@ -183,13 +188,17 @@ export function ForYouShelf({
     for (const cc of circleCourses) {
       if (!isWithinLevelRange(cc.level || cc.shortLevel, levelRange)) continue;
       if (!cc.chapters.length) continue;
+      const displayTitle = formatCourseDisplayTitle(cc.title);
+      if (isBeginnerIcebreaker && /\b(fsi|headstart|f[aá]bulas\s+en\s+verso|wikipedia)\b/i.test(displayTitle)) {
+        continue;
+      }
       const normTitle = getCourseDedupeKey(cc.title);
       seenCourseTitles.add(normTitle);
       const st = computeCourseQuickStats(cc.chapters, vocabMap, activeLang.bcp47);
       const fallbackLessonMetric = !st ? lessonMetricByCourseSlug.get(cc.slug) : undefined;
-      // Never fabricate a fake 6% unknown / 94% known score when no text is available to measure
-      if (!st && !fallbackLessonMetric) continue;
-      const displayTitle = formatCourseDisplayTitle(cc.title);
+      // For 0-500 word beginners, still surface Beg 1/2 circle courses even when summary payload omits inline text
+      const isBeginnerCourse = /^beg\s*[12]|^beginner\s*[12]/i.test(cc.shortLevel || cc.level || "");
+      if (!st && !fallbackLessonMetric && !(isBeginnerIcebreaker && isBeginnerCourse)) continue;
       const metric: LessonMetric = st
         ? {
             newCount: st.newCount,
@@ -199,19 +208,40 @@ export function ForYouShelf({
             learningPct: st.learningPct,
             unknownTotalPct: st.unknownTotalPct,
           }
-        : fallbackLessonMetric!;
-      const score = computeForYouScore(
-        {
-          title: displayTitle,
-          subtitle: cc.description || cc.author,
-          tags: cc.tags,
-          unknownTotalPct: metric.unknownTotalPct,
-          isCircle: true,
-          isModernGraded: true,
-        },
-        minPct,
-        maxPct
-      );
+        : fallbackLessonMetric ?? {
+            newCount: 0,
+            learningCount: 0,
+            knownCount: 0,
+            newPct: 100,
+            learningPct: 0,
+            unknownTotalPct: 100,
+          };
+      const easeBonus = isBeginnerIcebreaker
+        ? computeShelfEaseAndFunScore({
+            title: displayTitle,
+            summary: cc.description,
+            tags: cc.tags,
+            contentSample: cc.chapters[0]?.content,
+            vocabMap,
+            bcp47: activeLang.bcp47,
+            isCircle: true,
+            shortLevel: cc.shortLevel,
+          }) +
+          (isMiniStoryOrDialogueCourse(cc) ? 25 : 0)
+        : 0;
+      const score =
+        computeForYouScore(
+          {
+            title: displayTitle,
+            subtitle: cc.description || cc.author,
+            tags: cc.tags,
+            unknownTotalPct: metric.unknownTotalPct,
+            isCircle: true,
+            isModernGraded: true,
+          },
+          minPct,
+          maxPct
+        ) + easeBonus;
       pool.push({
         id: `circle-${cc.id}`,
         href: `/courses/${cc.slug}?lang=${activeLang.code}`,
@@ -368,12 +398,16 @@ export function ForYouShelf({
     const strictFiltered = showAllZone
       ? pool
       : pool.filter((item) => item.unknownTotalPct >= minPct && item.unknownTotalPct <= maxPct);
-    const usedFallbackPool = !showAllZone && strictFiltered.length === 0 && pool.length > 0;
+    const usedFallbackPool = !showAllZone && (isBeginnerIcebreaker || strictFiltered.length === 0) && pool.length > 0;
     const effectivePool = usedFallbackPool
-      ? [...pool].sort((a, b) => a.unknownTotalPct - b.unknownTotalPct || b.score - a.score)
+      ? [...pool].sort((a, b) =>
+          isBeginnerIcebreaker
+            ? b.score - a.score || a.unknownTotalPct - b.unknownTotalPct
+            : a.unknownTotalPct - b.unknownTotalPct || b.score - a.score
+        )
       : strictFiltered;
     const stacks = buildSeriesStacks(effectivePool);
-    if (refreshSeed === 0 || stacks.length <= 5) {
+    if (refreshSeed === 0 || stacks.length <= (isBeginnerIcebreaker ? 10 : 5)) {
       return { stacks, usedFallbackPool };
     }
     // Gently rotate within the top 30 best-matching books/series on every page refresh
@@ -386,10 +420,10 @@ export function ForYouShelf({
       return sb - sa;
     });
     return { stacks: [...rotatedHead, ...tail], usedFallbackPool };
-  }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, refreshSeed, t.chaptersUnit, t.wordsUnit]);
+  }, [circleCourses, savedCourses, lessons, metrics, vocabMap, isBeginnerIcebreaker, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, refreshSeed, t.chaptersUnit, t.wordsUnit]);
 
   const [expandedAll, setExpandedAll] = useState(false);
-  const DEFAULT_VISIBLE = 5;
+  const DEFAULT_VISIBLE = isBeginnerIcebreaker ? 10 : 5;
   const visibleGroups = expandedAll ? seriesStacks : seriesStacks.slice(0, DEFAULT_VISIBLE);
 
   if (seriesStacks.length === 0) return null;
@@ -407,9 +441,13 @@ export function ForYouShelf({
                 ? "优先聚合系列书 · 全部生词率"
                 : "Series-first · all difficulty levels"
               : usedFallbackPool
-                ? isZhLocale
-                  ? `暂无 ${minPct}%–${maxPct}% 生词书 · 已优先展示最易入门系列`
-                  : `No ${minPct}%–${maxPct}% match yet · showing easiest starters`
+                ? isBeginnerIcebreaker
+                  ? isZhLocale
+                    ? "新手起步精选 · 优先推荐 A0–A2 迷你故事、短对话与入门课程"
+                    : "Beginner starter picks · A0–A2 mini stories, dialogues & starter courses"
+                  : isZhLocale
+                    ? `暂无 ${minPct}%–${maxPct}% 生词书 · 已优先展示最易入门系列`
+                    : `No ${minPct}%–${maxPct}% match yet · showing easiest starters`
                 : isZhLocale
                   ? `优先聚合系列书 · 仅显示生词 ${minPct}%–${maxPct}%`
                   : `Series-first · ${minPct}%–${maxPct}% new words only`}
@@ -546,7 +584,11 @@ export function ForYouShelf({
                     </p>
                     <div className="pt-0.5 h-[24px] flex items-center justify-center">
                       <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${theme.knownBadge}`}>
-                        {group.avgKnownPct}% {isZhLocale ? "已知" : "known"}
+                        {isBeginnerIcebreaker && group.avgKnownPct === 0
+                          ? isZhLocale
+                            ? `${item.shortLevel} · 新手起步`
+                            : `${item.shortLevel} · Starter`
+                          : `${group.avgKnownPct}% ${isZhLocale ? "已知" : "known"}`}
                       </span>
                     </div>
                   </div>
