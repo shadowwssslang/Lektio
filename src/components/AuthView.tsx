@@ -87,47 +87,16 @@ export default function AuthView({
 
     setLoading(true);
     try {
-      // 4-state whitelist check before sign-in / sign-up (zero emails sent).
-      // When signing up with an invite code, skip the waitlist check — the invite code itself grants access.
-      const hasInviteCode = mode === "signup" && Boolean(inviteCode.trim());
-      if (!isDemo && !hasInviteCode) {
-        const statusRes = await fetch("/api/access-requests/status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: cleanEmail }),
-        });
-        if (!statusRes.ok) {
-          setError(accessCopy.errGeneric);
-          return;
-        }
-        const statusData = await statusRes.json().catch(() => ({}));
-        const status = statusData.status as "approved" | "pending" | "archived" | "not_found";
-        if (status === "pending") {
-          setGateNotice({ status: "pending" });
-          return;
-        }
-        if (status === "archived") {
-          setGateNotice({ status: "archived" });
-          return;
-        }
-        if (status !== "approved") {
-          setGateNotice({ status: "not_found", email: cleanEmail });
-          return;
-        }
-      }
-
+      // Open registration enabled: allow direct sign-up and sign-in without mandatory waitlist or invite code.
+      // Optional ?invite= URL links remain backward-compatible when provided.
       if (mode === "signup") {
-        if (!isDemo && !inviteCode.trim()) {
-          setError(t.authErrInviteRequired);
-          return;
-        }
         const res = await signUpUser({
           email: cleanEmail,
           password,
           displayName: displayName.trim() || cleanEmail.split("@")[0],
           uiLocale,
           firstTargetLang,
-          inviteCode: inviteCode.trim().toUpperCase(),
+          inviteCode: inviteCode.trim().toUpperCase() || undefined,
         });
         if (res.error) {
           setError(res.error);
@@ -332,7 +301,7 @@ export default function AuthView({
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === "signup" && (
                 <>
-                  {!isDemo && inviteFromUrl ? (
+                  {!isDemo && inviteFromUrl && inviteCode.trim() ? (
                     <div className="rounded-xl bg-emerald-50/90 border border-emerald-200/80 px-3.5 py-2 text-xs text-emerald-900 flex items-center justify-between gap-2">
                       <span>
                         {x.authInviteApplied}
@@ -340,26 +309,14 @@ export default function AuthView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setInviteFromUrl(false)}
+                        onClick={() => {
+                          setInviteFromUrl(false);
+                          setInviteCode("");
+                        }}
                         className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer shrink-0"
                       >
-                        {x.commonEdit}
+                        ×
                       </button>
-                    </div>
-                  ) : !isDemo ? (
-                    <div>
-                      <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                        {t.authInviteLabel}
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={inviteCode}
-                        onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                        placeholder={t.authInvitePlaceholder}
-                        className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3.5 py-2.5 text-sm font-mono tracking-wider text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
-                      />
-                      <p className="text-[11px] text-stone-400 mt-1">{t.authInviteHint}</p>
                     </div>
                   ) : null}
                   <div>

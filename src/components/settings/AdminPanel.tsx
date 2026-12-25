@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { getSettingsStrings } from "@/lib/i18n-settings";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { UILocale, UserProfile } from "@/lib/types";
+import { PlanTier, UILocale, UserProfile } from "@/lib/types";
 
 interface InviteCodeRow {
   code: string;
@@ -63,8 +63,10 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
   const [codes, setCodes] = useState<InviteCodeRow[]>([]);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [sharedMemberIds, setSharedMemberIds] = useState<Set<string>>(new Set());
+  const [memberPlans, setMemberPlans] = useState<Record<string, PlanTier>>({});
   const [pendingRequestCount, setPendingRequestCount] = useState<number | null>(null);
   const [togglingMemberId, setTogglingMemberId] = useState<string | null>(null);
+  const [updatingPlanId, setUpdatingPlanId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -123,6 +125,9 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
       setMembers((membersRes.data as MemberRow[]) || []);
       if (sharedRes && Array.isArray(sharedRes.sharedMemberIds)) {
         setSharedMemberIds(new Set<string>(sharedRes.sharedMemberIds));
+      }
+      if (sharedRes && sharedRes.memberPlans && typeof sharedRes.memberPlans === "object") {
+        setMemberPlans(sharedRes.memberPlans as Record<string, PlanTier>);
       }
       if (invitesRes && typeof invitesRes?.counts?.pending === "number") {
         setPendingRequestCount(invitesRes.counts.pending);
@@ -220,6 +225,35 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
       setError(err instanceof Error ? err.message : "Operation failed");
     } finally {
       setTogglingMemberId(null);
+    }
+  }
+
+  async function handleSetPlan(m: MemberRow, nextPlan: PlanTier) {
+    setUpdatingPlanId(m.id);
+    setError("");
+    setNotice("");
+    try {
+      await callAdminMembersApi({
+        action: "set_plan",
+        userId: m.id,
+        planTier: nextPlan,
+      });
+      setMemberPlans((prev) => ({ ...prev, [m.id]: nextPlan }));
+      const name = m.display_name || m.email || "User";
+      setNotice(
+        isZh !== false
+          ? nextPlan === "lifetime"
+            ? `已将 ${name} 设为永久会员`
+            : `已将 ${name} 调整为免费版`
+          : nextPlan === "lifetime"
+          ? `Granted Lifetime Pro to ${name}`
+          : `Set ${name} to Free tier`
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Operation failed");
+    } finally {
+      setUpdatingPlanId(null);
     }
   }
 
@@ -484,7 +518,9 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
           {members.map((m) => {
             const isOwner = m.role === "admin" || m.id === profile.id;
             const inShared = isOwner || sharedMemberIds.has(m.id);
+            const plan: PlanTier = isOwner ? "lifetime" : memberPlans[m.id] || "free";
             const busy = togglingMemberId === m.id;
+            const planBusy = updatingPlanId === m.id;
             return (
               <div
                 key={m.id}
@@ -495,8 +531,49 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
                     {m.display_name || m.email || "User"}
                   </span>
                   {m.email && <span className="text-stone-400 truncate">{m.email}</span>}
+                  <span
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                      plan === "lifetime"
+                        ? "bg-amber-50 text-amber-700 border border-amber-200/80"
+                        : plan === "pro"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
+                        : "bg-stone-100 text-stone-500"
+                    }`}
+                  >
+                    {plan === "lifetime"
+                      ? isZh !== false
+                        ? "永久会员"
+                        : "Lifetime"
+                      : plan === "pro"
+                      ? "Pro"
+                      : isZh !== false
+                      ? "免费版"
+                      : "Free"}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  {!isOwner && (
+                    <button
+                      type="button"
+                      disabled={planBusy}
+                      onClick={() => void handleSetPlan(m, plan === "lifetime" ? "free" : "lifetime")}
+                      className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition cursor-pointer disabled:opacity-50 ${
+                        plan === "lifetime"
+                          ? "border border-stone-200 text-stone-500 hover:text-amber-700 hover:border-amber-200"
+                          : "bg-amber-500 text-white hover:bg-amber-600"
+                      }`}
+                    >
+                      {planBusy
+                        ? "..."
+                        : plan === "lifetime"
+                        ? isZh !== false
+                          ? "降为免费"
+                          : "Set Free"
+                        : isZh !== false
+                        ? "设为永久会员"
+                        : "Set Lifetime"}
+                    </button>
+                  )}
                   <span
                     className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                       inShared

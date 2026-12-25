@@ -18,6 +18,8 @@ export type UILocale =
 
 export type VocabStatus = -1 | 0 | 1 | 2 | 3 | 4 | 5;
 
+export type PlanTier = "free" | "pro" | "lifetime";
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -35,8 +37,9 @@ export interface UserProfile {
   immerse_opted_out_langs?: string[];
   /** User-selected Preferred Topics IDs */
   preferred_topics?: string[];
-  /** Governance layer (user_profiles): role + soft quotas + onboarding state */
+  /** Governance layer (user_profiles): role + membership tier + soft quotas + onboarding state */
   role?: "admin" | "member";
+  plan_tier?: PlanTier;
   daily_prewarm_limit?: number;
   daily_ai_lookup_limit?: number;
   onboarding_done?: boolean;
