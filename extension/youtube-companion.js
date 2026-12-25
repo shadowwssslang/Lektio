@@ -743,6 +743,20 @@
         speakWord(tok);
         showLookupPopup(tok, sentence, span.getBoundingClientRect(), false, [span]);
       });
+      // Right-click word: instant mark Learning (1) <-> Known (5) without opening popup
+      span.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        hideHoverTip(false);
+        const curSt = getWordStatus(tok);
+        const nextSt = curSt >= 1 && curSt <= 4 ? 5 : 1;
+        const cached = lookupCache.get(wordCacheKey(tok));
+        updateWordStatusEverywhere(tok, nextSt, {
+          meaning: cached?.meaning || "",
+          phonetic: cached?.phonetic || "",
+          sentence,
+        });
+      });
       return span;
     };
 
@@ -1269,6 +1283,7 @@
       isPhrase,
       setStatus: applyPopupStatus,
       speak: () => speakWord(term),
+      toggleDetails: sentenceMode ? null : toggleDetails,
     };
 
     document.body.appendChild(popup);
@@ -2480,7 +2495,11 @@
     }, 2200);
   }
 
-  /* ---------- Keyboard Shortcuts (Aligned with Lektio Reader) ---------- */
+  /* ---------- Keyboard Shortcuts (Unified Lektio + Industry A/S/D Video Ergonomics) ---------- */
+  let holdPeekKey = null;
+  let holdPeekPausedByUs = false;
+  let holdPeekTimer = null;
+
   document.addEventListener(
     "keydown",
     (e) => {
@@ -2497,6 +2516,14 @@
         return;
       }
 
+      // E: expand / collapse V3.5 Layer 2 detail inside lookup popup
+      if (key === "e" && popupOpen && activePopupController.toggleDetails) {
+        e.preventDefault();
+        e.stopPropagation();
+        activePopupController.toggleDetails();
+        return;
+      }
+
       // 1 / 2 / 3 / 4 / K / X: adjust word familiarity when lookup popup is open (capture-phase to block YouTube's 1-4 seek & K play/pause)
       if (popupOpen && !activePopupController.isPhrase && activePopupController.setStatus) {
         const statusMap = { "1": 1, "2": 2, "3": 3, "4": 4, k: 5, x: -1 };
@@ -2508,8 +2535,8 @@
         }
       }
 
-      // S: pronounce active lookup word (or currently hovered subtitle word)
-      if (key === "s") {
+      // W: pronounce active lookup word (or currently hovered subtitle word)
+      if (key === "w") {
         const wordToSpeak = popupOpen ? activePopupController.term : activeHoverWord;
         if (wordToSpeak) {
           e.preventDefault();
@@ -2522,28 +2549,42 @@
       const video = getVideoEl();
       if (!video || !cues.length) return;
 
-      // A: replay current subtitle sentence (aligned with Lektio reader)
-      if (key === "a") {
+      // A / S / D: prev subtitle / replay current subtitle / next subtitle
+      // Hold A / S / D: jump to that subtitle & pause while held (peek), resume on keyup!
+      if (key === "a" || key === "s" || key === "d") {
         e.preventDefault();
         e.stopPropagation();
-        const idx = currentCueIdx >= 0 ? currentCueIdx : 0;
-        lastAutoPausedIdx = -1;
-        video.currentTime = cues[idx].start + 0.02;
-        if (video.paused) video.play().catch(() => {});
-      } else if (e.key === "[") {
-        e.preventDefault();
-        e.stopPropagation();
-        const target = Math.max(0, (currentCueIdx >= 0 ? currentCueIdx : 0) - 1);
+        if (e.repeat) {
+          if (holdPeekKey === key && !video.paused) {
+            video.pause();
+            holdPeekPausedByUs = true;
+            peekUntil = Date.now() + 60000;
+            renderActiveSubtitle(true);
+          }
+          return;
+        }
+        const baseIdx = currentCueIdx >= 0 ? currentCueIdx : 0;
+        const target =
+          key === "a"
+            ? Math.max(0, baseIdx - 1)
+            : key === "d"
+              ? Math.min(cues.length - 1, currentCueIdx + 1)
+              : baseIdx;
         lastAutoPausedIdx = -1;
         video.currentTime = cues[target].start + 0.02;
-        if (video.paused) video.play().catch(() => {});
-      } else if (key === "d" || e.key === "]") {
-        e.preventDefault();
-        e.stopPropagation();
-        const target = Math.min(cues.length - 1, currentCueIdx + 1);
-        lastAutoPausedIdx = -1;
-        video.currentTime = cues[target].start + 0.02;
-        if (video.paused) video.play().catch(() => {});
+        const wasPaused = video.paused;
+        if (wasPaused) video.play().catch(() => {});
+        holdPeekKey = key;
+        holdPeekPausedByUs = false;
+        if (holdPeekTimer) clearTimeout(holdPeekTimer);
+        holdPeekTimer = setTimeout(() => {
+          if (holdPeekKey === key && !video.paused) {
+            video.pause();
+            holdPeekPausedByUs = !wasPaused;
+            peekUntil = Date.now() + 60000;
+            renderActiveSubtitle(true);
+          }
+        }, 240);
       } else if (key === "c") {
         e.preventDefault();
         e.stopPropagation();
@@ -2572,6 +2613,30 @@
         e.preventDefault();
         e.stopPropagation();
         adjustSubtitleOffset(0.5);
+      }
+    },
+    true
+  );
+
+  document.addEventListener(
+    "keyup",
+    (e) => {
+      const key = e.key.toLowerCase();
+      if (!holdPeekKey || key !== holdPeekKey) return;
+      if (holdPeekTimer) {
+        clearTimeout(holdPeekTimer);
+        holdPeekTimer = null;
+      }
+      const shouldResume = holdPeekPausedByUs;
+      holdPeekKey = null;
+      holdPeekPausedByUs = false;
+      if (peekUntil > Date.now() + 5000) {
+        peekUntil = 0;
+        renderActiveSubtitle(true);
+      }
+      const video = getVideoEl();
+      if (shouldResume && video && video.paused) {
+        video.play().catch(() => {});
       }
     },
     true

@@ -111,6 +111,52 @@ export function SrsReviewModal({
     return [...combined.slice(shift), ...combined.slice(0, shift)];
   }, [card, allVocab, idx, x.srsFallbackDistractors]);
 
+  // Unified keyboard shortcuts for SRS review (Space flip, S speak, 1-4 rate, K known, Esc close)
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (!card || finished) return;
+      const lower = e.key.toLowerCase();
+      if (e.code === "Space" && mode === "flashcards") {
+        e.preventDefault();
+        setFlipped((v) => !v);
+        return;
+      }
+      if (lower === "s") {
+        e.preventDefault();
+        onSpeak(card.term);
+        return;
+      }
+      if (["1", "2", "3", "4"].includes(e.key)) {
+        e.preventDefault();
+        void handleFsrsRate(Number(e.key) as FsrsRating);
+        return;
+      }
+      if (lower === "k") {
+        e.preventDefault();
+        void handleFsrsRate(4, 5);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
   if (!open) return null;
 
   if (!card || finished) {

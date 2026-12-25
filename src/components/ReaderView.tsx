@@ -2974,41 +2974,76 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         return;
       }
 
-      if (lower === "r" && e.shiftKey && effectiveAudioUrl) {
+      if ((lower === "r" || lower === "a") && e.shiftKey && effectiveAudioUrl) {
         e.preventDefault();
         handleReplaySentenceSlow();
         return;
       }
 
-      if (lower === "b" && effectiveAudioUrl) {
+      // Unified blind listening shortcut: H
+      if (lower === "h" && effectiveAudioUrl) {
         e.preventDefault();
         setListeningLens((v) => !v);
         return;
       }
 
-      if (lower === "j" || e.key === "ArrowLeft") {
-        if (!effectiveAudioUrl && mode === "page") {
+      // Pure reading mode (hide highlights): V
+      if (lower === "v") {
+        e.preventDefault();
+        setPureReadingMode((prev) => !prev);
+        return;
+      }
+
+      // Shift + Left/Right: previous / next page in page mode
+      if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        if (mode === "page") {
           e.preventDefault();
-          goToPage(pageIdx - 1);
-          return;
-        }
-        if (effectiveAudioUrl || mode === "sentence") {
-          e.preventDefault();
-          seekPrimaryAudio(-5);
+          goToPage(e.key === "ArrowLeft" ? pageIdx - 1 : pageIdx + 1);
           return;
         }
       }
-      if (lower === "l" || e.key === "ArrowRight") {
-        if (!effectiveAudioUrl && mode === "page") {
+
+      // Left / Right arrows: jump to prev / next highlighted (blue/yellow) word; B: jump to next blue word
+      if (!e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight" || lower === "b")) {
+        const container = textScrollRef.current;
+        if (container) {
+          const selector =
+            lower === "b"
+              ? ".ling-word.ling-status-0"
+              : ".ling-word.ling-status-0, .ling-word.ling-status-1, .ling-word.ling-status-2, .ling-word.ling-status-3, .ling-word.ling-status-4";
+          const candidates = Array.from(container.querySelectorAll<HTMLElement>(selector));
+          if (candidates.length > 0) {
+            e.preventDefault();
+            const curIdx = candidates.findIndex((el) => el.classList.contains("ling-selected"));
+            let nextIdx = 0;
+            if (e.key === "ArrowLeft") {
+              nextIdx = curIdx > 0 ? curIdx - 1 : candidates.length - 1;
+            } else {
+              nextIdx = curIdx >= 0 ? (curIdx + 1) % candidates.length : 0;
+            }
+            const targetEl = candidates[nextIdx];
+            targetEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+            targetEl.click();
+            return;
+          }
+        }
+        if (mode === "page" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
           e.preventDefault();
-          goToPage(pageIdx + 1);
+          goToPage(e.key === "ArrowLeft" ? pageIdx - 1 : pageIdx + 1);
           return;
         }
-        if (effectiveAudioUrl || mode === "sentence") {
-          e.preventDefault();
-          seekPrimaryAudio(5);
-          return;
-        }
+      }
+
+      // J / L: seek audio -5s / +5s
+      if (lower === "j" && (effectiveAudioUrl || mode === "sentence")) {
+        e.preventDefault();
+        seekPrimaryAudio(-5);
+        return;
+      }
+      if (lower === "l" && (effectiveAudioUrl || mode === "sentence")) {
+        e.preventDefault();
+        seekPrimaryAudio(5);
+        return;
       }
 
       if (e.key === "[" && effectiveAudioUrl) {
@@ -3058,12 +3093,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (lower === "r" && effectiveAudioUrl) {
         e.preventDefault();
         setLoopSentence((v) => !v);
-        return;
-      }
-
-      if (lower === "h") {
-        e.preventDefault();
-        setPureReadingMode((prev) => !prev);
         return;
       }
 
@@ -4826,14 +4855,20 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                       ? "自然向下翻屏"
                       : "Natural page scroll",
                   ],
-                  ["Shift + R", isZhUI ? "0.85x 重听当前句" : "0.85x replay sentence"],
-                  ["B", isZhUI ? "开关 B1+ 盲听滤镜" : "Toggle Listening Lens"],
-                  ["[ / ]", isZhUI ? "调速（0.75x – 1.25x）" : "Speed (0.75x – 1.25x)"],
-                  ["A", r.readerShortcutSpeak],
+                  ["← / →", isZhUI ? "上一个 / 下一个生词" : "Prev / next highlighted word"],
+                  ["B", isZhUI ? "跳到下一个蓝色新词" : "Jump to next blue word"],
+                  ["Shift + ← / →", isZhUI ? "上一页 / 下一页" : "Prev / next page"],
+                  ["E", isZhUI ? "展开 / 收起 V3.5 深度解析" : "Expand / collapse V3.5 detail"],
+                  ["S", isZhUI ? "朗读当前选中词" : "Pronounce selected word"],
+                  ["A / Shift+A", isZhUI ? "播放本句 / 0.85x 慢速重听" : "Play sentence / 0.85x replay"],
+                  ["R", isZhUI ? "单句循环开关" : "Toggle sentence loop"],
+                  ["H", isZhUI ? "盲听模式开关" : "Toggle blind listening"],
+                  ["J / L", isZhUI ? "音频快退 / 快进 5 秒" : "Seek audio -5s / +5s"],
+                  ["[ / ]", isZhUI ? "调速（0.75x – 1.5x）" : "Speed (0.75x – 1.5x)"],
                   ["1 – 4", r.readerShortcutStatus],
                   ["K / Enter", r.readerShortcutKnown],
                   ["X / Delete", r.readerShortcutIgnore],
-                  ["H", isZhUI ? "纯净无标阅读模式" : "Pure reading mode"],
+                  ["V", isZhUI ? "纯净无标阅读模式" : "Pure reading mode"],
                   ["? / Esc", r.readerShortcutHelpClose],
                 ] as const
               ).map(([keys, desc]) => (

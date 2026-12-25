@@ -122,6 +122,29 @@ export function InlineWordPopup({
     setShowDicts(false);
   }, [term]);
 
+  // Unified Lektio shortcut: E toggles Layer 2 V3.5 detail view without touching the mouse
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (editing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        setExpanded((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editing]);
+
   const aiLoading = lookupLoading && lookupPhase === "ai";
   const fastLoading = lookupLoading && lookupPhase !== "ai";
 
