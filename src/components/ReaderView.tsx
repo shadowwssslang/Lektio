@@ -2785,8 +2785,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       const isZhLocale = profile.ui_locale === "zh-CN" || profile.ui_locale === "zh-TW";
       showToast(
         isZhLocale
-          ? "正在使用本地 Whisper 逐句精准对齐，请稍候几秒..."
-          : "Aligning sentences to audio via Whisper..."
+          ? "正在云端 AI 逐句精准对齐，请稍候几秒..."
+          : "Aligning sentences to audio via AI..."
       );
       try {
         const res = await fetch("/api/audio/align", {
@@ -2801,10 +2801,18 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.status !== "ready" || !Array.isArray(data.timestamps)) {
+          if (res.status === 403 || data.status === "pro_required") {
+            showToast(
+              isZhLocale
+                ? data.error || "个人导入音频的 AI 精准对齐为会员专属功能"
+                : "AI exact audio sync for personal imports is a Pro member feature."
+            );
+            return;
+          }
           showToast(
             isZhLocale
-              ? `对齐失败：${data.error || "当前环境未检测到本地 Whisper"}`
-              : `Align failed: ${data.error || "Local Whisper aligner unavailable"}`
+              ? `对齐失败：${data.error || "云端对齐服务暂不可用"}`
+              : `Align failed: ${data.error || "Cloud audio aligner unavailable"}`
           );
           return;
         }

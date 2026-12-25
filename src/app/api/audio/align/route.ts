@@ -5,11 +5,30 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
+import { alignWordsToSentences, type TimedWord } from "@/lib/audioAligner";
 import type { SentenceTimestamp } from "@/lib/audioSync";
+import { getRequestAuthContext, rateLimit } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
 
 const execFileAsync = promisify(execFile);
+
+const GROQ_MAX_BYTES = 24.5 * 1024 * 1024;
+
+const ISO_LANG_MAP: Record<string, string> = {
+  en: "en",
+  es: "es",
+  it: "it",
+  fr: "fr",
+  de: "de",
+  ja: "ja",
+  zh: "zh",
+  "zh-cn": "zh",
+  "zh-tw": "zh",
+  ko: "ko",
+  pt: "pt",
+  ru: "ru",
+};
 
 interface AlignRequestBody {
   audioUrl?: string;
@@ -124,6 +143,248 @@ async function readCloudCachedTimestamps(
   }
 }
 
+async function writeCloudCachedTimestamps(
+  cacheKey: string,
+  payload: CachedAlignPayload
+): Promise<void> {
+  const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!supabaseUrl || !serviceKey) return;
+  const uploadUrl = `${supabaseUrl}/storage/v1/object/lektio-media/audio-timestamps/${cacheKey}.json`;
+  try {
+    await fetch(uploadUrl, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+        "x-upsert": "true",
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    // Non-fatal: alignment still succeeds even if cloud cache upload fails
+  }
+}
+
+async function transcribeWithGroq(
+  audioUrl: string,
+  language: string
+): Promise<{ words: TimedWord[]; duration: number; model: string } | null> {
+  const groqKey = (process.env.GROQ_API_KEY || "").trim();
+  if (!groqKey) return null;
+
+  const audioRes = await fetch(audioUrl, {
+    headers: { "User-Agent": "Mozilla/5.0 LektioAudioAligner/1.0" },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!audioRes.ok) {
+    throw new Error(`Audio download failed (${audioRes.status})`);
+  }
+  const contentLen = Number(audioRes.headers.get("content-length") || "0");
+  if (contentLen > GROQ_MAX_BYTES) {
+    return null; // Too large for Groq 25MB cap — let DashScope handle it
+  }
+  const arrayBuf = await audioRes.arrayBuffer();
+  if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > GROQ_MAX_BYTES) {
+    return null;
+  }
+
+  const contentType = audioRes.headers.get("content-type") || "audio/mpeg";
+  const ext = contentType.includes("mp4") || contentType.includes("m4a")
+    ? "m4a"
+    : contentType.includes("wav")
+      ? "wav"
+      : contentType.includes("ogg")
+        ? "ogg"
+        : "mp3";
+
+  const model = (process.env.GROQ_WHISPER_MODEL || "whisper-large-v3-turbo").trim();
+  const form = new FormData();
+  form.append("file", new Blob([arrayBuf], { type: contentType }), `audio.${ext}`);
+  form.append("model", model);
+  form.append("response_format", "verbose_json");
+  form.append("timestamp_granularities[]", "word");
+  const isoLang = ISO_LANG_MAP[language.toLowerCase()];
+  if (isoLang) form.append("language", isoLang);
+
+  const groqRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${groqKey}` },
+    body: form,
+    signal: AbortSignal.timeout(45_000),
+  });
+  if (!groqRes.ok) {
+    const errText = await groqRes.text().catch(() => "");
+    throw new Error(`Groq Whisper ${groqRes.status}: ${errText.slice(0, 140)}`);
+  }
+
+  const json = (await groqRes.json()) as {
+    duration?: number;
+    words?: { word?: string; start?: number; end?: number }[];
+    segments?: { text?: string; start?: number; end?: number }[];
+  };
+
+  const words: TimedWord[] = [];
+  if (Array.isArray(json.words) && json.words.length > 0) {
+    for (const w of json.words) {
+      const startSec = Number(w.start);
+      const endSec = Number(w.end);
+      if (w.word && Number.isFinite(startSec)) {
+        words.push({
+          word: String(w.word),
+          startSec: Math.max(0, startSec),
+          endSec: Number.isFinite(endSec) ? Math.max(startSec, endSec) : startSec,
+        });
+      }
+    }
+  } else if (Array.isArray(json.segments)) {
+    for (const seg of json.segments) {
+      const startSec = Number(seg.start);
+      const endSec = Number(seg.end);
+      if (seg.text && Number.isFinite(startSec)) {
+        words.push({
+          word: String(seg.text),
+          startSec: Math.max(0, startSec),
+          endSec: Number.isFinite(endSec) ? Math.max(startSec, endSec) : startSec,
+        });
+      }
+    }
+  }
+
+  const duration =
+    typeof json.duration === "number" && Number.isFinite(json.duration)
+      ? json.duration
+      : words.length > 0
+        ? words[words.length - 1].endSec
+        : 0;
+
+  return { words, duration, model };
+}
+
+async function transcribeWithDashScope(
+  audioUrl: string,
+  language: string
+): Promise<{ words: TimedWord[]; duration: number; model: string } | null> {
+  const dashKey = (process.env.DASHSCOPE_API_KEY || "").trim();
+  if (!dashKey) return null;
+
+  const model = (process.env.DASHSCOPE_ASR_MODEL || "paraformer-v2").trim();
+  const isoLang = ISO_LANG_MAP[language.toLowerCase()];
+
+  const submitRes = await fetch(
+    "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${dashKey}`,
+        "Content-Type": "application/json",
+        "X-DashScope-Async": "enable",
+      },
+      body: JSON.stringify({
+        model,
+        input: { file_urls: [audioUrl] },
+        parameters: isoLang ? { language_hints: [isoLang] } : {},
+      }),
+      signal: AbortSignal.timeout(15_000),
+    }
+  );
+  if (!submitRes.ok) {
+    const errText = await submitRes.text().catch(() => "");
+    throw new Error(`DashScope submit ${submitRes.status}: ${errText.slice(0, 140)}`);
+  }
+
+  const submitJson = (await submitRes.json()) as {
+    output?: { task_id?: string };
+  };
+  const taskId = submitJson?.output?.task_id;
+  if (!taskId) {
+    throw new Error("DashScope did not return task_id");
+  }
+
+  const deadline = Date.now() + 45_000;
+  let transcriptionUrl = "";
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const pollRes = await fetch(`https://dashscope.aliyuncs.com/api/v1/tasks/${taskId}`, {
+      headers: { Authorization: `Bearer ${dashKey}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!pollRes.ok) continue;
+    const pollJson = (await pollRes.json()) as {
+      output?: {
+        task_status?: string;
+        message?: string;
+        results?: { transcription_url?: string; subtask_status?: string }[];
+      };
+    };
+    const st = pollJson?.output?.task_status;
+    if (st === "SUCCEEDED") {
+      transcriptionUrl = pollJson.output?.results?.[0]?.transcription_url || "";
+      break;
+    }
+    if (st === "FAILED" || st === "CANCELED") {
+      throw new Error(`DashScope task ${st}: ${pollJson.output?.message || ""}`);
+    }
+  }
+
+  if (!transcriptionUrl) {
+    throw new Error("DashScope transcription timed out");
+  }
+
+  const resultRes = await fetch(transcriptionUrl, { signal: AbortSignal.timeout(15_000) });
+  if (!resultRes.ok) {
+    throw new Error(`DashScope result fetch ${resultRes.status}`);
+  }
+  const resultJson = (await resultRes.json()) as {
+    properties?: { original_duration_in_milliseconds?: number };
+    transcripts?: {
+      content_duration_in_milliseconds?: number;
+      sentences?: {
+        begin_time?: number;
+        end_time?: number;
+        text?: string;
+        words?: { text?: string; begin_time?: number; end_time?: number }[];
+      }[];
+    }[];
+  };
+
+  const words: TimedWord[] = [];
+  const transcript = resultJson?.transcripts?.[0];
+  for (const sent of transcript?.sentences ?? []) {
+    if (Array.isArray(sent.words) && sent.words.length > 0) {
+      for (const w of sent.words) {
+        if (!w.text) continue;
+        const startSec = Number(w.begin_time ?? sent.begin_time ?? 0) / 1000;
+        const endSec = Number(w.end_time ?? sent.end_time ?? startSec * 1000) / 1000;
+        words.push({
+          word: String(w.text),
+          startSec: Math.max(0, startSec),
+          endSec: Math.max(startSec, endSec),
+        });
+      }
+    } else if (sent.text) {
+      const startSec = Number(sent.begin_time ?? 0) / 1000;
+      const endSec = Number(sent.end_time ?? startSec * 1000) / 1000;
+      words.push({
+        word: String(sent.text),
+        startSec: Math.max(0, startSec),
+        endSec: Math.max(startSec, endSec),
+      });
+    }
+  }
+
+  const rawDurMs =
+    resultJson?.properties?.original_duration_in_milliseconds ??
+    transcript?.content_duration_in_milliseconds ??
+    0;
+  const duration =
+    rawDurMs > 0 ? rawDurMs / 1000 : words.length > 0 ? words[words.length - 1].endSec : 0;
+
+  return { words, duration, model };
+}
+
 export async function POST(request: NextRequest) {
   let body: AlignRequestBody;
   try {
@@ -151,6 +412,7 @@ export async function POST(request: NextRequest) {
   const cacheKey = computeAlignCacheKey(audioUrl, sentences);
   const cachePath = path.join(cacheDir, `${cacheKey}.json`);
 
+  // 1. Pre-aligned public/cached timestamps are ALWAYS free for all users (including anonymous & free tier).
   if (!force) {
     const cached =
       (await readCachedTimestamps(cachePath, sentences.length)) ||
@@ -172,12 +434,122 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ status: "missing", cached: false });
   }
 
+  // 2. Live on-demand AI alignment (for personal imported audio) is reserved for paid members (pro / lifetime / admin).
+  const ctx = await getRequestAuthContext(request);
+  let isPaidMember = false;
+  if (ctx?.userId) {
+    const appPlan = ctx.appMetadata?.plan_tier;
+    if (appPlan === "pro" || appPlan === "lifetime") {
+      isPaidMember = true;
+    } else {
+      const { data: adminRow } = await ctx.supabase
+        .from("user_profiles")
+        .select("role")
+        .eq("id", ctx.userId)
+        .maybeSingle();
+      isPaidMember = adminRow?.role === "admin";
+    }
+  }
+
+  if (!isPaidMember || !ctx?.userId) {
+    return NextResponse.json(
+      {
+        status: "pro_required",
+        error:
+          "个人导入音频的 AI 精准对齐为会员专属功能；公共书库课程的精准对齐对所有用户免费开放。",
+      },
+      { status: 403 }
+    );
+  }
+
+  if (!rateLimit(`audio-align:${ctx.userId}`, 20, 60 * 60_000)) {
+    return NextResponse.json(
+      { status: "rate_limited", error: "操作过于频繁，请稍后再试。" },
+      { status: 429 }
+    );
+  }
+
+  // 3. Cloud alignment chain: Groq Whisper (fast, <=24.5MB) -> DashScope Paraformer (China payment, unlimited size)
+  const cloudErrors: string[] = [];
+  const hasCloudKey = Boolean(
+    (process.env.GROQ_API_KEY || "").trim() || (process.env.DASHSCOPE_API_KEY || "").trim()
+  );
+
+  if (hasCloudKey) {
+    let cloudResult: { words: TimedWord[]; duration: number; model: string; device: string } | null =
+      null;
+
+    if ((process.env.GROQ_API_KEY || "").trim()) {
+      try {
+        const res = await transcribeWithGroq(audioUrl, language);
+        if (res && res.words.length > 0) {
+          cloudResult = { ...res, device: "groq-cloud" };
+        }
+      } catch (err) {
+        cloudErrors.push(err instanceof Error ? err.message : "Groq failed");
+      }
+    }
+
+    if (!cloudResult && (process.env.DASHSCOPE_API_KEY || "").trim()) {
+      try {
+        const res = await transcribeWithDashScope(audioUrl, language);
+        if (res && res.words.length > 0) {
+          cloudResult = { ...res, device: "dashscope-cloud" };
+        }
+      } catch (err) {
+        cloudErrors.push(err instanceof Error ? err.message : "DashScope failed");
+      }
+    }
+
+    if (cloudResult) {
+      const { timestamps, matchedSentences } = alignWordsToSentences(
+        sentences,
+        cloudResult.words,
+        cloudResult.duration
+      );
+      const payload: CachedAlignPayload = {
+        version: 1,
+        model: cloudResult.model,
+        device: cloudResult.device,
+        language,
+        duration: Number(cloudResult.duration.toFixed(3)),
+        sentenceCount: sentences.length,
+        matchedSentences,
+        timestamps,
+      };
+      // Persist to Supabase Storage (and local disk in dev) for 0ms future loads
+      await Promise.allSettled([
+        writeCloudCachedTimestamps(cacheKey, payload),
+        fs
+          .mkdir(cacheDir, { recursive: true })
+          .then(() => fs.writeFile(cachePath, JSON.stringify(payload), "utf-8")),
+      ]);
+
+      return NextResponse.json({
+        status: "ready",
+        cached: false,
+        model: payload.model,
+        device: payload.device,
+        matchedSentences: payload.matchedSentences,
+        sentenceCount: payload.sentenceCount,
+        timestamps: payload.timestamps,
+      });
+    }
+  }
+
+  // 4. Local Python Whisper fallback (for local development without cloud keys)
   const scriptPath = path.join(process.cwd(), "scripts", "align_audio.py");
   try {
     await fs.access(scriptPath);
   } catch {
     return NextResponse.json(
-      { status: "unavailable", error: "Local Whisper aligner script not found" },
+      {
+        status: "unavailable",
+        error:
+          cloudErrors.length > 0
+            ? cloudErrors.join(" | ").slice(0, 220)
+            : "云端对齐服务未配置（请设置 GROQ_API_KEY 或 DASHSCOPE_API_KEY）",
+      },
       { status: 501 }
     );
   }
@@ -215,6 +587,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    await writeCloudCachedTimestamps(cacheKey, generated);
+
     return NextResponse.json({
       status: "ready",
       cached: false,
@@ -239,7 +613,10 @@ export async function POST(request: NextRequest) {
       .filter(Boolean)
       .slice(-3)
       .join(" | ");
-    const message = stderrTail || execErr?.message || "Alignment failed";
+    const message =
+      cloudErrors.length > 0
+        ? cloudErrors.join(" | ")
+        : stderrTail || execErr?.message || "Alignment failed";
     return NextResponse.json(
       {
         status: "unavailable",
