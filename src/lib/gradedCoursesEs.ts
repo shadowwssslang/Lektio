@@ -181,4 +181,127 @@ export const SPANISH_GRADED_COURSES: CourseRecord[] = [
       },
     ],
   },
+  {
+    slug: "es-beg1-micro-historias",
+    language_code: "es",
+    title: "Primeros Pasos: 12 Micro-Historias",
+    author: "Lektio Originals",
+    description:
+      "12 micro-historias modernas y divertidas para empezar desde cero (A0–A1). Frases cortas, vocabulario cotidiano de alta frecuencia y humor ligero para leer en 2 minutos.",
+    level: "Beginner 1",
+    shortLevel: "Beg 1",
+    sourceType: "original",
+    coverImageUrl: "/covers/topic-wv-es-culture-barcelona.jpg",
+    tags: ["beginner-1", "mini-story", "everyday", "dialogue", "graded-series"],
+    chapters: [
+      {
+        num: "01",
+        title: "01 - El café con sal",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 940,
+        content:
+          "Es lunes por la mañana y Diego tiene mucho sueño. Entra en la cocina, abre los ojos poco a poco y prepara un café grande y caliente.\n\nDiego busca el azúcar en la mesa. Toma una cuchara blanca y pone dos cucharadas en su taza. Luego bebe un sorbo grande.\n\n—¡Puaj! ¡Esto no es azúcar, es sal! —dice Diego con cara rara.\n\nSu gata Luna lo mira desde la silla. Diego ríe, lava la taza y prepara otro café. Ahora sí: primero lee la etiqueta y después bebe.",
+      },
+      {
+        num: "02",
+        title: "02 - Batería al 1%",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 912,
+        content:
+          "Sofía sale del metro en el centro de Madrid. Busca la dirección de un café nuevo en su teléfono, pero la pantalla muestra un número rojo: 1%.\n\nDos segundos después, el teléfono se apaga. Sofía respira hondo y mira a su alrededor. Hay una panadería pequeña en la esquina.\n\n—Hola, perdona. ¿Sabes dónde está el café Sol? —pregunta Sofía.\n\n—Sí, claro. Sigue recto dos calles y gira a la izquierda —responde el panadero con una sonrisa.\n\nSofía encuentra el café en tres minutos. A veces, hablar con la gente es más rápido que el mapa.",
+      },
+      {
+        num: "03",
+        title: "03 - El primer día en el gimnasio",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 885,
+        content:
+          "Hoy es el primer día de Marcos en el gimnasio del barrio. Lleva ropa nueva, agua fría y mucha energía.\n\nPrimero camina diez minutos en la cinta. Después prueba una máquina azul que parece muy fácil. Pero cuando empuja, el peso no se mueve ni un centímetro.\n\nUna entrenadora se acerca y sonríe.\n\n—Buen intento, pero tienes cincuenta kilos puestos —dice ella mientras cambia el botón.\n\nMarcos se ríe de sí mismo y empieza con diez kilos. Al salir, está cansado, pero muy contento con su primer día.",
+      },
+      {
+        num: "04",
+        title: "04 - El autobús equivocado",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 860,
+        content:
+          "Laura corre bajo la lluvia y sube rápido al autobús número 14. Se sienta junto a la ventana y escucha música tranquila.\n\nDiez minutos después, mira afuera y no reconoce ninguna calle. En lugar de edificios altos, ve árboles, un río pequeño y un parque enorme.\n\n—Perdone, ¿este autobús va a la plaza Mayor? —pregunta Laura al conductor.\n\n—No, este es el 41, no el 14 —dice el conductor amablemente.\n\nLaura baja en la siguiente parada, compra un chocolate caliente y descubre una plaza preciosa. A veces, equivocarse tiene premio.",
+      },
+      {
+        num: "05",
+        title: "05 - El gato del vecino",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 895,
+        content:
+          "Cada tarde a las cinco, alguien toca suavemente la puerta del balcón de Clara. Ella abre y ve a un gato gordo de color naranja.\n\nEl gato entra sin pedir permiso, camina hasta el sofá y duerme una siesta de una hora. Clara no sabe su nombre, así que lo llama Jefe.\n\nUn sábado, su vecino toca el timbre con una sonrisa tímida.\n\n—Hola, ¿has visto a mi gato? Siempre desaparece a las cinco —dice el vecino.\n\nClara señala el sofá. Jefe abre un ojo, bosteza y vuelve a dormir. Desde ese día, los dos vecinos toman café juntos.",
+      },
+      {
+        num: "06",
+        title: "06 - Tres palabras en el restaurante",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 870,
+        content:
+          "Leo viaja solo a Sevilla y entra en un bar de tapas muy animado. La carta tiene veinte platos, pero Leo solo entiende tres palabras: patatas, queso y pollo.\n\nEl camarero llega rápido con una libreta.\n\n—Buenas noches, ¿qué quieres tomar? —pregunta.\n\n—Hola. Quiero agua fría y... ¿qué recomiendas hoy? —dice Leo con calma.\n\nEl camarero sonríe y trae croquetas calientes y tortilla. Todo está delicioso. Leo apunta dos palabras nuevas en su teléfono: \"croquetas\" y \"buenísimo\".",
+      },
+      {
+        num: "07",
+        title: "07 - El despertador silencioso",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 840,
+        content:
+          "Paula tiene una reunión importante a las nueve de la mañana. Antes de dormir, pone tres alarmas en su teléfono: a las siete, a las siete y diez y a las siete y cuarto.\n\nPor la mañana, abre los ojos y ve mucha luz en la habitación. Mira el reloj: son las ocho y veinte. Ninguna alarma ha sonado porque el teléfono está en modo silencio.\n\nPaula se viste en cinco minutos, toma una manzana y corre a la estación. Llega a la oficina a las ocho y cincuenta y ocho. Justo a tiempo.",
+      },
+      {
+        num: "08",
+        title: "08 - Un paraguas amarillo",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 825,
+        content:
+          "Llueve fuerte en Bilbao y Tomás sale de la oficina sin paraguas. Espera cinco minutos en la puerta, pero la lluvia no para.\n\nEntra en una tienda pequeña al lado y compra el último paraguas que queda. Es enorme y de color amarillo brillante, con dibujos de patos.\n\nAl caminar por la calle, tres personas sonríen al verlo pasar. Una niña dice a su madre: \"¡Mira qué paraguas tan bonito!\".\n\nTomás llega seco a casa y decide que ese paraguas amarillo es ahora su favorito para los días grises.",
+      },
+      {
+        num: "09",
+        title: "09 - La caja misteriosa",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 855,
+        content:
+          "El jueves llega un paquete grande a la casa de Andrés. Él no recuerda haber comprado nada por internet esta semana.\n\nAbre la caja con cuidado. Adentro hay una lámpara con forma de luna y una tarjeta pequeña escrita a mano.\n\n\"Para que leas tus libros nuevos por la noche. Feliz cumpleaños adelantado\", dice la nota. Es de su hermana Marta.\n\nAndrés enciende la lámpara de inmediato. La luz suave llena toda la habitación. Llama a Marta y hablan durante media hora entre risas.",
+      },
+      {
+        num: "10",
+        title: "10 - Compras sin lista",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 830,
+        content:
+          "Elena entra al supermercado solo para comprar leche y pan. No lleva lista porque piensa: \"Son solo dos cosas, es imposible olvidarlas\".\n\nEn el primer pasillo ve galletas de chocolate. En el segundo, fresas frescas y queso. También toma pasta, tomates y un té de menta.\n\nCuando llega a casa, pone todas las bolsas sobre la mesa de la cocina. Mira dentro con calma.\n\nTiene galletas, fruta y pasta, pero no tiene leche ni pan. Elena suelta una carcajada y escribe una nota para mañana.",
+      },
+      {
+        num: "11",
+        title: "11 - El mercado de los domingos",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 845,
+        content:
+          "El domingo hace sol y Hugo visita un mercado al aire libre en su barrio. Hay música en vivo, puestos de libros usados, ropa vintage y tazas pintadas a mano.\n\nHugo encuentra una novela corta en español con una portada muy bonita. Cuesta solo tres euros.\n\n—Es una historia divertida y fácil de leer —le dice la vendedora.\n\nHugo compra el libro, se sienta en un banco del parque y lee las dos primeras páginas bajo el sol. Un domingo sencillo, pero perfecto.",
+      },
+      {
+        num: "12",
+        title: "12 - Un pastel casero",
+        level: "Beginner 1",
+        shortLevel: "Beg 1",
+        likes: 890,
+        content:
+          "Hoy es el cumpleaños de Sara y su amigo Dani decide hacer un pastel de limón en casa. Sigue una receta en video paso a paso: harina, huevos, azúcar y limón fresco.\n\nCuarenta minutos después, saca el pastel del horno. La forma es un poco torcida y no parece de pastelería, pero huele de maravilla.\n\nCuando Sara prueba el primer trozo, abre mucho los ojos.\n\n—¡Está increíble! Es el mejor pastel del año —dice ella feliz.\n\nDani sonríe aliviado. No hace falta que sea perfecto para disfrutarlo.",
+      },
+    ],
+  },
 ];

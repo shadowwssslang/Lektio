@@ -1195,8 +1195,21 @@ export default function LibraryView({
     });
     // Prefer lessons that were actually opened; fall back to level-filtered discovery list
     const hasOpened = openedFirst.some((l) => (lastOpenedMap[l.id] ?? 0) > 0);
-    return hasOpened ? openedFirst : filteredLessons;
-  }, [lessons, searchQuery, lastOpenedMap, filteredLessons]);
+    if (hasOpened) return openedFirst;
+    if (!isIcebreakerActive) return filteredLessons;
+    // In 0 -> Beg 1 icebreaker mode, prioritize genuine Beg 1 short starter stories over Wikipedia / archaic verse
+    const isStarterUnfriendly = (l: Lesson) =>
+      Boolean(l.source_url?.startsWith("lingflow://wiki/")) ||
+      /\b(wikipedia|f[aá]bulas\s+en\s+verso|fsi|headstart)\b/i.test(l.title);
+    const friendly = filteredLessons.filter((l) => !isStarterUnfriendly(l));
+    const list = friendly.length > 0 ? friendly : filteredLessons;
+    return [...list].sort((a, b) => {
+      const aShort = a.word_count > 0 && a.word_count <= 220 ? 1 : 0;
+      const bShort = b.word_count > 0 && b.word_count <= 220 ? 1 : 0;
+      if (bShort !== aShort) return bShort - aShort;
+      return a.word_count - b.word_count;
+    });
+  }, [lessons, searchQuery, lastOpenedMap, filteredLessons, isIcebreakerActive]);
 
   function handleContinueSeeAll(tab: ContinueTabId) {
     if (tab === "imported") {
