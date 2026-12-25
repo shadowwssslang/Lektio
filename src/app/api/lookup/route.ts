@@ -898,9 +898,9 @@ export async function POST(req: NextRequest) {
       const isBeginnerTrack = shortLang === "es" || shortLang === "it";
       const hardRules = isExplicitEnEn
         ? ""
-        : ` HARD RULES (override template if conflicting): (1) Zero grammar jargon in any field (no 冠词/人称变位/时态/虚拟式/分词/词性/article/conjugation/subjunctive). (2) Branch marked （当前语境） MUST match the sentence usage and context_meaning; otherwise leave core_framework and branches empty. (3) Translate ONLY the selected term without absorbing neighboring words (e.g. "Great Fire" in "The Great Fire of London" -> "大火"), EXCEPT idioms/figurative uses must give the figurative meaning in context_meaning and mark the figurative branch （当前语境）. (4) Proper nouns/brands/names/places must give their standard ${uiLangName} name/transliteration (never empty, never generic category only). (5) TYPOS & ASR MISSPELLINGS: If the word is a non-word typo/ASR error (e.g. "Disintent" for "Discontent", "Chizik" for "Chiswick"), context_meaning MUST give the corrected word's concise ${uiLangName} meaning (e.g. "不满", "奇西克") — NEVER output "无普通实义噪音", "噪音", or "拼写错误" — AND put "原文拼写有误，正确拼写：<correct>（<meaning>）" in extra_note (even for Class A/L). If it is a real word misheard by ASR (e.g. "footies" in "sushi made footies"), context_meaning MUST be the word's OWN real meaning ("短袜") or the clear intended word's meaning — NEVER invent a meaning from adjacent words (never "寿司饭团") — and stay 100% consistent with extra_note.${
+        : ` HARD RULES (override template if conflicting): (1) Zero grammar jargon in any field (no 冠词/人称变位/时态/虚拟式/分词/词性/article/conjugation/subjunctive/reflexive pronoun). (2) Branch marked （当前语境） MUST match the sentence usage and context_meaning; otherwise leave core_framework and branches empty. (3) Translate ONLY the selected term without absorbing neighboring words (e.g. "Great Fire" in "The Great Fire of London" -> "大火"), EXCEPT idioms/figurative uses must give the figurative meaning in context_meaning and mark the figurative branch （当前语境）. (4) Proper nouns/brands/names/places must give their standard ${uiLangName} name/transliteration (never empty, never generic category only). (5) TYPOS & ASR MISSPELLINGS: If the word is a non-word typo/ASR error (e.g. "Disintent" for "Discontent", "Chizik" for "Chiswick"), context_meaning MUST give the corrected word's concise ${uiLangName} meaning (e.g. "不满", "奇西克") — NEVER output "无普通实义噪音", "噪音", or "拼写错误" — AND put "原文拼写有误，正确拼写：<correct>（<meaning>）" in extra_note (even for Class A/L). If it is a real word misheard by ASR (e.g. "footies" in "sushi made footies"), context_meaning MUST be the word's OWN real meaning ("短袜") or the clear intended word's meaning — NEVER invent a meaning from adjacent words (never "寿司饭团") — and stay 100% consistent with extra_note.${
             isBeginnerTrack
-              ? ` (6) Beginner track (es/it): return BOTH "en_bridge" (simple natural English <=120 chars, e.g. hablan->"they speak", plus "[≠ false_friend]" if needed) AND "context_meaning" (2-8 Han chars in ${uiLangName}); leave core_framework, branches, extra_note empty.`
+              ? ` (6) Beginner track (es/it): context_meaning MUST be a crisp 2-8 char plain ${uiLangName} gloss (e.g. seis->"六", se->"自己", never English prose or grammar explanations like "reflexive pronoun" or "the number six, here telling the time"). For function words, reflexive pronouns, or common collocations in the sentence (e.g. "se levanta"), include the concrete phrase chunk in core_framework/branches or extra_note in ${uiLangName} (e.g. "常见搭配：se levanta → 起床"). Only include short plain "en_bridge" when UI is English.`
               : ""
           }`;
 
@@ -1026,27 +1026,30 @@ export async function POST(req: NextRequest) {
             ? ""
             : extraNoteRaw;
         if (isBeginnerTrack) {
-          // ES/IT -> EN Dynamic Bridge: use English gloss ONLY when UI is English OR every core
-          // content word in `en_bridge` is strictly Known (`status = 5`) in the user's EN vocab.
-          let beginnerMeaning = sanitizedNativeMeaning;
-          if (rawEnBridge) {
-            const useEnBridge =
-              uiLocale.toLowerCase().startsWith("en") ||
-              (await withBudget(isEnglishBridgeKnown(ctx, rawEnBridge), false, 800));
-            if (useEnBridge || !sanitizedNativeMeaning) {
-              beginnerMeaning = rawEnBridge;
-            }
-          }
+          // Only use en_bridge when the UI itself is English (or as a last-resort fallback if native meaning is empty),
+          // and always sanitize it so verbose English grammar jargon never overwrites concise Chinese Layer 1.
+          const sanitizedEnBridge =
+            rawEnBridge && !GRAMMAR_JARGON.test(rawEnBridge) && !V34_GRAMMAR_JARGON.test(rawEnBridge)
+              ? sanitizeLayer1Meaning(rawEnBridge, "en", isMultiWordPhrase ? 28 : 16)
+              : "";
+          const beginnerMeaning =
+            uiLocale.toLowerCase().startsWith("en") && sanitizedEnBridge
+              ? sanitizedEnBridge
+              : sanitizedNativeMeaning || sanitizedEnBridge;
+          const beginnerStructuredNote =
+            coreFramework || branches.length > 0
+              ? formatFrameworkNote(coreFramework, branches, extraNote)
+              : scrubInternalTerms(String(parsed.grammarNote || extraNote || "").trim());
           return {
             entry_class: entryClass ?? undefined,
             skip: isSkip,
             phonetic: String(parsed.phonetic || ""),
             meaning: beginnerMeaning,
-            grammarNote: "",
+            grammarNote: beginnerStructuredNote,
             context_meaning: beginnerMeaning,
-            core_framework: "",
-            branches: [],
-            extra_note: "",
+            core_framework: coreFramework,
+            branches,
+            extra_note: extraNote,
             source: "ai",
           };
         }
