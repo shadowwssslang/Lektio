@@ -2272,7 +2272,10 @@
     if (cur) {
       cur.classList.add("is-current");
       if (!sidebarCollapsed && Date.now() > userScrollingSidebarUntil) {
-        const targetTop = cur.offsetTop - list.clientHeight / 2 + cur.clientHeight / 2;
+        const listRect = list.getBoundingClientRect();
+        const curRect = cur.getBoundingClientRect();
+        const curTopInList = curRect.top - listRect.top + list.scrollTop;
+        const targetTop = curTopInList - list.clientHeight / 2 + curRect.height / 2;
         list.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
       }
     }

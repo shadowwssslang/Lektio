@@ -625,6 +625,7 @@ html[dark] .lektio-sb-meta {
 }
 
 .lektio-sb-list {
+  position: relative;
   max-height: 490px;
   overflow-y: auto;
   padding: 6px;
