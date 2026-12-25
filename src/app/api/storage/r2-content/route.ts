@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { getRequestUserId, rateLimit } from "@/lib/supabase/server";
+import { getRequestAuthContext, getRequestUserId, rateLimit } from "@/lib/supabase/server";
 import { deleteR2Object, getR2TextGzip, isR2Configured, putR2TextGzip } from "@/lib/r2";
 
 const R2_POINTER_PREFIX = "__LEKTIO_R2__:";
+const R2_OFFLOAD_MIN_CHARS = 2000;
 
 function isOwnedKey(key: string, userId: string): boolean {
   if (!key || key.includes("..") || key.includes("\\")) return false;
@@ -66,10 +67,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const userId = await getRequestUserId(req);
-  if (!userId) {
+  const auth = await getRequestAuthContext(req);
+  if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const { userId, supabase } = auth;
   if (!rateLimit(`r2:${userId}`, 180, 60_000)) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }
@@ -78,9 +80,11 @@ export async function POST(req: NextRequest) {
   }
 
   let body: {
-    action?: "putBatch" | "getBatch";
+    action?: "putBatch" | "getBatch" | "migrateBatch";
     items?: Array<{ id: string; content: string }>;
     keys?: string[];
+    limit?: number;
+    dryRun?: boolean;
   };
   try {
     body = await req.json();
@@ -126,6 +130,89 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ r2Enabled: true, contents });
+  }
+
+  if (body.action === "migrateBatch") {
+    const dryRun = Boolean(body.dryRun);
+    const batchLimit = Math.min(20, Math.max(1, Number(body.limit) || 12));
+
+    const { data: candidates, error: qErr } = await supabase
+      .from("lessons")
+      .select("id,content,word_count")
+      .eq("user_id", userId)
+      .not("content", "like", `${R2_POINTER_PREFIX}%`)
+      .order("word_count", { ascending: false })
+      .limit(60);
+
+    if (qErr) {
+      return NextResponse.json({ error: qErr.message }, { status: 500 });
+    }
+
+    const eligible = (candidates || []).filter(
+      (r): r is { id: string; content: string; word_count: number | null } =>
+        Boolean(r?.id) &&
+        typeof r.content === "string" &&
+        r.content.length >= R2_OFFLOAD_MIN_CHARS &&
+        !r.content.startsWith(R2_POINTER_PREFIX)
+    );
+
+    if (dryRun) {
+      const sampleRawBytes = eligible.reduce(
+        (sum, r) => sum + Buffer.byteLength(r.content, "utf8"),
+        0
+      );
+      return NextResponse.json({
+        r2Enabled: true,
+        dryRun: true,
+        eligibleInWindow: eligible.length,
+        hasMore: (candidates || []).length >= 60,
+        sampleRawBytes,
+      });
+    }
+
+    const slice = eligible.slice(0, batchLimit);
+    let migrated = 0;
+    let failed = 0;
+    let freedBytes = 0;
+
+    await mapWithConcurrency(slice, 5, async (row) => {
+      const key = makeSafeObjectKey(userId, row.id);
+      const pointer = `${R2_POINTER_PREFIX}${key}`;
+      try {
+        const ok = await putR2TextGzip(key, row.content);
+        if (!ok) {
+          failed++;
+          return;
+        }
+        const verified = await getR2TextGzip(key);
+        if (verified !== row.content) {
+          failed++;
+          return;
+        }
+        const { error: updErr } = await supabase
+          .from("lessons")
+          .update({ content: pointer })
+          .eq("id", row.id)
+          .eq("user_id", userId);
+        if (updErr) {
+          failed++;
+          return;
+        }
+        migrated++;
+        freedBytes += Buffer.byteLength(row.content, "utf8");
+      } catch {
+        failed++;
+      }
+    });
+
+    return NextResponse.json({
+      r2Enabled: true,
+      migrated,
+      failed,
+      freedBytes,
+      remainingInWindow: Math.max(0, eligible.length - migrated),
+      hasMore: eligible.length > slice.length || (candidates || []).length >= 60,
+    });
   }
 
   return NextResponse.json({ error: "Unsupported action" }, { status: 400 });

@@ -928,7 +928,7 @@ export async function openOrCreateCourseChapter(params: {
       const exact = (data as Lesson[]).find(
         (row) => stripSourceUrlQuery(row.source_url) === sourceUrl && row.content?.trim()
       );
-      if (exact) return exact;
+      if (exact) return (await hydrateLessonContent(exact)) ?? exact;
     }
   } else {
     const existingLessons = await listLessons(params.userId, params.course.language_code);
