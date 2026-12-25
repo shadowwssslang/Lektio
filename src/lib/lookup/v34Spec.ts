@@ -120,7 +120,7 @@ function splitFalseFriendTail(text: string): { main: string; alert: string } {
  * removes ellipsis tails, preserves `[≠ ...]` false-friend alerts,
  * and hard-caps Han characters at 12.
  */
-export function sanitizeLayer1Meaning(raw: string, uiLocale: string): string {
+export function sanitizeLayer1Meaning(raw: string, uiLocale: string, maxHanChars = 12): string {
   let s = String(raw ?? "")
     .replace(/[\r\n]+/g, " ")
     .replace(/\s+/g, " ")
@@ -137,13 +137,14 @@ export function sanitizeLayer1Meaning(raw: string, uiLocale: string): string {
   s = scrubInternalTerms(s);
   if (isChineseLocale(uiLocale)) {
     const chars = Array.from(s);
-    if (countHanChars(s) > 12) {
-      // Cut at the 12th Han character boundary, keeping short non-Han tokens intact.
+    const cap = Math.max(12, maxHanChars);
+    if (countHanChars(s) > cap) {
+      // Cut at the Han character boundary, keeping short non-Han tokens intact.
       let han = 0;
       let cut = chars.length;
       for (let i = 0; i < chars.length; i++) {
         if (/[\u3400-\u4dbf\u4e00-\u9fff]/.test(chars[i])) han++;
-        if (han === 12) {
+        if (han === cap) {
           cut = i + 1;
           break;
         }

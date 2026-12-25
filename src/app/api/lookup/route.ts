@@ -7,7 +7,9 @@ import {
 } from "@/lib/aiLookupConfig";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import {
+  countHanChars,
   extractBridgeContentWords,
+  isChineseLocale,
   normalizeEntryClass,
   sanitizeLayer1Meaning,
   scrubInternalTerms,
@@ -662,6 +664,8 @@ export async function POST(req: NextRequest) {
     const shortLang = targetLang.split("-")[0].toLowerCase();
     const normalizedTerm = normalizeTerm(term) || term.toLowerCase();
     const sentenceHash = hashSentence(sentence);
+    const termWordCount = term.trim().split(/\s+/).filter(Boolean).length;
+    const isMultiWordPhrase = termWordCount >= 2;
 
     // Memoized per-request auth context: one getUser() call no matter how many helpers ask.
     let authCtxPromise: Promise<RequestAuthContext | null> | null = null;
@@ -738,8 +742,14 @@ export async function POST(req: NextRequest) {
           : Promise.resolve(null),
       ]);
 
+      const isStaleTruncatedPhraseCache =
+        Boolean(cachedRow) &&
+        termWordCount >= 4 &&
+        isChineseLocale(uiLocale) &&
+        countHanChars(cachedRow!.meaning) <= 3;
       if (
         cachedRow &&
+        !isStaleTruncatedPhraseCache &&
         !cachedRow.meaning.includes("专有名词 / 品牌") &&
         !cachedRow.meaning.includes("Proper noun / brand") &&
         !NOISE_MEANING_RE.test(cachedRow.meaning.trim())
@@ -904,7 +914,9 @@ export async function POST(req: NextRequest) {
           `Concise learner's dictionary. Return ONLY valid JSON with keys: "phonetic" (string), "context_meaning" (2-10 chars natural ${uiLangName} meaning in the sentence),${
             isBeginnerTrack ? ` "en_bridge" (short natural English gloss),` : ""
           } "core_framework" (empty string ""), "branches" (empty array []), "extra_note" (empty string ""). Do not add grammar jargon or extended explanations.`;
-        userMessage = `Target language: ${langConfig.name} (${targetLang})\nWord: "${term}"\nSentence: "${sentence}"`;
+        userMessage = isMultiWordPhrase
+          ? `Target language: ${langConfig.name} (${targetLang})\nSelected phrase (${termWordCount} words — translate the ENTIRE phrase as a whole, never just the first word): "${term}"\nSentence: "${sentence}"`
+          : `Target language: ${langConfig.name} (${targetLang})\nWord: "${term}"\nSentence: "${sentence}"`;
       } else if (!hasCustomTemplate) {
         const staticSpec = CORE_FRAMEWORK_PROMPT_TEMPLATE
           .replace(/\{\{targetLang\}\}/g, `${langConfig.name} (${targetLang})`)
@@ -914,7 +926,9 @@ export async function POST(req: NextRequest) {
           `Precise language-learning dictionary. Output strictly valid JSON in ${uiLangName} (${uiLocale}).\n` +
           staticSpec +
           hardRules;
-        userMessage = `词: "${term}"\n句: "${sentence}"`;
+        userMessage = isMultiWordPhrase
+          ? `短语/意群（共${termWordCount}词，必须完整直译整个选中短语，严禁只译首词或漏词；多词意群可放宽至24字内自然直译，普通子句可留空第二层）: "${term}"\n句: "${sentence}"`
+          : `词: "${term}"\n句: "${sentence}"`;
       } else {
         userMessage = renderCustomPrompt(activeTemplate, {
           word: term,
@@ -969,7 +983,8 @@ export async function POST(req: NextRequest) {
         const rawContextMeaning = String(parsed.context_meaning || parsed.meaning || "").trim();
         const rawEnBridge = scrubInternalTerms(String(parsed.en_bridge || "").trim()).slice(0, 150);
         const sanitizedNativeMeaning =
-          sanitizeLayer1Meaning(rawContextMeaning, uiLocale) || scrubInternalTerms(rawContextMeaning);
+          sanitizeLayer1Meaning(rawContextMeaning, uiLocale, isMultiWordPhrase ? 28 : 12) ||
+          scrubInternalTerms(rawContextMeaning);
         const isSimpleClass = entryClass === "A";
         const coreFramework = isSimpleClass
           ? ""

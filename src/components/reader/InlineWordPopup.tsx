@@ -345,7 +345,11 @@ export function InlineWordPopup({
             className="min-w-0 flex-1 text-left cursor-pointer group"
             title={x.popupExpandHint}
           >
-            <div className="text-[14px] font-semibold leading-snug truncate group-hover:text-[var(--reader-accent)] transition">
+            <div
+              className={`text-[14px] font-semibold leading-snug group-hover:text-[var(--reader-accent)] transition ${
+                isPhrase ? "line-clamp-2 whitespace-normal" : "truncate"
+              }`}
+            >
               {fastLoading && !cleanMeaning ? (
                 <span className="inline-flex items-center gap-1.5 text-[var(--reader-muted)] font-normal text-xs">
                   <Loader2 className="w-3 h-3 animate-spin" />
