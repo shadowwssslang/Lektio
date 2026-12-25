@@ -6,6 +6,7 @@ import { isSupabaseConfigured } from "./client";
 export interface RequestAuthContext {
   supabase: SupabaseClient;
   userId: string;
+  appMetadata: Record<string, unknown>;
 }
 
 /**
@@ -39,7 +40,11 @@ export async function getRequestAuthContext(
     );
     const { user, error } = await Promise.race([authPromise, timeoutPromise]);
     if (error || !user) return null;
-    return { supabase, userId: user.id };
+    return {
+      supabase,
+      userId: user.id,
+      appMetadata: (user.app_metadata as Record<string, unknown> | undefined) ?? {},
+    };
   } catch {
     return null;
   }

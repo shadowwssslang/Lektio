@@ -7,7 +7,7 @@ import {
 } from "./preloadedCatalog";
 import { countWords, normalizeTerm } from "./tokenizer";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
-import { CourseChapter, CourseRecord, Lesson, UILocale, UserProfile, VocabItem, VocabStatus } from "./types";
+import { CourseChapter, CourseRecord, Lesson, PlanTier, UILocale, UserProfile, VocabItem, VocabStatus } from "./types";
 
 const DEMO_USERS_KEY = "lingflow_demo_users_v1";
 const DEMO_CURRENT_USER_KEY = "lingflow_demo_current_user_v1";
@@ -101,8 +101,18 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
         ? readJson<Partial<UserProfile>>(`lingflow_ext_prefs_${user.id}`, {})
         : {};
 
+    // Read plan_tier exclusively from tamper-proof Supabase Auth app_metadata (service_role writable only)
+    const rawPlan = (user.app_metadata as Record<string, unknown> | undefined)?.plan_tier;
+    const resolvedPlan: PlanTier =
+      govProfile?.role === "admin"
+        ? "lifetime"
+        : rawPlan === "lifetime" || rawPlan === "pro"
+        ? rawPlan
+        : "free";
+
     const govFields = {
       role: (govProfile?.role === "admin" ? "admin" : "member") as "admin" | "member",
+      plan_tier: resolvedPlan,
       daily_prewarm_limit: govProfile?.daily_prewarm_limit ?? 5,
       daily_ai_lookup_limit: govProfile?.daily_ai_lookup_limit ?? 100,
       onboarding_done:
@@ -158,21 +168,15 @@ export async function signUpUser(params: {
     const supabase = getSupabaseBrowserClient()!;
     const isZh = params.uiLocale === "zh-CN" || params.uiLocale === "zh-TW";
     const cleanInvite = (params.inviteCode || "").trim().toUpperCase();
-    if (!cleanInvite) {
-      return {
-        error: isZh ? "请输入有效邀请码后再注册。" : "Please enter a valid invite code to sign up.",
-      };
-    }
-
-    const { data: redeemed, error: inviteErr } = await supabase.rpc("redeem_invite_code", {
-      p_code: cleanInvite,
-    });
-    if (inviteErr || !redeemed) {
-      return {
-        error: isZh
-          ? "邀请码无效、已停用或已达到使用上限，请联系管理员获取新邀请码。"
-          : "Invalid, disabled, or exhausted invite code. Please ask an admin for a new code.",
-      };
+    let appliedInviteCode = "OPEN-SIGNUP";
+    if (cleanInvite) {
+      // Keep legacy ?invite= links backward-compatible without blocking open sign-up
+      const { data: redeemed, error: inviteErr } = await supabase.rpc("redeem_invite_code", {
+        p_code: cleanInvite,
+      });
+      if (!inviteErr && redeemed) {
+        appliedInviteCode = cleanInvite;
+      }
     }
 
     const { data, error } = await supabase.auth.signUp({
@@ -183,7 +187,7 @@ export async function signUpUser(params: {
           display_name: params.displayName,
           ui_locale: params.uiLocale,
           active_target_lang: params.firstTargetLang,
-          invited_by_code: cleanInvite,
+          invited_by_code: appliedInviteCode,
         },
       },
     });
@@ -204,6 +208,7 @@ export async function signUpUser(params: {
       active_target_lang: params.firstTargetLang,
       target_languages: [params.firstTargetLang],
       role: "member",
+      plan_tier: "free",
       onboarding_done: false,
     };
     return { profile };

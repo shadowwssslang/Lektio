@@ -128,16 +128,33 @@ export async function GET(req: NextRequest) {
   const db = adminClient ?? auth.supabase;
 
   try {
-    const { data: circles, error: circErr } = await db
-      .from("circles")
-      .select("id")
-      .order("created_at", { ascending: true });
+    const [{ data: circles, error: circErr }, { data: planRows }] = await Promise.all([
+      db.from("circles").select("id").order("created_at", { ascending: true }),
+      db.from("user_profiles").select("id, role, preferences_json"),
+    ]);
     if (circErr) {
       return NextResponse.json({ error: circErr.message }, { status: 500 });
     }
+
+    const memberPlans: Record<string, "free" | "pro" | "lifetime"> = {};
+    for (const row of (planRows as Array<{ id: string; role?: string; preferences_json?: Record<string, unknown> | null }> | null) || []) {
+      const raw = row.preferences_json?.plan_tier;
+      memberPlans[row.id] =
+        row.role === "admin"
+          ? "lifetime"
+          : raw === "lifetime" || raw === "pro"
+          ? raw
+          : "free";
+    }
+
     const circleIds = ((circles as Array<{ id: string }> | null) || []).map((c) => c.id);
     if (circleIds.length === 0) {
-      return NextResponse.json({ ok: true, circleCount: 0, sharedMemberIds: [auth.userId] });
+      return NextResponse.json({
+        ok: true,
+        circleCount: 0,
+        sharedMemberIds: [auth.userId],
+        memberPlans,
+      });
     }
 
     const { data: memRows, error: memErr } = await db
@@ -157,6 +174,7 @@ export async function GET(req: NextRequest) {
       ok: true,
       circleCount: circleIds.length,
       sharedMemberIds: Array.from(idSet),
+      memberPlans,
     });
   } catch (err) {
     return NextResponse.json(
@@ -200,11 +218,68 @@ export async function POST(req: NextRequest) {
     displayName?: string;
     password?: string;
     userId?: string;
+    planTier?: "free" | "pro" | "lifetime";
   };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  if (body.action === "set_plan" && body.userId) {
+    const targetPlan = body.planTier;
+    if (targetPlan !== "free" && targetPlan !== "pro" && targetPlan !== "lifetime") {
+      return NextResponse.json({ error: "Invalid planTier" }, { status: 400 });
+    }
+    try {
+      // 1) Authoritative, tamper-proof storage in Supabase Auth app_metadata (service_role only)
+      const { data: authUserRes, error: getAuthErr } = await adminClient.auth.admin.getUserById(body.userId);
+      if (getAuthErr) throw new Error(getAuthErr.message);
+      const prevAppMeta = (authUserRes?.user?.app_metadata as Record<string, unknown> | undefined) ?? {};
+      const { error: metaErr } = await adminClient.auth.admin.updateUserById(body.userId, {
+        app_metadata: {
+          ...prevAppMeta,
+          plan_tier: targetPlan,
+        },
+      });
+      if (metaErr) throw new Error(metaErr.message);
+
+      // 2) Mirror to user_profiles.preferences_json + soft quotas for AdminPanel listing
+      const { data: existing } = await adminClient
+        .from("user_profiles")
+        .select("preferences_json")
+        .eq("id", body.userId)
+        .maybeSingle();
+      const prevPrefs =
+        existing && typeof existing.preferences_json === "object" && existing.preferences_json !== null
+          ? (existing.preferences_json as Record<string, unknown>)
+          : {};
+      const nextPrefs = {
+        ...prevPrefs,
+        plan_tier: targetPlan,
+        plan_updated_at: new Date().toISOString(),
+        plan_updated_by: auth.userId,
+      };
+      const quotaMap = {
+        lifetime: { daily_ai_lookup_limit: 9999, daily_prewarm_limit: 50 },
+        pro: { daily_ai_lookup_limit: 1000, daily_prewarm_limit: 20 },
+        free: { daily_ai_lookup_limit: 100, daily_prewarm_limit: 5 },
+      } as const;
+      const { error: updErr } = await adminClient
+        .from("user_profiles")
+        .update({
+          preferences_json: nextPrefs,
+          ...quotaMap[targetPlan],
+        } as never)
+        .eq("id", body.userId);
+      if (updErr) throw new Error(updErr.message);
+      return NextResponse.json({ ok: true, userId: body.userId, planTier: targetPlan });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Failed to update member plan" },
+        { status: 500 }
+      );
+    }
   }
 
   if (body.action === "sync_existing") {
@@ -328,6 +403,9 @@ export async function POST(req: NextRequest) {
       email,
       password,
       email_confirm: true,
+      app_metadata: {
+        plan_tier: "lifetime",
+      },
       user_metadata: {
         display_name: displayName,
         ui_locale: "zh-CN",
@@ -346,6 +424,24 @@ export async function POST(req: NextRequest) {
     const { syncedCount } = await syncUsersIntoSharedCircles(adminClient, auth.userId, [
       { id: created.user.id, display_name: displayName },
     ]);
+
+    // Automatically grant directly added friends Lifetime membership
+    try {
+      await adminClient
+        .from("user_profiles")
+        .update({
+          preferences_json: {
+            plan_tier: "lifetime",
+            plan_updated_at: new Date().toISOString(),
+            plan_updated_by: auth.userId,
+          },
+          daily_ai_lookup_limit: 9999,
+          daily_prewarm_limit: 50,
+        } as never)
+        .eq("id", created.user.id);
+    } catch {
+      // Non-fatal: admin can still toggle Lifetime in the members list
+    }
 
     return NextResponse.json({
       ok: true,

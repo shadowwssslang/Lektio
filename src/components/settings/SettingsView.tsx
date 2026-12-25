@@ -1130,7 +1130,12 @@ export function SettingsView({
                           onClick={() =>
                             patchAiCfg({
                               presetId: pid,
-                              customPrompt: meta ? meta.template : aiCfg.customPrompt,
+                              customPrompt:
+                                pid === "custom"
+                                  ? aiCfg.customPrompt === PROMPT_PRESETS.core_framework.template
+                                    ? ""
+                                    : aiCfg.customPrompt
+                                  : aiCfg.customPrompt,
                             })
                           }
                           className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
@@ -1165,28 +1170,71 @@ export function SettingsView({
                     })}
                   </div>
 
-                  <textarea
-                    rows={8}
-                    value={
-                      aiCfg.presetId === "custom"
-                        ? aiCfg.customPrompt
-                        : PROMPT_PRESETS[aiCfg.presetId].template
-                    }
-                    onChange={(e) =>
-                      patchAiCfg({ presetId: "custom", customPrompt: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-slate-200/70 bg-slate-50/70 focus:bg-white p-3.5 text-xs font-mono text-slate-700 leading-relaxed focus:outline-none focus:border-emerald-500"
-                  />
+                  {aiCfg.presetId === "custom" ? (
+                    <textarea
+                      rows={6}
+                      value={
+                        aiCfg.customPrompt === PROMPT_PRESETS.core_framework.template
+                          ? ""
+                          : aiCfg.customPrompt
+                      }
+                      onChange={(e) =>
+                        patchAiCfg({ presetId: "custom", customPrompt: e.target.value })
+                      }
+                      placeholder={
+                        useZhLabels
+                          ? "输入你的自定义查词 Prompt，支持 {{word}}、{{sentence}}、{{targetLang}}、{{meaningLang}} 变量..."
+                          : "Write your custom lookup prompt using {{word}}, {{sentence}}, {{targetLang}}, {{meaningLang}}..."
+                      }
+                      className="w-full rounded-xl border border-slate-200/70 bg-slate-50/70 focus:bg-white p-3.5 text-xs font-mono text-slate-700 leading-relaxed focus:outline-none focus:border-emerald-500"
+                    />
+                  ) : (
+                    <div className="rounded-xl border border-emerald-200/70 bg-[#F5FBF8] px-4 py-3 text-xs text-slate-600 leading-relaxed">
+                      <div className="font-semibold text-emerald-800">
+                        {useZhLabels
+                          ? "Lektio 核心义框架（V3.5）· 云端引擎托管"
+                          : "Lektio Core Framework (V3.5) · Server Managed"}
+                      </div>
+                      <p className="mt-1 text-[11.5px] text-slate-500">
+                        {profile.role === "admin" || profile.plan_tier === "lifetime" || profile.plan_tier === "pro"
+                          ? useZhLabels
+                            ? "当前账号已解锁完整 V3.5 核心义与高频引申分支总结，无需手动维护提示词。"
+                            : "Full V3.5 core-meaning & extension framework is unlocked for your account."
+                          : useZhLabels
+                          ? "免费版每日提供 5 次 V3.5 核心义深度查词体验，超出后自动切换为基础语境释义；升级 Pro 或永久会员即可无限使用。"
+                          : "Free plan includes 5 V3.5 deep lookups/day, then switches to concise context meanings. Upgrade to Pro or Lifetime for unlimited V3.5."}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
             {tab === "account" && (
               <div className={`${CARD_CLASS} overflow-hidden`}>
-                <div className="px-6 py-4 border-b border-slate-100">
+                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
                   <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
                     {s.settingsAccountHeading}
                   </h2>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                      profile.role === "admin" || profile.plan_tier === "lifetime"
+                        ? "bg-amber-50 text-amber-700 border border-amber-200/80"
+                        : profile.plan_tier === "pro"
+                        ? "bg-[#EBF6F1] text-emerald-700 border border-emerald-200/80"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {profile.role === "admin" || profile.plan_tier === "lifetime"
+                      ? useZhLabels
+                        ? "永久会员"
+                        : "Lifetime Pro"
+                      : profile.plan_tier === "pro"
+                      ? "Pro"
+                      : useZhLabels
+                      ? "免费版"
+                      : "Free"}
+                  </span>
                 </div>
 
                 {/* Top 2-col Info */}

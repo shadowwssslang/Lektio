@@ -1,23 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { ArrowLeft, BookOpen, Globe, Headphones, Sparkles } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
-import RequestAccessDrawer from "@/components/RequestAccessDrawer";
 import { getUIStrings } from "@/lib/i18n";
-import { getAccessStrings, LAST_REQUEST_EMAIL_KEY } from "@/lib/i18n-access";
+import { LAST_REQUEST_EMAIL_KEY } from "@/lib/i18n-access";
 import { getExtraStrings } from "@/lib/i18n-extra";
 import { TARGET_LANGUAGES, UI_LOCALES } from "@/lib/languages";
 import { signInUser, signUpUser } from "@/lib/storage";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { UILocale, UserProfile } from "@/lib/types";
-
-type GateNotice =
-  | { status: "pending" }
-  | { status: "archived" }
-  | { status: "not_found"; email: string }
-  | null;
 
 interface AuthViewProps {
   onAuthenticated: (profile: UserProfile) => void;
@@ -41,8 +33,6 @@ export default function AuthView({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [gateNotice, setGateNotice] = useState<GateNotice>(null);
-  const [requestOpen, setRequestOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -71,14 +61,12 @@ export default function AuthView({
 
   const t = getUIStrings(uiLocale);
   const x = getExtraStrings(uiLocale);
-  const accessCopy = getAccessStrings(uiLocale);
   const isRtlUI = uiLocale === "ar";
   const isDemo = !isSupabaseConfigured();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    setGateNotice(null);
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password.trim()) {
       setError(t.authErrCredentials);
@@ -87,47 +75,16 @@ export default function AuthView({
 
     setLoading(true);
     try {
-      // 4-state whitelist check before sign-in / sign-up (zero emails sent).
-      // When signing up with an invite code, skip the waitlist check — the invite code itself grants access.
-      const hasInviteCode = mode === "signup" && Boolean(inviteCode.trim());
-      if (!isDemo && !hasInviteCode) {
-        const statusRes = await fetch("/api/access-requests/status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: cleanEmail }),
-        });
-        if (!statusRes.ok) {
-          setError(accessCopy.errGeneric);
-          return;
-        }
-        const statusData = await statusRes.json().catch(() => ({}));
-        const status = statusData.status as "approved" | "pending" | "archived" | "not_found";
-        if (status === "pending") {
-          setGateNotice({ status: "pending" });
-          return;
-        }
-        if (status === "archived") {
-          setGateNotice({ status: "archived" });
-          return;
-        }
-        if (status !== "approved") {
-          setGateNotice({ status: "not_found", email: cleanEmail });
-          return;
-        }
-      }
-
+      // Open registration enabled: allow direct sign-up and sign-in without mandatory waitlist or invite code.
+      // Optional ?invite= URL links remain backward-compatible when provided.
       if (mode === "signup") {
-        if (!isDemo && !inviteCode.trim()) {
-          setError(t.authErrInviteRequired);
-          return;
-        }
         const res = await signUpUser({
           email: cleanEmail,
           password,
           displayName: displayName.trim() || cleanEmail.split("@")[0],
           uiLocale,
           firstTargetLang,
-          inviteCode: inviteCode.trim().toUpperCase(),
+          inviteCode: inviteCode.trim().toUpperCase() || undefined,
         });
         if (res.error) {
           setError(res.error);
@@ -332,7 +289,7 @@ export default function AuthView({
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === "signup" && (
                 <>
-                  {!isDemo && inviteFromUrl ? (
+                  {!isDemo && inviteFromUrl && inviteCode.trim() ? (
                     <div className="rounded-xl bg-emerald-50/90 border border-emerald-200/80 px-3.5 py-2 text-xs text-emerald-900 flex items-center justify-between gap-2">
                       <span>
                         {x.authInviteApplied}
@@ -340,26 +297,14 @@ export default function AuthView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setInviteFromUrl(false)}
+                        onClick={() => {
+                          setInviteFromUrl(false);
+                          setInviteCode("");
+                        }}
                         className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer shrink-0"
                       >
-                        {x.commonEdit}
+                        ×
                       </button>
-                    </div>
-                  ) : !isDemo ? (
-                    <div>
-                      <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                        {t.authInviteLabel}
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={inviteCode}
-                        onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                        placeholder={t.authInvitePlaceholder}
-                        className="w-full rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white px-3.5 py-2.5 text-sm font-mono tracking-wider text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 transition"
-                      />
-                      <p className="text-[11px] text-stone-400 mt-1">{t.authInviteHint}</p>
                     </div>
                   ) : null}
                   <div>
@@ -444,40 +389,6 @@ export default function AuthView({
                 </div>
               )}
 
-              {gateNotice?.status === "pending" && (
-                <div className="rounded-[3px] border border-stone-300 bg-[#FAFAF9] px-4 py-3 text-xs leading-relaxed text-[#0C0A09] space-y-1">
-                  <div className="font-semibold">{accessCopy.statusPendingTitle}</div>
-                  <p className="text-stone-600">{accessCopy.statusPendingBody}</p>
-                </div>
-              )}
-
-              {gateNotice?.status === "archived" && (
-                <div className="rounded-[3px] border border-stone-300 bg-[#FAFAF9] px-4 py-3 text-xs leading-relaxed text-[#0C0A09] space-y-2">
-                  <div className="font-semibold">{accessCopy.statusArchivedTitle}</div>
-                  <p className="text-stone-600">{accessCopy.statusArchivedBody}</p>
-                  <Link
-                    href="/"
-                    className="inline-block font-semibold underline underline-offset-4 text-[#0C0A09] hover:opacity-80"
-                  >
-                    {accessCopy.statusBackHome}
-                  </Link>
-                </div>
-              )}
-
-              {gateNotice?.status === "not_found" && (
-                <div className="rounded-[3px] border border-stone-300 bg-[#FAFAF9] px-4 py-3 text-xs leading-relaxed text-[#0C0A09] space-y-2">
-                  <div className="font-semibold">{accessCopy.statusNotFoundTitle}</div>
-                  <p className="text-stone-600">{accessCopy.statusNotFoundBody}</p>
-                  <button
-                    type="button"
-                    onClick={() => setRequestOpen(true)}
-                    className="inline-flex items-center px-3 py-1.5 rounded-[3px] bg-[#0C0A09] text-[#FAFAF9] font-semibold hover:bg-stone-800 transition-colors cursor-pointer"
-                  >
-                    {accessCopy.statusApplyWithEmail}
-                  </button>
-                </div>
-              )}
-
               {error && (
                 <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700">
                   {error}
@@ -495,17 +406,6 @@ export default function AuthView({
           </div>
         </div>
       </main>
-
-      <RequestAccessDrawer
-        open={requestOpen}
-        onClose={() => setRequestOpen(false)}
-        locale={uiLocale}
-        initialEmail={gateNotice?.status === "not_found" ? gateNotice.email : email}
-        onSubmitted={(savedEmail) => {
-          setEmail(savedEmail);
-          setGateNotice({ status: "pending" });
-        }}
-      />
     </div>
   );
 }

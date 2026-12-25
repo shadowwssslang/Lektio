@@ -583,16 +583,48 @@ export async function POST(req: NextRequest) {
         CACHE_READ_BUDGET_MS
       );
 
+    // ---------- All lookups go through AI (with parallelized cache + fast gates first) ----------
+    const ctx = await getAuthCtx();
+    let isPaidUser = false;
+    if (ctx?.userId) {
+      const appPlan = ctx.appMetadata?.plan_tier;
+      if (appPlan === "pro" || appPlan === "lifetime") {
+        isPaidUser = true;
+      } else {
+        const adminRow = await withBudget(
+          Promise.resolve(
+            ctx.supabase.from("user_profiles").select("role").eq("id", ctx.userId).maybeSingle()
+          ).then((r) => r.data as { role?: string } | null),
+          null,
+          400
+        );
+        isPaidUser = adminRow?.role === "admin";
+      }
+    }
+    const applyFreeTierCacheGate = (res: LookupResult): LookupResult => {
+      const hasV35Payload = Boolean(res.core_framework || (res.branches && res.branches.length > 0));
+      if (isPaidUser || !hasV35Payload) return res;
+      const uid = ctx?.userId ?? null;
+      if (uid && rateLimit(`lookup-v35-free:${uid}`, 5, 24 * 60 * 60_000)) {
+        return res;
+      }
+      return {
+        ...res,
+        core_framework: "",
+        branches: [],
+        extra_note: "",
+        grammarNote: "",
+      };
+    };
+
     const hotCacheKey = `${targetLang}|${uiLocale}|${normalizedTerm}|${sentenceHash}`;
     if (!noCache) {
       const hotHit = hotLookupCache.get(hotCacheKey);
       if (hotHit) {
-        return NextResponse.json({ ...hotHit, term, cached: true } satisfies LookupResult);
+        return NextResponse.json(applyFreeTierCacheGate({ ...hotHit, term, cached: true }) satisfies LookupResult);
       }
     }
 
-    // ---------- All lookups go through AI (with parallelized cache + fast gates first) ----------
-    const ctx = await getAuthCtx();
     if (!noCache) {
       const isSingleEnWord = shortLang === "en" && !/\s/.test(term);
       const isProperCandidate = isMidSentenceProperNounOrBrand(term, sentence);
@@ -619,7 +651,7 @@ export async function POST(req: NextRequest) {
       ) {
         const resObj = cachedRowToAiResult(term, cachedRow);
         setHotLookupCache(hotCacheKey, resObj);
-        return NextResponse.json(resObj);
+        return NextResponse.json(applyFreeTierCacheGate(resObj));
       }
 
       if (fastProper?.meaning) {
@@ -723,21 +755,36 @@ export async function POST(req: NextRequest) {
       process.env.AI_MODEL ||
       "deepseek-chat";
 
+    let isDowngradedFreeLookup = false;
     const aiRes: Partial<LookupResult> | null = await (async (): Promise<
       Partial<LookupResult> | null
     > => {
       if (!effectiveApiKey) return null;
+      const uid = ctx?.userId ?? null;
       // Server-side AI key is ONLY usable by signed-in users (prevents anonymous spend).
       if (!byokKey) {
-        const uid = ctx?.userId ?? null;
         if (!uid) return null;
         if (!rateLimit(`lookup-ai:${uid}`, 150, 10 * 60_000)) return null;
       }
-      const hasCustomTemplate = Boolean(customAi?.promptTemplate?.trim() || bodyPromptTemplate);
-      const activeTemplate =
-        customAi?.promptTemplate?.trim() ||
-        bodyPromptTemplate ||
-        CORE_FRAMEWORK_PROMPT_TEMPLATE;
+
+      const rawCustomTemplate = (customAi?.promptTemplate?.trim() || bodyPromptTemplate || "").trim();
+      const isCoreFrameworkRequest =
+        !rawCustomTemplate ||
+        rawCustomTemplate === CORE_FRAMEWORK_PROMPT_TEMPLATE.trim() ||
+        /V3\.[45]/.test(rawCustomTemplate) ||
+        (rawCustomTemplate.includes("core_framework") && rawCustomTemplate.includes("branches"));
+      const hasCustomTemplate = Boolean(rawCustomTemplate) && !isCoreFrameworkRequest;
+
+      // Lock V3.5 method behind paid tier; free signed-in users get 5/day V3.5 taste lookups,
+      // then gracefully fall back to concise basic meaning without exposing V3.5 rules.
+      let allowV35 = isPaidUser;
+      if (!allowV35 && isCoreFrameworkRequest && !byokKey && uid) {
+        allowV35 = rateLimit(`lookup-v35-free:${uid}`, 5, 24 * 60 * 60_000);
+      }
+
+      const activeTemplate = hasCustomTemplate
+        ? rawCustomTemplate
+        : CORE_FRAMEWORK_PROMPT_TEMPLATE;
       const isExplicitEnEn = /english-to-english|everyday english/i.test(activeTemplate);
       const isBeginnerTrack = shortLang === "es" || shortLang === "it";
       const hardRules = isExplicitEnEn
@@ -752,7 +799,14 @@ export async function POST(req: NextRequest) {
       // across lookups on DeepSeek/OpenAI/Gemini) and send only a tiny 2-line `user` payload.
       let systemRule: string;
       let userMessage: string;
-      if (!hasCustomTemplate) {
+      if (isCoreFrameworkRequest && !allowV35) {
+        isDowngradedFreeLookup = true;
+        systemRule =
+          `Concise learner's dictionary. Return ONLY valid JSON with keys: "phonetic" (string), "context_meaning" (2-10 chars natural ${uiLangName} meaning in the sentence),${
+            isBeginnerTrack ? ` "en_bridge" (short natural English gloss),` : ""
+          } "core_framework" (empty string ""), "branches" (empty array []), "extra_note" (empty string ""). Do not add grammar jargon or extended explanations.`;
+        userMessage = `Target language: ${langConfig.name} (${targetLang})\nWord: "${term}"\nSentence: "${sentence}"`;
+      } else if (!hasCustomTemplate) {
         const staticSpec = CORE_FRAMEWORK_PROMPT_TEMPLATE
           .replace(/\{\{targetLang\}\}/g, `${langConfig.name} (${targetLang})`)
           .replace(/\{\{meaningLang\}\}/g, `${uiLangName} (${uiLocale})`)
@@ -923,7 +977,7 @@ export async function POST(req: NextRequest) {
         mode: "ai",
         cached: false,
       };
-      if (!isGenericSkipFallback && !isDynamicBridgeTrack && !NOISE_MEANING_RE.test(skippedMeaning) && (skippedMeaning || grammarNoteOut)) {
+      if (!isDowngradedFreeLookup && !isGenericSkipFallback && !isDynamicBridgeTrack && !NOISE_MEANING_RE.test(skippedMeaning) && (skippedMeaning || grammarNoteOut)) {
         setHotLookupCache(hotCacheKey, finalResult);
         after(() =>
           withBudget(

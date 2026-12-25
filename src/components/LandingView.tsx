@@ -7,8 +7,6 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { Reveal, smoothScrollToElement } from "@/components/EditorialMotion";
 import LandingHeroCollage from "@/components/LandingHeroCollage";
 import LandingExtendedSections from "@/components/LandingExtendedSections";
-import RequestAccessDrawer from "@/components/RequestAccessDrawer";
-import { getAccessStrings, LAST_REQUEST_EMAIL_KEY } from "@/lib/i18n-access";
 import { getLineageNavLabel } from "@/lib/i18n-lineage";
 import { UI_LOCALES } from "@/lib/languages";
 import { UILocale } from "@/lib/types";
@@ -80,13 +78,13 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       { id: "closing", label: "加入" },
     ],
     login: "登录",
-    join: "凭邀请码加入",
+    join: "免费注册",
     heroEyebrow: "LEKTIO STUDIO · 面向成年人的多语种沉浸书房",
     heroLine1: "在语言本身的声音里，",
     heroLine2: "重读世界。",
     heroSub:
       "不背枯燥词表，不做低龄闯关。把分级视频、图文故事、播客与原版书收进同一张安静的书桌，在真实语境里自然习得任何一门你想读懂的语言。",
-    heroCtaPrimary: "凭邀请码进入书房",
+    heroCtaPrimary: "免费进入书房",
     heroCtaSecondary: "已有账号，直接登录",
     libraryKicker: "MULTIMEDIA LIBRARY · 按阶段切换媒介",
     libraryHeading: "不同阶段，需要不同比例的画面、声音与文字。",
@@ -162,13 +160,13 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       { id: "closing", label: "加入" },
     ],
     login: "登入",
-    join: "憑邀請碼加入",
+    join: "免費註冊",
     heroEyebrow: "LEKTIO STUDIO · 面向成年人的多語種沉浸書房",
     heroLine1: "在語言本身的聲音裡，",
     heroLine2: "重讀世界。",
     heroSub:
       "不背枯燥字表，不做低齡闖關。把分級影片、圖文故事、Podcast 與原版書收進同一張安靜的書桌，在真實語境裡自然習得任何一門你想讀懂的語言。",
-    heroCtaPrimary: "憑邀請碼進入書房",
+    heroCtaPrimary: "免費進入書房",
     heroCtaSecondary: "已有帳號，直接登入",
     libraryKicker: "MULTIMEDIA LIBRARY · 按階段切換媒介",
     libraryHeading: "不同階段，需要不同比例的畫面、聲音與文字。",
@@ -244,13 +242,13 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       { id: "closing", label: "Join" },
     ],
     login: "Sign In",
-    join: "Join with Invite",
+    join: "Sign up free",
     heroEyebrow: "LEKTIO STUDIO · AN ADULT MULTILINGUAL READING STUDIO",
     heroLine1: "Read the world again,",
     heroLine2: "in its own voice.",
     heroSub:
       "No isolated flashcards. No gamified streaks. Graded films, adult visual stories, podcasts, and unabridged books arranged on one quiet desk—for every language you want to live inside.",
-    heroCtaPrimary: "Enter with Invite Code",
+    heroCtaPrimary: "Start Reading Free",
     heroCtaSecondary: "Sign In",
     libraryKicker: "MULTIMEDIA LIBRARY · STAGED BY MEDIUM",
     libraryHeading: "Switch mediums as you grow, instead of forcing one booklist.",
@@ -326,13 +324,13 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       { id: "closing", label: "参加" },
     ],
     login: "ログイン",
-    join: "招待コードで参加",
+    join: "無料で始める",
     heroEyebrow: "LEKTIO STUDIO · 大人のための多言語イマージョン書斎",
     heroLine1: "その言葉の声のままで、",
     heroLine2: "世界を読み直す。",
     heroSub:
       "単調な単語帳も、ゲーム感覚の連続記録もありません。段階別の映像、ビジュアル物語、ポッドキャスト、原書を一つの静かな机に収め、あらゆる言語を自然な文脈で身につけます。",
-    heroCtaPrimary: "招待コードで書斎へ",
+    heroCtaPrimary: "無料で書斎へ",
     heroCtaSecondary: "ログイン",
     libraryKicker: "MULTIMEDIA LIBRARY · 段階別マルチメディア書斎",
     libraryHeading: "段階に合わせてメディアを切り替え、無理なく原書へ。",
@@ -402,13 +400,13 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       { id: "closing", label: "Entrar" },
     ],
     login: "Iniciar sesión",
-    join: "Entrar con invitación",
+    join: "Regístrate gratis",
     heroEyebrow: "LEKTIO STUDIO · ESTUDIO MULTILINGÜE PARA ADULTOS",
     heroLine1: "Vuelve a leer el mundo,",
     heroLine2: "en su propia voz.",
     heroSub:
       "Sin listas interminables ni juegos infantiles. Videos graduados, historias visuales, pódcasts y libros originales reunidos en un escritorio tranquilo para cualquier idioma.",
-    heroCtaPrimary: "Entrar con código de invitación",
+    heroCtaPrimary: "Empieza gratis",
     heroCtaSecondary: "Iniciar sesión",
     libraryKicker: "MULTIMEDIA LIBRARY · PROGRESIÓN POR FORMATO",
     libraryHeading: "Cambia de formato según tu etapa, sin forzar una sola lista.",
@@ -492,19 +490,8 @@ const SLIDE_ANCHORS = [
 export default function LandingView({ onOpenAuth }: LandingViewProps) {
   const [uiLocale, setUiLocale] = useState<UILocale>("zh-CN");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [requestOpen, setRequestOpen] = useState(false);
-  const [lastRequestEmail, setLastRequestEmail] = useState("");
   const [activeSlideId, setActiveSlideId] = useState<string>("top");
   const [scrollProgress, setScrollProgress] = useState<number>(0);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(LAST_REQUEST_EMAIL_KEY);
-      if (saved && saved.trim()) setLastRequestEmail(saved.trim());
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -563,7 +550,6 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (requestOpen) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
       if (e.key === "PageDown" || (e.key === "ArrowDown" && e.altKey)) {
@@ -578,10 +564,10 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeSlideIndex, requestOpen]);
+  }, [activeSlideIndex]);
 
   const t = resolveCopyPack(uiLocale);
-  const accessCopy = getAccessStrings(uiLocale);
+
   const lineageLabel = getLineageNavLabel(uiLocale);
   const lineageHref =
     uiLocale === "zh-CN" ? "/lineage" : `/lineage?lang=${encodeURIComponent(uiLocale)}`;
@@ -652,14 +638,7 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 pointer-events-none" />
             </div>
 
-            {lastRequestEmail && (
-              <Link
-                href={`/login?email=${encodeURIComponent(lastRequestEmail)}`}
-                className="hidden sm:inline-flex text-xs font-semibold text-slate-500 hover:text-emerald-600 transition-colors px-1.5 py-1.5 whitespace-nowrap"
-              >
-                {accessCopy.entryCheckStatus}
-              </Link>
-            )}
+
             <button
               type="button"
               onClick={() => onOpenAuth("signin", uiLocale)}
@@ -779,10 +758,10 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               </button>
               <button
                 type="button"
-                onClick={() => setRequestOpen(true)}
+                onClick={() => onOpenAuth("signin", uiLocale)}
                 className="inline-flex items-center justify-center gap-2 bg-white border border-slate-200 text-slate-700 hover:border-emerald-300 hover:text-emerald-700 transition-colors px-6 py-3.5 rounded-xl text-[15px] font-semibold cursor-pointer shadow-xs"
               >
-                {accessCopy.entryApply}
+                {t.heroCtaSecondary}
               </button>
             </div>
 
@@ -1189,13 +1168,7 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                   {t.heroCtaPrimary}
                   <ArrowRight className="w-4 h-4" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setRequestOpen(true)}
-                  className="inline-flex items-center justify-center gap-2 bg-white/5 border border-emerald-300/35 text-emerald-50 hover:bg-white/10 hover:border-emerald-200/60 transition-colors px-7 py-4 rounded-full text-[15px] font-medium cursor-pointer"
-                >
-                  {accessCopy.entryApply}
-                </button>
+
               </div>
               <div className="mt-5">
                 <button
@@ -1234,14 +1207,6 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
           </div>
         </footer>
       </section>
-
-      <RequestAccessDrawer
-        open={requestOpen}
-        onClose={() => setRequestOpen(false)}
-        locale={uiLocale}
-        initialEmail={lastRequestEmail}
-        onSubmitted={(savedEmail) => setLastRequestEmail(savedEmail)}
-      />
     </div>
   );
 }
