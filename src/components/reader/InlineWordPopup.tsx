@@ -169,6 +169,7 @@ export function InlineWordPopup({
 
   // Class A leaves Notes intentionally empty without wasting vertical height
   const isClassA = entryClass === "A";
+  const isClassL = entryClass === "L" || lookupMeta?.skip === true;
   const isClassD =
     entryClass === "D" ||
     otherHomonyms.length > 0 ||
@@ -240,16 +241,31 @@ export function InlineWordPopup({
       <button
         type="button"
         onClick={() => onSaveStatus(-1)}
-        title={`${t.popupIgnore} (X)`}
+        title={
+          isClassL && status === 0
+            ? isZh
+              ? "专有名词 · 建议无视 (X)"
+              : "Proper noun · Ignore (X)"
+            : `${t.popupIgnore} (X)`
+        }
         className={`${
-          compact ? "w-7 h-7" : "w-8 h-8"
-        } rounded-full flex items-center justify-center cursor-pointer transition ${
+          isClassL && status === 0
+            ? compact
+              ? "h-7 px-2 gap-1"
+              : "h-8 px-2.5 gap-1"
+            : compact
+              ? "w-7 h-7"
+              : "w-8 h-8"
+        } rounded-full flex items-center justify-center cursor-pointer transition shrink-0 ${
           status === -1
             ? "bg-[var(--reader-ink)] text-[var(--reader-surface)]"
-            : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)]"
+            : isClassL && status === 0
+              ? "bg-[var(--reader-surface-2)] border border-[var(--reader-border-strong)] text-[var(--reader-ink)] font-medium text-[11px] hover:bg-[var(--reader-ink)] hover:text-[var(--reader-surface)]"
+              : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)]"
         }`}
       >
         <EyeOff className="w-3.5 h-3.5" />
+        {isClassL && status === 0 && <span>{isZh ? "无视" : "Ignore"}</span>}
       </button>
 
       <div className="flex items-center gap-1">

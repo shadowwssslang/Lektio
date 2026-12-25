@@ -129,13 +129,13 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 
 所在原句："{{sentence}}"
 
 【V3.4 词条分类 entry_class（必填）】
-- A：单义/具体直译词（如 apple / addicted / analytical）→ 只写极简第一层，第二层 core_framework/branches/extra_note 全部留空。
+- A：单义/具体直译词（如 apple / addicted / analytical）以及**高频世界地理/常用地名**（常见国家、大洲、大洋、世界名城与重要地理名，如 London / Europe / France / Britain / America / Germany / Italy / Spain / Japan / China / Paris / Rome / Tokyo / Atlantic / Mediterranean / Thames）→ "skip": false，只写极简第一层，第二层 core_framework/branches/extra_note 全部留空（可正常标黄收入词库）。
 - B：高频多义核心词（如 run / charge / make）→ 写第一层 + 第二层核心画面与延伸。
 - C：隐喻/抽象动作/带画面感词（如 anticipating / spill / anchor）→ 写第一层 + 第二层核心画面与延伸。
 - D：形近易混词或跨语种假朋友 → 写第一层 + 在 extra_note 给 "≠ 易混词" 提醒。
 - E：固定短语或习语搭配 → 写第一层整体意思 + 可选核心画面。
 - F：微妙语气/态度词 → 写第一层 + 第二层手感差异。
-- L：仅限目标语中**没有常见普通实义**的纯人名/地名/品牌/软件/平台名 → "skip": true，core_framework/branches/extra_note 留空；必须给出标准中文译名/品牌名：品牌/公司/软件/平台（如 Tesla →「特斯拉」、Chanel →「香奈儿」、Twitter →「推特」、OpenAI →「OpenAI」、Revolut →「Revolut 金融应用」，绝不能只写「人工智能公司」等泛称）；人名/姓氏/角色名与地名同样写出常见译名（如 Trelawney →「特里劳尼」、George →「乔治」、London →「伦敦」），绝不留空。**反例（最高优先级）**：若 "{{word}}" 本身是常见普通英语/外语词（如 Clash、Critters、Willows、Baker、Fire、Shadow），即使在句中首字母大写、出现在游戏名/书名/片名/角色名里（如 "Clash of Critters" 里的 "Clash"），**绝不能判为 L 类、绝不能跳过、更绝不能把整串英文标题写成《Clash of Critters》**，必须按普通词归入 A/B/C/D/F 类并正常给出词义与第二层画面解析！
+- L：仅限目标语中**没有常见普通实义**的纯人名/姓氏/虚构角色名、冷门小地名/街道村镇名、以及品牌/软件/平台名 → "skip": true，core_framework/branches/extra_note 留空（不自动标黄进复习）；必须给出标准中文译名/品牌名：品牌/公司/软件/平台（如 Tesla →「特斯拉」、Chanel →「香奈儿」、Twitter →「推特」、OpenAI →「OpenAI」、Revolut →「Revolut 金融应用」，绝不能只写「人工智能公司」等泛称）；人名/姓氏/角色名与冷门地名同样写出常见译名（如 Trelawney →「特里劳尼」、Greg →「格雷格」、Jenner →「詹纳」），绝不留空。**反例（最高优先级）**：① 高频常用国家/大洲/世界名城（如 London / Europe / France）归入 A 类（skip: false），不要归入 L 类；② 若 "{{word}}" 本身是常见普通英语/外语词（如 Clash、Critters、Willows、Baker、Fire、Shadow），即使在句中首字母大写、出现在游戏名/书名/片名/角色名里（如 "Clash of Critters" 里的 "Clash"），**绝不能判为 L 类、绝不能跳过、更绝不能把整串英文标题写成《Clash of Critters》**，必须按普通词归入 A/B/C/D/F 类并正常给出词义与第二层画面解析！
 
 【绝对零噪点铁律】
 1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（冠词、人称变位、时态、虚拟式、分词、不定式、阴阳性、词性、从句等）。
