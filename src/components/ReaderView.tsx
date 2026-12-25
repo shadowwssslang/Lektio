@@ -1073,6 +1073,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (!el) return;
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) return;
+      // Auto-dismiss popup if the selected word scrolls completely out of the reading viewport
+      if (r.bottom < 56 || r.top > window.innerHeight - 72) {
+        setInlineAnchor(null);
+        return;
+      }
       setInlineAnchor((prev) => {
         if (!prev) return prev;
         const nextX = r.left + r.width / 2;

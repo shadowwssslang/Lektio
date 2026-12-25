@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkCheck,
   BookmarkPlus,
@@ -195,6 +195,16 @@ export function InlineWordPopup({
         autoAntonym ||
         falseFriendAlert)
   );
+
+  // When the user expands a saved word that has no V3.5 details yet, auto-fetch V3.5 once
+  const autoAiFiredRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    if (hasLayer2Content || lookupLoading || isClassA || isAiResult) return;
+    if (autoAiFiredRef.current === term) return;
+    autoAiFiredRef.current = term;
+    onRunAiLookup();
+  }, [expanded, hasLayer2Content, isAiResult, isClassA, lookupLoading, onRunAiLookup, term]);
 
   // Desktop smart positioning (never covers current sentence line)
   const desktopStyle: React.CSSProperties = useMemo(() => {
