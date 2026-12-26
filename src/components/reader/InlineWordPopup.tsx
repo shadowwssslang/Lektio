@@ -10,6 +10,7 @@ import {
   EyeOff,
   Loader2,
   Plus,
+  RefreshCw,
   Sparkles,
   Volume2,
   X,
@@ -231,15 +232,15 @@ export function InlineWordPopup({
     onRunAiLookup();
   }, [expanded, hasLayer2Content, isAiResult, isClassA, lookupLoading, onRunAiLookup, term]);
 
-  // Desktop smart positioning (never covers current sentence line)
+  // Desktop smart positioning (tight YouTube-like proportions, never covers current sentence line)
   const desktopStyle: React.CSSProperties = useMemo(() => {
     if (typeof window === "undefined" || isMobile) return {};
     const width = expanded
-      ? Math.min(436, window.innerWidth - 32)
-      : Math.min(Math.max(324, cleanMeaning.length * 14 + 150), Math.min(420, window.innerWidth - 32));
+      ? Math.min(348, window.innerWidth - 28)
+      : Math.min(Math.max(284, cleanMeaning.length * 14 + 132), Math.min(348, window.innerWidth - 28));
     const left = Math.min(Math.max(16, anchor.x - width / 2), window.innerWidth - width - 16);
     const wordBottom = anchor.bottom ?? anchor.y + 26;
-    const neededBelow = expanded ? 340 : 108;
+    const neededBelow = expanded ? 320 : 104;
     const spaceBelow = window.innerHeight - wordBottom - 84;
     const placeAbove = spaceBelow < neededBelow && anchor.y > neededBelow + 48;
 
@@ -503,12 +504,12 @@ export function InlineWordPopup({
         )}
 
         {/* Header: Term + Phonetic + Single-line Meaning + Controls */}
-        <div className="px-4 py-3 border-b border-[var(--reader-border)] flex items-start justify-between gap-2 shrink-0">
+        <div className="px-3.5 py-2.5 border-b border-[var(--reader-border)] flex items-start justify-between gap-2 shrink-0">
           <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2 flex-wrap">
-              <span className="font-bold text-[16px] tracking-tight break-words">{term}</span>
+            <div className="flex items-baseline gap-1.5 flex-wrap">
+              <span className="font-bold text-[15px] tracking-tight break-words">{term}</span>
               {phonetic && (
-                <span className="text-[11.5px] font-mono text-[var(--reader-muted)]">
+                <span className="text-[11px] font-mono text-[var(--reader-muted)]">
                   {phonetic}
                 </span>
               )}
@@ -523,7 +524,7 @@ export function InlineWordPopup({
               <button
                 type="button"
                 onClick={() => setEditing(true)}
-                className="mt-1 text-left text-[13.5px] font-semibold text-[var(--reader-accent)] hover:underline cursor-pointer"
+                className="mt-0.5 text-left text-[13px] font-semibold text-[var(--reader-accent)] hover:underline cursor-pointer"
                 title={t.popupClickEdit}
               >
                 {cleanMeaning || t.popupAddMeaning}
@@ -539,19 +540,19 @@ export function InlineWordPopup({
                   if (e.key === "Enter") setEditing(false);
                 }}
                 placeholder={t.meaningPlaceholder}
-                className="mt-1 w-full rounded-lg bg-[var(--reader-surface-2)] border border-[var(--reader-border-strong)] px-2.5 py-1 text-xs font-medium text-[var(--reader-ink)] focus:outline-none"
+                className="mt-1 w-full rounded-lg bg-[var(--reader-surface-2)] border border-[var(--reader-border-strong)] px-2 py-1 text-xs font-medium text-[var(--reader-ink)] focus:outline-none"
               />
             )}
           </div>
 
-          <div className="flex items-center gap-1 text-[var(--reader-muted)] shrink-0">
+          <div className="flex items-center gap-0.5 text-[var(--reader-muted)] shrink-0">
             <button
               type="button"
               onClick={() => onPlayWord(false)}
               className="w-7 h-7 rounded-full hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)] flex items-center justify-center cursor-pointer transition"
               title={t.wordPronounce}
             >
-              <Volume2 className="w-4 h-4" />
+              <Volume2 className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
@@ -560,6 +561,15 @@ export function InlineWordPopup({
               title={isZh ? "0.85x 慢速发音" : "0.85x slow pronunciation"}
             >
               0.85x
+            </button>
+            <button
+              type="button"
+              onClick={onRefreshDictionary ?? onRunAiLookup}
+              disabled={aiLoading}
+              className="w-7 h-7 rounded-full hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)] flex items-center justify-center cursor-pointer transition disabled:opacity-50"
+              title={isZh ? "跳过缓存重新查词" : "Refresh lookup"}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${aiLoading ? "animate-spin text-[var(--reader-accent)]" : ""}`} />
             </button>
             <button
               type="button"
@@ -580,8 +590,9 @@ export function InlineWordPopup({
           </div>
         </div>
 
-        {/* Body: Class-specific V3.5 Layer 2 Content (Class A stays cleanly empty) */}
-        <div className="flex-1 overflow-y-auto ling-scroll px-4 py-3 space-y-3">
+        {/* Body: Class-specific V3.5 Layer 2 Content (omitted cleanly when Class A / no extra details) */}
+        {(hasLayer2Content || aiLoading || (canMergeNext && onMergeNextWord) || dictionaries.length > 0) && (
+        <div className="flex-1 overflow-y-auto ling-scroll px-3.5 py-2.5 space-y-2.5">
           {/* Quick Merge Next Word row if available */}
           {canMergeNext && onMergeNextWord && (
             <button
@@ -599,8 +610,8 @@ export function InlineWordPopup({
           )}
 
           {aiLoading && !hasLayer2Content && (
-            <div className="flex items-center gap-2 rounded-xl bg-[var(--reader-accent-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--reader-accent)]">
-              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <div className="flex items-center gap-2 py-1 text-xs text-[var(--reader-muted)]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-[var(--reader-accent)]" />
               <span>{t.popupAiWorking}</span>
             </div>
           )}
@@ -821,27 +832,9 @@ export function InlineWordPopup({
             </div>
           )}
 
-          {/* On-demand AI CTA (never occupies empty space for Class A that already got AI) */}
-          {!hasLayer2Content && !aiLoading && !(isClassA && isAiResult) && (
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--reader-surface-2)]/65 px-3 py-2">
-              <span className="text-[12px] text-[var(--reader-muted)]">
-                {isZh ? "需要结合语境展开说明？" : "Need a contextual breakdown?"}
-              </span>
-              <button
-                type="button"
-                onClick={onRunAiLookup}
-                disabled={aiLoading}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--reader-ink)] text-[var(--reader-surface)] text-[11px] font-semibold cursor-pointer shrink-0 transition hover:opacity-90 disabled:opacity-50"
-              >
-                <Sparkles className="w-3 h-3" />
-                {t.aiExplain}
-              </button>
-            </div>
-          )}
-
-          {/* Subtle Note Edit & Refresh AI row */}
+          {/* Subtle Note Edit row (refresh icon lives in header like YouTube popup) */}
           {hasLayer2Content && (
-            <div className="flex items-center justify-between pt-0.5 text-[11px]">
+            <div className="flex items-center justify-end pt-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => {
@@ -851,19 +844,6 @@ export function InlineWordPopup({
                 className="text-[var(--reader-muted)] hover:text-[var(--reader-ink)] cursor-pointer transition"
               >
                 {t.popupEditNote}
-              </button>
-              <button
-                type="button"
-                onClick={onRunAiLookup}
-                disabled={aiLoading}
-                className="inline-flex items-center gap-1 font-medium text-[var(--reader-accent)] hover:underline cursor-pointer disabled:opacity-50"
-              >
-                {aiLoading ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Sparkles className="w-3 h-3" />
-                )}
-                {t.popupRefreshAi}
               </button>
             </div>
           )}
@@ -930,9 +910,10 @@ export function InlineWordPopup({
             </div>
           )}
         </div>
+        )}
 
         {/* Footer: 1 / 2 / 3 / 4 / ✓ Familiarity Grading */}
-        <div className="px-4 py-2.5 border-t border-[var(--reader-border)] bg-[var(--reader-surface-2)]/40 shrink-0">
+        <div className="px-3.5 py-2 border-t border-[var(--reader-border)] bg-[var(--reader-surface-2)]/40 shrink-0">
           {statusButtons(false)}
         </div>
       </div>

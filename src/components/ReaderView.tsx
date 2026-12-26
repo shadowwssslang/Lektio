@@ -2340,17 +2340,20 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     );
     const cachedResult = rawCached?.source === "ai" ? rawCached : null;
 
+    const savedNote = readSavedVocabNote(token.normalized);
     setLookupMeta(cachedResult ?? null);
     setMeaningInput(savedMeaning || cachedResult?.meaning || "");
     setPhoneticInput(existing?.phonetic || cachedResult?.phonetic || "");
-    setGrammarNote(readSavedVocabNote(token.normalized) || cachedResult?.grammarNote || "");
+    setGrammarNote(savedNote || cachedResult?.grammarNote || "");
     setLookupDictionaries([]);
-    setLookupSource(savedMeaning ? (cachedResult?.source ?? null) : cachedResult?.source ?? null);
+    setLookupSource(cachedResult?.source ?? null);
     setLookupPhase("idle");
     setLookupLoading(false);
 
     playNativeTTS(token.text, `word-${token.normalized}`);
-    if (savedMeaning || cachedResult) {
+    // If we already have both meaning and V3.5 note/cache, stop at 0ms.
+    // Otherwise (e.g. legacy LingQ-imported word with only a 2-char meaning), silently enrich V3.5 details in background just like the YouTube extension.
+    if (cachedResult || (savedMeaning && savedNote)) {
       return;
     }
     await runContextualLookup(token.text, sentenceText, undefined, "ai");
