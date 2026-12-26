@@ -71,7 +71,6 @@ import {
   LessonCompleteView,
 } from "@/components/reader/LessonCompleteView";
 import {
-  CORE_FRAMEWORK_PROMPT_TEMPLATE,
   isCustomAiReady,
   loadCustomAiConfig,
   loadV2UpgradedSet,
@@ -4419,7 +4418,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 const updated = {
                   ...customAiCfg,
                   presetId: "core_framework" as const,
-                  customPrompt: CORE_FRAMEWORK_PROMPT_TEMPLATE,
+                  customPrompt: "",
                 };
                 saveCustomAiConfig(updated);
                 setCustomAiCfg(updated);

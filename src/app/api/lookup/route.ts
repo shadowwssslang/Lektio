@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import {
-  CORE_FRAMEWORK_PROMPT_TEMPLATE,
   formatFrameworkNote,
   parseFrameworkNote,
 } from "@/lib/aiLookupConfig";
+import {
+  CORE_FRAMEWORK_PROMPT_TEMPLATE,
+  resolveServerPromptTemplate,
+} from "@/lib/lookup/serverPromptPresets";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import {
   buildCuratedFunctionWordLookup,
@@ -654,8 +657,10 @@ export async function POST(req: NextRequest) {
     const noCache = body.noCache === true;
     const bodyPromptTemplate =
       typeof body.promptTemplate === "string" ? body.promptTemplate.trim() : "";
+    const bodyPresetId =
+      typeof body.presetId === "string" ? body.presetId.trim() : "";
     const customAi = body.customAi as
-      | { baseUrl?: string; apiKey?: string; model?: string; promptTemplate?: string }
+      | { baseUrl?: string; apiKey?: string; model?: string; promptTemplate?: string; presetId?: string }
       | undefined;
 
     if (!term) {
@@ -928,11 +933,18 @@ export async function POST(req: NextRequest) {
       }
 
       const rawCustomTemplate = (customAi?.promptTemplate?.trim() || bodyPromptTemplate || "").trim();
+      const requestedPresetId = (customAi?.presetId?.trim() || bodyPresetId || "").trim();
+      const isNonCoreOfficialPreset =
+        !rawCustomTemplate &&
+        Boolean(requestedPresetId) &&
+        requestedPresetId !== "core_framework" &&
+        requestedPresetId !== "custom";
       const isCoreFrameworkRequest =
-        !rawCustomTemplate ||
-        rawCustomTemplate === CORE_FRAMEWORK_PROMPT_TEMPLATE.trim() ||
-        /V3\.[45]/.test(rawCustomTemplate) ||
-        (rawCustomTemplate.includes("core_framework") && rawCustomTemplate.includes("branches"));
+        !isNonCoreOfficialPreset &&
+        (!rawCustomTemplate ||
+          rawCustomTemplate === CORE_FRAMEWORK_PROMPT_TEMPLATE.trim() ||
+          /V3\.[45]/.test(rawCustomTemplate) ||
+          (rawCustomTemplate.includes("core_framework") && rawCustomTemplate.includes("branches")));
       const hasCustomTemplate = Boolean(rawCustomTemplate) && !isCoreFrameworkRequest;
 
       // Atomic server-side V3.5 daily quota (survives serverless cold starts; 0 cost on cache hits).
@@ -949,7 +961,7 @@ export async function POST(req: NextRequest) {
 
       const activeTemplate = hasCustomTemplate
         ? rawCustomTemplate
-        : CORE_FRAMEWORK_PROMPT_TEMPLATE;
+        : resolveServerPromptTemplate(requestedPresetId);
       const isExplicitEnEn = /english-to-english|everyday english/i.test(activeTemplate);
       const isBeginnerTrack = shortLang === "es" || shortLang === "it";
       const hardRules = isExplicitEnEn
@@ -973,7 +985,7 @@ export async function POST(req: NextRequest) {
         userMessage = isMultiWordPhrase
           ? `Target language: ${langConfig.name} (${targetLang})\nSelected phrase (${termWordCount} words — translate the ENTIRE phrase as a whole, never just the first word): "${term}"\nSentence: "${sentence}"`
           : `Target language: ${langConfig.name} (${targetLang})\nWord: "${term}"\nSentence: "${sentence}"`;
-      } else if (!hasCustomTemplate) {
+      } else if (isCoreFrameworkRequest) {
         const staticSpec = CORE_FRAMEWORK_PROMPT_TEMPLATE
           .replace(/\{\{targetLang\}\}/g, `${langConfig.name} (${targetLang})`)
           .replace(/\{\{meaningLang\}\}/g, `${uiLangName} (${uiLocale})`)

@@ -1134,12 +1134,7 @@ export function SettingsView({
                           onClick={() =>
                             patchAiCfg({
                               presetId: pid,
-                              customPrompt:
-                                pid === "custom"
-                                  ? aiCfg.customPrompt === PROMPT_PRESETS.core_framework.template
-                                    ? ""
-                                    : aiCfg.customPrompt
-                                  : aiCfg.customPrompt,
+                              customPrompt: pid === "custom" ? aiCfg.customPrompt : "",
                             })
                           }
                           className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
@@ -1177,11 +1172,7 @@ export function SettingsView({
                   {aiCfg.presetId === "custom" ? (
                     <textarea
                       rows={6}
-                      value={
-                        aiCfg.customPrompt === PROMPT_PRESETS.core_framework.template
-                          ? ""
-                          : aiCfg.customPrompt
-                      }
+                      value={aiCfg.customPrompt}
                       onChange={(e) =>
                         patchAiCfg({ presetId: "custom", customPrompt: e.target.value })
                       }
