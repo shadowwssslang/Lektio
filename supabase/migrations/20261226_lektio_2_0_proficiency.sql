@@ -48,3 +48,5 @@ BEGIN
       WITH CHECK (auth.uid() = user_id);
   END IF;
 END $$;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.user_proficiency TO authenticated, service_role;
