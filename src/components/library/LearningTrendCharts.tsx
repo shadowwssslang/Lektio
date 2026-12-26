@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Pin } from "lucide-react";
+import { Calendar, Flame, HelpCircle, Pin, Target } from "lucide-react";
 import { UIStrings } from "@/lib/i18n";
 import {
   buildDateKeysForRange,
@@ -13,6 +13,11 @@ import { useUiTheme } from "@/lib/uiTheme";
 import type { UILocale } from "@/lib/types";
 
 export type TrendMetricId = "study" | "reading" | "listening" | "lingqs" | "known" | "coins";
+
+function sanitizeMetric(m?: TrendMetricId | null): Exclude<TrendMetricId, "known"> {
+  if (!m || m === "known") return "study";
+  return m;
+}
 
 const PINNED_METRIC_KEY = "lektio_pinned_stats_metric_v1";
 
@@ -601,6 +606,9 @@ export function LearningTrendCharts({
   initialMetric,
   refreshKey = 0,
   wpm,
+  streakDays,
+  todayCoins,
+  dailyGoal,
 }: {
   userId: string;
   langCode: string;
@@ -609,22 +617,26 @@ export function LearningTrendCharts({
   initialMetric?: TrendMetricId;
   refreshKey?: number;
   wpm?: number;
+  streakDays?: number;
+  todayCoins?: number;
+  dailyGoal?: number;
 }) {
   const { theme } = useUiTheme();
   const isZh = !uiLocale || uiLocale.startsWith("zh");
   const effectiveWpm = wpm && wpm > 0 ? wpm : 72;
-  const [pinnedMetric, setPinnedMetric] = useState<TrendMetricId | null>(() => {
+  const [pinnedMetric, setPinnedMetric] = useState<Exclude<TrendMetricId, "known"> | null>(() => {
     if (typeof window === "undefined") return null;
     const saved = window.localStorage.getItem(PINNED_METRIC_KEY) as TrendMetricId | null;
-    return saved || null;
+    return saved && saved !== "known" ? saved : null;
   });
-  const [metric, setMetric] = useState<TrendMetricId>(
-    initialMetric || pinnedMetric || "study"
+  const [metric, setMetric] = useState<Exclude<TrendMetricId, "known">>(
+    sanitizeMetric(initialMetric || pinnedMetric || "study")
   );
-  const [timeRange, setTimeRange] = useState<StatsTimeRange>("180d");
+  const [timeRange, setTimeRange] = useState<StatsTimeRange>("30d");
   const [customStart, setCustomStart] = useState<string>("");
   const [customEnd, setCustomEnd] = useState<string>("");
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [showMethod, setShowMethod] = useState(false);
   const [rows, setRows] = useState<Record<string, DailyStatRow>>({});
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
@@ -634,7 +646,7 @@ export function LearningTrendCharts({
 
   useEffect(() => {
     if (initialMetric) {
-      setMetric(initialMetric);
+      setMetric(sanitizeMetric(initialMetric));
       setHoverIdx(null);
     }
   }, [initialMetric]);
@@ -696,9 +708,7 @@ export function LearningTrendCharts({
             ? "listen_minutes"
             : metric === "lingqs"
               ? "lingqs_created"
-              : metric === "known"
-                ? "lexemes_graduated"
-                : "coins_earned";
+              : "coins_earned";
       return Math.max(0, Number(r[field]) || 0);
     };
 
@@ -794,13 +804,12 @@ export function LearningTrendCharts({
   const activeDayRow = activeDayKey ? rows[activeDayKey] : undefined;
 
   const hasData = periodValues.some((v) => v > 0);
-  const metricOptions: { id: TrendMetricId; label: string; unit: string; shortUnit: string }[] = [
+  const metricOptions: { id: Exclude<TrendMetricId, "known">; label: string; unit: string; shortUnit: string }[] = [
     { id: "study", label: isZh ? "学习时长" : "Study Time", unit: isZh ? "小时" : "h", shortUnit: "h" },
-    { id: "known", label: isZh ? "新增已知词" : "Known Words", unit: isZh ? "词" : "words", shortUnit: "" },
-    { id: "reading", label: isZh ? "阅读字数" : "Words of Reading", unit: isZh ? "词" : "words", shortUnit: "" },
-    { id: "listening", label: isZh ? "听力时长" : "Listening Time", unit: isZh ? "分钟" : "min", shortUnit: "m" },
-    { id: "lingqs", label: isZh ? "新建词卡" : "LingQs Created", unit: isZh ? "词卡" : "cards", shortUnit: "" },
-    { id: "coins", label: isZh ? "硬币" : "Coins", unit: isZh ? "币" : "coins", shortUnit: "" },
+    { id: "reading", label: isZh ? "阅读字数" : "Words Read", unit: isZh ? "词" : "words", shortUnit: "" },
+    { id: "listening", label: isZh ? "听力时长" : "Listening", unit: isZh ? "分钟" : "min", shortUnit: "m" },
+    { id: "lingqs", label: isZh ? "新建词卡" : "Vocab Cards", unit: isZh ? "词卡" : "cards", shortUnit: "" },
+    { id: "coins", label: isZh ? "金币" : "Coins", unit: isZh ? "币" : "coins", shortUnit: "" },
   ];
   const rangeOptions: { id: StatsTimeRange; label: string }[] = [
     { id: "7d", label: isZh ? "7天" : "7d" },
@@ -836,149 +845,205 @@ export function LearningTrendCharts({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Main Borderless Trend Card */}
-      <div className={`rounded-2xl p-6 space-y-5 ${theme.card}`}>
-        {/* Top Row: Metric Select + Pin on Left, Segmented Range Pills on Right */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <label className="relative inline-flex items-center">
-              <span className="sr-only">{t.trendTitle}</span>
-              <select
-                value={metric}
-                onChange={(e) => {
-                  setMetric(e.target.value as TrendMetricId);
+    <div className={`rounded-3xl p-5 sm:p-6 space-y-5 ${theme.card}`}>
+      {/* Header Row: Title + Range Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <h2 className={`text-[16px] font-bold tracking-tight ${theme.headingText}`}>
+            {isZh ? "真实输入趋势" : "Input Trends"}
+          </h2>
+          <button
+            type="button"
+            onClick={() => setShowMethod((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium transition cursor-pointer ${theme.subCard} ${theme.mutedText} hover:opacity-100`}
+            title={isZh ? "查看当前指标的统计口径" : "View metric methodology"}
+          >
+            <HelpCircle className="w-3 h-3" />
+            <span>{isZh ? "口径" : "Info"}</span>
+          </button>
+        </div>
+
+        <div className={`flex flex-wrap items-center gap-0.5 p-1 rounded-xl text-[11.5px] ${theme.isDark ? "bg-[#0D1520] border border-[#223247]" : "bg-slate-100/80"}`}>
+          {rangeOptions.map((r) => {
+            const active = !isCustomRange && timeRange === r.id;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => {
+                  setTimeRange(r.id);
+                  setCustomStart("");
+                  setCustomEnd("");
+                  setSelectedDay(null);
                   setHoverIdx(null);
                 }}
-                className={`h-9 ps-3.5 pe-8 rounded-xl text-[13px] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus:outline-none cursor-pointer appearance-none ${theme.inputBg}`}
+                className={`px-3 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                  active
+                    ? `${theme.isDark ? "bg-[#1E2E42]" : "bg-white"} ${theme.accentText} font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]`
+                    : `${theme.mutedText} font-medium hover:opacity-100`
+                }`}
               >
-                {metricOptions.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <svg
-                className="pointer-events-none absolute end-2.5 w-3.5 h-3.5 text-slate-400"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </label>
+                {r.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
+      {/* Metric Segmented Pill Tabs + Pin */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {metricOptions.map((opt) => {
+            const active = metric === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  setMetric(opt.id);
+                  setHoverIdx(null);
+                }}
+                className={`h-8 px-3.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                  active ? theme.primaryBtn : theme.secondaryBtn
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={togglePin}
+            className={`h-8 w-8 rounded-full inline-flex items-center justify-center transition cursor-pointer ${
+              pinnedMetric === metric ? theme.accentPill : `${theme.secondaryBtn} opacity-75 hover:opacity-100`
+            }`}
+            title={isZh ? "置顶为默认展示指标" : "Pin as default metric"}
+          >
+            <Pin className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Historical Date Range / Single-Day Picker */}
+        <div className={`flex flex-wrap items-center gap-1.5 text-[11px] ${theme.mutedText}`}>
+          <Calendar className="w-3.5 h-3.5 opacity-70" />
+          <span>{isZh ? "查历史单日" : "History"}</span>
+          <input
+            type="date"
+            value={customStart}
+            min={earliestDate}
+            max={latestDate}
+            onChange={(e) => {
+              const v = e.target.value;
+              setCustomStart(v);
+              if (!customEnd) setCustomEnd(v);
+              setSelectedDay(v && (!customEnd || customEnd === v) ? v : null);
+              setHoverIdx(null);
+            }}
+            aria-label={isZh ? "开始日期" : "Start date"}
+            className={`h-7 px-2 rounded-lg text-[11px] focus:outline-none ${theme.inputBg}`}
+          />
+          <span className="opacity-40">→</span>
+          <input
+            type="date"
+            value={customEnd}
+            min={earliestDate}
+            max={latestDate}
+            onChange={(e) => {
+              const v = e.target.value;
+              setCustomEnd(v);
+              if (!customStart) setCustomStart(v);
+              setSelectedDay(v && (!customStart || customStart === v) ? v : null);
+              setHoverIdx(null);
+            }}
+            aria-label={isZh ? "结束日期" : "End date"}
+            className={`h-7 px-2 rounded-lg text-[11px] focus:outline-none ${theme.inputBg}`}
+          />
+          {isCustomRange && (
             <button
               type="button"
-              onClick={togglePin}
-              className={`h-9 px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer ${
-                pinnedMetric === metric
-                  ? `${theme.navActive} border-current/20`
-                  : `${theme.secondaryBtn} opacity-75 hover:opacity-100`
-              }`}
-              title={isZh ? "置顶为默认展示指标" : "Pin as default metric"}
+              onClick={resetCustomRange}
+              className={`h-7 px-2.5 rounded-lg font-medium transition cursor-pointer ${theme.secondaryBtn}`}
             >
-              <Pin className="w-3.5 h-3.5" />
+              {isZh ? "返回预设" : "Reset"}
             </button>
-          </div>
+          )}
+        </div>
+      </div>
 
-          <div className={`flex flex-wrap items-center gap-0.5 p-1 rounded-xl text-[11.5px] ${theme.isDark ? "bg-[#0D1520] border border-[#223247]" : "bg-slate-100/80"}`}>
-            {rangeOptions.map((r) => {
-              const active = !isCustomRange && timeRange === r.id;
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => {
-                    setTimeRange(r.id);
-                    setCustomStart("");
-                    setCustomEnd("");
-                    setSelectedDay(null);
-                    setHoverIdx(null);
-                  }}
-                  className={`px-3 py-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
-                    active
-                      ? `${theme.isDark ? "bg-[#1E2E42]" : "bg-white"} ${theme.accentText} font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]`
-                      : `${theme.mutedText} font-medium hover:opacity-100`
-                  }`}
-                >
-                  {r.label}
-                </button>
-              );
-            })}
-          </div>
+      {showMethod && (
+        <div className={`rounded-2xl px-4 py-3 text-xs space-y-1.5 ${theme.subCard} ${theme.bodyText}`}>
+          <div className={`font-semibold ${theme.headingText}`}>{methodCopy.title}</div>
+          <p>{methodCopy.what}</p>
+          <p className={theme.mutedText}>{methodCopy.how} {methodCopy.bottomLine}</p>
+        </div>
+      )}
+
+      {/* Hero Period Total + Inline Streak & Today Goal Pills */}
+      <div className="flex flex-wrap items-center gap-3 pt-0.5">
+        <div className="flex items-baseline gap-2">
+          <span className={`text-3xl font-extrabold tracking-tight tabular-nums leading-none ${theme.headingText}`}>
+            {total > 0 ? total.toLocaleString() : "0"}
+          </span>
+          <span className={`text-xs font-semibold ${theme.mutedText}`}>
+            {currentMeta.unit} · {isCustomRange ? `${customStart} → ${customEnd}` : rangeLabel}
+          </span>
         </div>
 
-        {/* Sub-row: Quiet Period Total + Inline Date Range Zoom */}
-        <div className="flex flex-wrap items-end justify-between gap-3 pt-1">
-          <div className="flex items-baseline gap-2">
-            <span className="text-[26px] font-bold tracking-tight text-slate-900 tabular-nums leading-none">
-              {total > 0 ? total.toLocaleString() : "0"}
-            </span>
-            <span className="text-xs font-medium text-slate-400">
-              {currentMeta.unit} · {isCustomRange ? `${customStart} → ${customEnd}` : rangeLabel}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
-            <span>{isZh ? "拉开查单日" : "Zoom"}:</span>
-            <input
-              type="date"
-              value={customStart}
-              min={earliestDate}
-              max={latestDate}
-              onChange={(e) => {
-                const v = e.target.value;
-                setCustomStart(v);
-                if (!customEnd) setCustomEnd(v);
-                setSelectedDay(null);
-                setHoverIdx(null);
-              }}
-              aria-label={isZh ? "开始日期" : "Start date"}
-              className={`h-7 px-2 rounded-lg text-[11px] focus:outline-none ${theme.inputBg}`}
-            />
-            <span className="text-slate-300">→</span>
-            <input
-              type="date"
-              value={customEnd}
-              min={earliestDate}
-              max={latestDate}
-              onChange={(e) => {
-                const v = e.target.value;
-                setCustomEnd(v);
-                if (!customStart) setCustomStart(v);
-                setSelectedDay(null);
-                setHoverIdx(null);
-              }}
-              aria-label={isZh ? "结束日期" : "End date"}
-              className={`h-7 px-2 rounded-lg text-[11px] focus:outline-none ${theme.inputBg}`}
-            />
-            {isCustomRange && (
-              <button
-                type="button"
-                onClick={resetCustomRange}
-                className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-700 font-medium transition cursor-pointer"
-              >
-                {isZh ? "返回预设" : "Reset"}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {!hasData && (
-          <div className="text-xs text-slate-400">
-            {isZh
-              ? "当前周期暂无记录：阅读文章、听播客，或点击右上角弹窗中的铅笔图标手动补录即可立即生成曲线。"
-              : t.trendEmpty}
-          </div>
+        {typeof streakDays === "number" && (
+          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold tabular-nums ${theme.accentPill}`}>
+            <Flame className="w-3.5 h-3.5" />
+            {isZh ? `连续 ${streakDays} 天` : `${streakDays}d streak`}
+          </span>
         )}
 
-        {/* Borderless Charts Directly on White Surface */}
-        <div className="space-y-6 pt-2">
+        {typeof todayCoins === "number" && typeof dailyGoal === "number" && (
+          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold tabular-nums ${theme.subCard} ${theme.bodyText}`}>
+            <Target className="w-3.5 h-3.5 text-amber-500" />
+            {isZh ? `今日 ${todayCoins}/${dailyGoal}` : `Today ${todayCoins}/${dailyGoal}`}
+          </span>
+        )}
+      </div>
+
+      {!hasData && (
+        <div className={`text-xs ${theme.mutedText}`}>
+          {isZh
+            ? "当前周期暂无记录：阅读文章、听播客，或点击右上角弹窗中的铅笔图标手动补录即可立即生成曲线。"
+            : t.trendEmpty}
+        </div>
+      )}
+
+      {/* Side-by-Side Dual Charts: Period Distribution (Left) + Cumulative Growth (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-1">
+        <div className={`rounded-2xl p-4 ${theme.subCard}`}>
+          <TrendBarChart
+            legendLabel={periodLegend}
+            keys={keys}
+            values={periodValues}
+            color={theme.ringStroke}
+            gradientId="lektioTrendPeriodGrad"
+            unit={currentMeta.unit}
+            shortUnit={currentMeta.shortUnit}
+            hoverIdx={hoverIdx}
+            onHover={setHoverIdx}
+            onSelect={handleBarSelect}
+            clickableHint={
+              bucketMode === "monthly"
+                ? isZh
+                  ? "· 点月份看逐日"
+                  : "· click month"
+                : bucketMode === "weekly"
+                  ? isZh
+                    ? "· 点周柱看逐日"
+                    : "· click week"
+                  : isZh
+                    ? "· 点单日锁定明细"
+                    : "· click day"
+            }
+          />
+        </div>
+        <div className={`rounded-2xl p-4 ${theme.subCard}`}>
           <TrendAreaChart
-            legendLabel={isZh ? "累计趋势" : "Cumulative"}
+            legendLabel={isZh ? "累计成长趋势" : "Cumulative Growth"}
             keys={keys}
             values={cumulativeValues}
             color={theme.ringStroke}
@@ -988,142 +1053,73 @@ export function LearningTrendCharts({
             hoverIdx={hoverIdx}
             onHover={setHoverIdx}
           />
-          <div className={`border-t pt-5 ${theme.divider}`}>
-            <TrendBarChart
-              legendLabel={periodLegend}
-              keys={keys}
-              values={periodValues}
-              color={theme.ringStroke}
-              gradientId="lektioTrendPeriodGrad"
-              unit={currentMeta.unit}
-              shortUnit={currentMeta.shortUnit}
-              hoverIdx={hoverIdx}
-              onHover={setHoverIdx}
-              onSelect={handleBarSelect}
-              clickableHint={
-                bucketMode === "monthly"
-                  ? isZh
-                    ? "· 点击月份看逐日"
-                    : "· click month for daily"
-                  : bucketMode === "weekly"
-                    ? isZh
-                      ? "· 点击周柱看逐日"
-                      : "· click week for daily"
-                    : isZh
-                      ? "· 点击锁定单日"
-                      : "· click to pin day"
-              }
-            />
-          </div>
-        </div>
-
-        {/* Single-Day Multi-Metric Detail Strip */}
-        {activeDayKey && (
-          <div className="rounded-xl bg-slate-50/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-slate-900 tabular-nums">{activeDayKey}</span>
-              <span className="text-[10.5px] font-medium px-2 py-0.5 rounded-md bg-white text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-                {selectedDay === activeDayKey
-                  ? isZh
-                    ? "已锁定单日"
-                    : "Pinned"
-                  : isZh
-                    ? "当日预览"
-                    : "Preview"}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums text-slate-500">
-              <span>
-                {isZh ? "学习 " : "Study "}
-                <strong className="text-slate-900 font-semibold">
-                  {Math.round(
-                    (activeDayRow?.words_read ?? 0) / effectiveWpm +
-                      (activeDayRow?.listen_minutes ?? 0)
-                  )}
-                </strong>
-                {isZh ? " 分" : "m"}
-              </span>
-              <span>
-                {isZh ? "阅读 " : "Read "}
-                <strong className="text-slate-900 font-semibold">
-                  {(activeDayRow?.words_read ?? 0).toLocaleString()}
-                </strong>
-                {isZh ? " 词" : ""}
-              </span>
-              <span>
-                {isZh ? "听力 " : "Listen "}
-                <strong className="text-slate-900 font-semibold">
-                  {Math.round(activeDayRow?.listen_minutes ?? 0)}
-                </strong>
-                {isZh ? " 分" : "m"}
-              </span>
-              <span>
-                {isZh ? "新增已知 " : "Known "}
-                <strong className={`${theme.accentText} font-semibold`}>
-                  +{(activeDayRow?.lexemes_graduated ?? 0).toLocaleString()}
-                </strong>
-              </span>
-              <span>
-                {isZh ? "词卡 " : "LingQs "}
-                <strong className="text-slate-900 font-semibold">
-                  {(activeDayRow?.lingqs_created ?? 0).toLocaleString()}
-                </strong>
-              </span>
-              <span>
-                {isZh ? "硬币 " : "Coins "}
-                <strong className="text-slate-900 font-semibold">
-                  {(activeDayRow?.coins_earned ?? 0).toLocaleString()}
-                </strong>
-              </span>
-              {selectedDay === activeDayKey && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedDay(null)}
-                  className="text-[11px] font-medium text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  {isZh ? "取消锁定" : "Clear"}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Calm Hairline-Divided Method Card */}
-      <div className="bg-white rounded-2xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_rgba(15,23,42,0.03)]">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-[15px] font-semibold text-slate-900 tracking-tight">
-            {isZh ? "统计口径" : "Methodology"}
-          </h3>
-          <span className="text-xs font-medium text-slate-400">{methodCopy.title}</span>
-        </div>
-        <div className="divide-y divide-slate-100 text-[12.5px] leading-relaxed">
-          <div className="py-3 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4">
-            <span className="text-slate-800 font-medium shrink-0 sm:w-20">
-              {isZh ? "统计内容" : "Tracks"}
-            </span>
-            <p className="text-slate-500">{methodCopy.what}</p>
-          </div>
-          <div className="py-3 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4">
-            <span className="text-slate-800 font-medium shrink-0 sm:w-20">
-              {isZh ? "为什么重要" : "Why"}
-            </span>
-            <p className="text-slate-500">{methodCopy.why}</p>
-          </div>
-          <div className="py-3 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4">
-            <span className="text-slate-800 font-medium shrink-0 sm:w-20">
-              {isZh ? "如何计分" : "Scoring"}
-            </span>
-            <p className="text-slate-500">{methodCopy.how}</p>
-          </div>
-          <div className="py-3 pb-0 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4">
-            <span className="text-slate-800 font-medium shrink-0 sm:w-20">
-              {isZh ? "核心原则" : "Principle"}
-            </span>
-            <p className="text-slate-700 font-medium">{methodCopy.bottomLine}</p>
-          </div>
         </div>
       </div>
+
+      {/* Single-Day Full Multi-Metric Detail Strip (Hover or Click any day / Pick any historical date) */}
+      {activeDayKey && (
+        <div className={`rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs ${theme.subCard}`}>
+          <div className="flex items-center gap-2">
+            <span className={`font-bold tabular-nums ${theme.headingText}`}>{activeDayKey}</span>
+            <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full ${theme.accentPill}`}>
+              {selectedDay === activeDayKey
+                ? isZh
+                  ? "已锁定单日"
+                  : "Pinned Day"
+                : isZh
+                  ? "当日明细"
+                  : "Day Preview"}
+            </span>
+          </div>
+          <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums ${theme.mutedText}`}>
+            <span>
+              {isZh ? "学习 " : "Study "}
+              <strong className={`${theme.headingText} font-bold`}>
+                {Math.round(
+                  (activeDayRow?.words_read ?? 0) / effectiveWpm +
+                    (activeDayRow?.listen_minutes ?? 0)
+                )}
+              </strong>
+              {isZh ? " 分" : "m"}
+            </span>
+            <span>
+              {isZh ? "阅读 " : "Read "}
+              <strong className={`${theme.headingText} font-bold`}>
+                {(activeDayRow?.words_read ?? 0).toLocaleString()}
+              </strong>
+              {isZh ? " 词" : ""}
+            </span>
+            <span>
+              {isZh ? "听力 " : "Listen "}
+              <strong className={`${theme.headingText} font-bold`}>
+                {Math.round(activeDayRow?.listen_minutes ?? 0)}
+              </strong>
+              {isZh ? " 分" : "m"}
+            </span>
+            <span>
+              {isZh ? "新建词卡 " : "Cards "}
+              <strong className={`${theme.headingText} font-bold`}>
+                {(activeDayRow?.lingqs_created ?? 0).toLocaleString()}
+              </strong>
+            </span>
+            <span>
+              {isZh ? "金币 " : "Coins "}
+              <strong className={`${theme.headingText} font-bold`}>
+                {(activeDayRow?.coins_earned ?? 0).toLocaleString()}
+              </strong>
+            </span>
+            {selectedDay === activeDayKey && (
+              <button
+                type="button"
+                onClick={() => setSelectedDay(null)}
+                className={`text-[11px] font-semibold underline cursor-pointer ${theme.accentText}`}
+              >
+                {isZh ? "取消锁定" : "Clear"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

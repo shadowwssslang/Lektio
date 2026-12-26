@@ -1139,10 +1139,6 @@ export function StatsView({
   const [archive, setArchive] = useState<LingqLangHistoryArchive | null>(() =>
     userId ? getLingqHistoryArchive(userId, activeLang.code) : null
   );
-  const [chartType, setChartType] = useState<"line" | "bar">("bar");
-  const [chartMetric, setChartMetric] = useState<"reading" | "listening" | "known" | "coins">("reading");
-  const [chartRange, setChartRange] = useState<"6m" | "12m" | "all">("all");
-  const [hoveredPeriod, setHoveredPeriod] = useState<string | null>(null);
   const [historyRefreshTick, setHistoryRefreshTick] = useState(0);
   const [importNotice, setImportNotice] = useState<{ msg?: string; err?: string }>({});
   const historyInputRef = useRef<HTMLInputElement | null>(null);
@@ -1190,56 +1186,12 @@ export function StatsView({
     }
   }
 
-  const goalPct = Math.min(
-    100,
-    Math.round((activity.todayCoins / Math.max(1, activity.dailyGoal)) * 100)
-  );
-  const recentMonths = useMemo(() => {
-    if (!archive) return [];
-    if (chartRange === "6m") return archive.monthly.slice(-6);
-    if (chartRange === "12m") return archive.monthly.slice(-12);
-    return archive.monthly;
-  }, [archive, chartRange]);
-
-  const metricMeta = {
-    reading: {
-      label: s.statsMetricReading,
-      color: "#10b981",
-      format: (v: number) => `${Math.round(v).toLocaleString()} ${s.statsWordsUnit}`,
-      get: (m: LingqLangHistoryArchive["monthly"][number]) => m.readingWords,
-    },
-    listening: {
-      label: s.statsMetricListening,
-      color: "#0284c7",
-      format: (v: number) => `${v.toFixed(1)}h`,
-      get: (m: LingqLangHistoryArchive["monthly"][number]) => m.listeningHours,
-    },
-    known: {
-      label: s.statsMetricKnown,
-      color: "#16a34a",
-      format: (v: number) => `+${Math.round(v).toLocaleString()}`,
-      get: (m: LingqLangHistoryArchive["monthly"][number]) => m.knownAdded,
-    },
-    coins: {
-      label: s.statsMetricCoins,
-      color: "#d97706",
-      format: (v: number) => `${Math.round(v).toLocaleString()}`,
-      get: (m: LingqLangHistoryArchive["monthly"][number]) => m.coinsEarned,
-    },
-  }[chartMetric];
-
-  const chartValues = recentMonths.map((m) => metricMeta.get(m));
-  const maxChartVal = Math.max(1, ...chartValues);
   const formatYM = (period: string) => {
     const clean = period.replace(/\//g, "-").trim();
     const parts = clean.split("-");
     if (parts.length >= 2) return `${parts[0]}-${parts[1].padStart(2, "0")}`;
     return clean;
   };
-  const hoveredMonth =
-    recentMonths.find((m) => m.period === hoveredPeriod) ??
-    recentMonths[recentMonths.length - 1] ??
-    null;
 
   const [selectedMetric, setSelectedMetric] = useState<TrendMetricId | undefined>(initialMetric);
   useEffect(() => {
@@ -1313,56 +1265,7 @@ export function StatsView({
           onRecommendLifeLesson={onRecommendLifeLesson}
         />
 
-        {/* Compact 2-Column Daily Goal & Streak Strip (Zero overlap with ProficiencyPanel) */}
-        <div className={`rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x ${theme.card} ${theme.isDark ? "divide-[#223247]" : "divide-slate-100"}`}>
-          <button
-            type="button"
-            onClick={() => setSelectedMetric("coins")}
-            className={`text-left px-5 py-4 flex flex-col justify-between gap-2 transition cursor-pointer ${theme.isDark ? "hover:bg-[#192638]" : "hover:bg-slate-50/70"}`}
-          >
-            <div className={`flex items-center justify-between gap-2 text-xs font-medium ${theme.mutedText}`}>
-              <span className="truncate">{s.statsTodayCoins}</span>
-              <span className="text-[11px] font-medium opacity-75 tabular-nums shrink-0">
-                {useZhLabels ? `累计 ${activity.totalCoins.toLocaleString()}` : `Total ${activity.totalCoins.toLocaleString()}`}
-              </span>
-            </div>
-            <div className={`flex items-baseline gap-1 leading-none text-2xl font-bold tracking-tight tabular-nums ${theme.headingText}`}>
-              <span>{activity.todayCoins.toLocaleString()}</span>
-              <span className="text-xs font-medium opacity-60">
-                / {activity.dailyGoal.toLocaleString()}
-              </span>
-            </div>
-            <div className={`h-1.5 w-full rounded-full overflow-hidden ${theme.barTrack}`}>
-              <div
-                className={`h-full rounded-full transition-all ${theme.barFill}`}
-                style={{ width: `${goalPct}%` }}
-              />
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSelectedMetric("study")}
-            className={`text-left px-5 py-4 flex flex-col justify-between gap-2 transition cursor-pointer ${theme.isDark ? "hover:bg-[#192638]" : "hover:bg-slate-50/70"}`}
-          >
-            <div className={`flex items-center justify-between text-xs font-medium ${theme.mutedText}`}>
-              <span>{useZhLabels ? "连续学习" : "Streak"}</span>
-              <span className="text-[11px] opacity-75">
-                {useZhLabels ? "弹性连胜保护中" : "Elastic streak active"}
-              </span>
-            </div>
-            <div className={`flex items-baseline gap-1 leading-none text-2xl font-bold tracking-tight tabular-nums ${theme.headingText}`}>
-              <span>{activity.streakDays.toLocaleString()}</span>
-              <span className={`text-xs font-medium ${theme.mutedText}`}>
-                {s.statsDaysUnit}
-              </span>
-            </div>
-            <div className={`text-[11px] ${theme.mutedText}`}>
-              {useZhLabels ? "点击查看每日学习时长与投入趋势" : "Click to inspect daily study time trends"}
-            </div>
-          </button>
-        </div>
-
+        {/* Unified Input Trends + Daily & Historical Drill-Down */}
         <LearningTrendCharts
           userId={userId || ""}
           langCode={activeLang.code}
@@ -1371,347 +1274,77 @@ export function StatsView({
           initialMetric={selectedMetric}
           refreshKey={historyRefreshTick}
           wpm={archive?.wpm}
+          streakDays={activity.streakDays}
+          todayCoins={activity.todayCoins}
+          dailyGoal={activity.dailyGoal}
         />
 
-        {/* Imported LingQ Lifetime History Dashboard */}
+        {/* Compact 4-Column Lifetime Milestones Strip */}
         {archive && (
-          <div className="bg-white rounded-2xl p-6 space-y-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_rgba(15,23,42,0.03)]">
+          <div className={`rounded-3xl p-5 sm:p-6 space-y-4 ${theme.card}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
-                  {s.statsArchiveTitle}
+              <div className="flex items-baseline gap-2.5">
+                <h2 className={`text-[15px] font-bold tracking-tight ${theme.headingText}`}>
+                  {useZhLabels ? "生涯累计里程碑" : "Lifetime Milestones"}
                 </h2>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <span className={`text-[11px] font-medium ${theme.mutedText}`}>
                   {s.statsArchiveSnapshot(formatYM(archive.exportedAt.slice(0, 7)))}
-                </p>
+                </span>
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium tabular-nums">
+              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold tabular-nums ${theme.accentPill}`}>
                 {archive.wpm} WPM
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-px bg-slate-100 border border-slate-100 rounded-xl overflow-hidden">
-              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
-                <div className="text-[11px] font-medium text-slate-500">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className={`rounded-2xl px-4 py-3.5 ${theme.subCard}`}>
+                <div className={`text-[11px] font-medium ${theme.mutedText}`}>
                   {s.statsTotalStudyTime}
                 </div>
-                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
+                <div className={`text-2xl leading-none font-extrabold tracking-tight mt-2 tabular-nums ${theme.headingText}`}>
                   {archive.studyHours.toLocaleString()}h
                 </div>
-                <div className="text-[10.5px] text-slate-400 mt-2 tabular-nums">
+                <div className={`text-[10.5px] mt-1.5 tabular-nums ${theme.mutedText}`}>
                   {s.statsReadListenSplit(archive.readingHours, archive.listeningHours)}
                 </div>
               </div>
 
-              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
-                <div className="text-[11px] font-medium text-slate-500">
+              <div className={`rounded-2xl px-4 py-3.5 ${theme.subCard}`}>
+                <div className={`text-[11px] font-medium ${theme.mutedText}`}>
                   {s.statsTotalWordsRead}
                 </div>
-                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
+                <div className={`text-2xl leading-none font-extrabold tracking-tight mt-2 tabular-nums ${theme.headingText}`}>
                   {archive.readWords.toLocaleString()}
                 </div>
+                <div className={`text-[10.5px] mt-1.5 ${theme.mutedText}`}>
+                  {useZhLabels ? "真实累计阅读输入" : "Total words read"}
+                </div>
               </div>
 
-              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
-                <div className="text-[11px] font-medium text-slate-500">
+              <div className={`rounded-2xl px-4 py-3.5 ${theme.subCard}`}>
+                <div className={`text-[11px] font-medium ${theme.mutedText}`}>
                   {s.statsTotalListening}
                 </div>
-                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
+                <div className={`text-2xl leading-none font-extrabold tracking-tight mt-2 tabular-nums ${theme.headingText}`}>
                   {archive.listeningHours.toLocaleString()}h
                 </div>
-              </div>
-
-              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
-                <div className="text-[11px] font-medium text-slate-500">
-                  {s.statsLifetimeCoins}
-                </div>
-                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
-                  {archive.earnedCoins.toLocaleString()}
+                <div className={`text-[10.5px] mt-1.5 ${theme.mutedText}`}>
+                  {useZhLabels ? "沉浸听力累计" : "Total audio input"}
                 </div>
               </div>
 
-              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
-                <div className="text-[11px] font-medium text-slate-500">
-                  {s.statsLingqsCreated}
+              <div className={`rounded-2xl px-4 py-3.5 ${theme.subCard}`}>
+                <div className={`text-[11px] font-medium ${theme.mutedText}`}>
+                  {useZhLabels ? "平均阅读速度" : "Reading Speed"}
                 </div>
-                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
-                  {archive.cardsCreated.toLocaleString()}
+                <div className={`text-2xl leading-none font-extrabold tracking-tight mt-2 tabular-nums ${theme.headingText}`}>
+                  {archive.wpm} <span className="text-xs font-semibold opacity-65">WPM</span>
                 </div>
-              </div>
-
-              <div className="bg-white px-4 py-4 min-h-[88px] flex flex-col justify-start">
-                <div className="text-[11px] font-medium text-slate-500">
-                  {s.statsLingqsLearned}
-                </div>
-                <div className="text-[22px] leading-none font-bold tracking-tight text-slate-900 mt-2 tabular-nums">
-                  {archive.cardsLearned.toLocaleString()}
+                <div className={`text-[10.5px] mt-1.5 ${theme.mutedText}`}>
+                  {useZhLabels ? "词 / 分钟" : "Words per minute"}
                 </div>
               </div>
             </div>
-
-            {recentMonths.length > 0 && (
-              <div className="space-y-3.5 pt-4 border-t border-slate-100">
-                {/* Interactive Chart Controls: Metric + Range + Line/Bar Switcher */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/80 text-[11px] font-medium">
-                    {(
-                      [
-                        { id: "reading", label: s.statsTabReading },
-                        { id: "listening", label: s.statsTabListening },
-                        { id: "known", label: s.statsTabKnown },
-                        { id: "coins", label: s.statsTabCoins },
-                      ] as const
-                    ).map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setChartMetric(item.id)}
-                        className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                          chartMetric === item.id
-                            ? "bg-white text-slate-900 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                            : "text-slate-500 hover:text-slate-800"
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/80 text-[11px] font-medium">
-                      {(
-                        [
-                          { id: "6m", label: s.statsRange6m },
-                          { id: "12m", label: s.statsRange12m },
-                          { id: "all", label: s.statsRangeAll },
-                        ] as const
-                      ).map((r) => (
-                        <button
-                          key={r.id}
-                          type="button"
-                          onClick={() => setChartRange(r.id)}
-                          className={`px-2 py-1 rounded-lg transition cursor-pointer ${
-                            chartRange === r.id
-                              ? "bg-white text-slate-900 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                              : "text-slate-500 hover:text-slate-800"
-                          }`}
-                        >
-                          {r.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/80 text-[11px] font-medium">
-                      <button
-                        type="button"
-                        onClick={() => setChartType("line")}
-                        className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                          chartType === "line"
-                            ? "bg-white text-slate-900 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                            : "text-slate-500 hover:text-slate-800"
-                        }`}
-                      >
-                        {s.statsChartLine}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setChartType("bar")}
-                        className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                          chartType === "bar"
-                            ? "bg-white text-slate-900 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                            : "text-slate-500 hover:text-slate-800"
-                        }`}
-                      >
-                        {s.statsChartBar}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Active / Hovered Month Summary Readout */}
-                {hoveredMonth && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-50/80 text-xs tabular-nums">
-                    <span className="font-semibold text-slate-800">
-                      {formatYM(hoveredMonth.period)}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-3 text-slate-500">
-                      <span className="font-semibold text-slate-900">
-                        {metricMeta.label}：{metricMeta.format(metricMeta.get(hoveredMonth))}
-                      </span>
-                      <span className="text-slate-300">·</span>
-                      <span>
-                        {s.statsReadShort} {hoveredMonth.readingWords.toLocaleString()}
-                      </span>
-                      <span>
-                        {s.statsListenShort} {hoveredMonth.listeningHours}h
-                      </span>
-                      <span>
-                        +{hoveredMonth.knownAdded.toLocaleString()} {s.statsKnownShort}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Chart Canvas */}
-                {chartType === "line" ? (
-                  <div className="w-full pt-2">
-                    {(() => {
-                      const W = 720;
-                      const H = 180;
-                      const padX = 24;
-                      const padTop = 16;
-                      const padBottom = 14;
-                      const plotW = W - padX * 2;
-                      const plotH = H - padTop - padBottom;
-                      const n = recentMonths.length;
-                      const pts = recentMonths.map((m, i) => {
-                        const val = metricMeta.get(m);
-                        const x = n === 1 ? W / 2 : padX + (i / (n - 1)) * plotW;
-                        const y = padTop + plotH - (val / maxChartVal) * plotH;
-                        return { x, y, val, m };
-                      });
-                      const lineD = pts
-                        .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-                        .join(" ");
-                      const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
-
-                      return (
-                        <>
-                          <svg
-                            viewBox={`0 0 ${W} ${H}`}
-                            className="w-full h-44 overflow-visible"
-                            role="img"
-                            aria-label={metricMeta.label}
-                          >
-                            <defs>
-                              <linearGradient id="lektioLineGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor={theme.ringStroke} stopOpacity="0.2" />
-                                <stop offset="100%" stopColor={theme.ringStroke} stopOpacity="0.01" />
-                              </linearGradient>
-                            </defs>
-                            {[0, 0.5, 1].map((frac) => {
-                              const gy = padTop + plotH * (1 - frac);
-                              return (
-                                <line
-                                  key={frac}
-                                  x1={padX}
-                                  y1={gy}
-                                  x2={W - padX}
-                                  y2={gy}
-                                  stroke={theme.isDark ? "#1E2E42" : "#f1f5f9"}
-                                  strokeWidth="1"
-                                />
-                              );
-                            })}
-                            <path d={areaD} fill="url(#lektioLineGrad)" />
-                            <path
-                              d={lineD}
-                              fill="none"
-                              stroke={theme.ringStroke}
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                            {pts.map((p) => {
-                              const isActive = hoveredMonth?.period === p.m.period;
-                              return (
-                                <g
-                                  key={p.m.period}
-                                  onMouseEnter={() => setHoveredPeriod(p.m.period)}
-                                  className="cursor-pointer"
-                                >
-                                  <circle cx={p.x} cy={p.y} r="14" fill="transparent" />
-                                  <circle
-                                    cx={p.x}
-                                    cy={p.y}
-                                    r={isActive ? 4.5 : 2.5}
-                                    fill={theme.isDark ? "#141F2E" : "#ffffff"}
-                                    stroke={theme.ringStroke}
-                                    strokeWidth={isActive ? 2.5 : 1.75}
-                                  />
-                                </g>
-                              );
-                            })}
-                          </svg>
-                          <div className="flex items-center justify-between px-2 pt-1 text-[10px] text-slate-400 tabular-nums">
-                            {recentMonths.map((m, idx) => {
-                              const step = recentMonths.length > 12 ? 2 : 1;
-                              const show = idx % step === 0 || idx === recentMonths.length - 1;
-                              return (
-                                <span
-                                  key={m.period}
-                                  onMouseEnter={() => setHoveredPeriod(m.period)}
-                                  className={`cursor-pointer transition ${
-                                    hoveredMonth?.period === m.period
-                                      ? "text-slate-900 font-semibold"
-                                      : ""
-                                  }`}
-                                >
-                                  {show ? formatYM(m.period) : ""}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </>
-                      );
-                    })()}
-                  </div>
-                ) : (
-                  <div className="w-full pt-3 overflow-hidden">
-                    <div className="h-40 w-full flex items-end gap-1 sm:gap-1.5">
-                      {recentMonths.map((m) => {
-                        const val = metricMeta.get(m);
-                        const pct = Math.max(4, Math.round((val / maxChartVal) * 100));
-                        const isActive = hoveredMonth?.period === m.period;
-                        return (
-                          <div
-                            key={m.period}
-                            onMouseEnter={() => setHoveredPeriod(m.period)}
-                            className="flex-1 min-w-0 h-full flex items-end justify-center cursor-pointer"
-                          >
-                            <div
-                              className="w-full max-w-[26px] rounded-t-md transition-all"
-                              style={{
-                                height: `${pct}%`,
-                                backgroundColor: isActive ? theme.ringStroke : "#9AA6B6",
-                                opacity: isActive ? 1 : 0.72,
-                              }}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <div className="w-full flex items-center gap-1 sm:gap-1.5 pt-2">
-                      {recentMonths.map((m, idx) => {
-                        const isActive = hoveredMonth?.period === m.period;
-                        const total = recentMonths.length;
-                        const step = total > 14 ? 3 : total > 8 ? 2 : 1;
-                        const show = idx === 0 || idx === total - 1 || idx % step === 0;
-                        const shortLabel =
-                          total > 10 ? formatYM(m.period).slice(2).replace("-", "/") : formatYM(m.period);
-                        return (
-                          <div
-                            key={`lbl-${m.period}`}
-                            onMouseEnter={() => setHoveredPeriod(m.period)}
-                            className="flex-1 min-w-0 flex justify-center cursor-pointer"
-                          >
-                            {show && (
-                              <span
-                                className={`text-[10px] whitespace-nowrap tabular-nums ${
-                                  isActive ? "text-slate-900 font-semibold" : "text-slate-400"
-                                }`}
-                              >
-                                {shortLabel}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         )}
 
