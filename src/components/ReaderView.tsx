@@ -98,6 +98,7 @@ import {
   computeAudioDifficulty,
   computeTextDifficulty,
   loadZipfTableBrowser,
+  ratingToScaleTier,
   type ZipfTable,
 } from "@/lib/proficiencyEngine";
 import {
@@ -4375,7 +4376,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             <GlobalLanguageSwitcher
               profile={profile}
               activeLangCode={lesson.language_code}
-              badgeLabel={totalKnownAll.toLocaleString()}
+              badgeLabel={`${profRecord.state.readingRating} · ${ratingToScaleTier(profRecord.state.readingRating).cefr}`}
               variant="reader"
               onOpenStats={() => {
                 setGoalMenuOpen(false);

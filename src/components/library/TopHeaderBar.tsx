@@ -7,11 +7,16 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
 import type { TrendMetricId } from "@/components/library/LearningTrendCharts";
 import { ThemeSwitcherPill } from "@/components/ThemeSwitcherPill";
-import { isCountedKnownWord, UserActivityStats } from "@/lib/gamification";
+import { UserActivityStats } from "@/lib/gamification";
 import { getTodayDailyStat } from "@/lib/dailyStats";
 import { UIStrings } from "@/lib/i18n";
 import { getLanguageConfig, LanguageConfig, TARGET_LANGUAGES } from "@/lib/languages";
-import { getVocabMap } from "@/lib/storage";
+import { ratingToScaleTier } from "@/lib/proficiencyEngine";
+import {
+  hydrateProficiencyFromSupabase,
+  loadProficiencyRecord,
+  subscribeProficiencyChanges,
+} from "@/lib/proficiencyStore";
 import { UILocale, UserProfile } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
@@ -71,25 +76,29 @@ export function TopHeaderBar({
   const langMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [goalMenuOpen, setGoalMenuOpen] = useState(false);
-  const [knownByLang, setKnownByLang] = useState<Record<string, number>>({});
+  const [profTick, setProfTick] = useState(0);
   const goalMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    void hydrateProficiencyFromSupabase(profile.id, activeLang.code);
+    return subscribeProficiencyChanges(() => setProfTick((n) => n + 1));
+  }, [profile.id, activeLang.code]);
+
+  useEffect(() => {
     if (!langMenuOpen) return;
-    let active = true;
-    Promise.all(
-      profile.target_languages.map(async (code) => {
-        const vm = await getVocabMap(profile.id, code);
-        const cnt = Object.values(vm).filter(isCountedKnownWord).length;
-        return [code, cnt] as const;
-      })
-    ).then((pairs) => {
-      if (active) setKnownByLang(Object.fromEntries(pairs));
-    });
-    return () => {
-      active = false;
-    };
+    for (const code of profile.target_languages) {
+      void hydrateProficiencyFromSupabase(profile.id, code);
+    }
   }, [langMenuOpen, profile.id, profile.target_languages]);
+
+  const activeProf = useMemo(() => {
+    void profTick;
+    const rec = loadProficiencyRecord(profile.id, activeLang.code);
+    return {
+      rating: rec.state.readingRating,
+      cefr: ratingToScaleTier(rec.state.readingRating).cefr,
+    };
+  }, [profile.id, activeLang.code, profTick]);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -335,7 +344,7 @@ export function TopHeaderBar({
           })()}
         </div>
 
-        {/* Capsule 2: Flag + Known Words Count + Language Switcher */}
+        {/* Capsule 2: Flag + Lektio 2.0 Rating & CEFR + Language Switcher */}
         <div className="relative shrink-0" ref={langMenuRef}>
           <button
             type="button"
@@ -343,9 +352,9 @@ export function TopHeaderBar({
             className={`h-10 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.secondaryBtn}`}
           >
             <CountryFlag langCode={activeLang.code} size={18} />
-            <span>{knownCount.toLocaleString()}</span>
-            <span className={`hidden md:inline text-[11px] font-normal ${theme.mutedText}`}>
-              {isZhUi ? "词" : "words"}
+            <span>{activeProf.rating}</span>
+            <span className={`hidden md:inline text-[11px] font-bold ${theme.accentText}`}>
+              {activeProf.cefr}
             </span>
             <ChevronDown className={`w-3.5 h-3.5 ${theme.mutedText}`} />
           </button>
@@ -393,9 +402,15 @@ export function TopHeaderBar({
                               <span>{lang.nativeName}</span>
                             </span>
                             <span className="inline-flex items-center gap-2 text-xs font-semibold tabular-nums">
-                              <span>
-                                {(knownByLang[lang.code] ?? (isActive ? knownCount : 0)).toLocaleString()}
-                              </span>
+                              {(() => {
+                                const rec = loadProficiencyRecord(profile.id, lang.code);
+                                const tier = ratingToScaleTier(rec.state.readingRating);
+                                return (
+                                  <span>
+                                    {rec.state.readingRating} · {tier.cefr}
+                                  </span>
+                                );
+                              })()}
                               {isActive && <Check className="w-4 h-4" />}
                             </span>
                           </button>
