@@ -849,33 +849,6 @@ export function SettingsView({
                   )}
                 </div>
 
-                {/* Accordion 3: Accumulator */}
-                <div className={`${CARD_CLASS} overflow-hidden`}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenSections((prev) => ({ ...prev, accumulator: !prev.accumulator }))
-                    }
-                    className="w-full px-6 py-4 flex items-center justify-between text-[14px] font-semibold text-slate-900 hover:bg-slate-50/60 transition cursor-pointer"
-                  >
-                    <span>{s.settingsAccumulator}</span>
-                    {openSections.accumulator ? (
-                      <ChevronUp className="w-4 h-4 text-slate-400" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-slate-400" />
-                    )}
-                  </button>
-                  {openSections.accumulator && (
-                    <div className="px-6 py-4 border-t border-slate-100 text-[13.5px] text-slate-700 flex items-center justify-between gap-4">
-                      <span>{s.settingsAutoMoveBlue}</span>
-                      <ToggleSwitch
-                        checked={behavior.autoMoveBlueOnPageTurn}
-                        ariaLabel={s.settingsAutoMoveBlue}
-                        onChange={(checked) => patchBehavior({ autoMoveBlueOnPageTurn: checked })}
-                      />
-                    </div>
-                  )}
-                </div>
               </div>
             )}
 

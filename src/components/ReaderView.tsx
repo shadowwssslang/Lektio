@@ -750,10 +750,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       {
         id: "reader-next-page",
         targetSelector: '[data-tour="reader-next-page"]',
-        titleZh: "翻页即自动结算本页已知词",
-        titleEn: "Turn the Page to Auto-Settle",
-        bodyZh: "翻到下一页时，本页未查词的生词会自动按语境结算，不用一个一个手动点绿，安心往前读就行！",
-        bodyEn: "Turning the page automatically settles untouched words on this page—just keep reading naturally!",
+        titleZh: "安心往前读，进度自动结算",
+        titleEn: "Read Naturally, Auto-Tracked",
+        bodyZh: "翻页时自动累计阅读字数并按语境更新能力曲线，遇到生词随手点查即可，不用逐词手动标熟！",
+        bodyEn: "Turning pages automatically tracks reading volume and updates your proficiency—just tap unknown words as you read!",
         placement: "left",
       },
     ],
@@ -5343,9 +5343,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div className="p-4 rounded-xl bg-[var(--reader-surface-2)]/70">
                     <div className="text-xs text-[var(--reader-muted)]">
-                      {isZhUI ? "未遇新词" : "New Words"}
+                      {isZhUI ? "本课总词数" : "Total Words"}
                     </div>
-                    <div className="text-2xl font-bold mt-1 tabular-nums">{newWordsCount}</div>
+                    <div className="text-2xl font-bold mt-1 tabular-nums">{lesson.word_count.toLocaleString()}</div>
                   </div>
                   <div className="p-4 rounded-xl bg-[var(--reader-surface-2)]/70">
                     <div className="text-xs text-[var(--reader-muted)]">
@@ -5382,8 +5382,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[var(--reader-muted)]">
                   <div className="p-3 rounded-xl bg-[var(--reader-surface-2)]/60">
-                    <strong className="text-[var(--reader-ink)]">← / → / B</strong> —{" "}
-                    {isZhUI ? "上/下一个生词 · 下一个蓝词" : "Prev/next word · next blue word"}
+                    <strong className="text-[var(--reader-ink)]">← / →</strong> —{" "}
+                    {isZhUI ? "上一个 / 下一个在学生词" : "Prev / next learning word"}
                   </div>
                   <div className="p-3 rounded-xl bg-[var(--reader-surface-2)]/60">
                     <strong className="text-[var(--reader-ink)]">Shift + ← / →</strong> —{" "}
@@ -5448,8 +5448,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                       ? "自然向下翻屏"
                       : "Natural page scroll",
                   ],
-                  ["← / →", isZhUI ? "上一个 / 下一个生词" : "Prev / next highlighted word"],
-                  ["B", isZhUI ? "跳到下一个蓝色新词" : "Jump to next blue word"],
+                  ["← / →", isZhUI ? "上一个 / 下一个在学生词" : "Prev / next learning word"],
                   ["Shift + ← / →", isZhUI ? "上一页 / 下一页" : "Prev / next page"],
                   ["E", isZhUI ? "展开 / 收起 V3.5 深度解析" : "Expand / collapse V3.5 detail"],
                   ["S", isZhUI ? "朗读当前选中词" : "Pronounce selected word"],

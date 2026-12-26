@@ -556,15 +556,6 @@ export function BottomAudioBar({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onMarkAllKnown}
-            title={`${t.markPageKnown} (${newWordsCount})`}
-            className="hidden sm:flex w-8 h-8 rounded-full items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-accent)] hover:bg-[var(--reader-accent-soft)] transition cursor-pointer"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-          </button>
-
           {onOpenShortcuts && (
             <button
               type="button"

@@ -392,12 +392,6 @@ export function ProgressStatsPopover({
       valueText: `${aggregated.lingqs_created.toLocaleString()}/${lingqsGoal.toLocaleString()}`,
       pct: Math.min(100, Math.round((aggregated.lingqs_created / Math.max(1, lingqsGoal)) * 100)),
     },
-    {
-      id: "known",
-      label: isZh ? "自然毕业词" : "Graduated Words",
-      valueText: `${aggregated.lexemes_graduated.toLocaleString()}/${knownDeltaGoal.toLocaleString()}`,
-      pct: Math.min(100, Math.round((aggregated.lexemes_graduated / Math.max(1, knownDeltaGoal)) * 100)),
-    },
   ];
 
   return (

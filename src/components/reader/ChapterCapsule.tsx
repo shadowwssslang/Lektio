@@ -231,10 +231,6 @@ export function ChapterCapsule({
                 {lesson.word_count.toLocaleString()} {isZh ? "词" : "words"}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500/70" />
-                {newWordsCount} {isZh ? "未遇" : "new"}
-              </span>
-              <span className="inline-flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--reader-accent)]" />
                 {learningWordsCount} {isZh ? "学习中" : "learning"}
               </span>

@@ -137,18 +137,7 @@ export function LessonCompleteView({
 
   const coverFallback = getEditorialCover(`complete-${lessonTitle}-${langCode}`);
 
-  const actionSummaryLabel =
-    summary.action === "known"
-      ? isZh
-        ? `已将 ${summary.settledCount} 个剩余蓝词设为已知`
-        : `Marked ${summary.settledCount} remaining blue words as Known`
-      : summary.action === "lingq1"
-        ? isZh
-          ? `已将 ${summary.settledCount} 个剩余蓝词移到状态 1`
-          : `Moved ${summary.settledCount} remaining blue words to Status 1`
-        : isZh
-          ? `已忽略 ${summary.settledCount} 个剩余蓝词`
-          : `Ignored ${summary.settledCount} remaining blue words`;
+  const completionTag = isZh ? "学习记录已同步" : "Progress synced";
 
   const weeklyWordGoal = 3500;
   const weeklyListenGoalMin = 105; // 1.75h
@@ -209,18 +198,8 @@ export function LessonCompleteView({
               </h1>
             </div>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-[#1F6F54] border border-emerald-200/70">
-              {summary.action === "ignore" ? (
-                <EyeOff className="w-3.5 h-3.5" />
-              ) : (
-                <Check className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {summary.settledCount > 0
-                  ? actionSummaryLabel
-                  : isZh
-                    ? "本课无剩余蓝词"
-                    : "No remaining blue words"}
-              </span>
+              <Check className="w-3.5 h-3.5" />
+              <span>{completionTag}</span>
             </span>
           </div>
 

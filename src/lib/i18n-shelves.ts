@@ -245,10 +245,10 @@ const EN_SHELVES: ShelfUIStrings = {
 };
 
 const ZH_CN_SHELVES: ShelfUIStrings = {
-  badgeNewBlue: "蓝词（新词）",
-  badgeLearningYellow: "黄词（学习中）",
-  badgeTotalEstimated: "基于摘要估算的蓝+黄合计生词率",
-  badgeTotalExact: "蓝词 + 黄词合计生词率",
+  badgeNewBlue: "生词",
+  badgeLearningYellow: "学习中",
+  badgeTotalEstimated: "基于摘要估算的综合生词率",
+  badgeTotalExact: "综合生词率",
   badgeTotalShort: (pct) => `合计 ${pct}%`,
 
   pinPinnedTitle: (pos) => `已置顶第 ${pos} 位（点击取消置顶）`,
@@ -336,7 +336,7 @@ const ZH_CN_SHELVES: ShelfUIStrings = {
   smartMatchedBadge: (count, min, max) =>
     `全站共 ${count} 篇落在 ${min}%–${max}% 目标区间`,
   smartDesc:
-    "综合扫描全站新闻、故事课程、美食人文与维基百科，按你的实时词库计算「蓝词 + 学习中」合计生词率并推荐最趁手的精读材料。",
+    "综合扫描全站新闻、故事课程、美食人文与维基百科，结合你的实时能力分与词库计算生词率，推荐最趁手的精读材料。",
   smartBestMatch: "最佳匹配",
 
   onboardBadge: "10 秒完成 · 1 步设置",

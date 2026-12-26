@@ -220,7 +220,7 @@ export const en: UIStrings = {
   delete: "Delete",
   pageMode: "Page Mode",
   sentenceMode: "Sentence Mode",
-  markPageKnown: "Mark Remaining Blue Words Known",
+  markPageKnown: "Complete Page",
   previousSentence: "Prev",
   nextSentence: "Next",
   playSentence: "Play Sentence",
@@ -330,7 +330,7 @@ export const en: UIStrings = {
   authLegendKnown: "Known",
   authFeature1Title: "5-Level Vocab & Unknown Rate",
   authFeature1Desc:
-    "Track every word across articles, bulk-mark known words on page turn, and stay in the 5%–8% sweet spot.",
+    "Read authentic articles in your 4%–6% sweet spot, save unfamiliar words in context, and grow your proficiency naturally.",
   authFeature2Title: "4 Free Content Engines & Shadowing",
   authFeature2Desc:
     "Read live news RSS, YouTube transcripts, 70,000+ Gutenberg classics & audiobooks with sentence-loop shadowing.",
