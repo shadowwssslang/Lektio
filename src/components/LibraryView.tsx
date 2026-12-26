@@ -1950,6 +1950,10 @@ export default function LibraryView({
                   const fresh = await getVocabMap(profile.id, profile.active_target_lang);
                   setVocabMap(fresh);
                 }}
+                onRecommendLifeLesson={() => {
+                  setActiveNav("library");
+                  setSourceChip("foryou");
+                }}
               />
             </div>
           )}

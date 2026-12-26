@@ -131,6 +131,7 @@ export function VocabListView({
   onUpdateStatus,
   onBulkUpdateStatus,
   onVocabImported,
+  onRecommendLifeLesson,
 }: {
   userId?: string;
   activeLang: LanguageConfig;
@@ -140,6 +141,7 @@ export function VocabListView({
   onUpdateStatus: (item: VocabItem, nextStatus: VocabStatus) => Promise<void>;
   onBulkUpdateStatus: (items: VocabItem[], mode: "plus" | "minus" | "known") => Promise<void>;
   onVocabImported?: () => Promise<void>;
+  onRecommendLifeLesson?: () => void;
 }) {
   const s = getSettingsStrings(uiLocale);
   const useZhLabels = uiLocale === "zh-CN" || uiLocale === "zh-TW";
@@ -579,11 +581,16 @@ export function VocabListView({
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <CountryFlag langCode={activeLang.code} size={26} />
+          <CountryFlag langCode={activeLang.code} size={28} />
           <div>
-            <h1 className="font-serif text-2xl font-bold text-stone-950 tracking-tight">
-              {t.navVocab} · {activeLang.nativeName}
-            </h1>
+            <div className="flex items-baseline gap-2.5">
+              <h1 className="font-serif text-2xl font-bold text-stone-950 tracking-tight">
+                {useZhLabels ? "词库与能力" : t.navVocab}
+              </h1>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-stone-400">
+                / LEARNING PROFILE · {activeLang.nativeName}
+              </span>
+            </div>
             <p className="text-xs text-stone-500 mt-0.5 tabular-nums">
               {s.vocabHeaderSummary(vocabList.length, learningList.length, knownList.length)}
             </p>
@@ -666,7 +673,7 @@ export function VocabListView({
         </div>
       </div>
 
-      {/* Lektio 2.0 Unified Proficiency Panel (5-Theme Native + One-Time LingQ Wash) */}
+      {/* Lektio 2.0 Unified Proficiency Panel (Figma Page 3 + Dual-Track Trend + Blindspots) */}
       <ProficiencyPanel
         userId={userId}
         langCode={activeLang.code}
@@ -674,6 +681,7 @@ export function VocabListView({
         useZhLabels={useZhLabels}
         activeLearningCount={learningList.length}
         graduatedCount={knownList.length}
+        onRecommendLifeLesson={onRecommendLifeLesson}
       />
 
       {/* LingQ Import Progress / Result Banner */}
