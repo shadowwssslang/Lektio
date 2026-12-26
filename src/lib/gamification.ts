@@ -22,12 +22,14 @@ export const LINGQ_COIN_RULES = {
   // - Learning words (multiplier x = 1..4):
   //   * 5*x for creating a LingQ (0 -> 1..4)
   //   * 1*x for each status increase (1->2, 2->3, 3->4)
-  //   * 5*x for moving a new word to known (0 -> 5)
+  // Lektio 2.0 Reverse Tracking: blue-word click-to-known (0 -> 5) earns 0 coins;
+  // only genuine active-word graduation (1..4 -> 5) earns GRADUATE_WORD coins.
   WORDS_PER_COIN: 10,
   LISTEN_SECONDS_PER_COIN: 12,
   CREATE_LINGQ: 5,
   LEVEL_UP_LINGQ: 1,
-  MARK_KNOWN: 5,
+  MARK_KNOWN: 0,
+  GRADUATE_WORD: 5,
   LISTEN_SENTENCE: 1,
 } as const;
 
@@ -372,8 +374,9 @@ export function computeTransitionCoins(prevStatus: VocabStatus, nextStatus: Voca
   if (prevStatus === 0 && nextStatus >= 1 && nextStatus <= 4) {
     return LINGQ_COIN_RULES.CREATE_LINGQ;
   }
-  if (nextStatus === 5 && prevStatus !== 5) {
-    return LINGQ_COIN_RULES.MARK_KNOWN;
+  // Lektio 2.0: Only graduating an active learning word (1..4 -> 5) earns coins; 0 -> 5 earns 0.
+  if (nextStatus === 5 && prevStatus >= 1 && prevStatus <= 4) {
+    return LINGQ_COIN_RULES.GRADUATE_WORD;
   }
   if (prevStatus >= 1 && prevStatus <= 3 && nextStatus > prevStatus && nextStatus <= 4) {
     return LINGQ_COIN_RULES.LEVEL_UP_LINGQ;

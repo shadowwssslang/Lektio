@@ -2,6 +2,7 @@ import { normalizeTerm } from "@/lib/tokenizer";
 import type { HomonymHint, WordType } from "@/lib/types";
 import {
   FORBIDDEN_INTERNAL_TERMS,
+  LAYER2_FORBIDDEN_JARGON,
   V34_GRAMMAR_JARGON,
   countHanChars,
   isChineseLocale,
@@ -215,13 +216,13 @@ export function validatePrewarmItem(
     otherHomonyms = [];
   }
 
-  if (coreFramework && V34_GRAMMAR_JARGON.test(coreFramework)) {
+  if (coreFramework && LAYER2_FORBIDDEN_JARGON.test(coreFramework)) {
     return { ok: false, reason: "v34_grammar_jargon" };
   }
-  if (extraNoteClean && V34_GRAMMAR_JARGON.test(extraNoteClean)) {
+  if (extraNoteClean && LAYER2_FORBIDDEN_JARGON.test(extraNoteClean)) {
     return { ok: false, reason: "v34_grammar_jargon" };
   }
-  if (branches.some((b) => V34_GRAMMAR_JARGON.test(b))) {
+  if (branches.some((b) => LAYER2_FORBIDDEN_JARGON.test(b))) {
     return { ok: false, reason: "v34_grammar_jargon" };
   }
 

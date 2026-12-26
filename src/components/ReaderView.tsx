@@ -92,6 +92,16 @@ import {
   UserActivityStats,
 } from "@/lib/gamification";
 import { getTodayDailyStat, recordDailyStat } from "@/lib/dailyStats";
+import {
+  cefrToDefaultRating,
+  computeTextDifficulty,
+  loadZipfTableBrowser,
+} from "@/lib/proficiencyEngine";
+import { commitChunkSettlement } from "@/lib/proficiencyStore";
+import {
+  applyManualStatusTransition,
+  recordNaturalReadingExposure,
+} from "@/lib/reverseVocab";
 import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
 import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
@@ -793,6 +803,101 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [pageIdx, setPageIdx] = useState(0);
   const textScrollRef = useRef<HTMLDivElement | null>(null);
 
+  // Lektio 2.0 real-time Elo/FIRe chunk settlement & active heartbeat state
+  const lessonDTextRef = useRef<number>(cefrToDefaultRating("B1"));
+  const chunkWordsRef = useRef<number>(0);
+  const chunkLookupsRef = useRef<number>(0);
+  const chunkSentenceTranslationsRef = useRef<number>(0);
+  const chunkActiveSecondsRef = useRef<number>(0);
+  const chunkLookedUpSetRef = useRef<Set<string>>(new Set());
+  const lessonLookedUpSetRef = useRef<Set<string>>(new Set());
+  const lastActivityAtRef = useRef<number>(Date.now());
+  const pendingLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    chunkWordsRef.current = 0;
+    chunkLookupsRef.current = 0;
+    chunkSentenceTranslationsRef.current = 0;
+    chunkActiveSecondsRef.current = 0;
+    chunkLookedUpSetRef.current.clear();
+    lessonLookedUpSetRef.current.clear();
+    lastActivityAtRef.current = Date.now();
+    lessonDTextRef.current = cefrToDefaultRating("B1");
+
+    let cancelled = false;
+    void loadZipfTableBrowser(lesson.language_code).then((zipfTable) => {
+      if (cancelled || !zipfTable || !lesson.content) return;
+      const diff = computeTextDifficulty({
+        text: lesson.content,
+        langCode: lesson.language_code,
+        zipfTable,
+      });
+      lessonDTextRef.current = diff.dText;
+    });
+    return () => {
+      cancelled = true;
+      if (pendingLookupTimerRef.current) {
+        clearTimeout(pendingLookupTimerRef.current);
+        pendingLookupTimerRef.current = null;
+      }
+    };
+  }, [lesson.id, lesson.language_code, lesson.content]);
+
+  // 45s idle-guarded active reading/listening heartbeat
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const markActive = () => {
+      lastActivityAtRef.current = Date.now();
+    };
+    window.addEventListener("pointerdown", markActive, { passive: true });
+    window.addEventListener("keydown", markActive, { passive: true });
+    window.addEventListener("scroll", markActive, { passive: true });
+    window.addEventListener("touchstart", markActive, { passive: true });
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      const audioPlaying = Boolean(
+        chapterAudioRef.current && !chapterAudioRef.current.paused && !chapterAudioRef.current.ended
+      );
+      if (audioPlaying || Date.now() - lastActivityAtRef.current <= 45_000) {
+        chunkActiveSecondsRef.current += 1;
+      }
+    }, 1000);
+
+    return () => {
+      window.removeEventListener("pointerdown", markActive);
+      window.removeEventListener("keydown", markActive);
+      window.removeEventListener("scroll", markActive);
+      window.removeEventListener("touchstart", markActive);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const flushProficiencyChunk = useCallback(
+    (minWords = 550) => {
+      if (chunkWordsRef.current < minWords || chunkActiveSecondsRef.current < 15) {
+        return;
+      }
+      const audioPlaying = Boolean(
+        chapterAudioRef.current && !chapterAudioRef.current.paused && !chapterAudioRef.current.ended
+      );
+      commitChunkSettlement(profile.id, lesson.language_code, {
+        mode: audioPlaying ? "both" : "read",
+        dText: lessonDTextRef.current,
+        chunkWordCount: chunkWordsRef.current,
+        wordLookups: chunkLookupsRef.current,
+        sentenceTranslations: chunkSentenceTranslationsRef.current,
+        activeSeconds: chunkActiveSecondsRef.current,
+      });
+      chunkWordsRef.current = 0;
+      chunkLookupsRef.current = 0;
+      chunkSentenceTranslationsRef.current = 0;
+      chunkActiveSecondsRef.current = 0;
+      chunkLookedUpSetRef.current.clear();
+    },
+    [profile.id, lesson.language_code]
+  );
+
   useEffect(() => {
     setPageIdx((p) => Math.min(p, Math.max(0, totalPages - 1)));
   }, [totalPages]);
@@ -813,8 +918,17 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         duration_ms: dwellMs,
       });
 
-      // Anti-misclick implicit known: forward page turn after >= 4000ms dwell (no rapid flicking)
+      // Anti-misclick implicit known & Lektio 2.0 500–800w chunk settlement
       if (isForwardSingleStep && dwellMs >= 4000 && leavingPageSentences.length > 0) {
+        let leavingWordCount = 0;
+        for (const s of leavingPageSentences) {
+          for (const tk of s.tokens) {
+            if (tk.isWordLike) leavingWordCount += 1;
+          }
+        }
+        chunkWordsRef.current += leavingWordCount;
+        flushProficiencyChunk(550);
+
         const unseen = collectUnseenWordsOnPage(leavingPageSentences, vocabMap);
         if (unseen.length > 0) {
           const norms = unseen.map((w) => w.normalized);
@@ -2387,6 +2501,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     );
   }
 
+  // Cancel pending < 0.8s tap-debounce lookup if popup closes immediately
+  useEffect(() => {
+    if (!selectedToken && pendingLookupTimerRef.current) {
+      clearTimeout(pendingLookupTimerRef.current);
+      pendingLookupTimerRef.current = null;
+    }
+  }, [selectedToken]);
+
   async function handleSelectWord(
     token: WordToken,
     sentenceText: string,
@@ -2396,6 +2518,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     endTokenIdx?: number
   ) {
     if (!token.isWordLike) return;
+    lastActivityAtRef.current = Date.now();
     lookupReqIdRef.current += 1;
     if (!isPhrase) setActivePhraseSpan(null);
     setSelectedToken({
@@ -2406,6 +2529,21 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       endTokenIdx: endTokenIdx ?? tokenIdx,
     });
     setActiveSentenceIdx(token.sentenceIndex);
+
+    // Lektio 2.0 < 0.8s tap debounce: only count deliberate lookups toward Elo friction & exposure
+    if (pendingLookupTimerRef.current) {
+      clearTimeout(pendingLookupTimerRef.current);
+    }
+    const tappedNorm = token.normalized;
+    pendingLookupTimerRef.current = setTimeout(() => {
+      pendingLookupTimerRef.current = null;
+      lessonLookedUpSetRef.current.add(tappedNorm);
+      if (!chunkLookedUpSetRef.current.has(tappedNorm)) {
+        chunkLookedUpSetRef.current.add(tappedNorm);
+        chunkLookupsRef.current += 1;
+      }
+    }, 800);
+
     sendReadingEvent({
       event_type: "lookup",
       lesson_id: lesson.id,
@@ -2525,10 +2663,20 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (!selectedToken) return;
       const { token, sentenceText, isPhrase } = selectedToken;
       const prevItem = vocabMap[token.normalized];
+      const nowIso = new Date().toISOString();
       const nextMeaning = status === -1 ? "" : meaningInput.trim();
       const nextPhonetic = status === -1 ? "" : phoneticInput.trim();
+
+      // Lektio 2.0 manual status transition (2->K / 3->2 / 5->1..4 relapse & Elo friction)
+      const transition = prevItem
+        ? applyManualStatusTransition(prevItem, status, nowIso)
+        : null;
+      if (transition && transition.eloFrictionWeight > 0) {
+        chunkLookupsRef.current += transition.eloFrictionWeight;
+      }
+
       const optimistic: VocabItem = {
-        ...(prevItem ?? {}),
+        ...(transition?.item ?? prevItem ?? {}),
         user_id: profile.id,
         language_code: lesson.language_code,
         term: token.text,
@@ -2538,13 +2686,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         meaning: nextMeaning,
         phonetic: nextPhonetic,
         context_sentence: sentenceText,
-        updated_at: new Date().toISOString(),
+        first_seen_at: prevItem?.first_seen_at ?? nowIso,
+        updated_at: nowIso,
       };
 
       // Instant optimistic UI update (0ms perceived latency; sync to DB in background)
       setVocabMap((prev) => ({ ...prev, [token.normalized]: optimistic }));
 
-      // Award LingQ-aligned coins (with 1..4 frequency multiplier) & daily stats immediately
+      // Lektio 2.0 coins: 0 coins for blue-word click-to-known; GRADUATE_WORD for active 1..4 -> 5
       const prevStatus: VocabStatus = prevItem?.status ?? 0;
       const freqMult = getWordFrequencyMultiplier(token.normalized, lesson.language_code);
       let coinDelta = 0;
@@ -2554,6 +2703,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         recordDailyStat(profile.id, lesson.language_code, { lingqs_created: 1 });
       } else if (prevStatus >= 1 && prevStatus <= 3 && status > prevStatus && status <= 4) {
         coinDelta = LINGQ_COIN_RULES.LEVEL_UP_LINGQ * (status - prevStatus) * freqMult;
+      } else if (prevStatus >= 1 && prevStatus <= 4 && status === 5) {
+        coinDelta = LINGQ_COIN_RULES.GRADUATE_WORD * freqMult;
+        recordDailyStat(profile.id, lesson.language_code, { lexemes_graduated: 1 });
       } else if (prevStatus !== 5 && status === 5) {
         coinDelta = LINGQ_COIN_RULES.MARK_KNOWN * freqMult;
         recordDailyStat(profile.id, lesson.language_code, { lexemes_graduated: 1 });
@@ -2588,6 +2740,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         meaning: nextMeaning,
         phonetic: nextPhonetic,
         context_sentence: sentenceText,
+        next_review_at: optimistic.next_review_at,
       })
         .then((saved) => {
           setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
@@ -3508,6 +3661,69 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           recordDailyStat(profile.id, lesson.language_code, { lingqs_created: saved.length });
         }
       }
+
+      // Lektio 2.0 Natural Reading Graduation (Path 1 of 3: 3 distinct articles + >= 7 days)
+      const nowIso = new Date().toISOString();
+      const seenNormsInScope = new Set<string>();
+      for (const s of scopeSentences) {
+        for (const tok of s.tokens) {
+          if (tok.isWordLike) seenNormsInScope.add(tok.normalized);
+        }
+      }
+      const naturalUpdates: VocabItem[] = [];
+      const naturallyGraduated: VocabItem[] = [];
+      for (const norm of seenNormsInScope) {
+        if (lessonLookedUpSetRef.current.has(norm)) continue;
+        const existing = vocabMap[norm];
+        if (!existing || existing.status < 1 || existing.status > 4) continue;
+        const exp = recordNaturalReadingExposure(existing, lesson.id, nowIso);
+        naturalUpdates.push(exp.item);
+        if (exp.graduated) {
+          naturallyGraduated.push(exp.item);
+        }
+      }
+      if (naturalUpdates.length > 0) {
+        setVocabMap((prev) => {
+          const next = { ...prev };
+          for (const item of naturalUpdates) next[item.normalized_term] = item;
+          return next;
+        });
+      }
+      if (naturallyGraduated.length > 0) {
+        knownAdded += naturallyGraduated.length;
+        let gradCoins = 0;
+        for (const item of naturallyGraduated) {
+          gradCoins +=
+            LINGQ_COIN_RULES.GRADUATE_WORD *
+            getWordFrequencyMultiplier(item.normalized_term, lesson.language_code);
+        }
+        totalCoinsEarned += gradCoins;
+        recordDailyStat(profile.id, lesson.language_code, {
+          lexemes_graduated: naturallyGraduated.length,
+        });
+        void Promise.allSettled(
+          naturallyGraduated.map((item) =>
+            upsertVocabItem(profile.id, {
+              language_code: item.language_code,
+              term: item.term,
+              normalized_term: item.normalized_term,
+              is_phrase: item.is_phrase,
+              status: 5,
+              meaning: item.meaning,
+              phonetic: item.phonetic,
+              context_sentence: item.context_sentence,
+              graduated_at: item.graduated_at,
+              natural_exposure_articles: item.natural_exposure_articles,
+            })
+          )
+        );
+      }
+
+      // Flush remaining reading chunk (allow >= 400w at chapter end)
+      if (chunkWordsRef.current < 400 && totalScopeWords > 0) {
+        chunkWordsRef.current += totalScopeWords;
+      }
+      flushProficiencyChunk(400);
 
       if (totalCoinsEarned > 0) {
         setActivity(awardCoins(profile.id, lesson.language_code, totalCoinsEarned));

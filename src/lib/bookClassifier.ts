@@ -1,6 +1,12 @@
 import type { LevelName } from "./types";
+import {
+  computeTextDifficulty,
+  type CefrBand,
+  type TextDifficultyResult,
+  type ZipfTable,
+} from "./proficiencyEngine";
 
-export type CefrLevel = "B1" | "B2" | "C1" | "C2";
+export type CefrLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 
 export interface ReadabilityStats {
   fkGrade: number;
@@ -12,9 +18,12 @@ export interface ReadabilityStats {
 
 export interface DifficultyClassification {
   level: CefrLevel;
-  source: "keyword" | "flesch-kincaid" | "default-non-en";
+  source: "keyword" | "flesch-kincaid" | "lektio-zipf" | "default-non-en";
   detail: string;
+  /** Lektio 2.0 unified 1000–2000 difficulty score when computed via Zipf engine */
+  dText?: number;
   stats?: ReadabilityStats;
+  zipfStats?: TextDifficultyResult;
 }
 
 export interface ClassifiableChapter {
@@ -22,6 +31,8 @@ export interface ClassifiableChapter {
 }
 
 export const CEFR_TO_LEVEL_NAME: Record<CefrLevel, { level: LevelName; shortLevel: string }> = {
+  A1: { level: "Beginner 1", shortLevel: "A1" },
+  A2: { level: "Beginner 2", shortLevel: "A2" },
   B1: { level: "Intermediate 1", shortLevel: "B1" },
   B2: { level: "Intermediate 2", shortLevel: "B2" },
   C1: { level: "Advanced 1", shortLevel: "C1" },
@@ -266,5 +277,32 @@ export function classifyDifficulty(params: {
     source: "flesch-kincaid",
     detail: `FK=${stats.fkGrade}, avgSent=${stats.avgSentLen}w, avgWord=${stats.avgWordLen}ch (${stats.sampledWords}w sampled)`,
     stats,
+  };
+}
+
+/**
+ * Lektio 2.0 multilingual book/course difficulty classifier backed by offline Zipf tables.
+ * Works across all 23 supported languages (including CJK, RTL, agglutinative, and European).
+ */
+export function classifyDifficultyWithZipf(params: {
+  langCode: string;
+  zipfTable: ZipfTable;
+  chapters: readonly ClassifiableChapter[];
+  domainOffset?: number;
+}): DifficultyClassification {
+  const sample = sampleBodyText(params.chapters, 4500);
+  const zipfStats = computeTextDifficulty({
+    text: sample,
+    langCode: params.langCode,
+    zipfTable: params.zipfTable,
+    domainOffset: params.domainOffset,
+  });
+  const level: CefrBand = zipfStats.cefr;
+  return {
+    level,
+    source: "lektio-zipf",
+    dText: zipfStats.dText,
+    detail: `D=${zipfStats.dText} (${level}), P75z=${zipfStats.p75Zipf}, P90z=${zipfStats.p90Zipf}, sent=${zipfStats.avgSentenceLength}w${zipfStats.isPunctuationLess ? " [no-punct]" : ""}`,
+    zipfStats,
   };
 }

@@ -198,10 +198,10 @@ export function SettingsView({
   const useZhLabels = effectiveLocale.startsWith("zh");
   const selectedTopics = getActivePreferredTopics(profile);
   const autoImmerseEnabled = profile.auto_immerse_ui ?? false;
-  const rawThreshold = profile.auto_immerse_threshold ?? 6000;
+  const rawThreshold = profile.auto_immerse_threshold ?? 1450;
   const autoImmerseThreshold = AUTO_IMMERSE_THRESHOLDS.some((x) => x.words === rawThreshold)
     ? rawThreshold
-    : 6000;
+    : 1450;
   const optedOutLangs = profile.immerse_opted_out_langs ?? [];
 
   useEffect(() => {

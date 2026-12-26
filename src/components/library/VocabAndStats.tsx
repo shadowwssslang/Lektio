@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { LearningTrendCharts, type TrendMetricId } from "@/components/library/LearningTrendCharts";
+import ProficiencyPanel from "@/components/library/ProficiencyPanel";
 import { QUICK_KNOWN_SUPPORTED_LANGS, QuickKnownModal } from "@/components/library/QuickKnownModal";
 import { SrsReviewModal } from "@/components/review/SrsReviewModal";
 import {
@@ -671,111 +672,15 @@ export function VocabListView({
         </div>
       </div>
 
-      {/* Per-Language Proficiency Ladder & Expandable All-Language Reference Table */}
-      <div className="rounded-2xl border border-stone-200/85 bg-[#FAF8F5] px-4 py-3.5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold">
-              {levelInfo.current.level}
-            </span>
-            <span className="font-semibold text-stone-800 tabular-nums">
-              {s.vocabCurrentKnown(knownList.length)}
-            </span>
-            <span className="text-stone-500 tabular-nums">
-              {levelInfo.current.next !== null
-                ? s.vocabToNextLevel(levelInfo.current.next, levelInfo.remaining)
-                : s.vocabTopMastery}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowLevelTable((v) => !v)}
-            className="text-xs font-semibold text-emerald-800 hover:underline inline-flex items-center gap-1 cursor-pointer"
-          >
-            {showLevelTable ? s.vocabHideLevelChart : s.vocabViewLevelChart}
-            <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform ${showLevelTable ? "rotate-180" : ""}`}
-            />
-          </button>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="h-2 w-full rounded-full bg-stone-200/80 overflow-hidden">
-            <div
-              className="h-full bg-emerald-600 rounded-full transition-all"
-              style={{ width: `${levelInfo.progressPct}%` }}
-            />
-          </div>
-          <div className="grid grid-cols-6 gap-1 text-[10px] text-stone-500 tabular-nums">
-            {levelInfo.tiers.map((tier) => {
-              const reached = knownList.length >= tier.min;
-              return (
-                <div
-                  key={tier.short}
-                  className={`${
-                    tier.level === levelInfo.current.level
-                      ? "font-bold text-emerald-800"
-                      : reached
-                        ? "text-stone-700"
-                        : "text-stone-400"
-                  }`}
-                >
-                  <div>{tier.short}</div>
-                  <div>{tier.min.toLocaleString()}+</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {showLevelTable && (
-          <div className="pt-2 border-t border-stone-200/80 space-y-2">
-            <p className="text-[11px] text-stone-500">
-              {s.vocabCountingMethod}
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-[11px] border-collapse tabular-nums">
-                <thead>
-                  <tr className="border-b border-stone-200 text-stone-500">
-                    <th className="py-1.5 pe-3 font-semibold">{s.vocabLangGroupCol}</th>
-                    <th className="py-1.5 px-2 font-semibold text-right">Beg 1</th>
-                    <th className="py-1.5 px-2 font-semibold text-right">Beg 2</th>
-                    <th className="py-1.5 px-2 font-semibold text-right">Int 1</th>
-                    <th className="py-1.5 px-2 font-semibold text-right">Int 2</th>
-                    <th className="py-1.5 px-2 font-semibold text-right">Adv 1</th>
-                    <th className="py-1.5 ps-2 font-semibold text-right">Adv 2</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {PROFICIENCY_PROFILES.map((prof) => {
-                    const isCurrent = prof.groupId === levelInfo.profile.groupId;
-                    return (
-                      <tr
-                        key={prof.groupId}
-                        className={`border-b border-stone-100 last:border-b-0 ${
-                          isCurrent ? "bg-emerald-50/70 font-semibold text-emerald-950" : "text-stone-700"
-                        }`}
-                      >
-                        <td className="py-1.5 pe-3">
-                          <div>{useZhLabels ? prof.labelZh : prof.labelEn}</div>
-                          <div className="text-[10px] font-normal text-stone-400">
-                            {useZhLabels ? prof.morphologyNoteZh : prof.morphologyNoteEn}
-                          </div>
-                        </td>
-                        {prof.thresholds.map((num, idx) => (
-                          <td key={idx} className="py-1.5 px-2 text-right">
-                            {num.toLocaleString()}+
-                          </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </div>
+      {/* Lektio 2.0 Unified Proficiency Panel (5-Theme Native + One-Time LingQ Wash) */}
+      <ProficiencyPanel
+        userId={userId}
+        langCode={activeLang.code}
+        langNativeName={activeLang.nativeName}
+        useZhLabels={useZhLabels}
+        activeLearningCount={learningList.length}
+        graduatedCount={knownList.length}
+      />
 
       {/* LingQ Import Progress / Result Banner */}
       {(importingState.running || importingState.message || importingState.error) && (

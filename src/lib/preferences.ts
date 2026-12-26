@@ -34,10 +34,10 @@ export const PREFERRED_TOPICS: PreferredTopicOption[] = [
 export const DEFAULT_PREFERRED_TOPICS = PREFERRED_TOPICS.map((t) => t.id);
 
 export const AUTO_IMMERSE_THRESHOLDS = [
-  { words: 1500, label: "1,500 Known Words (Beginner 2)", labelZh: "1,500 已知词（Beginner 2 · 初级 2）" },
-  { words: 6000, label: "6,000 Known Words (Intermediate 1)", labelZh: "6,000 已知词（Intermediate 1 · 中级 1）" },
-  { words: 12000, label: "12,000 Known Words (Intermediate 2)", labelZh: "12,000 已知词（Intermediate 2 · 中级 2）" },
-  { words: 20750, label: "20,750 Known Words (Advanced 1)", labelZh: "20,750 已知词（Advanced 1 · 高级 1）" },
+  { words: 1200, label: "Lektio 1200 (A2 · Elementary)", labelZh: "Lektio 1200（A2 · 初级进阶）" },
+  { words: 1450, label: "Lektio 1450 (B1 · Intermediate, Recommended)", labelZh: "Lektio 1450（B1 · 中级，推荐）" },
+  { words: 1600, label: "Lektio 1600 (B2 · Upper-Intermediate)", labelZh: "Lektio 1600（B2 · 中高级）" },
+  { words: 1750, label: "Lektio 1750 (C1 · Advanced)", labelZh: "Lektio 1750（C1 · 高级）" },
 ] as const;
 
 export type DifficultyZoneId = "relaxed" | "sweet" | "challenge" | "intensive" | "custom";
@@ -89,22 +89,24 @@ export function mapTargetLangToUILocale(targetLang: string): UILocale | null {
 
 /**
  * Resolve the effective UI locale, automatically switching to target language immersion
- * when the learner reaches their configured Known Words threshold (unless opted out).
+ * when the learner reaches their configured Lektio Scale threshold (default 1450 · B1).
+ * Backwards-compatible: legacy word-count thresholds (> 2000) normalize cleanly to 1450.
  */
 export function getEffectiveUILocale(
   profile: UserProfile,
   targetLang: string,
-  knownWordsCount: number
+  currentRatingOrKnown: number
 ): {
   locale: UILocale;
   isAutoImmersed: boolean;
   threshold: number;
 } {
   const enabled = profile.auto_immerse_ui ?? false;
-  const threshold = profile.auto_immerse_threshold ?? 6000;
+  const rawThreshold = profile.auto_immerse_threshold ?? 1450;
+  const threshold = rawThreshold > 2000 ? 1450 : rawThreshold;
   const optedOut = profile.immerse_opted_out_langs?.includes(targetLang) ?? false;
 
-  if (enabled && !optedOut && knownWordsCount >= threshold) {
+  if (enabled && !optedOut && currentRatingOrKnown >= threshold) {
     const immersedLocale = mapTargetLangToUILocale(targetLang);
     if (immersedLocale && immersedLocale !== profile.ui_locale) {
       return { locale: immersedLocale, isAutoImmersed: true, threshold };

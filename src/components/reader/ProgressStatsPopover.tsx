@@ -1,15 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   Coins,
+  Headphones,
   Pencil,
   SlidersHorizontal,
   Sparkles,
+  Waves,
   Wrench,
   X,
 } from "lucide-react";
@@ -29,7 +32,14 @@ import {
   recordDailyStat,
   StatsTimeRange,
 } from "@/lib/dailyStats";
-import { getLanguageLevelInfo } from "@/lib/proficiency";
+import { ratingToScaleTier } from "@/lib/proficiencyEngine";
+import {
+  loadProficiencyRecord,
+  subscribeProficiencyChanges,
+  updateProficiencyPreferences,
+  type StoredProficiencyRecord,
+} from "@/lib/proficiencyStore";
+import { useUiTheme } from "@/lib/uiTheme";
 import type { TrendMetricId } from "@/components/library/LearningTrendCharts";
 import type { UILocale } from "@/lib/types";
 
@@ -98,11 +108,11 @@ function writeCustomTargets(userId: string, lang: string, targets: CustomDailyTa
   }
 }
 
-/** Level-adaptive daily defaults: beginners gain more new words per page, advanced readers read higher volume with lower new-word density. */
-function computeAdaptiveDailyTargets(knownCount: number, dailyGoal: number) {
+/** Level-adaptive daily defaults calibrated to Lektio 2.0 1000–2000 Scale. */
+function computeAdaptiveDailyTargets(readingRating: number, dailyGoal: number) {
   const goalScale = Math.max(0.5, dailyGoal / 100);
-  const isBeginner = knownCount < 2000;
-  const isAdvanced = knownCount >= 12000;
+  const isBeginner = readingRating < 1300;
+  const isAdvanced = readingRating >= 1650;
   const readingPer100 = isBeginner ? 350 : isAdvanced ? 750 : 500;
   const lingqsPer100 = isBeginner ? 8 : isAdvanced ? 3 : 5;
   const knownPer100 = isBeginner ? 10 : isAdvanced ? 4 : 6;
@@ -131,6 +141,10 @@ export function ProgressStatsPopover({
   onClose,
 }: ProgressStatsPopoverProps) {
   const isZh = !uiLocale || uiLocale.startsWith("zh");
+  const { theme } = useUiTheme();
+  const [profRecord, setProfRecord] = useState<StoredProficiencyRecord>(() =>
+    loadProficiencyRecord(userId, langCode)
+  );
   const [timeRange, setTimeRange] = useState<StatsTimeRange>("today");
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
   const [goalEditOpen, setGoalEditOpen] = useState(false);
@@ -141,6 +155,12 @@ export function ProgressStatsPopover({
   const [draftTargets, setDraftTargets] = useState({ reading: "", listeningHours: "", lingqs: "", known: "" });
   const [feedback, setFeedback] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const sync = () => setProfRecord(loadProficiencyRecord(userId, langCode));
+    sync();
+    return subscribeProficiencyChanges(sync);
+  }, [userId, langCode]);
 
   const aggregated = useMemo(() => {
     void refreshTick;
@@ -190,9 +210,29 @@ export function ProgressStatsPopover({
   const remH = Math.floor(remMinTotal / 60);
   const remM = remMinTotal % 60;
 
-  const levelInfo = getLanguageLevelInfo(langCode, knownCount);
-  const currentTier = levelInfo.current;
-  const tierProgressPct = levelInfo.progressPct;
+  const { state: profState, flowMode } = profRecord;
+  const readTier = ratingToScaleTier(profState.readingRating);
+  const listenTier = ratingToScaleTier(profState.listeningRating);
+  const confPct = Math.round(profState.readingConfidence * 100);
+  const ringRadius = 21;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringDashOffset = ringCircumference * (1 - Math.max(0.08, profState.readingConfidence));
+  const scaleBarPct = Math.max(3, Math.min(100, ((profState.readingRating - 1000) / 1000) * 100));
+
+  function handleToggleFlowMode() {
+    const next = updateProficiencyPreferences(userId, langCode, { flowMode: !flowMode });
+    setProfRecord(next);
+    setFeedback(
+      !flowMode
+        ? isZh
+          ? "已开启心流模式：正常计入输入量，暂停能力分波动"
+          : "Flow Mode on: logging volume while pausing rating updates"
+        : isZh
+          ? "已关闭心流模式：恢复实时能力分评估"
+          : "Flow Mode off: live rating updates resumed"
+    );
+    setTimeout(() => setFeedback(null), 2600);
+  }
 
   // Level-adaptive defaults + optional per-language custom daily targets
   const rangeMult =
@@ -209,7 +249,7 @@ export function ProgressStatsPopover({
               : timeRange === "180d"
                 ? 180
                 : 30;
-  const adaptiveDaily = computeAdaptiveDailyTargets(knownCount, activity.dailyGoal);
+  const adaptiveDaily = computeAdaptiveDailyTargets(profState.readingRating, activity.dailyGoal);
   const savedCustom = readCustomTargets(userId, langCode);
   const hasCustomTargets = Object.keys(savedCustom).length > 0;
   const baseDailyReading = savedCustom.reading && savedCustom.reading > 0 ? savedCustom.reading : adaptiveDaily.reading;
@@ -362,43 +402,119 @@ export function ProgressStatsPopover({
 
   return (
     <div className="absolute right-0 top-11 w-[364px] max-w-[calc(100vw-24px)] max-h-[84vh] overflow-y-auto ling-scroll bg-white dark:bg-[#18191B] text-slate-900 dark:text-slate-100 rounded-2xl shadow-[0_16px_48px_rgba(15,23,42,0.18)] border border-slate-200/90 dark:border-slate-700/80 z-50 p-4 space-y-3.5">
-      {/* Top Row: Flag + Known Words + Total Coins Pill */}
-      <div className="space-y-2">
+      {/* Top Row: Lektio 2.0 Confidence Ring + 1000–2000 Scale + Flow Mode Toggle + Total Coins */}
+      <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-extrabold text-[15px] tracking-tight">
-            <CountryFlag langCode={langCode} size={20} />
-            <span className="tabular-nums">
-              {knownCount.toLocaleString()}{" "}
-              <span className="font-semibold text-xs text-slate-500 dark:text-slate-400">
-                {isZh ? "已知词" : "Known Words"}
-              </span>
-            </span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* Compact Confidence Ring */}
+            <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
+              <svg className="w-12 h-12 -rotate-90" viewBox="0 0 52 52">
+                <circle
+                  cx="26"
+                  cy="26"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={theme.ringTrack}
+                  strokeWidth="4.5"
+                />
+                <circle
+                  cx="26"
+                  cy="26"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={theme.ringStroke}
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringDashOffset}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+                <span className="text-[11px] font-extrabold tabular-nums text-slate-900 dark:text-slate-100">
+                  {profState.readingRating}
+                </span>
+                <span className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                  {readTier.cefr}
+                </span>
+              </div>
+            </div>
+
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                <CountryFlag langCode={langCode} size={16} />
+                <span className="text-xs font-extrabold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+                  {isZh ? `能力分 ${profState.readingRating}` : `Scale ${profState.readingRating}`}
+                </span>
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                  {isZh ? `置信 ${confPct}%` : `${confPct}%`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                <span className="inline-flex items-center gap-1">
+                  <BookOpen className="w-3 h-3" />
+                  {profState.readingRating} ({readTier.cefr})
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Headphones className="w-3 h-3" />
+                  {profState.listeningRating} ({listenTier.cefr})
+                </span>
+              </div>
+            </div>
           </div>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-700/60 text-amber-700 dark:text-amber-300 text-xs font-extrabold tabular-nums">
-            <Coins className="w-3.5 h-3.5 text-amber-500" />
-            {activity.totalCoins.toLocaleString()}
-          </span>
+
+          <div className="flex flex-col items-end gap-1.5 shrink-0">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-700/60 text-amber-700 dark:text-amber-300 text-xs font-extrabold tabular-nums">
+              <Coins className="w-3.5 h-3.5 text-amber-500" />
+              {activity.totalCoins.toLocaleString()}
+            </span>
+            <button
+              type="button"
+              onClick={handleToggleFlowMode}
+              title={
+                isZh
+                  ? "心流模式：正常累计阅读字数与时长，暂停能力分波动"
+                  : "Flow Mode: log volume & time while freezing rating updates"
+              }
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
+                flowMode
+                  ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400"
+              }`}
+            >
+              <Waves className="w-3 h-3" />
+              <span>{isZh ? (flowMode ? "心流 · 已开" : "心流模式") : flowMode ? "Flow · On" : "Flow"}</span>
+            </button>
+          </div>
         </div>
 
-        {/* Proficiency Ladder Bar */}
+        {/* Lektio 2.0 1000–2000 Scale Progress Bar */}
         <div className="space-y-1">
           <div className="flex items-center justify-between text-[11px] font-semibold">
-            <span className="text-emerald-700 dark:text-emerald-400">{currentTier.level}</span>
+            <span className="text-emerald-700 dark:text-emerald-400">
+              {readTier.cefr} · {readTier.level}
+            </span>
             <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-              {currentTier.next !== null
+              {readTier.nextTier
                 ? isZh
-                  ? `距下一级 ${levelInfo.remaining.toLocaleString()} 词`
-                  : `${levelInfo.remaining.toLocaleString()} to next level`
+                  ? `距 ${readTier.nextTier.cefr} 还差 ${readTier.remainingToNext} 分`
+                  : `${readTier.remainingToNext} pts to ${readTier.nextTier.cefr}`
                 : isZh
-                  ? "大师阶段"
-                  : "Mastery tier"}
+                  ? "C2 大师阶段"
+                  : "C2 Mastery"}
             </span>
           </div>
           <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
             <div
-              className="h-full bg-emerald-600 rounded-full transition-all"
-              style={{ width: `${tierProgressPct}%` }}
+              className="h-full rounded-full transition-all"
+              style={{ width: `${scaleBarPct}%`, backgroundColor: theme.ringStroke }}
             />
+          </div>
+          <div className="flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+            <span>1000 · A1</span>
+            <span>
+              {isZh ? `已掌握 ${knownCount.toLocaleString()} 词` : `${knownCount.toLocaleString()} mastered`}
+            </span>
+            <span>2000 · C2</span>
           </div>
         </div>
       </div>

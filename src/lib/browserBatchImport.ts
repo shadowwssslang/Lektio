@@ -37,7 +37,7 @@ export interface BatchBookResult {
   status: BatchBookStatus;
   stage?: string;
   level?: CefrLevel;
-  levelSource?: "keyword" | "flesch-kincaid" | "default-non-en";
+  levelSource?: "keyword" | "flesch-kincaid" | "lektio-zipf" | "default-non-en";
   chaptersCount?: number;
   totalWords?: number;
   coverUploaded?: boolean;

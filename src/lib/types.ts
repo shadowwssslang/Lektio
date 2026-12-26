@@ -29,14 +29,18 @@ export interface UserProfile {
   target_languages: string[];
   /** Per-target-language dictionary & sentence translation language (e.g. { en: "zh-CN", es: "en" }) */
   translation_locales?: Record<string, UILocale>;
-  /** Auto-switch UI to target language once Known Words reach threshold */
+  /** Auto-switch UI to target language once Lektio Scale rating reaches threshold */
   auto_immerse_ui?: boolean;
-  /** Known words threshold for auto-immersion (default 3000) */
+  /** Lektio 2.0 Scale threshold for auto-immersion (default 1450 · B1) */
   auto_immerse_threshold?: number;
   /** Target languages where user opted back out of auto-immersion */
   immerse_opted_out_langs?: string[];
   /** User-selected Preferred Topics IDs */
   preferred_topics?: string[];
+  /** Lektio 2.0 content age mode (adult avoids childish stories for beginners; youth unlocks kid-friendly texts) */
+  content_age_mode?: "adult" | "youth";
+  /** Lektio 2.0 single micro-hint slider (0 = off, 1 = light, 2 = balanced, 3 = rich) */
+  micro_hint_level?: 0 | 1 | 2 | 3;
   /** Governance layer (user_profiles): role + membership tier + soft quotas + onboarding state */
   role?: "admin" | "member";
   plan_tier?: PlanTier;
@@ -59,6 +63,14 @@ export interface Lesson {
   created_at: string;
 }
 
+export interface VocabSense {
+  pos?: string;
+  ipa?: string;
+  meaning: string;
+  context_sentence: string;
+  seen_at?: string;
+}
+
 export interface VocabItem {
   id?: string;
   user_id?: string;
@@ -66,10 +78,18 @@ export interface VocabItem {
   term: string;
   normalized_term: string;
   is_phrase?: boolean;
+  /** 1-4 = active learning; 5 = graduated mastered (suppresses micro-hints); -1 = ignored */
   status: VocabStatus;
   meaning: string;
   phonetic: string;
   context_sentence: string;
+  /** Lektio 2.0 multi-sense slim ledger */
+  senses?: VocabSense[];
+  /** Distinct article IDs where this active word was read without lookup (3 articles + 7d -> natural graduation) */
+  natural_exposure_articles?: string[];
+  first_seen_at?: string;
+  graduated_at?: string | null;
+  relapse_count?: number;
   next_review_at?: string | null;
   updated_at?: string;
   /** Anti-misclick implicit known marker (dwell >= 4000ms on page) */

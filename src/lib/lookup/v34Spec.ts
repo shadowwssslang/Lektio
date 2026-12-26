@@ -5,9 +5,17 @@ export const ENTRY_CLASSES: EntryClass[] = ["A", "B", "C", "D", "E", "F", "L"];
 /** Internal discussion terms that must never leak into prompts, outputs or UI. */
 export const FORBIDDEN_INTERNAL_TERMS = /(?:大框架|CORE\s*CONCEPT|Core\s*Framework|核心框架)/i;
 
-/** Grammar/POS jargon that is banned from Layer 1 and deep output fields. */
+/** Grammar/POS jargon strictly banned from Layer 1 capsules (must stay pure natural meaning). */
 export const V34_GRAMMAR_JARGON =
   /(?:定冠词|不定冠词|冠词|介词|连词|助动词|情态动词|代词|感叹词|限定词|人称变位|变位|时态名称|时态|虚拟式|虚拟语气|分词|不定式|阴性|阳性|阴阳性|词性|名词|动词|形容词|副词|及物|不及物|从句|系动词|article|preposition|conjunction|pronoun|auxiliary|determiner|conjugat\w*|subjunctive|infinitive|participle|gerund|transitive|intransitive|part of speech)/i;
+
+/**
+ * Layer 2 forbidden jargon (Lektio 2.0): allows natural plain-Chinese anchors like
+ * 「定冠词 / 不定冠词 / 比较级 / 最高级 / 序数词 / 复数」 inside 1-sentence explanations,
+ * while still banning obscure linguistics terminology.
+ */
+export const LAYER2_FORBIDDEN_JARGON =
+  /(?:限定词|人称变位|时态名称|虚拟式|虚拟语气|不定式|阴阳性|词性|及物|不及物|系动词|determiner|conjugat\w*|subjunctive|infinitive|participle|gerund|transitive|intransitive|part of speech)/i;
 
 const POS_ABBR =
   /(^|[\s(（])(?:abbr|n|v|vt|vi|adj|adv|pron|prep|conj|art|num|aux|interj|pl)\.\s*/i;
@@ -246,4 +254,89 @@ export function normalizeAlertMarkers(text: string): string | null {
   if (!body) return null;
   if (hasWarning && hasNotEqual) return null;
   return `${marker} ${Array.from(body).slice(0, 8).join("")}`;
+}
+
+export interface CuratedFunctionWordPayload {
+  phonetic: string;
+  meaning: string;
+  entry_class: "F";
+  core_framework: string;
+  branches: string[];
+  pronunciation_note: string;
+  extra_note: string;
+}
+
+/**
+ * Curated zero-latency dual-layer entries for high-frequency English articles (`the`, `a`, `an`)
+ * in Chinese UI locales (Lektio 2.0 — Youdao-grade naturalness fitted to 348px popup).
+ */
+export function buildCuratedFunctionWordLookup(
+  term: string,
+  sentence: string,
+  shortLang: string,
+  uiLocale: string
+): CuratedFunctionWordPayload | null {
+  if (shortLang !== "en" || !isChineseLocale(uiLocale)) return null;
+  const low = String(term || "").trim().toLowerCase();
+  const s = String(sentence || "");
+
+  if (low === "the") {
+    const isComparative = /\bthe\s+(?:more|less|better|worse|sooner|faster|harder|higher|lower|longer|bigger|smaller|[a-z]{3,}er)\b/i.test(s);
+    const isSuperlativeOrOrdinal = /\bthe\s+(?:most|least|best|worst|first|second|third|last|only|same|next|[a-z]{3,}est)\b/i.test(s);
+    const isPostModified = /\bthe\s+[a-z]+(?:\s+[a-z]+)?\s+(?:of|in|on|at|with|that|which|who|where)\b/i.test(s);
+
+    if (isComparative) {
+      return {
+        phonetic: "/ðə; ði/",
+        meaning: "更加",
+        entry_class: "F",
+        core_framework:
+          "英语里的定冠词，这里用在比较级前，表示“越……，越……”的递进关系。",
+        branches: [
+          "比较级前表递进（当前语境）",
+          "前文已经提到过的特定对象",
+          "语境中双方都知道的对象",
+          "最高级或序数词前表特定对象",
+        ],
+        pronunciation_note: "接辅音音素轻读 /ðə/（the university），接元音音素清读 /ði/（the hour）",
+        extra_note: "对比：日常名词前 the 表双方明确的对象；a/an 只泛指“某一个”。",
+      };
+    }
+
+    const b1 = `前文已经提到过的特定对象${!isSuperlativeOrOrdinal && !isPostModified ? "（当前语境）" : ""}`;
+    const b2 = "语境中双方都知道的共享对象";
+    const b3 = `后有短语或从句限定范围${isPostModified && !isSuperlativeOrOrdinal ? "（当前语境）" : ""}`;
+    const b4 = `最高级或序数词前表特定对象${isSuperlativeOrOrdinal ? "（当前语境）" : ""}`;
+
+    return {
+      phonetic: "/ðə; ði/",
+      meaning: isSuperlativeOrOrdinal || isPostModified ? "那个" : "这个",
+      entry_class: "F",
+      core_framework:
+        "英语里的定冠词，表示说话双方都明确知道的特定人或事物（中文常译作“这、那”，有时不必单独译出）。",
+      branches: [b1, b2, b3, b4],
+      pronunciation_note: "接辅音音素轻读 /ðə/（the university），接元音音素清读 /ði/（the hour）",
+      extra_note: "对比：the 强调双方都明确是哪一个；a/an 只表示泛指的“某一个”。",
+    };
+  }
+
+  if (low === "a" || low === "an") {
+    const isPerUnit = /\b(?:once|twice|three times|\d+\s+times)\s+an?\s+(?:day|week|month|year|hour|minute)\b/i.test(s);
+    return {
+      phonetic: low === "an" ? "/ən; æn/" : "/ə; eɪ/",
+      meaning: isPerUnit ? "每一" : "一个",
+      entry_class: "F",
+      core_framework:
+        "英语里的不定冠词，表示泛指的“某一个”人或事物，听者还不确定具体是哪一个。",
+      branches: [
+        `首次提到或泛指某一个${!isPerUnit ? "（当前语境）" : ""}`,
+        "表示“一类人或事物”的任意代表",
+        `表示“每一”（如 once a week）${isPerUnit ? "（当前语境）" : ""}`,
+      ],
+      pronunciation_note: "辅音音素前用 a（a university），元音音素前用 an（an hour）",
+      extra_note: "对比：a/an 表示泛指“某一个”；the 表示双方都明确的“那一个”。",
+    };
+  }
+
+  return null;
 }
