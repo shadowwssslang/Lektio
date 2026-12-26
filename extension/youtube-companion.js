@@ -2614,16 +2614,29 @@
     void analyzeYouTubeVideoDifficulty();
   }
 
-  async function fallbackDirectFetchTrack(tracks, preferredLang) {
+  async function fallbackDirectFetchTrack(tracks, preferredLang, originalLang = "") {
     if (!Array.isArray(tracks) || tracks.length === 0) return;
     const want = String(preferredLang || "auto").split("-")[0].toLowerCase();
+    const asrTrack = tracks.find(
+      (t) => t.kind === "asr" || (t.vssId && String(t.vssId).startsWith("a."))
+    );
+    const detectedOrig =
+      originalLang ||
+      (asrTrack?.languageCode ? asrTrack.languageCode.split("-")[0].toLowerCase() : "");
+    const target = want === "auto" ? detectedOrig : want;
+    const matchLang = (code) =>
+      tracks.find(
+        (t) =>
+          t.languageCode &&
+          t.languageCode.toLowerCase().startsWith(code) &&
+          t.kind !== "asr"
+      ) ||
+      tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(code));
     const track =
-      want === "auto"
-        ? tracks.find((t) => t.kind !== "asr") || tracks[0]
-        : tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(want) && t.kind !== "asr") ||
-          tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(want)) ||
-          tracks.find((t) => t.kind !== "asr") ||
-          tracks[0];
+      (target ? matchLang(target) : null) ||
+      matchLang("en") ||
+      tracks.find((t) => t.kind !== "asr") ||
+      tracks[0];
     if (!track || !track.baseUrl) return;
 
     const url = track.baseUrl.includes("fmt=") ? track.baseUrl : `${track.baseUrl}&fmt=json3`;
@@ -2662,11 +2675,12 @@
       if (event.data.videoId && event.data.videoId !== activeVid) return;
       if (event.data.title) currentVideoTitle = event.data.title;
       availableTracks = Array.isArray(event.data.tracks) ? event.data.tracks : [];
+      const detectedOrigLang = typeof event.data.originalLang === "string" ? event.data.originalLang : "";
       const cfg = await getConfig();
       if (fallbackTimer) clearTimeout(fallbackTimer);
       fallbackTimer = setTimeout(() => {
         if (cues.length === 0) {
-          fallbackDirectFetchTrack(availableTracks, cfg.lang);
+          fallbackDirectFetchTrack(availableTracks, cfg.lang, detectedOrigLang);
         }
       }, 1200);
     }

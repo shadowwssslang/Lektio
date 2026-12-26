@@ -215,17 +215,6 @@
         const rawPref = (event.data.preferredLang || "auto").toLowerCase();
         const want = rawPref === "auto" ? "" : rawPref.split("-")[0];
 
-        // A. Replay any buffered timedtext payload immediately
-        const buffered = vid ? cachedByVideo.get(vid) : null;
-        if (buffered && buffered.length > 0) {
-          const best = want
-            ? buffered.find((p) => p.lang.toLowerCase().startsWith(want) && p.kind !== "asr") ||
-              buffered.find((p) => p.lang.toLowerCase().startsWith(want)) ||
-              buffered[buffered.length - 1]
-            : buffered[buffered.length - 1];
-          if (best) emitPayload(best);
-        }
-
         const player = document.getElementById("movie_player");
         let pr = null;
         if (player && typeof player.getPlayerResponse === "function") {
@@ -236,18 +225,75 @@
         }
         const tracks = pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
         const videoDetails = pr?.videoDetails || {};
-        const chosen = want
-          ? tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(want) && t.kind !== "asr") ||
-            tracks.find((t) => t.languageCode && t.languageCode.toLowerCase().startsWith(want)) ||
-            tracks[0]
-          : tracks.find((t) => t.kind !== "asr") || tracks[0];
-        const trackLang = (chosen?.languageCode || want || "en").split("-")[0];
+
+        // Detect video's original spoken language (avoid picking alphabetically-first translated track like 'ar')
+        const asrTrack = tracks.find(
+          (t) => t.kind === "asr" || (t.vssId && String(t.vssId).startsWith("a."))
+        );
+        let originalLang = asrTrack?.languageCode
+          ? asrTrack.languageCode.split("-")[0].toLowerCase()
+          : "";
+        if (!originalLang) {
+          const renderer = pr?.captions?.playerCaptionsTracklistRenderer;
+          const audioTracks = renderer?.audioTracks;
+          if (Array.isArray(audioTracks) && audioTracks.length > 0) {
+            const defIdx =
+              typeof renderer.defaultAudioTrackIndex === "number"
+                ? renderer.defaultAudioTrackIndex
+                : 0;
+            const audioTrack = audioTracks[defIdx] || audioTracks[0];
+            if (
+              typeof audioTrack?.defaultCaptionTrackIndex === "number" &&
+              tracks[audioTrack.defaultCaptionTrackIndex]?.languageCode
+            ) {
+              originalLang = tracks[audioTrack.defaultCaptionTrackIndex].languageCode
+                .split("-")[0]
+                .toLowerCase();
+            }
+          }
+        }
+        if (!originalLang && pr?.microformat?.playerMicroformatRenderer?.defaultAudioLanguage) {
+          originalLang = String(pr.microformat.playerMicroformatRenderer.defaultAudioLanguage)
+            .split("-")[0]
+            .toLowerCase();
+        }
+
+        const matchTrackLang = (code) =>
+          tracks.find(
+            (t) =>
+              t.languageCode &&
+              t.languageCode.toLowerCase().startsWith(code) &&
+              t.kind !== "asr"
+          ) ||
+          tracks.find(
+            (t) => t.languageCode && t.languageCode.toLowerCase().startsWith(code)
+          );
+
+        const targetLang = want || originalLang;
+        const chosen =
+          (targetLang ? matchTrackLang(targetLang) : null) ||
+          matchTrackLang("en") ||
+          tracks.find((t) => t.kind !== "asr") ||
+          tracks[0];
+        const trackLang = (chosen?.languageCode || targetLang || "en").split("-")[0];
+
+        // A. Replay any buffered timedtext payload matching target/original language
+        const buffered = vid ? cachedByVideo.get(vid) : null;
+        if (buffered && buffered.length > 0) {
+          const best = targetLang
+            ? buffered.find(
+                (p) => p.lang.toLowerCase().startsWith(targetLang) && p.kind !== "asr"
+              ) || buffered.find((p) => p.lang.toLowerCase().startsWith(targetLang))
+            : buffered[buffered.length - 1];
+          if (best) emitPayload(best);
+        }
 
         emitPayload({
           source: "lektio-yt-bridge",
           type: "PLAYER_TRACKS_RESPONSE",
           videoId: videoDetails.videoId || vid,
           title: videoDetails.title || "",
+          originalLang,
           tracks: tracks.map((t) => ({
             languageCode: t.languageCode || "",
             vssId: t.vssId || "",
@@ -257,8 +303,12 @@
           })),
         });
 
-        // B. If not buffered yet, fetch via YouTube InnerTube get_transcript right away!
-        if (!buffered || buffered.length === 0) {
+        // B. If not buffered yet (or buffered was a different language), fetch via YouTube InnerTube get_transcript
+        const hasMatchingBuffered =
+          buffered &&
+          buffered.length > 0 &&
+          (!targetLang || buffered.some((p) => p.lang.toLowerCase().startsWith(targetLang)));
+        if (!hasMatchingBuffered) {
           const gotTranscript = await fetchInnerTubeTranscript(vid, trackLang);
           // C. If InnerTube transcript wasn't available, nudge player caption module
           if (!gotTranscript && player && chosen && typeof player.loadModule === "function") {
