@@ -1199,16 +1199,18 @@ export function washLingqWordList(
   const top15k = bandCov(15000);
   const top30k = bandCov(30000);
 
-  // Map weighted band coverage to initial Lektio Scale (1000–2000)
-  // Typical B2/C1 learner: top1k ~0.85, top3k ~0.70, top8k ~0.45, top15k ~0.28
+  // Map weighted surface-form band coverage to conservative cold-start Lektio Scale (1015–1660).
+  // Surface word-forms (LingQ known terms) inflate ~2.2-2.5x relative to word families:
+  // ~1.5k forms -> A2 (~1180), ~4k forms -> B1 (~1330), ~9k forms -> B1+/B2- (~1500),
+  // and cold-start caps at 1660 (B2+) so C1/C2 must be earned through verified real reading.
   const weightedScore =
-    0.20 * Math.min(1, top1k / 0.90) +
-    0.25 * Math.min(1, top3k / 0.80) +
-    0.25 * Math.min(1, top8k / 0.65) +
-    0.20 * Math.min(1, top15k / 0.50) +
-    0.10 * Math.min(1, top30k / 0.35);
+    0.12 * Math.min(1, top1k / 0.95) +
+    0.18 * Math.min(1, top3k / 0.90) +
+    0.25 * Math.min(1, top8k / 0.80) +
+    0.25 * Math.min(1, top15k / 0.70) +
+    0.20 * Math.min(1, top30k / 0.55);
 
-  const estimatedRating = clampRating(1020 + weightedScore * 880);
+  const estimatedRating = clampRating(Math.min(1660, 1015 + weightedScore * 645));
   const estimatedCefr = ratingToCefr(estimatedRating);
 
   // Detect adult concrete-vocabulary blindspots (only when EN & rating >= 1450)

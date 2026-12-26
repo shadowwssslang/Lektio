@@ -2277,6 +2277,12 @@
     }
   }
 
+  function getCurrentSubtitleMode() {
+    if (showTranslation) return "bilingual";
+    if (blindMode) return "blind";
+    return "target";
+  }
+
   async function flushYouTubeListeningChunk(minWords = 450, minSec = 45) {
     if (ytSettling || ytChunkWords < minWords || ytChunkActiveSec < minSec) return;
     const wordsToSend = ytChunkWords;
@@ -2284,7 +2290,8 @@
     const lookupsToSend = ytChunkLookups.size;
     const diffSnapshot = ytVideoDiff;
     const langSnapshot = currentLang;
-    const flowSnapshot = ytFlowMode;
+    const subtitleMode = getCurrentSubtitleMode();
+    const flowSnapshot = ytFlowMode || subtitleMode === "bilingual";
 
     ytChunkWords = 0;
     ytChunkActiveSec = 0;
@@ -2301,6 +2308,7 @@
           body: {
             action: "settle",
             lang: langSnapshot,
+            subtitleMode,
             dText: diffSnapshot?.dText ?? 1450,
             dAudio: diffSnapshot?.dAudio ?? diffSnapshot?.dText ?? 1450,
             chunkWordCount: wordsToSend,
@@ -2313,10 +2321,15 @@
           ytSettling = false;
           if (chrome.runtime.lastError) return;
           if (resp?.ok && resp.data?.ok && resp.data.settled && typeof resp.data.listeningRating === "number") {
-            const delta = Number(resp.data.delta || 0);
-            if (delta !== 0) {
+            const dListen = Number(resp.data.delta || 0);
+            const dRead = Number(resp.data.deltaReading || 0);
+            if (resp.data.mode === "listen" && dListen !== 0) {
               showToast(
-                `听力能力分已更新：${resp.data.listeningCefr} · ${resp.data.listeningRating} (${delta > 0 ? "+" : ""}${delta})`
+                `盲听听力分已更新：${resp.data.listeningCefr} · ${resp.data.listeningRating} (${dListen > 0 ? "+" : ""}${dListen})`
+              );
+            } else if (dListen !== 0 || dRead !== 0) {
+              showToast(
+                `视听双轨已更新：听 ${resp.data.listeningRating} · 读 ${resp.data.readingRating}`
               );
             }
           }
@@ -2371,15 +2384,27 @@
     meta.appendChild(leftSpan);
 
     if (activeVocabCount > 0) {
+      const subMode = getCurrentSubtitleMode();
+      const isPaused = ytFlowMode || subMode === "bilingual";
       const flowBtn = document.createElement("button");
       flowBtn.type = "button";
-      flowBtn.textContent = ytFlowMode ? "心流 · 已开" : "计入听力分";
+      flowBtn.textContent = ytFlowMode
+        ? "心流 · 已开"
+        : subMode === "bilingual"
+          ? "双语 · 暂停计分"
+          : subMode === "blind"
+            ? "盲听 · 计入听力分"
+            : "字幕 · 双轨计分";
       flowBtn.title = ytFlowMode
-        ? `词库已同步 ${activeVocabCount.toLocaleString()} 词；当前为心流模式（自由观影，不波动听力能力分），点击恢复自动计分`
-        : `词库已同步 ${activeVocabCount.toLocaleString()} 词；有效观看将静默同步更新 Lektio 听力能力分，点击切换心流模式`;
+        ? `词库已同步 ${activeVocabCount.toLocaleString()} 词；当前为心流模式（自由观影，不波动能力分），点击恢复自动计分`
+        : subMode === "bilingual"
+          ? `已开启翻译字幕，自动暂停能力分波动以防虚高；关闭翻译字幕后自动恢复`
+          : subMode === "blind"
+            ? `纯盲听模式：100% 权重校准听力能力分，点击可切心流模式`
+            : `外语字幕模式：按视听双轨温和校准阅读与听力分（切盲听可全额校准听力分），点击可切心流模式`;
       flowBtn.style.cssText =
         "border:1px solid " +
-        (ytFlowMode ? "#6366f1;background:#eef2ff;color:#4338ca;" : "#a7f3d0;background:#ecfdf5;color:#047857;") +
+        (isPaused ? "#6366f1;background:#eef2ff;color:#4338ca;" : "#a7f3d0;background:#ecfdf5;color:#047857;") +
         "border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;cursor:pointer;line-height:1.5;flex-shrink:0;";
       flowBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -2642,7 +2667,7 @@
       return;
     }
 
-    void flushYouTubeListeningChunk(250, 30);
+    void flushYouTubeListeningChunk(400, 30);
     currentVideoId = vid;
     currentVideoTitle = "";
     availableTracks = [];

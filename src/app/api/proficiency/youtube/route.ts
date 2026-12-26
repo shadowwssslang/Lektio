@@ -130,7 +130,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "rate_limited" }, { status: 429 });
     }
 
-    const flowMode = body.flowMode === true;
+    const subtitleMode = typeof body.subtitleMode === "string" ? body.subtitleMode.trim() : "target";
+    // Bilingual/translated subtitles auto-freeze rating updates so L1 glosses never inflate L2 scores
+    const flowMode = body.flowMode === true || subtitleMode === "bilingual";
+    const settleMode: "listen" | "both" = subtitleMode === "blind" ? "listen" : "both";
     const dText =
       typeof body.dText === "number" && Number.isFinite(body.dText)
         ? Math.max(1000, Math.min(2000, Math.round(body.dText)))
@@ -177,7 +180,7 @@ export async function POST(req: NextRequest) {
         : base;
 
       const result = settleReadingChunk(currentState, {
-        mode: "listen",
+        mode: settleMode,
         dText,
         dAudio,
         chunkWordCount,
@@ -228,10 +231,15 @@ export async function POST(req: NextRequest) {
       }
 
       const listenTier = ratingToScaleTier(result.nextState.listeningRating);
+      const readTier = ratingToScaleTier(result.nextState.readingRating);
       return NextResponse.json({
         ok: true,
         settled: result.settled,
         skipReason: result.skipReason ?? null,
+        mode: settleMode,
+        readingRating: result.nextState.readingRating,
+        readingCefr: readTier.cefr,
+        deltaReading: result.deltaReading,
         listeningRating: result.nextState.listeningRating,
         listeningCefr: listenTier.cefr,
         delta: result.deltaListening,
