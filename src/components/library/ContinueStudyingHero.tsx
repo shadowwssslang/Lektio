@@ -2,8 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Plus, Search, X } from "lucide-react";
-import { getEditorialCover } from "@/components/CountryFlag";
+import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Play, Plus, Search, X } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
 import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { isUserImportedLesson } from "@/components/library/ImportedShelf";
@@ -53,30 +52,22 @@ interface ContinueStudyingHeroProps {
   onOpenImport: () => void;
 }
 
-function TriColorBar({
-  newCount,
-  learningCount,
-  knownCount,
-  darkTrack = false,
+function CalmProgressBar({
+  knownPct,
+  thin = false,
 }: {
-  newCount: number;
-  learningCount: number;
-  knownCount: number;
-  darkTrack?: boolean;
+  knownPct: number;
+  thin?: boolean;
 }) {
-  const total = Math.max(1, newCount + learningCount + knownCount);
-  const knownW = (knownCount / total) * 100;
-  const learnW = (learningCount / total) * 100;
-  const newW = (newCount / total) * 100;
+  const pct = Math.max(4, Math.min(100, Math.round(knownPct || 0)));
   return (
     <div
-      className={`h-1.5 w-full rounded-full overflow-hidden flex ${
-        darkTrack ? "bg-white/20" : "bg-slate-200/80 dark:bg-slate-700/60"
-      }`}
+      className={`${thin ? "h-1" : "h-1.5"} w-full rounded-full overflow-hidden bg-slate-200/80 dark:bg-slate-700/60`}
     >
-      {knownW > 0 && <div className="bg-emerald-400" style={{ width: `${knownW}%` }} />}
-      {learnW > 0 && <div className="bg-amber-400" style={{ width: `${learnW}%` }} />}
-      {newW > 0 && <div className="bg-sky-400" style={{ width: `${newW}%` }} />}
+      <div
+        className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+        style={{ width: `${pct}%` }}
+      />
     </div>
   );
 }
@@ -100,7 +91,7 @@ export function ContinueStudyingHero({
 }: ContinueStudyingHeroProps) {
   const { theme } = useUiTheme();
   const [activeTab, setActiveTab] = useState<ContinueTabId>("lessons");
-  const [failedFeaturedSrc, setFailedFeaturedSrc] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
   const [allModalOpen, setAllModalOpen] = useState(false);
   const [historyQuery, setHistoryQuery] = useState("");
 
@@ -331,26 +322,30 @@ export function ContinueStudyingHero({
         ? courseItems
         : importedLessonItems;
 
-  const featured = activeItems[0] ?? null;
-  const compactRows = activeItems.slice(1, 4);
+  const PAGE_SIZE = 4;
+  const totalPages = Math.max(1, Math.ceil(activeItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageItems = activeItems.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const featured = pageItems[0] ?? null;
+  const compactRows = pageItems.slice(1, 4);
 
   const tabs: ReadonlyArray<{ id: ContinueTabId; label: string; count: number }> = [
     { id: "lessons", label: isZh ? "课程" : "Lessons", count: lessonItems.length },
     { id: "courses", label: isZh ? "系列" : "Courses", count: courseItems.length },
     {
       id: "imported",
-      label: isZh ? "已导入" : "Imported Lessons",
+      label: isZh ? "已导入" : "Imported",
       count: importedLessonItems.length,
     },
   ];
 
   return (
-    <div className={`h-full rounded-2xl p-4 sm:p-5 flex flex-col gap-4 ${theme.heroCard}`}>
-      {/* Header row: Continue Studying + 3 LingQ tabs + See All */}
+    <div className={`h-full rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5 ${theme.heroCard}`}>
+      {/* Header row: Continue Immersion + Lessons / Courses / Imported tabs + See All */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 min-w-0">
-          <h1 className={`text-[18px] sm:text-[19px] font-bold tracking-tight ${theme.headingText}`}>
-            {t.continueStudying}
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 min-w-0">
+          <h1 className={`text-[17px] sm:text-[18px] font-bold tracking-tight ${theme.headingText}`}>
+            {isZh ? "继续沉浸" : "Continue Immersion"}
           </h1>
 
           <div className="flex items-center gap-1" role="tablist" aria-label={t.continueStudying}>
@@ -362,7 +357,10 @@ export function ContinueStudyingHero({
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    setPage(0);
+                  }}
                   className={`px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                     isActive ? theme.chipActive : `${theme.mutedText} ${theme.hoverAccentText}`
                   }`}
@@ -426,101 +424,86 @@ export function ContinueStudyingHero({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 flex-1 items-stretch">
-          {/* Featured Left Card with bottom overlay of New / Learning / Known counts */}
-          {(() => {
-            const featuredPalette = getEditorialCover(featured.seed + featured.title);
-            const hasLiveFeaturedImg =
-              Boolean(featured.coverImage) && failedFeaturedSrc !== featured.coverImage;
-            return (
-              <div
-                className={`md:col-span-5 relative group rounded-2xl overflow-hidden min-h-[244px] flex flex-col justify-end shadow-[0_12px_28px_rgba(15,23,42,0.16)] ${featuredPalette.bg}`}
-              >
-                <Link href={featured.href} className="absolute inset-0 block">
-                  {hasLiveFeaturedImg && featured.coverImage ? (
-                    <img
-                      src={featured.coverImage}
-                      alt={featured.title}
-                      onError={() => setFailedFeaturedSrc(featured.coverImage)}
-                      className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
-                    />
-                  ) : (
-                    <div className="w-full h-full relative">
-                      <div className="absolute inset-0 bg-[radial-gradient(circle_at_75%_22%,rgba(255,255,255,0.22),transparent_58%)]" />
-                      <div className="absolute inset-y-0 left-0 w-3 bg-gradient-to-r from-black/25 to-transparent" />
-                    </div>
-                  )}
-                </Link>
+        <div className="flex-1 flex flex-col justify-between gap-3">
+          {/* Compact Horizontal Featured Resume Bar (72x72 thumbnail + slim progress + Resume CTA) */}
+          <div
+            className={`group flex items-center gap-3.5 p-3 rounded-xl transition ${theme.subCard}`}
+          >
+            <Link
+              href={featured.href}
+              className="w-[72px] h-[72px] shrink-0 rounded-xl overflow-hidden shadow-xs block relative"
+            >
+              <BookCover
+                src={featured.coverImage}
+                title={featured.title}
+                shortLevel={featured.shortLevel}
+                seed={featured.seed}
+                compact
+                className="w-full h-full"
+              />
+            </Link>
 
-            {/* Top-left level badge & top-right ⋮ menu */}
-            <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-2 pointer-events-none">
-              <span className="px-2 py-0.5 rounded-full bg-slate-950/65 text-white text-[11px] font-bold backdrop-blur-xs">
-                {featured.shortLevel}
-              </span>
-              <div className="pointer-events-auto">
-                <CardOverflowMenu
-                  tone="overlay"
-                  detailHref={featured.detailHref}
-                  shareUrl={featured.href}
-                  shareTitle={featured.title}
-                  onRemoveFromContinue={() => onDismissKey(featured.key)}
-                  isZh={isZh}
-                />
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${theme.chipActive}`}>
+                  {featured.shortLevel}
+                </span>
+                <Link
+                  href={featured.href}
+                  className={`text-[15px] font-bold leading-snug truncate transition ${theme.headingText} ${theme.hoverAccentText}`}
+                >
+                  {featured.title}
+                </Link>
+              </div>
+
+              <p className={`text-[11.5px] truncate ${theme.mutedText}`}>
+                {featured.source} · {featured.durationOrMeta}
+              </p>
+
+              <div className="flex items-center gap-3">
+                <div className="flex-1 max-w-[260px]">
+                  <CalmProgressBar knownPct={featured.knownPct} />
+                </div>
+                <span className={`text-[11px] tabular-nums shrink-0 ${theme.mutedText}`}>
+                  {isZh ? `熟悉度 ${featured.knownPct}%` : `${featured.knownPct}% familiar`}
+                  {featured.learningCount > 0
+                    ? isZh
+                      ? ` · ${featured.learningCount} 个在学词`
+                      : ` · ${featured.learningCount} learning`
+                    : ""}
+                </span>
               </div>
             </div>
 
-            {/* Dark bottom gradient overlay with title + New / Learning / Known counts */}
-            <Link
-              href={featured.href}
-              className="relative z-10 bg-gradient-to-t from-slate-950/95 via-slate-950/75 to-transparent p-3.5 pt-14 text-white space-y-2 block"
-            >
-              <div className="space-y-0.5">
-                <h2 className="text-[15px] font-bold leading-snug line-clamp-2 group-hover:text-emerald-300 transition">
-                  {featured.title}
-                </h2>
-                <p className="text-[11px] text-white/75 line-clamp-1">
-                  {featured.source} · {featured.durationOrMeta}
-                </p>
-              </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Link
+                href={featured.href}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${theme.primaryBtn}`}
+              >
+                <span>{isZh ? "继续阅读" : "Resume"}</span>
+                <Play className="w-3 h-3 fill-current" />
+              </Link>
+              <CardOverflowMenu
+                detailHref={featured.detailHref}
+                shareUrl={featured.href}
+                shareTitle={featured.title}
+                onRemoveFromContinue={() => onDismissKey(featured.key)}
+                isZh={isZh}
+              />
+            </div>
+          </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold tabular-nums">
-                  <span className="inline-flex items-center gap-1 text-sky-300">
-                    <span className="w-2 h-2 rounded-full bg-sky-400" />
-                    {featured.newCount} {isZh ? "生词" : "New"}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-amber-300">
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    {featured.learningCount} {isZh ? "学习中" : "LingQs"}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-emerald-300">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    {featured.knownCount} {isZh ? "已知" : "Known"}
-                  </span>
-                </div>
-                <TriColorBar
-                  newCount={featured.newCount}
-                  learningCount={featured.learningCount}
-                  knownCount={featured.knownCount}
-                  darkTrack
-                />
-              </div>
-            </Link>
-              </div>
-            );
-          })()}
-
-          {/* Middle/Right: 3 compact recent rows with progress bar + ⋮ menu */}
-          <div className="md:col-span-7 flex flex-col justify-between gap-2.5">
-            {compactRows.length > 0 ? (
-              compactRows.map((item) => (
+          {/* 3 Compact Recent Cards Underneath */}
+          {compactRows.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {compactRows.map((item) => (
                 <div
                   key={item.key}
-                  className={`group flex items-center gap-3 p-2.5 rounded-xl transition ${theme.subCard}`}
+                  className={`group flex items-center gap-2.5 p-2.5 rounded-xl transition ${theme.subCard}`}
                 >
                   <Link
                     href={item.href}
-                    className="w-12 h-[72px] shrink-0 rounded-lg overflow-hidden shadow-xs block"
+                    className="w-11 h-11 shrink-0 rounded-lg overflow-hidden shadow-xs block"
                   >
                     <BookCover
                       src={item.coverImage}
@@ -535,27 +518,14 @@ export function ContinueStudyingHero({
                   <div className="flex-1 min-w-0 space-y-1">
                     <Link
                       href={item.href}
-                      className={`block text-[13.5px] font-semibold leading-snug truncate transition ${theme.headingText} ${theme.hoverAccentText}`}
+                      className={`block text-[12.5px] font-semibold leading-snug truncate transition ${theme.headingText} ${theme.hoverAccentText}`}
                     >
                       {item.title}
                     </Link>
-
-                    <div className={`flex items-center justify-between gap-2 text-[11px] tabular-nums ${theme.mutedText}`}>
-                      <span className="truncate">
-                        {item.source} · {item.shortLevel}
-                      </span>
-                      <span className="inline-flex items-center gap-2 shrink-0 font-semibold">
-                        <span className="text-sky-500">{item.newCount}</span>
-                        <span className="text-amber-500">{item.learningCount}</span>
-                        <span className="text-emerald-500">{item.knownCount}</span>
-                      </span>
-                    </div>
-
-                    <TriColorBar
-                      newCount={item.newCount}
-                      learningCount={item.learningCount}
-                      knownCount={item.knownCount}
-                    />
+                    <p className={`text-[10.5px] truncate ${theme.mutedText}`}>
+                      {item.shortLevel} · {item.durationOrMeta}
+                    </p>
+                    <CalmProgressBar knownPct={item.knownPct} thin />
                   </div>
 
                   <CardOverflowMenu
@@ -566,18 +536,57 @@ export function ContinueStudyingHero({
                     isZh={isZh}
                   />
                 </div>
-              ))
-            ) : (
-              <div className={`flex-1 rounded-xl border border-dashed ${theme.divider} p-5 flex flex-col items-center justify-center text-center gap-2`}>
-                <BookOpen className={`w-5 h-5 ${theme.mutedText}`} />
-                <p className={`text-xs ${theme.mutedText}`}>
-                  {isZh
-                    ? "继续打开下方书架的任意章节，最近 3 条进度会自动出现在这里"
-                    : "Open any lesson below and your 3 most recent chapters will appear here"}
-                </p>
+              ))}
+            </div>
+          ) : (
+            <div className={`rounded-xl border border-dashed ${theme.divider} px-4 py-3 flex items-center justify-center gap-2 text-center`}>
+              <BookOpen className={`w-4 h-4 shrink-0 ${theme.mutedText}`} />
+              <p className={`text-xs ${theme.mutedText}`}>
+                {isZh
+                  ? "继续打开下方书架的任意章节，最近进度会自动出现在这里"
+                  : "Open any lesson below and your recent chapters will appear here"}
+              </p>
+            </div>
+          )}
+
+          {/* Bottom-right < > pagination controls (LingQ-style quick paging) */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-0.5">
+              <span className={`text-[11px] tabular-nums ${theme.mutedText}`}>
+                {isZh
+                  ? `第 ${safePage + 1} / ${totalPages} 页 · 共 ${activeItems.length} 项`
+                  : `Page ${safePage + 1} / ${totalPages} · ${activeItems.length} items`}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  disabled={safePage === 0}
+                  aria-label={isZh ? "上一页" : "Previous page"}
+                  className={`w-7 h-7 rounded-full border ${theme.divider} flex items-center justify-center transition ${
+                    safePage === 0
+                      ? "opacity-35 cursor-not-allowed"
+                      : `cursor-pointer ${theme.subCard} ${theme.hoverAccentText}`
+                  }`}
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                  disabled={safePage >= totalPages - 1}
+                  aria-label={isZh ? "下一页" : "Next page"}
+                  className={`w-7 h-7 rounded-full border ${theme.divider} flex items-center justify-center transition ${
+                    safePage >= totalPages - 1
+                      ? "opacity-35 cursor-not-allowed"
+                      : `cursor-pointer ${theme.subCard} ${theme.hoverAccentText}`
+                  }`}
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -678,17 +687,11 @@ export function ContinueStudyingHero({
                             <span className="truncate">
                               {item.source} · {item.shortLevel} · {item.durationOrMeta}
                             </span>
-                            <span className="inline-flex items-center gap-2 shrink-0 font-semibold">
-                              <span className="text-sky-500">{item.newCount}</span>
-                              <span className="text-amber-500">{item.learningCount}</span>
-                              <span className="text-emerald-500">{item.knownCount}</span>
+                            <span className="shrink-0 font-medium">
+                              {isZh ? `熟悉度 ${item.knownPct}%` : `${item.knownPct}% familiar`}
                             </span>
                           </div>
-                          <TriColorBar
-                            newCount={item.newCount}
-                            learningCount={item.learningCount}
-                            knownCount={item.knownCount}
-                          />
+                          <CalmProgressBar knownPct={item.knownPct} thin />
                         </div>
                         <CardOverflowMenu
                           detailHref={item.detailHref}

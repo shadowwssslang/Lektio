@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Check, CheckCircle2, Circle, Coins, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BookOpen, Check, Coins, Headphones, Settings2, Waves, Zap } from "lucide-react";
+import { getTodayDailyStat } from "@/lib/dailyStats";
 import {
   ACTIVATE_TODAY_COIN_COST,
   getLast7DaysCheckin,
@@ -9,12 +10,19 @@ import {
   UserActivityStats,
 } from "@/lib/gamification";
 import { getExtraStrings } from "@/lib/i18n-extra";
+import {
+  loadProficiencyRecord,
+  subscribeProficiencyChanges,
+  updateProficiencyPreferences,
+} from "@/lib/proficiencyStore";
 import type { TodayPlan } from "@/lib/todayPlan";
 import type { UILocale } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
 interface TodayPlanCardProps {
   plan: TodayPlan;
+  userId?: string;
+  langCode?: string;
   uiLocale?: UILocale;
   isZh?: boolean;
   activity?: UserActivityStats;
@@ -24,13 +32,26 @@ interface TodayPlanCardProps {
   onOpenPocket: () => void;
 }
 
+interface RhythmPrefs {
+  showReview: boolean;
+  showPocket: boolean;
+  dailyMinGoal: number;
+}
+
+const DEFAULT_RHYTHM_PREFS: RhythmPrefs = {
+  showReview: false,
+  showPocket: false,
+  dailyMinGoal: 30,
+};
+
 export function TodayPlanCard({
   plan,
+  userId,
+  langCode = "en",
   uiLocale,
   isZh,
   activity,
   onActivateTodayWithCoins,
-  onStartInput,
   onStartReview,
   onOpenPocket,
 }: TodayPlanCardProps) {
@@ -39,9 +60,68 @@ export function TodayPlanCard({
   const isZhUi = locale.startsWith("zh");
   const x = getExtraStrings(locale);
   const [coinFeedback, setCoinFeedback] = useState<string | null>(null);
+  const [prefsOpen, setPrefsOpen] = useState(false);
 
-  const pct = Math.min(100, Math.round((plan.completedSlots / 3) * 100));
-  const radius = 19;
+  const prefsKey = `lektio_today_rhythm_prefs_v1_${userId || "guest"}`;
+  const [prefs, setPrefs] = useState<RhythmPrefs>(DEFAULT_RHYTHM_PREFS);
+  const [flowMode, setFlowMode] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(prefsKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<RhythmPrefs>;
+        setPrefs({
+          showReview: Boolean(parsed.showReview),
+          showPocket: Boolean(parsed.showPocket),
+          dailyMinGoal:
+            typeof parsed.dailyMinGoal === "number" && parsed.dailyMinGoal >= 5
+              ? parsed.dailyMinGoal
+              : 30,
+        });
+      }
+    } catch {
+      // ignore malformed storage
+    }
+  }, [prefsKey]);
+
+  useEffect(() => {
+    const syncFlow = () => {
+      setFlowMode(loadProficiencyRecord(userId, langCode).flowMode);
+    };
+    syncFlow();
+    return subscribeProficiencyChanges(syncFlow);
+  }, [userId, langCode]);
+
+  function updatePrefs(patch: Partial<RhythmPrefs>) {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(prefsKey, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
+  }
+
+  function handleToggleFlow() {
+    const next = !flowMode;
+    setFlowMode(next);
+    updateProficiencyPreferences(userId, langCode, { flowMode: next });
+  }
+
+  const todayStat = getTodayDailyStat(userId || "anon", langCode || "en");
+  const todayWords = todayStat.words_read || 0;
+  const todayListenMin = Math.round(todayStat.listen_minutes || 0);
+  const todayTotalMin = Math.round(todayWords / 180 + (todayStat.listen_minutes || 0));
+  const goalMin = Math.max(5, prefs.dailyMinGoal);
+  const pct = Math.min(100, Math.round((todayTotalMin / goalMin) * 100));
+
+  const radius = 23;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (pct / 100) * circumference;
 
@@ -55,15 +135,15 @@ export function TodayPlanCard({
     if (res.ok) {
       setCoinFeedback(
         isZhUi
-          ? `已消耗 ${ACTIVATE_TODAY_COIN_COST} 硬币激活今日活跃度`
-          : `Activated today with ${ACTIVATE_TODAY_COIN_COST} coins`
+          ? `已用 ${ACTIVATE_TODAY_COIN_COST} 币补签今日`
+          : `Activated today (${ACTIVATE_TODAY_COIN_COST} coins)`
       );
       window.setTimeout(() => setCoinFeedback(null), 3200);
     } else if (res.reason === "insufficient_coins") {
       setCoinFeedback(
         isZhUi
-          ? `硬币不足（需要 ${ACTIVATE_TODAY_COIN_COST} 硬币）`
-          : `Need ${ACTIVATE_TODAY_COIN_COST} coins to activate`
+          ? `硬币不足（需 ${ACTIVATE_TODAY_COIN_COST} 币）`
+          : `Need ${ACTIVATE_TODAY_COIN_COST} coins`
       );
       window.setTimeout(() => setCoinFeedback(null), 3200);
     }
@@ -71,44 +151,84 @@ export function TodayPlanCard({
 
   return (
     <section
-      className={`h-full rounded-2xl p-5 flex flex-col justify-between gap-3.5 transition-colors ${theme.card}`}
+      className={`h-full rounded-2xl p-4 flex flex-col justify-between gap-3 transition-colors relative ${theme.card}`}
     >
-      {/* Header with circular completion ring */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.accentPill}`}
-          >
-            <CheckCircle2 className="w-4 h-4" />
-          </span>
-          <div className="min-w-0">
-            <h2 className={`text-[15px] font-bold tracking-tight leading-tight ${theme.headingText}`}>
-              Today 1+2
-            </h2>
-            <p className={`text-[11px] truncate mt-0.5 ${theme.mutedText}`}>
-              {x.todayTitle}
-            </p>
-          </div>
-        </div>
+      {/* Header: Today's Rhythm + Customize Gear */}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className={`text-[15px] font-bold tracking-tight ${theme.headingText}`}>
+          {isZhUi ? "今日节奏" : "Today's Rhythm"}
+        </h2>
 
-        {/* Clean SVG progress ring */}
-        <div className="relative w-11 h-11 shrink-0 flex items-center justify-center">
-          <svg className="w-11 h-11 -rotate-90" viewBox="0 0 46 46">
+        <button
+          type="button"
+          onClick={() => setPrefsOpen((v) => !v)}
+          title={isZhUi ? "自定义今日卡片显示项" : "Customize today card"}
+          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+            prefsOpen ? theme.navActive : `${theme.mutedText} hover:opacity-100`
+          }`}
+        >
+          <Settings2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Inline Customize Popover (opt-in Flashcards / Output Pocket / Goal) */}
+      {prefsOpen && (
+        <div
+          className={`rounded-xl p-3 text-xs space-y-2 border ${theme.divider} ${theme.subCard}`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className={theme.bodyText}>{isZhUi ? "每日沉浸目标" : "Daily goal"}</span>
+            <select
+              value={prefs.dailyMinGoal}
+              onChange={(e) => updatePrefs({ dailyMinGoal: Number(e.target.value) || 30 })}
+              className="h-6 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold"
+            >
+              <option value={15}>15 {isZhUi ? "分钟" : "min"}</option>
+              <option value={30}>30 {isZhUi ? "分钟" : "min"}</option>
+              <option value={45}>45 {isZhUi ? "分钟" : "min"}</option>
+              <option value={60}>60 {isZhUi ? "分钟" : "min"}</option>
+            </select>
+          </div>
+          <label className="flex items-center justify-between gap-2 cursor-pointer">
+            <span className={theme.bodyText}>{isZhUi ? "显示 FSRS 闪卡复习" : "Show FSRS Flashcards"}</span>
+            <input
+              type="checkbox"
+              checked={prefs.showReview}
+              onChange={(e) => updatePrefs({ showReview: e.target.checked })}
+              className="accent-emerald-600 w-3.5 h-3.5 cursor-pointer"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-2 cursor-pointer">
+            <span className={theme.bodyText}>{isZhUi ? "显示输出口袋" : "Show Output Pocket"}</span>
+            <input
+              type="checkbox"
+              checked={prefs.showPocket}
+              onChange={(e) => updatePrefs({ showPocket: e.target.checked })}
+              className="accent-emerald-600 w-3.5 h-3.5 cursor-pointer"
+            />
+          </label>
+        </div>
+      )}
+
+      {/* Main Compact Horizontal Immersion Ring + Live Read/Listen Stats */}
+      <div className="flex items-center gap-3.5">
+        <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
+          <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56">
             <circle
-              cx="23"
-              cy="23"
+              cx="28"
+              cy="28"
               r={radius}
               fill="none"
               stroke={theme.ringTrack}
-              strokeWidth="4"
+              strokeWidth="4.5"
             />
             <circle
-              cx="23"
-              cy="23"
+              cx="28"
+              cy="28"
               r={radius}
               fill="none"
               stroke={theme.ringStroke}
-              strokeWidth="4"
+              strokeWidth="4.5"
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={dashOffset}
@@ -116,175 +236,131 @@ export function TodayPlanCard({
             />
           </svg>
           <span className={`absolute text-[11px] font-bold tabular-nums ${theme.headingText}`}>
-            {plan.completedSlots}/3
+            {todayTotalMin}/{goalMin}
           </span>
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className={`text-[14px] font-bold tracking-tight tabular-nums ${theme.headingText}`}>
+            {isZhUi ? `今日沉浸 ${todayTotalMin} / ${goalMin} 分钟` : `${todayTotalMin} / ${goalMin} min today`}
+          </div>
+          <div className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] tabular-nums ${theme.mutedText}`}>
+            <span className="inline-flex items-center gap-1">
+              <BookOpen className="w-3 h-3 opacity-80" />
+              {isZhUi ? `阅读 ${todayWords.toLocaleString()} 词` : `${todayWords.toLocaleString()} words`}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Headphones className="w-3 h-3 opacity-80" />
+              {isZhUi ? `听力 ${todayListenMin} 分钟` : `${todayListenMin}m listen`}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* 3 clean interactive daily goal rows */}
-      <div className="space-y-1.5">
-        <button
-          type="button"
-          onClick={onStartInput}
-          disabled={!plan.inputLesson}
-          className={`group w-full text-left rounded-xl px-3 py-2 transition cursor-pointer disabled:opacity-50 disabled:cursor-default flex items-center gap-2.5 min-w-0 ${theme.subCard}`}
-        >
-          {plan.inputDone ? (
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${theme.chipActive}`}>
-              <Check className="w-3 h-3 stroke-[3]" />
-            </span>
-          ) : (
-            <Circle className={`w-5 h-5 shrink-0 transition ${theme.mutedText}`} />
-          )}
-          <div className="min-w-0 flex-1">
-            <div className={`text-[12.5px] font-semibold truncate leading-snug ${theme.headingText}`}>
-              {plan.inputLesson ? plan.inputLesson.title : x.todayPickLesson}
-            </div>
-            <div className={`text-[11px] truncate ${theme.mutedText}`}>
-              {x.todaySlotInput}
-            </div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={onStartReview}
-          className={`group w-full text-left rounded-xl px-3 py-2 transition cursor-pointer flex items-center gap-2.5 min-w-0 ${theme.subCard}`}
-        >
-          {plan.reviewDone ? (
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${theme.chipActive}`}>
-              <Check className="w-3 h-3 stroke-[3]" />
-            </span>
-          ) : (
-            <Circle className={`w-5 h-5 shrink-0 transition ${theme.mutedText}`} />
-          )}
-          <div className="min-w-0 flex-1">
-            <div className={`text-[12.5px] font-semibold truncate tabular-nums leading-snug ${theme.headingText}`}>
-              {plan.totalDueCount > 0
-                ? x.todayDueNow(plan.reviewDeck.length, plan.totalDueCount)
-                : plan.reviewDeck.length > 0
-                  ? isZhUi
-                    ? `今日抽练 ${plan.reviewDeck.length} 个词`
-                    : `Practice ${plan.reviewDeck.length} words today`
-                  : x.todayAllCaughtUp}
-            </div>
-            <div className={`text-[11px] truncate ${theme.mutedText}`}>
-              {x.todaySlotReview}
-            </div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenPocket}
-          className={`group w-full text-left rounded-xl px-3 py-2 transition cursor-pointer flex items-center gap-2.5 min-w-0 ${theme.subCard}`}
-        >
-          {plan.outputDone ? (
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${theme.chipActive}`}>
-              <Check className="w-3 h-3 stroke-[3]" />
-            </span>
-          ) : (
-            <Circle className={`w-5 h-5 shrink-0 transition ${theme.mutedText}`} />
-          )}
-          <div className="min-w-0 flex-1">
-            <div className={`text-[12.5px] font-semibold truncate tabular-nums leading-snug ${theme.headingText}`}>
-              {plan.totalPocketCount > 0
-                ? x.todayPocketCount(plan.totalPocketCount)
-                : x.todayPocketEmpty}
-            </div>
-            <div className={`text-[11px] truncate ${theme.mutedText}`}>
-              {x.todaySlotOutput}
-            </div>
-          </div>
-        </button>
-      </div>
-
-      {/* Daily Check-in Streak + LingQ-style Spend Coins to Activate Today */}
-      {activity && (
-        <div className={`pt-2.5 border-t space-y-2 ${theme.divider}`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1">
-              {weekDays.map((slot) => (
-                <span
-                  key={slot.date}
-                  title={slot.date}
-                  className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center transition ${
-                    slot.active
-                      ? theme.knownBadge
-                      : slot.isToday
-                        ? `${theme.secondaryBtn} ring-1 ring-current`
-                        : `${theme.mutedText} opacity-50`
-                  }`}
-                >
-                  {slot.active ? <Check className="w-3 h-3 stroke-[3]" /> : slot.label}
-                </span>
-              ))}
-            </div>
-            <span className={`inline-flex items-center gap-1 text-[11px] font-bold tabular-nums ${theme.headingText}`}>
-              <Zap className={`w-3.5 h-3.5 ${theme.accentText}`} />
-              {activity.streakDays}
-              {isZhUi ? "天" : "d"}
-            </span>
-          </div>
-
-          {checkedInToday ? (
-            <div
-              className={`w-full py-1.5 px-3 rounded-xl text-[11.5px] font-bold flex items-center justify-between ${theme.knownBadge}`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 stroke-[3]" />
-                {isZhUi
-                  ? activity.activatedTodayWithCoins
-                    ? "已用硬币激活今日活跃"
-                    : "今日已打卡活跃"
-                  : activity.activatedTodayWithCoins
-                    ? "Activated today with coins"
-                    : "Checked in today"}
-              </span>
-              <span className="inline-flex items-center gap-1 tabular-nums">
-                <Coins className="w-3 h-3" />
-                {activity.totalCoins.toLocaleString()}
-              </span>
-            </div>
-          ) : (
+      {/* Optional Opt-in Modules (Hidden by default for pure CI) */}
+      {(prefs.showReview || prefs.showPocket) && (
+        <div className="space-y-1.5">
+          {prefs.showReview && (
             <button
               type="button"
-              onClick={handleActivateClick}
-              disabled={!onActivateTodayWithCoins}
-              title={
-                canAffordActivate
-                  ? isZhUi
-                    ? `消耗 ${ACTIVATE_TODAY_COIN_COST} 枚已赚取的硬币激活今天活跃度（当前余额 ${activity.totalCoins}）`
-                    : `Spend ${ACTIVATE_TODAY_COIN_COST} earned coins to activate today's streak (balance: ${activity.totalCoins})`
-                  : isZhUi
-                    ? `当前硬币 ${activity.totalCoins}，需要 ${ACTIVATE_TODAY_COIN_COST} 枚硬币（查词或阅读即可赚取）`
-                    : `Balance ${activity.totalCoins} coins (need ${ACTIVATE_TODAY_COIN_COST}; earn by reading or saving words)`
-              }
-              className={`w-full py-1.5 px-3 rounded-xl text-[11.5px] font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
-                canAffordActivate ? theme.coinPill : `${theme.secondaryBtn} opacity-75`
-              }`}
+              onClick={onStartReview}
+              className={`w-full text-left rounded-xl px-3 py-1.5 text-xs font-semibold flex items-center justify-between gap-2 transition cursor-pointer ${theme.subCard} ${theme.headingText}`}
             >
-              <span className="inline-flex items-center gap-1.5 truncate">
-                <Coins className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  {isZhUi
-                    ? `用 ${ACTIVATE_TODAY_COIN_COST} 硬币激活今日活跃`
-                    : `Use ${ACTIVATE_TODAY_COIN_COST} Coins · Activate Today`}
-                </span>
+              <span className="truncate">
+                {plan.totalDueCount > 0
+                  ? x.todayDueNow(plan.reviewDeck.length, plan.totalDueCount)
+                  : isZhUi
+                    ? "FSRS 闪卡复习"
+                    : "FSRS Review"}
               </span>
-              <span className="text-[10.5px] tabular-nums shrink-0 opacity-85">
-                {activity.totalCoins.toLocaleString()}
+              <span className={`text-[10.5px] shrink-0 ${theme.accentText}`}>
+                {isZhUi ? "开始 →" : "Start →"}
               </span>
             </button>
           )}
-
-          {coinFeedback && (
-            <p className={`text-[11px] font-semibold text-center ${theme.accentText}`}>
-              {coinFeedback}
-            </p>
+          {prefs.showPocket && (
+            <button
+              type="button"
+              onClick={onOpenPocket}
+              className={`w-full text-left rounded-xl px-3 py-1.5 text-xs font-semibold flex items-center justify-between gap-2 transition cursor-pointer ${theme.subCard} ${theme.headingText}`}
+            >
+              <span className="truncate">
+                {isZhUi ? "输出口袋 · 收藏地道表达" : "Output Pocket"}
+              </span>
+              <span className={`text-[10.5px] shrink-0 ${theme.accentText}`}>
+                {isZhUi ? "打开 →" : "Open →"}
+              </span>
+            </button>
           )}
         </div>
       )}
+
+      {/* Compact 7-day Streak Strip + Flow Mode + Subtle Coin Repair */}
+      <div className={`pt-2.5 border-t space-y-2 ${theme.divider}`}>
+        {activity && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              {weekDays.map((d) => (
+                <span
+                  key={d.date}
+                  title={d.date}
+                  className={`w-5 h-5 rounded-full text-[9.5px] font-bold flex items-center justify-center ${
+                    d.active
+                      ? theme.chipActive
+                      : d.isToday
+                        ? `border border-current ${theme.headingText}`
+                        : `opacity-45 ${theme.mutedText}`
+                  }`}
+                >
+                  {d.active ? <Check className="w-2.5 h-2.5 stroke-[3]" /> : d.label}
+                </span>
+              ))}
+            </div>
+            <span className={`inline-flex items-center gap-1 text-[11.5px] font-bold tabular-nums shrink-0 ${theme.headingText}`}>
+              <Zap className="w-3 h-3 text-emerald-500" />
+              {isZhUi ? `连续 ${activity.streakDays} 天` : `${activity.streakDays}d streak`}
+            </span>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2 text-[11.5px]">
+          <button
+            type="button"
+            onClick={handleToggleFlow}
+            title={
+              isZhUi
+                ? "开启心流模式：纯放松阅读/听播客，暂不计入能力分波动"
+                : "Flow Mode: relax and immerse without affecting your proficiency rating"
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${
+              flowMode ? theme.chipActive : theme.subCard
+            }`}
+          >
+            <Waves className="w-3 h-3" />
+            <span>{isZhUi ? (flowMode ? "心流 · 已开" : "心流模式") : flowMode ? "Flow · On" : "Flow Mode"}</span>
+          </button>
+
+          {!checkedInToday && onActivateTodayWithCoins ? (
+            <button
+              type="button"
+              onClick={handleActivateClick}
+              disabled={!canAffordActivate}
+              className={`inline-flex items-center gap-1 text-[11px] font-medium transition cursor-pointer disabled:opacity-40 ${theme.mutedText} hover:opacity-100`}
+            >
+              <Coins className="w-3 h-3 text-amber-500" />
+              <span>{isZhUi ? `${ACTIVATE_TODAY_COIN_COST} 币补签` : `${ACTIVATE_TODAY_COIN_COST}c repair`}</span>
+            </button>
+          ) : (
+            <span className={`text-[11px] font-medium ${theme.accentText}`}>
+              {isZhUi ? "今日已打卡 ✓" : "Checked in ✓"}
+            </span>
+          )}
+        </div>
+
+        {coinFeedback && (
+          <div className={`text-[11px] font-medium ${theme.accentText}`}>{coinFeedback}</div>
+        )}
+      </div>
     </section>
   );
 }

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
+  Eye,
   Plus,
 } from "lucide-react";
 import { resolveLessonMeta } from "@/lib/coverHelper";
@@ -154,8 +155,10 @@ export default function LibraryView({
   const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
   const icebreakerDismissKey = `lektio_icebreaker_off_${profile.id}_${profile.active_target_lang}`;
   const pinStorageKey = `lektio_pinned_shelves_${profile.id}_${profile.active_target_lang}`;
+  const hiddenShelvesStorageKey = `lektio_hidden_shelves_v1_${profile.id}_${profile.active_target_lang}`;
   const dismissedContinueStorageKey = `lektio_dismissed_continue_v1_${profile.id}_${profile.active_target_lang}`;
   const [pinnedShelves, setPinnedShelves] = useState<ShelfId[]>([]);
+  const [hiddenShelves, setHiddenShelves] = useState<ShelfId[]>([]);
   const [dismissedContinueKeys, setDismissedContinueKeys] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -248,6 +251,46 @@ export default function LibraryView({
     const next = [...pinnedShelves];
     [next[idx], next[target]] = [next[target], next[idx]];
     savePinnedShelves(next);
+  }
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(hiddenShelvesStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setHiddenShelves(parsed.filter((x): x is ShelfId => DEFAULT_SHELF_ORDER.includes(x)));
+          return;
+        }
+      }
+      setHiddenShelves([]);
+    } catch {
+      setHiddenShelves([]);
+    }
+  }, [hiddenShelvesStorageKey]);
+
+  function saveHiddenShelves(next: ShelfId[]) {
+    setHiddenShelves(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(hiddenShelvesStorageKey, JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+    }
+  }
+
+  function handleHideShelf(id: ShelfId) {
+    if (hiddenShelves.includes(id)) return;
+    saveHiddenShelves([...hiddenShelves, id]);
+    if (pinnedShelves.includes(id)) {
+      savePinnedShelves(pinnedShelves.filter((x) => x !== id));
+    }
+  }
+
+  function handleRestoreShelf(id: ShelfId) {
+    saveHiddenShelves(hiddenShelves.filter((x) => x !== id));
   }
 
   // Restore saved difficultyZone & icebreaker override per (user, target language)
@@ -654,8 +697,18 @@ export default function LibraryView({
   const orderedShelfIds = useMemo(() => {
     const baseOrder = isIcebreakerActive ? ICEBREAKER_SHELF_ORDER : DEFAULT_SHELF_ORDER;
     const rest = baseOrder.filter((id) => !pinnedShelves.includes(id));
-    return [...pinnedShelves, ...rest];
-  }, [pinnedShelves, isIcebreakerActive]);
+    return [...pinnedShelves, ...rest].filter((id) => !hiddenShelves.includes(id));
+  }, [pinnedShelves, hiddenShelves, isIcebreakerActive]);
+
+  const SHELF_LABELS: Record<ShelfId, { zh: string; en: string }> = {
+    imported: { zh: "我的导入", en: "Imported" },
+    foryou: { zh: "为你推荐系列", en: "For You" },
+    graded: { zh: "分级连载", en: "Graded Series" },
+    ministories: { zh: "迷你故事", en: "Mini Stories" },
+    podcasts: { zh: "播客 Podcasts", en: "Podcasts" },
+    youtube: { zh: "YouTube 精听", en: "YouTube" },
+    books: { zh: "经典名著书架", en: "Classic Books" },
+  };
 
   function toggleIcebreakerMode(dismiss: boolean) {
     setIcebreakerDismissed(dismiss);
@@ -1462,9 +1515,11 @@ export default function LibraryView({
                     />
                   </div>
 
-                  {/* Right 4 cols: Today 1+2 Goal Card */}
+                  {/* Right 4 cols: Today Rhythm Card (opt-in FSRS & Output Pocket) */}
                   <div className="lg:col-span-4">
                     <TodayPlanCard
+                      userId={profile.id}
+                      langCode={profile.active_target_lang}
                       plan={buildTodayPlan({
                         lessons,
                         vocabMap,
@@ -1753,12 +1808,42 @@ export default function LibraryView({
                           isZh={isZh}
                           onTogglePin={handleTogglePinShelf}
                           onMovePin={handleMovePinShelf}
+                          onHideShelf={handleHideShelf}
                         >
                           {node}
                         </PinShelfWrapper>
                       </div>
                     );
                   })}
+                  {hiddenShelves.length > 0 && (
+                    <div className={`pt-4 border-t ${theme.divider} flex flex-wrap items-center justify-between gap-2 text-xs ${theme.mutedText}`}>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1">
+                          <Eye className="w-3.5 h-3.5" />
+                          {isZh ? "已隐藏书架：" : "Hidden shelves:"}
+                        </span>
+                        {hiddenShelves.map((id) => (
+                          <button
+                            key={`restore-${id}`}
+                            type="button"
+                            onClick={() => handleRestoreShelf(id)}
+                            className={`px-2 py-0.5 rounded-full border ${theme.divider} ${theme.subCard} ${theme.hoverAccentText} transition cursor-pointer`}
+                          >
+                            + {isZh ? SHELF_LABELS[id].zh : SHELF_LABELS[id].en}
+                          </button>
+                        ))}
+                      </div>
+                      {hiddenShelves.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => saveHiddenShelves([])}
+                          className={`underline-offset-2 hover:underline cursor-pointer ${theme.accentText}`}
+                        >
+                          {isZh ? "全部恢复" : "Restore all"}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
