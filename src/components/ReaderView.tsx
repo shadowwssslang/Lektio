@@ -1150,7 +1150,19 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [chapterCurrentTime, setChapterCurrentTime] = useState(0);
   const [chapterDuration, setChapterDuration] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [audioProxyFallback, setAudioProxyFallback] = useState(false);
+  const pendingAutoPlayAfterProxyRef = useRef(false);
   const effectiveAudioUrl = lesson.audio_url || generatedAudioUrl;
+  const canProxyAudio = Boolean(effectiveAudioUrl && /^https?:\/\//i.test(effectiveAudioUrl));
+  const resolvedAudioSrc =
+    audioProxyFallback && canProxyAudio && effectiveAudioUrl
+      ? `/api/audio/proxy?url=${encodeURIComponent(effectiveAudioUrl)}`
+      : effectiveAudioUrl;
+
+  useEffect(() => {
+    setAudioProxyFallback(false);
+    pendingAutoPlayAfterProxyRef.current = false;
+  }, [effectiveAudioUrl]);
 
   const audioTimeBucket = Math.floor(chapterCurrentTime / 2);
 
@@ -2623,6 +2635,16 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         }
         el.playbackRate = playbackRate;
         el.play().catch(() => {
+          if (!audioProxyFallback && canProxyAudio) {
+            pendingAutoPlayAfterProxyRef.current = true;
+            setAudioProxyFallback(true);
+            showToast(
+              profile.ui_locale.startsWith("zh")
+                ? "正在切换云端音频通道加载原版音频…"
+                : "Retrying original audio via cloud proxy…"
+            );
+            return;
+          }
           showToast(
             profile.ui_locale.startsWith("zh")
               ? "原版音频加载受限，可按 A 键使用 AI 语音朗读当前句"
@@ -2638,7 +2660,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const key = `sent-${cur.index}`;
     if (playingKey === key) stopAudio();
     else playNativeTTS(cur.text, key, { allowLoop: true, sentenceIndex: cur.index });
-  }, [activeSentenceIdx, effectiveAudioUrl, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, profile.ui_locale, sentences, showToast, stopAudio]);
+  }, [activeSentenceIdx, audioProxyFallback, canProxyAudio, effectiveAudioUrl, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, profile.ui_locale, sentences, showToast, stopAudio]);
 
   const seekPrimaryAudio = useCallback(
     (deltaSec: number) => {
@@ -3983,12 +4005,30 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           </div>
         )}
 
-        {effectiveAudioUrl && (
+        {resolvedAudioSrc && (
           <audio
             ref={chapterAudioRef}
-            src={effectiveAudioUrl}
+            src={resolvedAudioSrc}
             preload="metadata"
             loop={loopSentence}
+            onError={() => {
+              if (!audioProxyFallback && canProxyAudio) {
+                setAudioProxyFallback(true);
+              }
+            }}
+            onCanPlay={(e) => {
+              if (pendingAutoPlayAfterProxyRef.current) {
+                pendingAutoPlayAfterProxyRef.current = false;
+                e.currentTarget.playbackRate = Math.max(0.75, playbackRate);
+                e.currentTarget.play().catch(() => {
+                  showToast(
+                    profile.ui_locale.startsWith("zh")
+                      ? "原版音频加载受限，可按 A 键使用 AI 语音朗读当前句"
+                      : "Original audio unavailable; press A to read sentence with AI TTS"
+                  );
+                });
+              }
+            }}
             onLoadedMetadata={(e) => {
               e.currentTarget.volume = 1.0;
               const dur = e.currentTarget.duration;
