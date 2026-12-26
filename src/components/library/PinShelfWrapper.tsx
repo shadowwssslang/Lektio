@@ -99,8 +99,14 @@ export function PinShelfWrapper({
         </button>
       </div>
 
-      {/* Give the header row slight right padding when needed without shifting left eyebrow/title */}
-      <div className="[&_>_section_>_div:first-child]:pr-10">
+      {/* Give the header row right padding (covers both direct <section> and wrapped <div><section>) so Pin controls never overlap "See All" */}
+      <div
+        className={
+          isPinned && pinnedTotal > 1
+            ? "[&>section>div:first-child]:pr-24 [&>div>section>div:first-child]:pr-24"
+            : "[&>section>div:first-child]:pr-12 [&>div>section>div:first-child]:pr-12"
+        }
+      >
         {children}
       </div>
     </div>

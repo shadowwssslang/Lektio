@@ -151,6 +151,35 @@ export function PrivateCircleShelf({
   const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeCircle = circles.find((c) => c.id === activeCircleId) ?? circles[0] ?? null;
+  const circleSnapKey = `lektio_circle_snap_v1_${profile.id}_${activeLang.code}`;
+  const activeCircleSnapKey = `lektio_active_circle_v1_${profile.id}`;
+
+  // 0ms SWR hydration from local snapshot so Library & ForYouShelf render full series immediately
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const rawCircle = window.localStorage.getItem(activeCircleSnapKey);
+      const rawCourses = window.localStorage.getItem(circleSnapKey);
+      const cachedCircle = rawCircle ? (JSON.parse(rawCircle) as PrivateCircle) : null;
+      const cachedCourses = rawCourses ? (JSON.parse(rawCourses) as CircleCourseRecord[]) : null;
+      if (cachedCircle?.id) {
+        setCircles((prev) => (prev.length > 0 ? prev : [cachedCircle]));
+        setActiveCircleId((prev) => prev || cachedCircle.id);
+      }
+      if (Array.isArray(cachedCourses) && cachedCourses.length > 0) {
+        setCourses(cachedCourses);
+        if (cachedCircle?.id) {
+          onCircleStateChange?.({
+            activeCircle: cachedCircle,
+            sharedTitles: new Set(cachedCourses.map((r) => r.title.trim().toLowerCase())),
+            courses: cachedCourses,
+          });
+        }
+      }
+    } catch {
+      // ignore corrupted snapshot
+    }
+  }, [activeCircleSnapKey, circleSnapKey, onCircleStateChange]);
 
   useEffect(() => {
     let active = true;
@@ -160,16 +189,24 @@ export function PrivateCircleShelf({
       if (!active) return;
       setSchemaMissing(Boolean(res.schemaMissing));
       setCircles(res.circles);
+      const nextActive = res.circles[0] ?? null;
       setActiveCircleId((prev) =>
-        prev && res.circles.some((c) => c.id === prev) ? prev : res.circles[0]?.id || ""
+        prev && res.circles.some((c) => c.id === prev) ? prev : nextActive?.id || ""
       );
+      if (nextActive && typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(activeCircleSnapKey, JSON.stringify(nextActive));
+        } catch {
+          // ignore quota errors
+        }
+      }
       setLoading(false);
     }
     load();
     return () => {
       active = false;
     };
-  }, [profile.id]);
+  }, [profile.id, activeCircleSnapKey]);
 
   useEffect(() => {
     if (loading) return;
@@ -178,21 +215,10 @@ export function PrivateCircleShelf({
       return;
     }
     let active = true;
-    // Notify parent immediately that activeCircle exists so share buttons don't falsely alert while courses load.
-    onCircleStateChange?.({
-      activeCircle,
-      sharedTitles: new Set(),
-      courses: [],
-    });
-    Promise.all([
-      listCircleCourses(activeCircle.id, activeLang.code).catch(() => [] as CircleCourseRecord[]),
-      fetch(`/api/catalog/curated-packs?lang=${encodeURIComponent(activeLang.code)}&summary=1`)
-        .then((r) => (r.ok ? r.json() : { courses: [] }))
-        .catch(() => ({ courses: [] })),
-    ]).then(([cloudRows, packRes]) => {
+    const mergeAndPublish = (cloudRows: CircleCourseRecord[], packList: CourseRecord[], persist: boolean) => {
       if (!active) return;
       const seenTitles = new Set(cloudRows.map((r) => r.title.trim().toLowerCase()));
-      const packCourses: CircleCourseRecord[] = ((packRes?.courses || []) as CourseRecord[])
+      const packCourses: CircleCourseRecord[] = packList
         .filter((pc) => !seenTitles.has(pc.title.trim().toLowerCase()))
         .map((pc) => ({
           ...pc,
@@ -209,11 +235,57 @@ export function PrivateCircleShelf({
         sharedTitles: new Set(mergedRows.map((r) => r.title.trim().toLowerCase())),
         courses: mergedRows,
       });
-    });
+      if (persist && typeof window !== "undefined") {
+        try {
+          // Compact snapshot: keep chapter count + first-chapter snippet (1200 chars) for 0ms next-open hydration
+          const compact = mergedRows.slice(0, 600).map((c) => ({
+            ...c,
+            chapters: (c.chapters || []).map((ch, idx) => ({
+              ...ch,
+              content: idx === 0 ? String(ch.content || "").slice(0, 1200) : "",
+            })),
+          }));
+          window.localStorage.setItem(circleSnapKey, JSON.stringify(compact));
+        } catch {
+          // ignore quota errors
+        }
+      }
+    };
+
+    let latestCloud: CircleCourseRecord[] | null = null;
+    let latestPacks: CourseRecord[] | null = null;
+
+    // Decoupled concurrent fetches: paint fast curated-packs immediately if no snapshot yet, then merge full cloud rows
+    void fetch(`/api/catalog/curated-packs?lang=${encodeURIComponent(activeLang.code)}&summary=1`)
+      .then((r) => (r.ok ? r.json() : { courses: [] }))
+      .catch(() => ({ courses: [] }))
+      .then((packRes) => {
+        if (!active) return;
+        latestPacks = (packRes?.courses || []) as CourseRecord[];
+        if (latestCloud !== null) {
+          mergeAndPublish(latestCloud, latestPacks, true);
+        } else {
+          setCourses((prev) => {
+            if (prev.length === 0 && latestPacks && latestPacks.length > 0) {
+              mergeAndPublish([], latestPacks, false);
+            }
+            return prev;
+          });
+        }
+      });
+
+    void listCircleCourses(activeCircle.id, activeLang.code)
+      .catch(() => [] as CircleCourseRecord[])
+      .then((cloudRows) => {
+        if (!active) return;
+        latestCloud = cloudRows;
+        mergeAndPublish(cloudRows, latestPacks ?? [], latestPacks !== null);
+      });
+
     return () => {
       active = false;
     };
-  }, [loading, activeCircle, activeLang.code, refreshTick, onCircleStateChange]);
+  }, [loading, activeCircle, activeLang.code, refreshTick, circleSnapKey, onCircleStateChange]);
 
   const levelFilteredCourses = useMemo(
     () =>
