@@ -2233,17 +2233,31 @@
     if (ytAnalyzedVideoId === currentVideoId && ytVideoDiff) return;
     const targetVid = currentVideoId;
     ytAnalyzedVideoId = targetVid;
-    const transcript = cues
-      .map((c) => c.text.replace(/\[[^\]]+\]|♪[^♪]*♪/g, " ").trim())
-      .filter(Boolean)
-      .join(" ")
-      .slice(0, 16000);
+    // Sample cues up to 16,000 chars and measure exact elapsed duration of those sampled cues
+    // so long videos (e.g. 40+ min) never divide a truncated transcript by full video duration.
+    const sampledParts = [];
+    let sampledChars = 0;
+    let sampleStart = null;
+    let sampleEnd = 0;
+    for (const c of cues) {
+      const cleaned = c.text.replace(/\[[^\]]+\]|♪[^♪]*♪/g, " ").trim();
+      if (!cleaned) continue;
+      if (sampledChars > 0 && sampledChars + cleaned.length + 1 > 16000) break;
+      sampledParts.push(cleaned);
+      sampledChars += cleaned.length + 1;
+      if (sampleStart === null && Number.isFinite(c.start)) sampleStart = c.start;
+      if (Number.isFinite(c.end) && c.end > sampleEnd) sampleEnd = c.end;
+    }
+    const transcript = sampledParts.join(" ");
     if (!transcript) return;
     const video = getVideoEl();
+    const cueSpanSec = sampleStart !== null && sampleEnd > sampleStart ? Math.round(sampleEnd - sampleStart) : 0;
     const durationSec =
-      video && Number.isFinite(video.duration) && video.duration > 10
-        ? Math.round(video.duration)
-        : Math.max(30, Math.round((cues[cues.length - 1]?.end || 0) - (cues[0]?.start || 0)));
+      cueSpanSec >= 15
+        ? cueSpanSec
+        : video && Number.isFinite(video.duration) && video.duration > 10
+          ? Math.round(video.duration)
+          : 60;
     const playbackRate = video?.playbackRate || 1.0;
     try {
       const cfg = await getConfig();
@@ -2371,7 +2385,7 @@
     const leftText =
       cues.length > 0
         ? ytVideoDiff
-          ? `${ytVideoDiff.cefr} · ${ytVideoDiff.dAudio} · 生词 ${unknownPct}% · ${zoneLabel}`
+          ? `难度 ${ytVideoDiff.cefr} (${ytVideoDiff.dAudio}) · 生词 ${unknownPct}% · ${zoneLabel}`
           : `预计生词 ${unknownPct}% · ${zoneLabel}`
         : "正在等待字幕轨道...";
 
@@ -2379,7 +2393,7 @@
     const leftSpan = document.createElement("span");
     leftSpan.textContent = leftText;
     leftSpan.title = ytVideoDiff
-      ? `视频综合难度 ${ytVideoDiff.cefr} · ${ytVideoDiff.dAudio}（1000–2000 标尺）｜预计生词 ${unknownPct}%（${zoneLabel}）`
+      ? `视频综合难度 ${ytVideoDiff.cefr}（${ytVideoDiff.dAudio} 分，与主站 1000–2000 能力分同标尺）｜语速约 ${ytVideoDiff.wpm || "-"} 词/分｜预计生词 ${unknownPct}%（${zoneLabel}）`
       : "对照你的 Lektio 词库估算本视频生词率";
     meta.appendChild(leftSpan);
 

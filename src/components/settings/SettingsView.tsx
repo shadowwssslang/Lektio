@@ -1049,37 +1049,6 @@ export function SettingsView({
                 {/* Automation switches */}
                 <div className="divide-y divide-slate-100 border-t border-slate-100">
                   <div className="py-3.5 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-[13px] font-medium text-slate-800">
-                        {s.settingsAutoPreprocessTitle}
-                      </div>
-                      <div className="text-[11.5px] text-slate-400">
-                        {s.settingsAutoPreprocessDesc}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <select
-                        value={aiCfg.autoPreprocessLimit}
-                        onChange={(e) =>
-                          patchAiCfg({ autoPreprocessLimit: Number(e.target.value) })
-                        }
-                        aria-label={s.settingsAutoPreprocessLimit}
-                        className="h-8 px-2.5 rounded-lg border border-slate-200/80 bg-slate-50/70 text-xs font-medium text-slate-700 cursor-pointer"
-                      >
-                        <option value={20}>20</option>
-                        <option value={40}>40</option>
-                        <option value={80}>80</option>
-                        <option value={150}>150</option>
-                      </select>
-                      <ToggleSwitch
-                        checked={aiCfg.autoPreprocessLesson}
-                        ariaLabel={s.settingsAutoPreprocessTitle}
-                        onChange={(checked) => patchAiCfg({ autoPreprocessLesson: checked })}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="py-3.5 flex items-center justify-between gap-4">
                     <div className="text-[13px] font-medium text-slate-800">
                       {s.settingsAutoLookupNewWord}
                     </div>

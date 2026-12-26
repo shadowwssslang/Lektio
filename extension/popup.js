@@ -14,30 +14,46 @@ if (verBadge && chrome?.runtime?.getManifest) {
 const DEFAULT_SERVER = "https://lektio.top";
 const VOCAB_CACHE_KEY = "lektio_vocab_cache_v2";
 
+function countLearningWords(wordsObj) {
+  if (!wordsObj) return 0;
+  let n = 0;
+  for (const val of Object.values(wordsObj)) {
+    const st = typeof val === "number" ? val : val?.status;
+    if (st >= 1 && st <= 4) n++;
+  }
+  return n;
+}
+
 function refreshSyncBadge(lang) {
   chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {} }, (res) => {
     const cache = res[VOCAB_CACHE_KEY] || {};
     if (!lang || lang === "auto") {
       const langs = Object.keys(cache).filter((k) => k !== "_meta" && cache[k]?.words);
       const total = langs.reduce((sum, k) => sum + Object.keys(cache[k].words).length, 0);
+      const learning = langs.reduce((sum, k) => sum + countLearningWords(cache[k].words), 0);
       if (total > 0) {
         syncDot.classList.add("ok");
-        syncText.textContent = `已同步 ${total.toLocaleString()} 词 (${langs.join("/")})`;
+        syncText.textContent = `词库已同步 · 在学 ${learning.toLocaleString()} 词 (${langs.join("/")})`;
+        syncText.title = "已连接 Lektio 云端词库，看 YouTube 时自动高亮你的在学词卡（1–4 级）并同步查词记录";
       } else {
         syncDot.classList.remove("ok");
         syncText.textContent = "未同步词库";
+        syncText.title = "";
       }
       return;
     }
     const base = (lang || "en").split("-")[0].toLowerCase();
     const bucket = cache[lang] || cache[base];
     const count = bucket && bucket.words ? Object.keys(bucket.words).length : 0;
+    const learning = bucket && bucket.words ? countLearningWords(bucket.words) : 0;
     if (count > 0) {
       syncDot.classList.add("ok");
-      syncText.textContent = `已同步 ${count.toLocaleString()} 词 (${base})`;
+      syncText.textContent = `词库已同步 · 在学 ${learning.toLocaleString()} 词 (${base})`;
+      syncText.title = "已连接 Lektio 云端词库，看 YouTube 时自动高亮你的在学词卡（1–4 级）并同步查词记录";
     } else {
       syncDot.classList.remove("ok");
       syncText.textContent = `未同步 ${base} 词库`;
+      syncText.title = "";
     }
   });
 }
