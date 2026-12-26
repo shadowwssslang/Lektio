@@ -172,13 +172,20 @@ export function PrivateCircleShelf({
   }, [profile.id]);
 
   useEffect(() => {
+    if (loading) return;
     if (!activeCircle) {
       onCircleStateChange?.({ activeCircle: null, sharedTitles: new Set(), courses: [] });
       return;
     }
     let active = true;
+    // Notify parent immediately that activeCircle exists so share buttons don't falsely alert while courses load.
+    onCircleStateChange?.({
+      activeCircle,
+      sharedTitles: new Set(),
+      courses: [],
+    });
     Promise.all([
-      listCircleCourses(activeCircle.id, activeLang.code),
+      listCircleCourses(activeCircle.id, activeLang.code).catch(() => [] as CircleCourseRecord[]),
       fetch(`/api/catalog/curated-packs?lang=${encodeURIComponent(activeLang.code)}&summary=1`)
         .then((r) => (r.ok ? r.json() : { courses: [] }))
         .catch(() => ({ courses: [] })),
@@ -206,7 +213,7 @@ export function PrivateCircleShelf({
     return () => {
       active = false;
     };
-  }, [activeCircle, activeLang.code, refreshTick, onCircleStateChange]);
+  }, [loading, activeCircle, activeLang.code, refreshTick, onCircleStateChange]);
 
   const levelFilteredCourses = useMemo(
     () =>

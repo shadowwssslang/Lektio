@@ -76,7 +76,7 @@ import {
   UserActivityStats,
 } from "@/lib/gamification";
 import { useUiTheme } from "@/lib/uiTheme";
-import { CircleCourseRecord, PrivateCircle, countCircleBooks, publishCourseToCircle } from "@/lib/circles";
+import { CircleCourseRecord, PrivateCircle, countCircleBooks, listMyCircles, publishCourseToCircle } from "@/lib/circles";
 import {
   formatCourseDisplayTitle,
   getCourseDedupeKey,
@@ -957,15 +957,30 @@ export default function LibraryView({
     []
   );
 
+  async function resolveActiveCircle(): Promise<PrivateCircle | null> {
+    if (activeCircle) return activeCircle;
+    try {
+      const res = await listMyCircles(profile.id);
+      const found = res.circles[0] ?? null;
+      if (found) {
+        setActiveCircle(found);
+      }
+      return found;
+    } catch {
+      return null;
+    }
+  }
+
   async function handleShareCourseToCircle(course: CourseRecord) {
-    if (!activeCircle) {
+    const circle = await resolveActiveCircle();
+    if (!circle) {
       window.alert(r.libNeedCircleFirst);
       return;
     }
     setSharingCourseSlug(course.slug);
     try {
       const res = await publishCourseToCircle({
-        circleId: activeCircle.id,
+        circleId: circle.id,
         uploaderId: profile.id,
         uploaderName: profile.display_name,
         course,
@@ -982,7 +997,8 @@ export default function LibraryView({
   }
 
   async function handleShareAllCoursesToCircle(coursesToShare: CourseRecord[]) {
-    if (!activeCircle) {
+    const circle = await resolveActiveCircle();
+    if (!circle) {
       window.alert(r.libNeedCircleBulkFirst);
       return;
     }
@@ -993,7 +1009,7 @@ export default function LibraryView({
       window.alert(r.libAllCoursesShared);
       return;
     }
-    const ok = window.confirm(r.libConfirmBulkShare(pending.length, activeCircle.name));
+    const ok = window.confirm(r.libConfirmBulkShare(pending.length, circle.name));
     if (!ok) return;
 
     setBulkSharingCircle(true);
@@ -1001,7 +1017,7 @@ export default function LibraryView({
     try {
       for (const c of pending) {
         const res = await publishCourseToCircle({
-          circleId: activeCircle.id,
+          circleId: circle.id,
           uploaderId: profile.id,
           uploaderName: profile.display_name,
           course: c,
@@ -1012,7 +1028,7 @@ export default function LibraryView({
         }
       }
       setCircleRefreshTick((n) => n + 1);
-      window.alert(r.libBulkShareSuccess(successCount, activeCircle.name));
+      window.alert(r.libBulkShareSuccess(successCount, circle.name));
     } finally {
       setBulkSharingCircle(false);
     }
