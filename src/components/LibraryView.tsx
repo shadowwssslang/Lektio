@@ -95,6 +95,8 @@ import {
   getActivePreferredTopics,
   getEffectiveUILocale,
 } from "@/lib/preferences";
+import { ratingToScaleTier } from "@/lib/proficiencyEngine";
+import { loadProficiencyRecord, subscribeProficiencyChanges } from "@/lib/proficiencyStore";
 import {
   bulkImportPrivateCourses,
   completeOnboarding,
@@ -660,9 +662,16 @@ export default function LibraryView({
   const learningCount = vocabList.filter((v) => v.status >= 1 && v.status <= 4).length;
   const weightScore = useMemo(() => computeVocabWeightScore(vocabList), [vocabList]);
 
-  // 0 -> Beg 1 Icebreaker Mode: auto-activates per language when known words < 500
-  const ICEBREAKER_KNOWN_THRESHOLD = 500;
-  const isEligibleIcebreaker = !loading && knownCount < ICEBREAKER_KNOWN_THRESHOLD;
+  const [profTick, setProfTick] = useState(0);
+  useEffect(() => subscribeProficiencyChanges(() => setProfTick((n) => n + 1)), []);
+  const activeReadingRating = useMemo(() => {
+    void profTick;
+    return loadProficiencyRecord(profile.id, profile.active_target_lang).state.readingRating;
+  }, [profile.id, profile.active_target_lang, profTick]);
+
+  // 0 -> A1 Icebreaker Mode: auto-activates per language when Lektio 2.0 readingRating < 1180
+  const ICEBREAKER_RATING_THRESHOLD = 1180;
+  const isEligibleIcebreaker = !loading && activeReadingRating < ICEBREAKER_RATING_THRESHOLD;
   const isIcebreakerActive = isEligibleIcebreaker && !icebreakerDismissed;
 
   useEffect(() => {
@@ -710,7 +719,7 @@ export default function LibraryView({
     locale: effectiveUiLocale,
     isAutoImmersed,
     threshold: immerseThreshold,
-  } = getEffectiveUILocale(profile, profile.active_target_lang, knownCount);
+  } = getEffectiveUILocale(profile, profile.active_target_lang, activeReadingRating);
   const t = getUIStrings(effectiveUiLocale);
   const isRtlUI = effectiveUiLocale === "ar";
   const preferredTopics = useMemo(() => getActivePreferredTopics(profile), [profile]);
@@ -1391,8 +1400,8 @@ export default function LibraryView({
             <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
               <span>
                 {profile.ui_locale.startsWith("zh")
-                  ? `已检测到你的 ${activeLang.nativeName} 已知词达到 ${immerseThreshold.toLocaleString()}+，已自动开启 ${activeLang.nativeName} 沉浸式界面。`
-                  : `Auto-immersion active: ${knownCount.toLocaleString()} known words in ${activeLang.nativeName} (threshold ${immerseThreshold.toLocaleString()}).`}
+                  ? `已检测到你的 ${activeLang.nativeName} 阅读能力分达到 ${immerseThreshold} (${ratingToScaleTier(immerseThreshold).cefr})，已自动开启 ${activeLang.nativeName} 沉浸式界面。`
+                  : `Auto-immersion active: ${activeLang.nativeName} rating ${activeReadingRating} (threshold ${immerseThreshold} · ${ratingToScaleTier(immerseThreshold).cefr}).`}
               </span>
               <button
                 type="button"
@@ -1614,22 +1623,22 @@ export default function LibraryView({
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${theme.accentPill}`}>
-                          {isZh ? "0 → Beg 1 破冰模式" : "0 → Beg 1 Icebreaker"}
+                          {isZh ? "A1 破冰模式" : "A1 Icebreaker"}
                         </span>
-                        <span className={`text-xs font-semibold ${theme.headingText}`}>
-                          {activeLang.flag} {isZh ? `已知 ${knownCount} / ${ICEBREAKER_KNOWN_THRESHOLD} 词` : `${knownCount} / ${ICEBREAKER_KNOWN_THRESHOLD} known words`}
+                        <span className={`text-xs font-semibold tabular-nums ${theme.headingText}`}>
+                          {activeLang.flag} {isZh ? `能力分 ${activeReadingRating} / ${ICEBREAKER_RATING_THRESHOLD}` : `Rating ${activeReadingRating} / ${ICEBREAKER_RATING_THRESHOLD}`}
                         </span>
                         <div className={`w-24 h-1.5 rounded-full overflow-hidden ${theme.barTrack}`}>
                           <div
                             className={`h-full rounded-full transition-all ${theme.barFill}`}
-                            style={{ width: `${Math.min(100, Math.round((knownCount / ICEBREAKER_KNOWN_THRESHOLD) * 100))}%` }}
+                            style={{ width: `${Math.max(4, Math.min(100, Math.round(((activeReadingRating - 1000) / (ICEBREAKER_RATING_THRESHOLD - 1000)) * 100)))}%` }}
                           />
                         </div>
                       </div>
                       <p className={`text-xs ${theme.mutedText} leading-relaxed`}>
                         {isZh
-                          ? "已为你优先置顶「声音↔画面」可理解视频、高频迷你故事与慢速入门播客，并自动筛至 Beg 1–2，减少纯长文劝退。"
-                          : "Prioritizing visual comprehensible-input videos, mini stories & slow beginner podcasts (filtered to Beg 1–2)."}
+                          ? "已为你优先置顶「声音↔画面」可理解视频、高频迷你故事与慢速入门播客，并自动筛至 A1–A2，减少纯长文劝退。"
+                          : "Prioritizing visual comprehensible-input videos, mini stories & slow beginner podcasts (filtered to A1–A2)."}
                       </p>
                     </div>
                     <button
@@ -1647,7 +1656,7 @@ export default function LibraryView({
                       onClick={() => toggleIcebreakerMode(false)}
                       className={`h-7 px-3 rounded-full text-[11px] font-semibold transition cursor-pointer ${theme.accentPill}`}
                     >
-                      {isZh ? `回到 0 → Beg 1 破冰模式（${knownCount}/500 词）` : `Back to Icebreaker mode (${knownCount}/500)`}
+                      {isZh ? `回到 A1 破冰模式（${activeReadingRating}/${ICEBREAKER_RATING_THRESHOLD}）` : `Back to A1 Icebreaker (${activeReadingRating}/${ICEBREAKER_RATING_THRESHOLD})`}
                     </button>
                   </div>
                 )

@@ -17,6 +17,8 @@ import {
 import { CountryFlag, getEditorialCover } from "@/components/CountryFlag";
 import { getAggregatedDailyStats } from "@/lib/dailyStats";
 import { UserActivityStats } from "@/lib/gamification";
+import { ratingToScaleTier } from "@/lib/proficiencyEngine";
+import { loadProficiencyRecord } from "@/lib/proficiencyStore";
 import { CourseChapter, UILocale } from "@/lib/types";
 
 export type BlueWordFinishAction = "known" | "lingq1" | "ignore";
@@ -252,7 +254,7 @@ export function LessonCompleteView({
               <div className="rounded-xl bg-[#FAF8F3] border border-stone-200/60 p-3.5">
                 <div className="flex items-center gap-1.5 text-xs text-stone-500">
                   <BookOpen className="w-3.5 h-3.5 text-[#1F6F54]" />
-                  <span>{isZh ? "新增已知词" : "Known Words"}</span>
+                  <span>{isZh ? "自然毕业词" : "Graduated Words"}</span>
                 </div>
                 <div className="mt-1 text-xl font-bold text-stone-900 tabular-nums">
                   +{summary.knownAdded}
@@ -358,37 +360,53 @@ export function LessonCompleteView({
 
         {/* Card 3: Overall Known Words Level + 7-Day Activity */}
         <section className="rounded-2xl bg-white border border-stone-200/80 p-5 sm:p-6 shadow-xs space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <CountryFlag langCode={langCode} size={22} />
-              <div>
-                <div className="text-2xl font-bold text-stone-900 tabular-nums leading-none">
-                  {knownCount.toLocaleString()}
-                  <span className="ml-1.5 text-xs font-medium text-stone-500">
-                    {isZh ? "已知词" : "Known Words"}
-                  </span>
+          {(() => {
+            const prof = loadProficiencyRecord(userId, langCode).state;
+            const tier = ratingToScaleTier(prof.readingRating);
+            const scalePct = Math.max(3, Math.min(100, ((prof.readingRating - 1000) / 1000) * 100));
+            return (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <CountryFlag langCode={langCode} size={22} />
+                    <div>
+                      <div className="text-2xl font-bold text-stone-900 tabular-nums leading-none">
+                        {prof.readingRating}
+                        <span className="ml-1.5 text-xs font-bold text-[#1F6F54]">
+                          {tier.cefr}
+                        </span>
+                        <span className="ml-1.5 text-xs font-medium text-stone-500">
+                          {isZh ? "阅读能力分" : "Reading Rating"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-xs text-stone-500 tabular-nums">
+                    {tier.nextTier
+                      ? isZh
+                        ? `迈向 ${tier.nextTier.cefr} · 还差 ${tier.remainingToNext} 分`
+                        : `${tier.remainingToNext} pts to ${tier.nextTier.cefr}`
+                      : isZh
+                        ? "C2 大师阶段"
+                        : "C2 Mastery"}
+                  </div>
                 </div>
-              </div>
-            </div>
-            <div className="text-xs text-stone-500 tabular-nums">
-              {isZh
-                ? `迈向 ${levelInfo.next.zh} · 还差 ${levelInfo.remaining.toLocaleString()} 词`
-                : `${levelInfo.remaining.toLocaleString()} words to ${levelInfo.next.label}`}
-            </div>
-          </div>
 
-          <div className="space-y-1.5">
-            <div className="h-2 rounded-full bg-stone-100 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[#1F6F54]"
-                style={{ width: `${levelInfo.pct}%` }}
-              />
-            </div>
-            <div className="flex justify-between text-[11px] text-stone-400 tabular-nums">
-              <span>{isZh ? levelInfo.cur.zh : levelInfo.cur.label}</span>
-              <span>{levelInfo.cur.max.toLocaleString()}</span>
-            </div>
-          </div>
+                <div className="space-y-1.5">
+                  <div className="h-2 rounded-full bg-stone-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#1F6F54]"
+                      style={{ width: `${scalePct}%` }}
+                    />
+                  </div>
+                  <div className="flex justify-between text-[11px] text-stone-400 tabular-nums">
+                    <span>1000 · A1</span>
+                    <span>2000 · C2</span>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
 
           <div className="pt-2 border-t border-stone-100 space-y-3">
             <div className="text-xs font-semibold text-stone-500">

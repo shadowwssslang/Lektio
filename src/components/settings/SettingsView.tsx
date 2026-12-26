@@ -48,6 +48,8 @@ import {
   getEffectiveUILocale,
   PREFERRED_TOPICS,
 } from "@/lib/preferences";
+import { ratingToScaleTier } from "@/lib/proficiencyEngine";
+import { loadProficiencyRecord } from "@/lib/proficiencyStore";
 import { AdminPanel } from "@/components/settings/AdminPanel";
 import { UILocale, UserProfile } from "@/lib/types";
 
@@ -189,10 +191,12 @@ export function SettingsView({
     accumulator: false,
   });
 
+  const activeProfState = loadProficiencyRecord(profile.id, profile.active_target_lang).state;
+  const activeProfTier = ratingToScaleTier(activeProfState.readingRating);
   const { locale: effectiveLocale } = getEffectiveUILocale(
     profile,
     profile.active_target_lang,
-    knownCount
+    activeProfState.readingRating
   );
   const s = getSettingsStrings(effectiveLocale);
   const useZhLabels = effectiveLocale.startsWith("zh");
@@ -1256,9 +1260,12 @@ export function SettingsView({
                 {/* Middle Unified 3-col KPI Strip */}
                 <div className="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100">
                   <div className="px-6 py-5">
-                    <div className="text-[11.5px] text-slate-400">{t.knownWords}</div>
+                    <div className="text-[11.5px] text-slate-400">
+                      {profile.ui_locale.startsWith("zh") ? "阅读能力分" : "Reading Rating"}
+                    </div>
                     <div className="text-[24px] leading-none font-bold text-slate-900 mt-2 tabular-nums">
-                      {knownCount.toLocaleString()}
+                      {activeProfState.readingRating}{" "}
+                      <span className="text-xs font-bold text-emerald-600">{activeProfTier.cefr}</span>
                     </div>
                   </div>
                   <div className="px-6 py-5">

@@ -394,7 +394,7 @@ export function ProgressStatsPopover({
     },
     {
       id: "known",
-      label: isZh ? "新增已知词" : "Known Words",
+      label: isZh ? "自然毕业词" : "Graduated Words",
       valueText: `${aggregated.lexemes_graduated.toLocaleString()}/${knownDeltaGoal.toLocaleString()}`,
       pct: Math.min(100, Math.round((aggregated.lexemes_graduated / Math.max(1, knownDeltaGoal)) * 100)),
     },
@@ -512,7 +512,9 @@ export function ProgressStatsPopover({
           <div className="flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
             <span>1000 · A1</span>
             <span>
-              {isZh ? `已掌握 ${knownCount.toLocaleString()} 词` : `${knownCount.toLocaleString()} mastered`}
+              {isZh
+                ? `听力 ${profRecord.state.listeningRating} · ${ratingToScaleTier(profRecord.state.listeningRating).cefr}`
+                : `Listen ${profRecord.state.listeningRating} · ${ratingToScaleTier(profRecord.state.listeningRating).cefr}`}
             </span>
             <span>2000 · C2</span>
           </div>
@@ -781,7 +783,7 @@ export function ProgressStatsPopover({
               </label>
               <label className="space-y-1">
                 <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                  {isZh ? "新增已知词 / 天" : "Known words / day"}
+                  {isZh ? "自然毕业词 / 天" : "Graduated words / day"}
                 </span>
                 <input
                   type="number"

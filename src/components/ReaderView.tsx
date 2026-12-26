@@ -5394,10 +5394,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   </div>
                   <div className="p-4 rounded-xl bg-[var(--reader-surface-2)]/70">
                     <div className="text-xs text-[var(--reader-muted)]">
-                      {isZhUI ? "累计已掌握" : "Total Known"}
+                      {isZhUI ? "阅读能力分" : "Reading Rating"}
                     </div>
                     <div className="text-2xl font-bold mt-1 tabular-nums">
-                      {totalKnownAll.toLocaleString()}
+                      {profRecord.state.readingRating}{" "}
+                      <span className="text-xs font-bold opacity-75">
+                        {ratingToScaleTier(profRecord.state.readingRating).cefr}
+                      </span>
                     </div>
                   </div>
                 </div>
