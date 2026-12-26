@@ -1509,26 +1509,43 @@ export async function upsertVocabItem(
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
-    const { data, error } = await supabase
+    const corePayload = {
+      user_id: userId,
+      language_code: fullItem.language_code,
+      term: fullItem.term,
+      normalized_term: normalized,
+      is_phrase: Boolean(fullItem.is_phrase),
+      status: fullItem.status,
+      meaning: fullItem.meaning,
+      phonetic: fullItem.phonetic,
+      context_sentence: fullItem.context_sentence,
+      next_review_at: fullItem.next_review_at,
+      updated_at: fullItem.updated_at,
+    };
+    const extendedPayload = {
+      ...corePayload,
+      ...(fullItem.senses !== undefined ? { senses: fullItem.senses } : {}),
+      ...(fullItem.natural_exposure_articles !== undefined
+        ? { natural_exposure_articles: fullItem.natural_exposure_articles }
+        : {}),
+      ...(fullItem.first_seen_at !== undefined ? { first_seen_at: fullItem.first_seen_at } : {}),
+      ...(fullItem.graduated_at !== undefined ? { graduated_at: fullItem.graduated_at } : {}),
+      ...(fullItem.relapse_count !== undefined ? { relapse_count: fullItem.relapse_count } : {}),
+    };
+    let { data, error } = await supabase
       .from("user_vocab")
-      .upsert(
-        {
-          user_id: userId,
-          language_code: fullItem.language_code,
-          term: fullItem.term,
-          normalized_term: normalized,
-          is_phrase: Boolean(fullItem.is_phrase),
-          status: fullItem.status,
-          meaning: fullItem.meaning,
-          phonetic: fullItem.phonetic,
-          context_sentence: fullItem.context_sentence,
-          next_review_at: fullItem.next_review_at,
-          updated_at: fullItem.updated_at,
-        },
-        { onConflict: "user_id,language_code,normalized_term" }
-      )
+      .upsert(extendedPayload, { onConflict: "user_id,language_code,normalized_term" })
       .select("*")
       .single();
+    if (error && /column|schema/i.test(error.message)) {
+      const fallback = await supabase
+        .from("user_vocab")
+        .upsert(corePayload, { onConflict: "user_id,language_code,normalized_term" })
+        .select("*")
+        .single();
+      data = fallback.data;
+      error = fallback.error;
+    }
     if (error) throw new Error(error.message);
     return data as VocabItem;
   }

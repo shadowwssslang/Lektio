@@ -28,7 +28,6 @@ import {
   LingqLangHistoryArchive,
   UserActivityStats,
 } from "@/lib/gamification";
-import { getLanguageLevelInfo, PROFICIENCY_PROFILES } from "@/lib/proficiency";
 import { UIStrings } from "@/lib/i18n";
 import { getSettingsStrings } from "@/lib/i18n-settings";
 import {
@@ -299,12 +298,7 @@ export function VocabListView({
   }, [learningList]);
 
   const [page, setPage] = useState(1);
-  const [showLevelTable, setShowLevelTable] = useState(false);
   const PAGE_SIZE = 80;
-  const levelInfo = useMemo(
-    () => getLanguageLevelInfo(activeLang.code, knownList.length),
-    [activeLang.code, knownList.length]
-  );
 
   const filtered = useMemo(() => {
     const base =

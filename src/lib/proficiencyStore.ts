@@ -10,6 +10,7 @@ import {
   type LingqWashResult,
   type ProficiencyState,
 } from "./proficiencyEngine";
+import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
 
 export interface ProficiencyHistoryPoint {
   date: string; // YYYY-MM-DD
@@ -99,6 +100,109 @@ export function loadProficiencyRecord(
   };
 }
 
+const hydratedProficiencyKeys = new Set<string>();
+
+function syncProficiencyToSupabase(
+  userId: string | undefined,
+  lang: string,
+  record: StoredProficiencyRecord
+): void {
+  if (!userId || userId === "guest" || !isSupabaseConfigured()) return;
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return;
+  void supabase
+    .from("user_proficiency")
+    .upsert(
+      {
+        user_id: userId,
+        language_code: lang,
+        reading_rating: record.state.readingRating,
+        listening_rating: record.state.listeningRating,
+        reading_confidence: record.state.readingConfidence,
+        listening_confidence: record.state.listeningConfidence,
+        reading_miss_streak: record.state.readingMissStreak,
+        listening_miss_streak: record.state.listeningMissStreak,
+        total_settled_words: record.state.totalSettledWords,
+        content_age_mode: record.state.contentAgeMode,
+        micro_hint_level: record.microHintLevel,
+        flow_mode: record.flowMode,
+        concrete_blindspots: record.concreteBlindspots,
+        history: record.history,
+        last_lingq_wash_summary: record.lastLingqWashSummary ?? null,
+        last_active_at: record.state.lastActiveIso,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,language_code" }
+    )
+    .then(() => undefined, () => undefined);
+}
+
+export async function hydrateProficiencyFromSupabase(
+  userId: string | undefined,
+  langCode: string
+): Promise<StoredProficiencyRecord | null> {
+  if (typeof window === "undefined" || !userId || userId === "guest" || !isSupabaseConfigured()) {
+    return null;
+  }
+  const lang = normalizeLangCode(langCode);
+  const cacheKey = `${userId}_${lang}`;
+  if (hydratedProficiencyKeys.has(cacheKey)) return null;
+  hydratedProficiencyKeys.add(cacheKey);
+
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from("user_proficiency")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("language_code", lang)
+      .maybeSingle();
+    if (error || !data) return null;
+
+    const local = loadProficiencyRecord(userId, lang);
+    const remoteActive = Date.parse(String(data.last_active_at || data.updated_at || ""));
+    const localActive = Date.parse(local.state.lastActiveIso || "");
+    const remoteWords = Number(data.total_settled_words || 0);
+    if (remoteWords < local.state.totalSettledWords && localActive > remoteActive) {
+      return local;
+    }
+
+    const merged: StoredProficiencyRecord = {
+      state: {
+        lang,
+        readingRating: Number(data.reading_rating ?? local.state.readingRating),
+        listeningRating: Number(data.listening_rating ?? local.state.listeningRating),
+        readingConfidence: Number(data.reading_confidence ?? local.state.readingConfidence),
+        listeningConfidence: Number(data.listening_confidence ?? local.state.listeningConfidence),
+        readingMissStreak: Number(data.reading_miss_streak ?? local.state.readingMissStreak),
+        listeningMissStreak: Number(data.listening_miss_streak ?? local.state.listeningMissStreak),
+        totalSettledWords: Math.max(remoteWords, local.state.totalSettledWords),
+        lastActiveIso: String(data.last_active_at || local.state.lastActiveIso),
+        contentAgeMode: data.content_age_mode === "youth" ? "youth" : "adult",
+      },
+      history: Array.isArray(data.history) && data.history.length > 0 ? data.history : local.history,
+      concreteBlindspots: Array.isArray(data.concrete_blindspots)
+        ? data.concrete_blindspots
+        : local.concreteBlindspots,
+      microHintLevel:
+        data.micro_hint_level === 0 ||
+        data.micro_hint_level === 1 ||
+        data.micro_hint_level === 2 ||
+        data.micro_hint_level === 3
+          ? data.micro_hint_level
+          : local.microHintLevel,
+      flowMode: typeof data.flow_mode === "boolean" ? data.flow_mode : local.flowMode,
+      lastLingqWashSummary: data.last_lingq_wash_summary ?? local.lastLingqWashSummary,
+    };
+    window.localStorage.setItem(storageKey(userId, lang), JSON.stringify(merged));
+    window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { lang } }));
+    return merged;
+  } catch {
+    return null;
+  }
+}
+
 export function saveProficiencyRecord(
   userId: string | undefined,
   langCode: string,
@@ -112,6 +216,7 @@ export function saveProficiencyRecord(
   } catch {
     // ignore quota errors
   }
+  syncProficiencyToSupabase(userId, lang, record);
 }
 
 export function applyLingqWashToProficiency(

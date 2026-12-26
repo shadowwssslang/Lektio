@@ -27,6 +27,7 @@ import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
 import { computeForYouScore, computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
+import { loadProficiencyRecord } from "@/lib/proficiencyStore";
 import {
   buildSeriesStacks,
   extractVolumeNumber,
@@ -167,6 +168,12 @@ export function ForYouShelf({
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
+  const profRecord = useMemo(
+    () => loadProficiencyRecord(lessons[0]?.user_id, activeLang.code),
+    [lessons, activeLang.code]
+  );
+  const contentAgeMode = profRecord.state.contentAgeMode;
+  const concreteBlindspots = profRecord.concreteBlindspots;
 
   const { stacks: seriesStacks, usedFallbackPool } = useMemo(() => {
     const pool: ForYouCardItem[] = [];
@@ -238,6 +245,8 @@ export function ForYouShelf({
             unknownTotalPct: metric.unknownTotalPct,
             isCircle: true,
             isModernGraded: true,
+            contentAgeMode,
+            concreteBlindspots,
           },
           minPct,
           maxPct
@@ -289,6 +298,8 @@ export function ForYouShelf({
           unknownTotalPct: metric.unknownTotalPct,
           isCircle: false,
           isModernGraded: true,
+          contentAgeMode,
+          concreteBlindspots,
         },
         minPct,
         maxPct
@@ -335,6 +346,8 @@ export function ForYouShelf({
           tags: bc.tags,
           unknownTotalPct: metric.unknownTotalPct,
           isModernGraded: true,
+          contentAgeMode,
+          concreteBlindspots,
         },
         minPct,
         maxPct
@@ -374,6 +387,8 @@ export function ForYouShelf({
             isCircle: false,
             isModernGraded: !isWiki,
             isWiki,
+            contentAgeMode,
+            concreteBlindspots,
           },
           minPct,
           maxPct

@@ -94,13 +94,24 @@ import {
 import { getTodayDailyStat, recordDailyStat } from "@/lib/dailyStats";
 import {
   cefrToDefaultRating,
+  computeAudioDifficulty,
   computeTextDifficulty,
   loadZipfTableBrowser,
+  type ZipfTable,
 } from "@/lib/proficiencyEngine";
-import { commitChunkSettlement } from "@/lib/proficiencyStore";
+import {
+  commitChunkSettlement,
+  hydrateProficiencyFromSupabase,
+  loadProficiencyRecord,
+  subscribeProficiencyChanges,
+  type StoredProficiencyRecord,
+} from "@/lib/proficiencyStore";
 import {
   applyManualStatusTransition,
   recordNaturalReadingExposure,
+  relapseGraduatedWord,
+  shouldShowMicroHint,
+  upsertVocabSense,
 } from "@/lib/reverseVocab";
 import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
 import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
@@ -619,6 +630,16 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         const st = vocabMap[tok.normalized]?.status ?? 0;
         const isGreyPhrase =
           st === 0 && tok.text.includes("-") && tok.text.length >= 4;
+        const showMicroHint = shouldShowMicroHint({
+          microHintLevel: profRecord.microHintLevel,
+          vocabStatus: st,
+          wordZipf: zipfTableState?.map.get(tok.normalized) ?? null,
+          userReadingRating: profRecord.state.readingRating,
+          textDText: lessonDTextRef.current,
+          zA1: zipfTableState?.zA1,
+          zC2: zipfTableState?.zC2,
+        });
+        const visualStatus = showMicroHint ? (isGreyPhrase ? 0 : st) : st === -1 ? -1 : 5;
         const isSelected =
           (!selectedToken?.isPhrase || isGreyPhrase) &&
           selectedToken?.token.sentenceIndex === tok.sentenceIndex &&
@@ -678,9 +699,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               }
               void handleSelectWord(tok, s.text, isGreyPhrase, anchorPos, idx, idx);
             }}
-            className={`ling-word ${
-              isGreyPhrase ? "ling-status-0" : `ling-status-${st}`
-            } ${isSelected ? "ling-selected !bg-amber-300/45 !ring-2 !ring-amber-500/95 !rounded-[4px]" : ""}`}
+            className={`ling-word ling-status-${visualStatus} ${
+              isSelected ? "ling-selected !bg-amber-300/45 !ring-2 !ring-amber-500/95 !rounded-[4px]" : ""
+            }`}
           >
             {renderTokenText(tok, s.index)}
           </span>
@@ -803,7 +824,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [pageIdx, setPageIdx] = useState(0);
   const textScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Lektio 2.0 real-time Elo/FIRe chunk settlement & active heartbeat state
+  // Lektio 2.0 real-time Elo/FIRe chunk settlement, micro-hint density & active heartbeat state
+  const [profRecord, setProfRecord] = useState<StoredProficiencyRecord>(() =>
+    loadProficiencyRecord(profile.id, lesson.language_code)
+  );
+  const [zipfTableState, setZipfTableState] = useState<ZipfTable | null>(null);
   const lessonDTextRef = useRef<number>(cefrToDefaultRating("B1"));
   const chunkWordsRef = useRef<number>(0);
   const chunkLookupsRef = useRef<number>(0);
@@ -813,6 +838,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const lessonLookedUpSetRef = useRef<Set<string>>(new Set());
   const lastActivityAtRef = useRef<number>(Date.now());
   const pendingLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const sync = () => setProfRecord(loadProficiencyRecord(profile.id, lesson.language_code));
+    sync();
+    void hydrateProficiencyFromSupabase(profile.id, lesson.language_code);
+    return subscribeProficiencyChanges(sync);
+  }, [profile.id, lesson.language_code]);
 
   useEffect(() => {
     chunkWordsRef.current = 0;
@@ -826,7 +858,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
     let cancelled = false;
     void loadZipfTableBrowser(lesson.language_code).then((zipfTable) => {
-      if (cancelled || !zipfTable || !lesson.content) return;
+      if (cancelled || !zipfTable) return;
+      setZipfTableState(zipfTable);
+      if (!lesson.content) return;
       const diff = computeTextDifficulty({
         text: lesson.content,
         langCode: lesson.language_code,
@@ -878,12 +912,21 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (chunkWordsRef.current < minWords || chunkActiveSecondsRef.current < 15) {
         return;
       }
-      const audioPlaying = Boolean(
-        chapterAudioRef.current && !chapterAudioRef.current.paused && !chapterAudioRef.current.ended
-      );
+      const audioEl = chapterAudioRef.current;
+      const audioPlaying = Boolean(audioEl && !audioEl.paused && !audioEl.ended);
+      const computedAudio = audioPlaying
+        ? computeAudioDifficulty({
+            dText: lessonDTextRef.current,
+            langCode: lesson.language_code,
+            wordCount: chunkWordsRef.current,
+            voiceActiveSeconds: chunkActiveSecondsRef.current,
+            playbackRate: audioEl?.playbackRate || 1.0,
+          }).dAudio
+        : undefined;
       commitChunkSettlement(profile.id, lesson.language_code, {
         mode: audioPlaying ? "both" : "read",
         dText: lessonDTextRef.current,
+        dAudio: computedAudio,
         chunkWordCount: chunkWordsRef.current,
         wordLookups: chunkLookupsRef.current,
         sentenceTranslations: chunkSentenceTranslationsRef.current,
@@ -2530,17 +2573,37 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     });
     setActiveSentenceIdx(token.sentenceIndex);
 
-    // Lektio 2.0 < 0.8s tap debounce: only count deliberate lookups toward Elo friction & exposure
+    // Lektio 2.0 < 0.8s tap debounce: only count deliberate lookups toward Elo friction, exposure & relapse
     if (pendingLookupTimerRef.current) {
       clearTimeout(pendingLookupTimerRef.current);
     }
     const tappedNorm = token.normalized;
+    const tappedExisting = vocabMap[tappedNorm];
     pendingLookupTimerRef.current = setTimeout(() => {
       pendingLookupTimerRef.current = null;
       lessonLookedUpSetRef.current.add(tappedNorm);
       if (!chunkLookedUpSetRef.current.has(tappedNorm)) {
         chunkLookedUpSetRef.current.add(tappedNorm);
         chunkLookupsRef.current += 1;
+      }
+      // Auto-relapse graduated (status === 5) word back to active learning (status = 2) on deliberate re-lookup
+      if (tappedExisting && tappedExisting.status === 5) {
+        const relapsed = relapseGraduatedWord(tappedExisting, undefined, new Date().toISOString());
+        setVocabMap((prev) => ({ ...prev, [tappedNorm]: relapsed }));
+        void upsertVocabItem(profile.id, {
+          language_code: relapsed.language_code,
+          term: relapsed.term,
+          normalized_term: relapsed.normalized_term,
+          is_phrase: relapsed.is_phrase,
+          status: relapsed.status,
+          meaning: relapsed.meaning,
+          phonetic: relapsed.phonetic,
+          context_sentence: relapsed.context_sentence,
+          senses: relapsed.senses,
+          natural_exposure_articles: relapsed.natural_exposure_articles,
+          graduated_at: relapsed.graduated_at,
+          relapse_count: relapsed.relapse_count,
+        }).catch(() => undefined);
       }
     }, 800);
 
@@ -2675,6 +2738,16 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         chunkLookupsRef.current += transition.eloFrictionWeight;
       }
 
+      const nextSenses =
+        status >= 1 && status <= 4 && nextMeaning
+          ? upsertVocabSense(prevItem?.senses, {
+              meaning: nextMeaning,
+              ipa: nextPhonetic || undefined,
+              context_sentence: sentenceText,
+              seen_at: nowIso,
+            })
+          : prevItem?.senses;
+
       const optimistic: VocabItem = {
         ...(transition?.item ?? prevItem ?? {}),
         user_id: profile.id,
@@ -2686,6 +2759,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         meaning: nextMeaning,
         phonetic: nextPhonetic,
         context_sentence: sentenceText,
+        senses: nextSenses,
         first_seen_at: prevItem?.first_seen_at ?? nowIso,
         updated_at: nowIso,
       };
@@ -2740,6 +2814,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         meaning: nextMeaning,
         phonetic: nextPhonetic,
         context_sentence: sentenceText,
+        senses: optimistic.senses,
+        natural_exposure_articles: optimistic.natural_exposure_articles,
+        first_seen_at: optimistic.first_seen_at,
+        graduated_at: optimistic.graduated_at,
+        relapse_count: optimistic.relapse_count,
         next_review_at: optimistic.next_review_at,
       })
         .then((saved) => {

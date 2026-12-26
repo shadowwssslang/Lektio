@@ -19,6 +19,15 @@ const FUN_POSITIVE_PATTERN =
 const DRY_OR_OBSCURE_PATTERN =
   /philosophy|metaphysics|treatise|constitution|jurisprudence|parliament|amendment|taxation|macroeconomics|thermodynamics|quantum|electromagnetism|taxonomy|phylogeny|historiography|epistemology|ontology|treaty of|statute|theorem|calculus|algebra|biochemistry|pathology|epidemiology|bureaucracy|legislation|prolegomena|critique of pure/i;
 
+const KID_OR_CHILDISH_PATTERN =
+  /nursery|mother goose|bedtime story|toddler|kindergarten|preschool|abc song|little bunny|picture book|fairy tales? for kids|peter rabbit|儿歌|幼儿|绘本|睡前童话/i;
+
+const BLINDSPOT_PATTERNS: Record<string, RegExp> = {
+  "蔬果食材": /food|cook|kitchen|recipe|market|fruit|vegetable|meal|dinner|cafe|restaurant|bakery|grocery|食材|料理|美食|蔬菜|水果/i,
+  "动物昆虫": /animal|bird|wildlife|zoo|forest|nature|pet|dog|cat|insect|ocean|farm|动物|自然|宠物|森林/i,
+  "居家厨具": /home|house|apartment|room|kitchen|furniture|cleaning|morning|daily life|routine|居家|生活|房间|日常/i,
+};
+
 export function computeInterestScore(text: string): number {
   let score = 0;
   if (FUN_POSITIVE_PATTERN.test(text)) score += 18;
@@ -35,6 +44,8 @@ export interface RankableCandidate {
   isModernGraded?: boolean;
   isWiki?: boolean;
   isClassicBook?: boolean;
+  contentAgeMode?: "adult" | "youth";
+  concreteBlindspots?: string[];
 }
 
 /**
@@ -91,6 +102,20 @@ export function computeForYouScore(
 
   // 4. Fun vs. obscure/dry topic adjustment
   score += computeInterestScore(hay);
+
+  // 5. Lektio 2.0 Adult vs Youth mode & Concrete Blindspot targeting
+  if (item.contentAgeMode !== "youth" && KID_OR_CHILDISH_PATTERN.test(hay)) {
+    score -= 32;
+  }
+  if (item.concreteBlindspots && item.concreteBlindspots.length > 0) {
+    for (const domain of item.concreteBlindspots) {
+      const pat = BLINDSPOT_PATTERNS[domain];
+      if (pat && pat.test(hay)) {
+        score += 18;
+        break;
+      }
+    }
+  }
 
   return score;
 }

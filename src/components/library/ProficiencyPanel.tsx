@@ -25,6 +25,7 @@ import {
 } from "@/lib/proficiencyEngine";
 import {
   applyLingqWashToProficiency,
+  hydrateProficiencyFromSupabase,
   loadProficiencyRecord,
   subscribeProficiencyChanges,
   updateProficiencyPreferences,
@@ -94,6 +95,7 @@ export default function ProficiencyPanel({
   useEffect(() => {
     const sync = () => setRecord(loadProficiencyRecord(userId, langCode));
     sync();
+    void hydrateProficiencyFromSupabase(userId, langCode);
     return subscribeProficiencyChanges(sync);
   }, [userId, langCode]);
 

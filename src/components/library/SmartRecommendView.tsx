@@ -16,6 +16,7 @@ import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
 import { computeForYouScore } from "@/lib/recommendRanker";
+import { loadProficiencyRecord } from "@/lib/proficiencyStore";
 import {
   buildSeriesStacks,
   extractVolumeNumber,
@@ -303,6 +304,9 @@ export function SmartRecommendView({
   }, [activeLang.code, activeLang.bcp47, activeLang.nativeName, lessons, savedCourses, circleCourses, s.smartCircleExclusive, vocabMap, t, catalogVersion]);
 
   const filteredAndRanked = useMemo(() => {
+    const prof = loadProficiencyRecord(userId, activeLang.code);
+    const contentAgeMode = prof.state.contentAgeMode;
+    const concreteBlindspots = prof.concreteBlindspots;
     const byRange = candidates.filter((c) => isWithinLevelRange(c.shortLevel, levelRange));
     const byZone = showAllZone
       ? byRange
@@ -319,6 +323,8 @@ export function SmartRecommendView({
           isCircle: a.isCircle,
           isModernGraded: a.kind === "stories" || a.kind === "culture_food",
           isWiki: a.kind === "wiki",
+          contentAgeMode,
+          concreteBlindspots,
         },
         minPct,
         maxPct
@@ -332,13 +338,15 @@ export function SmartRecommendView({
           isCircle: b.isCircle,
           isModernGraded: b.kind === "stories" || b.kind === "culture_food",
           isWiki: b.kind === "wiki",
+          contentAgeMode,
+          concreteBlindspots,
         },
         minPct,
         maxPct
       );
       return sb - sa;
     });
-  }, [candidates, kindFilter, levelRange, minPct, maxPct, showAllZone]);
+  }, [candidates, kindFilter, levelRange, minPct, maxPct, showAllZone, userId, activeLang.code]);
 
   async function handleOpenCandidate(item: CandidateItem) {
     if (item.courseHref) {
