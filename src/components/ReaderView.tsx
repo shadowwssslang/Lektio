@@ -79,6 +79,7 @@ import {
   saveCustomAiConfig,
 } from "@/lib/aiLookupConfig";
 import { getCachedLookup, setCachedLookup } from "@/lib/lookupCache";
+import { V34_GRAMMAR_JARGON } from "@/lib/lookup/v34Spec";
 import {
   awardCoins,
   getActivityStats,
@@ -2428,6 +2429,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       Boolean(existing?.meaning) &&
       (/^(?:proper noun|noun|verb|adj|adv|pron|prep)\s*:/i.test(existing!.meaning.trim()) ||
         /核心义|[|｜]\s*█/.test(existing!.meaning) ||
+        V34_GRAMMAR_JARGON.test(existing!.meaning) ||
         (profile.ui_locale.startsWith("zh") &&
           lesson.language_code === "en" &&
           !/[\u4e00-\u9fff]/.test(existing!.meaning)));
@@ -2441,7 +2443,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       sentenceText,
       targetLocale
     );
-    const cachedResult = rawCached?.source === "ai" ? rawCached : null;
+    const cachedResult =
+      rawCached?.source === "ai" && !V34_GRAMMAR_JARGON.test(rawCached.meaning || "")
+        ? rawCached
+        : null;
 
     const savedNote = readSavedVocabNote(token.normalized);
     setLookupMeta(cachedResult ?? null);

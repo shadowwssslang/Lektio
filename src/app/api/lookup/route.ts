@@ -150,6 +150,7 @@ async function readLookupCacheRow(
     const meaning = String(row.meaning || "").trim();
     const grammarNote = String(row.grammar_note || "").trim();
     if (!meaning && !grammarNote) return null;
+    if (meaning && V34_GRAMMAR_JARGON.test(meaning)) return null;
     return {
       phonetic: String(row.phonetic || ""),
       meaning,
@@ -173,6 +174,7 @@ async function writeLookupCacheRow(
   }
 ): Promise<void> {
   if (!ctx) return;
+  if (params.meaning && V34_GRAMMAR_JARGON.test(params.meaning)) return;
   if (!params.meaning && !params.grammarNote) return;
   try {
     const { error } = await ctx.supabase.from("lookup_cache").insert({

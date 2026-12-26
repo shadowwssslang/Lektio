@@ -7,7 +7,7 @@ export const FORBIDDEN_INTERNAL_TERMS = /(?:大框架|CORE\s*CONCEPT|Core\s*Fram
 
 /** Grammar/POS jargon that is banned from Layer 1 and deep output fields. */
 export const V34_GRAMMAR_JARGON =
-  /(?:冠词|人称变位|变位|时态名称|时态|虚拟式|虚拟语气|分词|不定式|阴性|阳性|阴阳性|词性|名词|动词|形容词|副词|及物|不及物|从句|系动词|article|conjugat\w*|subjunctive|infinitive|participle|gerund|transitive|intransitive|part of speech)/i;
+  /(?:定冠词|不定冠词|冠词|介词|连词|助动词|情态动词|代词|感叹词|限定词|人称变位|变位|时态名称|时态|虚拟式|虚拟语气|分词|不定式|阴性|阳性|阴阳性|词性|名词|动词|形容词|副词|及物|不及物|从句|系动词|article|preposition|conjunction|pronoun|auxiliary|determiner|conjugat\w*|subjunctive|infinitive|participle|gerund|transitive|intransitive|part of speech)/i;
 
 const POS_ABBR =
   /(^|[\s(（])(?:abbr|n|v|vt|vi|adj|adv|pron|prep|conj|art|num|aux|interj|pl)\.\s*/i;
