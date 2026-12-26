@@ -29,7 +29,6 @@ import {
 import {
   isWithinLevelRange,
   LevelRange,
-  LevelRangeSlider,
 } from "@/components/library/LevelRangeSlider";
 import { LiveFeedsShelf } from "@/components/library/LiveFeedsShelf";
 import {
@@ -143,8 +142,6 @@ export default function LibraryView({
   const [selectedAccent, setSelectedAccent] = useState<string>("");
   const [difficultyZone, setDifficultyZone] = useState<DifficultyZoneId>("sweet");
   const [customRange, setCustomRange] = useState<{ min: number; max: number }>({ min: 5, max: 8 });
-  const [levelRange, setLevelRange] = useState<LevelRange>([0, 5]);
-  const [hasCustomLevelRange, setHasCustomLevelRange] = useState(false);
   const [icebreakerDismissed, setIcebreakerDismissed] = useState(false);
   const [fsrsCards, setFsrsCards] = useState<Record<string, FsrsCard>>({});
   const [outputPocket, setOutputPocket] = useState<OutputPocketItem[]>([]);
@@ -253,7 +250,7 @@ export default function LibraryView({
     savePinnedShelves(next);
   }
 
-  // Restore saved levelRange, difficultyZone & icebreaker override per (user, target language)
+  // Restore saved difficultyZone & icebreaker override per (user, target language)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -265,31 +262,14 @@ export default function LibraryView({
       const raw = window.localStorage.getItem(filterStorageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as {
-          levelRange?: LevelRange;
           difficultyZone?: DifficultyZoneId;
           customRange?: { min: number; max: number };
         };
-        if (
-          Array.isArray(parsed.levelRange) &&
-          parsed.levelRange.length === 2 &&
-          typeof parsed.levelRange[0] === "number" &&
-          typeof parsed.levelRange[1] === "number"
-        ) {
-          setLevelRange(parsed.levelRange);
-          setHasCustomLevelRange(true);
-        } else {
-          setHasCustomLevelRange(false);
-          setLevelRange([0, 5]);
-        }
         if (parsed.difficultyZone) setDifficultyZone(parsed.difficultyZone);
         if (parsed.customRange) setCustomRange(parsed.customRange);
-      } else {
-        setHasCustomLevelRange(false);
-        setLevelRange([0, 5]);
       }
     } catch {
-      setHasCustomLevelRange(false);
-      setLevelRange([0, 5]);
+      // ignore malformed storage
     }
   }, [filterStorageKey, icebreakerDismissKey]);
 
@@ -312,17 +292,11 @@ export default function LibraryView({
   }, [profile.id, profile.active_target_lang]);
 
   function persistFilters(next: {
-    levelRange?: LevelRange;
     difficultyZone?: DifficultyZoneId;
     customRange?: { min: number; max: number };
   }) {
-    const nextLevel = next.levelRange ?? levelRange;
     const nextZone = next.difficultyZone ?? difficultyZone;
     const nextCustom = next.customRange ?? customRange;
-    if (next.levelRange) {
-      setHasCustomLevelRange(true);
-      setLevelRange(nextLevel);
-    }
     if (next.difficultyZone) setDifficultyZone(nextZone);
     if (next.customRange) setCustomRange(nextCustom);
     if (typeof window !== "undefined") {
@@ -330,7 +304,6 @@ export default function LibraryView({
         window.localStorage.setItem(
           filterStorageKey,
           JSON.stringify({
-            levelRange: nextLevel,
             difficultyZone: nextZone,
             customRange: nextCustom,
           })
@@ -673,11 +646,10 @@ export default function LibraryView({
   const ICEBREAKER_RATING_THRESHOLD = 1180;
   const isEligibleIcebreaker = !loading && activeReadingRating < ICEBREAKER_RATING_THRESHOLD;
   const isIcebreakerActive = isEligibleIcebreaker && !icebreakerDismissed;
-
-  useEffect(() => {
-    if (loading || hasCustomLevelRange) return;
-    setLevelRange(isIcebreakerActive ? [0, 1] : [0, 5]);
-  }, [loading, hasCustomLevelRange, isIcebreakerActive]);
+  const levelRange: LevelRange = useMemo(
+    () => (isIcebreakerActive ? [0, 1] : [0, 5]),
+    [isIcebreakerActive]
+  );
 
   const orderedShelfIds = useMemo(() => {
     const baseOrder = isIcebreakerActive ? ICEBREAKER_SHELF_ORDER : DEFAULT_SHELF_ORDER;
@@ -693,24 +665,6 @@ export default function LibraryView({
         else window.localStorage.removeItem(icebreakerDismissKey);
       } catch {
         // ignore
-      }
-    }
-    if (dismiss) {
-      if (!hasCustomLevelRange) setLevelRange([0, 5]);
-    } else {
-      setHasCustomLevelRange(false);
-      setLevelRange([0, 1]);
-      if (typeof window !== "undefined") {
-        try {
-          const raw = window.localStorage.getItem(filterStorageKey);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            delete parsed.levelRange;
-            window.localStorage.setItem(filterStorageKey, JSON.stringify(parsed));
-          }
-        } catch {
-          // ignore
-        }
       }
     }
   }
@@ -1428,8 +1382,8 @@ export default function LibraryView({
                 </button>
               )}
 
-              {/* Modern Category Pills & Level Filter Bar */}
-              <div className={`space-y-2.5 pb-3 border-b ${theme.divider}`}>
+              {/* Modern Category Pills Bar */}
+              <div className={`pb-3 border-b ${theme.divider}`}>
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5 pr-4 flex-1 min-w-0">
                     {sourceChips.map((chip) => (
@@ -1464,13 +1418,6 @@ export default function LibraryView({
                     </button>
                   </div>
                 </div>
-
-                <LevelRangeSlider
-                  value={levelRange}
-                  onChange={(next) => persistFilters({ levelRange: next })}
-                  t={t}
-                  isZh={effectiveUiLocale.startsWith("zh")}
-                />
               </div>
 
               {/* Dedicated Smart Recommend / For You Tab */}
