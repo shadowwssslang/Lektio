@@ -475,8 +475,8 @@ export function ProgressStatsPopover({
               onClick={handleToggleFlowMode}
               title={
                 isZh
-                  ? "心流模式（网页精读专用）：正常累计阅读字数与时长，暂停能力分波动（YouTube 插件默认自由观影，不波动能力分）"
-                  : "Flow Mode (Web Reader): log volume & time while freezing rating updates (YouTube extension never alters rating)"
+                  ? "心流模式：正常累计阅读字数与时长，暂停能力分波动（YouTube 插件也可单独切换心流模式）"
+                  : "Flow Mode: log volume & time while freezing rating updates (YouTube extension also has its own Flow toggle)"
               }
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
                 flowMode

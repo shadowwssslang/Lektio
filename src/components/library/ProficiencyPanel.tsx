@@ -441,8 +441,8 @@ export default function ProficiencyPanel({
               onClick={handleFlowToggle}
               title={
                 useZhLabels
-                  ? "心流模式（网页精读专用）：只管读小说/听播客，正常计入输入量与时长，暂停能力分波动（YouTube 插件默认自由观影，本来就不波动能力分）"
-                  : "Flow Mode (Web Reader): Log volume while pausing rating updates (YouTube extension never alters rating)"
+                  ? "心流模式：只管读小说/听播客，正常计入输入量与时长，暂停能力分波动（YouTube 插件也可单独切换心流模式）"
+                  : "Flow Mode: Enjoy freely—logs volume while pausing rating updates (YouTube extension also has its own Flow toggle)"
               }
               className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
                 flowMode ? theme.primaryBtn : theme.secondaryBtn

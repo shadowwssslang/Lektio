@@ -83,6 +83,25 @@
   let fallbackTimer = null;
   let pollTimer = null;
 
+  // Lektio 2.0 YouTube video difficulty & silent listening settlement state
+  let ytFlowMode = false;
+  let ytVideoDiff = null; // { dText, dAudio, cefr, wpm }
+  let ytAnalyzedVideoId = null;
+  let ytWatchedCueIdxs = new Set();
+  let ytChunkWords = 0;
+  let ytChunkActiveSec = 0;
+  let ytChunkLookups = new Set();
+  let ytSettling = false;
+
+  try {
+    chrome.storage.local.get({ lektio_yt_flow_mode: false }, (res) => {
+      ytFlowMode = Boolean(res?.lektio_yt_flow_mode);
+      updateSidebarStats();
+    });
+  } catch {
+    // ignore
+  }
+
   function getVideoId() {
     if (!window.location.pathname.startsWith("/watch")) return null;
     return new URLSearchParams(window.location.search).get("v");
@@ -1034,6 +1053,10 @@
     const sentenceMode = isSentenceSelection(term, isPhrase);
     closePopup();
     popupOpenedAt = Date.now();
+    if (!sentenceMode) {
+      const normL = normalizeWord(term);
+      if (normL) ytChunkLookups.add(normL);
+    }
     if (activeEls && activeEls.length > 0) {
       setActiveWordHighlight(activeEls);
     }
@@ -2190,6 +2213,120 @@
     syncToolbarButtons();
   }
 
+  function toggleYtFlowMode() {
+    ytFlowMode = !ytFlowMode;
+    try {
+      chrome.storage.local.set({ lektio_yt_flow_mode: ytFlowMode });
+    } catch {
+      // ignore
+    }
+    updateSidebarStats();
+    showToast(
+      ytFlowMode
+        ? "已开启心流模式：自由观影，不波动听力能力分"
+        : "已关闭心流模式：有效观看将自动同步更新听力能力分"
+    );
+  }
+
+  async function analyzeYouTubeVideoDifficulty() {
+    if (!currentVideoId || cues.length === 0) return;
+    if (ytAnalyzedVideoId === currentVideoId && ytVideoDiff) return;
+    const targetVid = currentVideoId;
+    ytAnalyzedVideoId = targetVid;
+    const transcript = cues
+      .map((c) => c.text.replace(/\[[^\]]+\]|♪[^♪]*♪/g, " ").trim())
+      .filter(Boolean)
+      .join(" ")
+      .slice(0, 16000);
+    if (!transcript) return;
+    const video = getVideoEl();
+    const durationSec =
+      video && Number.isFinite(video.duration) && video.duration > 10
+        ? Math.round(video.duration)
+        : Math.max(30, Math.round((cues[cues.length - 1]?.end || 0) - (cues[0]?.start || 0)));
+    const playbackRate = video?.playbackRate || 1.0;
+    try {
+      const cfg = await getConfig();
+      chrome.runtime.sendMessage(
+        {
+          type: "LEKTIO_API_POST",
+          url: `${cfg.serverUrl}/api/proficiency/youtube`,
+          body: {
+            action: "analyze",
+            lang: currentLang,
+            transcript,
+            durationSec,
+            playbackRate,
+          },
+        },
+        (resp) => {
+          if (chrome.runtime.lastError || currentVideoId !== targetVid) return;
+          if (resp?.ok && resp.data?.ok && typeof resp.data.dAudio === "number") {
+            ytVideoDiff = {
+              dText: resp.data.dText,
+              dAudio: resp.data.dAudio,
+              cefr: resp.data.cefr,
+              wpm: resp.data.wpm,
+            };
+            updateSidebarStats();
+          }
+        }
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  async function flushYouTubeListeningChunk(minWords = 450, minSec = 45) {
+    if (ytSettling || ytChunkWords < minWords || ytChunkActiveSec < minSec) return;
+    const wordsToSend = ytChunkWords;
+    const secToSend = Math.round(ytChunkActiveSec);
+    const lookupsToSend = ytChunkLookups.size;
+    const diffSnapshot = ytVideoDiff;
+    const langSnapshot = currentLang;
+    const flowSnapshot = ytFlowMode;
+
+    ytChunkWords = 0;
+    ytChunkActiveSec = 0;
+    ytChunkLookups.clear();
+
+    if (flowSnapshot) return;
+    ytSettling = true;
+    try {
+      const cfg = await getConfig();
+      chrome.runtime.sendMessage(
+        {
+          type: "LEKTIO_API_POST",
+          url: `${cfg.serverUrl}/api/proficiency/youtube`,
+          body: {
+            action: "settle",
+            lang: langSnapshot,
+            dText: diffSnapshot?.dText ?? 1450,
+            dAudio: diffSnapshot?.dAudio ?? diffSnapshot?.dText ?? 1450,
+            chunkWordCount: wordsToSend,
+            wordLookups: lookupsToSend,
+            activeSeconds: secToSend,
+            flowMode: false,
+          },
+        },
+        (resp) => {
+          ytSettling = false;
+          if (chrome.runtime.lastError) return;
+          if (resp?.ok && resp.data?.ok && resp.data.settled && typeof resp.data.listeningRating === "number") {
+            const delta = Number(resp.data.delta || 0);
+            if (delta !== 0) {
+              showToast(
+                `听力能力分已更新：${resp.data.listeningCefr} · ${resp.data.listeningRating} (${delta > 0 ? "+" : ""}${delta})`
+              );
+            }
+          }
+        }
+      );
+    } catch {
+      ytSettling = false;
+    }
+  }
+
   function updateSidebarStats() {
     const sb = document.getElementById(SIDEBAR_ID);
     if (!sb) return;
@@ -2216,24 +2353,39 @@
     }
 
     const unknownPct = totalWords > 0 ? Math.round(((newWords + learningWords) / totalWords) * 100) : 0;
+    const zoneLabel =
+      unknownPct < 2 ? "爽读" : unknownPct < 4.5 ? "舒适" : unknownPct <= 5.5 ? "甜区" : "进阶";
     const leftText =
       cues.length > 0
-        ? `预计生词 ${unknownPct}% · ${cues.length} 句`
+        ? ytVideoDiff
+          ? `${ytVideoDiff.cefr} · ${ytVideoDiff.dAudio} · 生词 ${unknownPct}% · ${zoneLabel}`
+          : `预计生词 ${unknownPct}% · ${zoneLabel}`
         : "正在等待字幕轨道...";
 
     meta.innerHTML = "";
     const leftSpan = document.createElement("span");
     leftSpan.textContent = leftText;
-    leftSpan.title = "对照你的 Lektio 词库估算本视频生词率（无需清蓝词）";
+    leftSpan.title = ytVideoDiff
+      ? `视频综合难度 ${ytVideoDiff.cefr} · ${ytVideoDiff.dAudio}（1000–2000 标尺）｜预计生词 ${unknownPct}%（${zoneLabel}）`
+      : "对照你的 Lektio 词库估算本视频生词率";
     meta.appendChild(leftSpan);
 
     if (activeVocabCount > 0) {
-      const rightSpan = document.createElement("span");
-      rightSpan.style.color = "#059669";
-      rightSpan.style.fontWeight = "700";
-      rightSpan.textContent = "自由观影 · 不波动能力分";
-      rightSpan.title = `词库已同步 ${activeVocabCount.toLocaleString()} 词；YouTube 插件仅同步查词与收藏，默认不触发能力分波动，无需开启心流模式`;
-      meta.appendChild(rightSpan);
+      const flowBtn = document.createElement("button");
+      flowBtn.type = "button";
+      flowBtn.textContent = ytFlowMode ? "心流 · 已开" : "计入听力分";
+      flowBtn.title = ytFlowMode
+        ? `词库已同步 ${activeVocabCount.toLocaleString()} 词；当前为心流模式（自由观影，不波动听力能力分），点击恢复自动计分`
+        : `词库已同步 ${activeVocabCount.toLocaleString()} 词；有效观看将静默同步更新 Lektio 听力能力分，点击切换心流模式`;
+      flowBtn.style.cssText =
+        "border:1px solid " +
+        (ytFlowMode ? "#6366f1;background:#eef2ff;color:#4338ca;" : "#a7f3d0;background:#ecfdf5;color:#047857;") +
+        "border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;cursor:pointer;line-height:1.5;flex-shrink:0;";
+      flowBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleYtFlowMode();
+      });
+      meta.appendChild(flowBtn);
     } else {
       const link = document.createElement("a");
       link.className = "lektio-sb-sync-link";
@@ -2380,6 +2532,21 @@
         }
       }
 
+      if (!video.paused && !video.ended) {
+        ytChunkActiveSec += 0.15;
+        if (found >= 0 && cues[found] && !ytWatchedCueIdxs.has(found)) {
+          ytWatchedCueIdxs.add(found);
+          const spokenOnly = cues[found].text.replace(/\[[^\]]+\]|♪[^♪]*♪/g, " ");
+          const toks = segmentSpokenTokens(spokenOnly, currentLang);
+          for (const item of toks) {
+            if (item.isWord) ytChunkWords++;
+          }
+        }
+        if (ytChunkWords >= 450 && ytChunkActiveSec >= 45) {
+          void flushYouTubeListeningChunk(450, 45);
+        }
+      }
+
       if (found !== currentCueIdx) {
         currentCueIdx = found;
         renderActiveSubtitle(true);
@@ -2405,6 +2572,7 @@
     translationCache.clear();
     applyEnabledState();
     renderSidebarList();
+    void analyzeYouTubeVideoDifficulty();
   }
 
   async function fallbackDirectFetchTrack(tracks, preferredLang) {
@@ -2474,10 +2642,17 @@
       return;
     }
 
+    void flushYouTubeListeningChunk(250, 30);
     currentVideoId = vid;
     currentVideoTitle = "";
     availableTracks = [];
     cues = [];
+    ytVideoDiff = null;
+    ytAnalyzedVideoId = null;
+    ytWatchedCueIdxs = new Set();
+    ytChunkWords = 0;
+    ytChunkActiveSec = 0;
+    ytChunkLookups.clear();
     currentCueIdx = -1;
     lastAutoPausedIdx = -1;
     lastDomCaption = "";

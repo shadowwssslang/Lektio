@@ -877,6 +877,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     loadProficiencyRecord(profile.id, lesson.language_code)
   );
   const [zipfTableState, setZipfTableState] = useState<ZipfTable | null>(null);
+  const [lessonDText, setLessonDText] = useState<number | null>(null);
   const lessonDTextRef = useRef<number>(cefrToDefaultRating("B1"));
   const chunkWordsRef = useRef<number>(0);
   const chunkLookupsRef = useRef<number>(0);
@@ -903,6 +904,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     lessonLookedUpSetRef.current.clear();
     lastActivityAtRef.current = Date.now();
     lessonDTextRef.current = cefrToDefaultRating("B1");
+    setLessonDText(null);
 
     let cancelled = false;
     void loadZipfTableBrowser(lesson.language_code).then((zipfTable) => {
@@ -915,6 +917,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         zipfTable,
       });
       lessonDTextRef.current = diff.dText;
+      setLessonDText(diff.dText);
     });
     return () => {
       cancelled = true;
@@ -4100,35 +4103,44 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         />
 
         <div className="flex items-center gap-1 shrink-0 relative" ref={aaRef}>
-          {rluStats && (
-            <span
-              title={
-                isZhUI
-                  ? `本课全部生词率 ${rluStats.per100.toFixed(1)}%（未遇 + 学习中，共 ${rluStats.unknownTokens}/${rluStats.windowSize} 词；仅标为已知或忽略后变化）`
-                  : `Lesson unknown rate ${rluStats.per100.toFixed(1)}% (${rluStats.unknownTokens}/${rluStats.windowSize} unseen + learning)`
-              }
-              className={`hidden sm:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11px] font-medium tabular-nums border transition ${
-                rluStats.zone === "fluent"
-                  ? "border-emerald-500/25 bg-emerald-500/10 text-[var(--reader-ink)]"
-                  : rluStats.zone === "sweet"
-                    ? "border-[var(--reader-accent)]/25 bg-[var(--reader-accent-soft)] text-[var(--reader-accent)]"
-                    : "border-amber-500/30 bg-amber-500/10 text-[var(--reader-ink)]"
-              }`}
-            >
+          {rluStats && (() => {
+            const diffTier = lessonDText !== null ? ratingToScaleTier(lessonDText) : null;
+            return (
               <span
-                className={`w-1.5 h-1.5 rounded-full ${
+                title={
+                  isZhUI
+                    ? `${diffTier ? `本篇难度 ${diffTier.cefr} · ${lessonDText}（1000–2000 标尺）｜` : ""}本课生词率 ${rluStats.per100.toFixed(1)}%（共 ${rluStats.unknownTokens}/${rluStats.windowSize} 词）`
+                    : `${diffTier ? `Text difficulty ${diffTier.cefr} · ${lessonDText} | ` : ""}Unknown rate ${rluStats.per100.toFixed(1)}% (${rluStats.unknownTokens}/${rluStats.windowSize})`
+                }
+                className={`hidden sm:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[11px] font-semibold tabular-nums border transition ${
                   rluStats.zone === "fluent"
-                    ? "bg-emerald-500"
+                    ? "border-emerald-500/25 bg-emerald-500/10 text-[var(--reader-ink)]"
                     : rluStats.zone === "sweet"
-                      ? "bg-[var(--reader-accent)]"
-                      : "bg-amber-500"
+                      ? "border-[var(--reader-accent)]/25 bg-[var(--reader-accent-soft)] text-[var(--reader-accent)]"
+                      : "border-amber-500/30 bg-amber-500/10 text-[var(--reader-ink)]"
                 }`}
-              />
-              <span>
-                {rluStats.per100.toFixed(1)}% · {isZhUI ? rluStats.labelZh : rluStats.labelEn}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    rluStats.zone === "fluent"
+                      ? "bg-emerald-500"
+                      : rluStats.zone === "sweet"
+                        ? "bg-[var(--reader-accent)]"
+                        : "bg-amber-500"
+                  }`}
+                />
+                {diffTier && lessonDText !== null && (
+                  <>
+                    <span>{diffTier.cefr} · {lessonDText}</span>
+                    <span className="opacity-40">·</span>
+                  </>
+                )}
+                <span>
+                  {isZhUI ? `生词 ${rluStats.per100.toFixed(1)}%` : `${rluStats.per100.toFixed(1)}%`} · {isZhUI ? rluStats.labelZh : rluStats.labelEn}
+                </span>
               </span>
-            </span>
-          )}
+            );
+          })()}
           {rubyLang && (
             <button
               type="button"
