@@ -22,6 +22,7 @@ export interface ReaderAppearance {
   highlightColor: HighlightColorMode;
   showBlueHighlight: boolean;
   showLingqHighlight: boolean;
+  showCapsuleStatusStrip?: boolean;
   showRubyAnnotation: boolean;
   chineseWordSpacing: boolean;
   chineseWordSpacingEm: number;
@@ -40,6 +41,7 @@ export const DEFAULT_READER_APPEARANCE: ReaderAppearance = {
   highlightColor: "green",
   showBlueHighlight: true,
   showLingqHighlight: true,
+  showCapsuleStatusStrip: true,
   showRubyAnnotation: true,
   chineseWordSpacing: false,
   chineseWordSpacingEm: 0.2,
@@ -530,6 +532,15 @@ export function ReaderSettingsPopover({
               )}
             </div>
           )}
+          <label className="flex items-center justify-between text-xs cursor-pointer pt-1">
+            <span>{isZh ? "查词小胶囊显示状态栏（1–4 / ✓）" : "Show status row in compact popup"}</span>
+            <input
+              type="checkbox"
+              checked={value.showCapsuleStatusStrip ?? true}
+              onChange={(e) => patch({ showCapsuleStatusStrip: e.target.checked })}
+              className="accent-[var(--reader-accent)] w-4 h-4 cursor-pointer"
+            />
+          </label>
         </div>
       </div>
 

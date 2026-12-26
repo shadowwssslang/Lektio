@@ -225,51 +225,13 @@ export function tokenizeText(text: string, bcp47: string): SentenceBlock[] {
       }
     }
 
-    // Merge intra-word hyphenated compounds (e.g. grown-ups, well-known, check-in) into a single word token
-    // when two word-like tokens are joined directly by a single hyphen with zero spaces.
-    const mergedTokens: WordToken[] = [];
-    for (let i = 0; i < tokens.length; i++) {
-      const cur = tokens[i];
-      if (
-        cur.isWordLike &&
-        i + 2 < tokens.length &&
-        !tokens[i + 1].isWordLike &&
-        /^[-‐‑]$/.test(tokens[i + 1].text) &&
-        tokens[i + 2].isWordLike &&
-        cur.text.length <= 20 &&
-        tokens[i + 2].text.length <= 20
-      ) {
-        let combinedText = cur.text + tokens[i + 1].text + tokens[i + 2].text;
-        let endIdx = i + 2;
-        // Support 3-part hyphenated compounds like "up-to-date" / "mother-in-law"
-        while (
-          endIdx + 2 < tokens.length &&
-          !tokens[endIdx + 1].isWordLike &&
-          /^[-‐‑]$/.test(tokens[endIdx + 1].text) &&
-          tokens[endIdx + 2].isWordLike &&
-          combinedText.length + tokens[endIdx + 2].text.length <= 36
-        ) {
-          combinedText += tokens[endIdx + 1].text + tokens[endIdx + 2].text;
-          endIdx += 2;
-        }
-        const combinedNorm = normalizeTerm(combinedText);
-        mergedTokens.push({
-          text: combinedText,
-          normalized: combinedNorm,
-          isWordLike: combinedNorm.length > 0 && !isNumericOnlyTerm(combinedNorm),
-          sentenceIndex,
-        });
-        i = endIdx;
-      } else {
-        mergedTokens.push(cur);
-      }
-    }
-
+    // Keep hyphenated words (e.g. grown-ups, well-known) as separate clickable word tokens
+    // so each part can be looked up independently; drag-selecting still looks up the full compound.
     sentences.push({
       index: sentenceIndex,
       paragraphIndex,
       text: sentenceText,
-      tokens: mergedTokens,
+      tokens,
     });
   });
 

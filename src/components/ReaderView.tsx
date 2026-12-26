@@ -4962,6 +4962,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   : `Saved to Output Pocket: ${selectedToken.token.text}`
               );
             }}
+            showCapsuleStatusStrip={appearance.showCapsuleStatusStrip ?? true}
             onClose={() => {
               setInlineAnchor(null);
               setSelectedToken(null);

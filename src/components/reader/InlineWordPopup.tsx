@@ -48,6 +48,7 @@ interface InlineWordPopupProps {
   onSaveStatus: (status: VocabStatus) => void;
   onAddToPocket?: () => void;
   inPocket?: boolean;
+  showCapsuleStatusStrip?: boolean;
   onClose: () => void;
 }
 
@@ -100,6 +101,7 @@ export function InlineWordPopup({
   onSaveStatus,
   onAddToPocket,
   inPocket = false,
+  showCapsuleStatusStrip = true,
   onClose,
 }: InlineWordPopupProps) {
   const [expanded, setExpanded] = useState(false);
@@ -423,31 +425,33 @@ export function InlineWordPopup({
           </button>
         </div>
 
-        {/* Row 2: Clean Output Pocket bookmark + 1-4 / Known Familiarity Strip (zero overlap) */}
-        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--reader-border)]">
-          {onAddToPocket && (
-            <div className="flex items-center pr-1.5 border-r border-[var(--reader-border)] shrink-0">
-              <button
-                type="button"
-                onClick={onAddToPocket}
-                title={inPocket ? x.popupPocketAdded : x.popupPocketAdd}
-                className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition ${
-                  inPocket
-                    ? "bg-[var(--reader-accent)] text-white"
-                    : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)]"
-                }`}
-              >
-                {inPocket ? (
-                  <BookmarkCheck className="w-3.5 h-3.5" />
-                ) : (
-                  <BookmarkPlus className="w-3.5 h-3.5" />
-                )}
-              </button>
-            </div>
-          )}
+        {/* Row 2: Optional Output Pocket bookmark + 1-4 / Known Familiarity Strip */}
+        {showCapsuleStatusStrip && (
+          <div className="flex items-center justify-between gap-2 pt-1.5 pr-0.5 border-t border-[var(--reader-border)]">
+            {onAddToPocket && (
+              <div className="flex items-center pr-1.5 border-r border-[var(--reader-border)] shrink-0">
+                <button
+                  type="button"
+                  onClick={onAddToPocket}
+                  title={inPocket ? x.popupPocketAdded : x.popupPocketAdd}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition ${
+                    inPocket
+                      ? "bg-[var(--reader-accent)] text-white"
+                      : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)]"
+                  }`}
+                >
+                  {inPocket ? (
+                    <BookmarkCheck className="w-3.5 h-3.5" />
+                  ) : (
+                    <BookmarkPlus className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+            )}
 
-          <div className="flex-1 min-w-0">{statusButtons(true)}</div>
-        </div>
+            <div className="flex-1 min-w-0">{statusButtons(true)}</div>
+          </div>
+        )}
       </div>
     );
   }
