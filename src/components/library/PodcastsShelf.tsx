@@ -107,6 +107,19 @@ export function PodcastsShelf({
       return;
     }
 
+    const realUnits =
+      typeof ep.summaryWordCount === "number" && ep.summaryWordCount > 0
+        ? ep.summaryWordCount
+        : (ep.summary || ep.title).trim().split(/\s+/).filter(Boolean).length;
+    if (ep.isSummaryOnly !== false && typeof window !== "undefined") {
+      const ok = window.confirm(
+        isZhLocale
+          ? `这期实时 RSS 播客仅包含节目简介（约 ${realUnits} 词/字），不含完整逐字稿。仍要导入试听吗？`
+          : `This live RSS episode only includes show notes (~${realUnits} words), not a full transcript. Import anyway?`
+      );
+      if (!ok) return;
+    }
+
     setOpeningId(ep.id);
     try {
       const content =
@@ -285,10 +298,11 @@ export function PodcastsShelf({
           {shown.map((ep) => {
             const cover = getEditorialCover(`pod-${ep.id}-${ep.title}`);
             const isOpening = openingId === ep.id;
-            const summaryWords = Math.max(
-              120,
-              (ep.summary || ep.title).trim().split(/\s+/).length * 8
-            );
+            const realUnits =
+              typeof ep.summaryWordCount === "number" && ep.summaryWordCount > 0
+                ? ep.summaryWordCount
+                : (ep.summary || ep.title).trim().split(/\s+/).filter(Boolean).length;
+            const summaryOnly = ep.isSummaryOnly !== false;
             return (
               <div
                 key={ep.id}
@@ -326,6 +340,12 @@ export function PodcastsShelf({
                       }}
                     />
 
+                    {summaryOnly && (
+                      <div className="absolute bottom-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold backdrop-blur-sm">
+                        {isZhLocale ? "仅简介" : "Notes only"}
+                      </div>
+                    )}
+
                     {isOpening && (
                       <div className="absolute inset-0 z-20 bg-slate-900/75 flex items-center justify-center gap-1.5 text-white text-xs font-medium">
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -353,7 +373,11 @@ export function PodcastsShelf({
                       {ep.shortLevel || "Int 1"}
                     </span>
                     <span className={`hidden sm:inline text-[11px] truncate tabular-nums ${theme.mutedText}`}>
-                      {summaryWords} {t.wordsUnit}
+                      {summaryOnly
+                        ? isZhLocale
+                          ? `简介 ${realUnits} 词`
+                          : `${realUnits}w notes`
+                        : `${realUnits} ${t.wordsUnit}`}
                     </span>
                   </div>
                 </div>

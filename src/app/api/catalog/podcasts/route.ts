@@ -4,6 +4,9 @@ export interface PodcastEpisodeItem {
   id: string;
   title: string;
   summary: string;
+  summaryWordCount: number;
+  durationSeconds: number;
+  isSummaryOnly: boolean;
   audioUrl: string;
   episodeUrl: string;
   showName: string;
@@ -102,6 +105,19 @@ function extractTag(block: string, tag: string): string {
   return m ? cleanText(m[1]) : "";
 }
 
+function parseDurationSeconds(raw: string): number {
+  if (!raw) return 0;
+  if (raw.includes(":")) {
+    const parts = raw.trim().split(":").map((p) => Number(p));
+    if (parts.some((n) => !Number.isFinite(n) || n < 0)) return 0;
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    return 0;
+  }
+  const secs = Number(raw);
+  return Number.isFinite(secs) && secs > 0 ? Math.round(secs) : 0;
+}
+
 function formatDuration(raw: string): string {
   if (!raw) return "";
   if (raw.includes(":")) return raw.replace(/^00:/, "");
@@ -111,6 +127,18 @@ function formatDuration(raw: string): string {
   const s = Math.floor(secs % 60);
   return `${m}:${String(s).padStart(2, "0")}`;
 }
+
+function countTextUnits(text: string): number {
+  const clean = text.trim();
+  if (!clean) return 0;
+  const cjkChars = (clean.match(/[\u3040-\u30ff\u3400-\u9fff]/g) || []).length;
+  if (cjkChars >= Math.max(12, clean.length * 0.25)) {
+    return cjkChars;
+  }
+  return clean.split(/\s+/).filter(Boolean).length;
+}
+
+const SHOW_NOTES_RE = /(follow us|subscribe|instagram|tiktok|facebook|merch:|npr shop|patreon|support the show|apple podcasts|spotify|newsletter|show notes|transcript available|visit our website|s[ií]guenos|s[ií]ganos|suscr[ií]bete|bolet[ií]n|redes sociales|learn more at|sponsors?:)/i;
 
 async function fetchOnePodcast(def: PodcastSourceDef): Promise<PodcastEpisodeItem[]> {
   try {
@@ -151,14 +179,26 @@ async function fetchOnePodcast(def: PodcastSourceDef): Promise<PodcastEpisodeIte
         title;
       const epLink = extractTag(block, "link") || def.url;
       const pubDate = extractTag(block, "pubDate");
-      const dur = formatDuration(extractTag(block, "itunes:duration"));
+      const rawDuration = extractTag(block, "itunes:duration");
+      const dur = formatDuration(rawDuration);
+      const durationSeconds = parseDurationSeconds(rawDuration);
+      const cleanSummary = summary.slice(0, 1200);
+      const summaryWordCount = countTextUnits(cleanSummary);
+      const hasShowNotesMarker = SHOW_NOTES_RE.test(cleanSummary);
+      const isSummaryOnly =
+        summaryWordCount < 600 ||
+        hasShowNotesMarker ||
+        (durationSeconds >= 180 && summaryWordCount < Math.round((durationSeconds / 60) * 65));
       const itemImgMatch = /<itunes:image[^>]+href=["']([^"']+)["']/i.exec(block);
       const coverUrl = itemImgMatch ? decodeEntities(itemImgMatch[1]).trim() : channelCover;
 
       episodes.push({
         id: `${def.showName}-${audioUrl}`,
         title,
-        summary: summary.slice(0, 1200),
+        summary: cleanSummary,
+        summaryWordCount,
+        durationSeconds,
+        isSummaryOnly,
         audioUrl,
         episodeUrl: epLink,
         showName: def.showName,
