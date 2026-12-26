@@ -45,8 +45,6 @@ import {
   getImplicitKnownMap,
   revertImplicitKnownStateInSupabase,
 } from "@/lib/readingLogic";
-import { ratingToScaleTier } from "@/lib/proficiencyEngine";
-import { loadProficiencyRecord } from "@/lib/proficiencyStore";
 import { useUiTheme } from "@/lib/uiTheme";
 import { LookupResult, UILocale, VocabItem, VocabStatus } from "@/lib/types";
 
@@ -133,7 +131,6 @@ export function VocabListView({
   onUpdateStatus,
   onBulkUpdateStatus,
   onVocabImported,
-  onRecommendLifeLesson,
 }: {
   userId?: string;
   activeLang: LanguageConfig;
@@ -143,7 +140,6 @@ export function VocabListView({
   onUpdateStatus: (item: VocabItem, nextStatus: VocabStatus) => Promise<void>;
   onBulkUpdateStatus: (items: VocabItem[], mode: "plus" | "minus" | "known") => Promise<void>;
   onVocabImported?: () => Promise<void>;
-  onRecommendLifeLesson?: () => void;
 }) {
   const s = getSettingsStrings(uiLocale);
   const useZhLabels = uiLocale === "zh-CN" || uiLocale === "zh-TW";
@@ -587,10 +583,10 @@ export function VocabListView({
           <div>
             <div className="flex items-baseline gap-2.5">
               <h1 className="font-serif text-2xl font-bold text-stone-950 tracking-tight">
-                {useZhLabels ? "词库与能力" : t.navVocab}
+                {useZhLabels ? "词库管理" : t.navVocab}
               </h1>
               <span className="text-[11px] font-bold uppercase tracking-widest text-stone-400">
-                / LEARNING PROFILE · {activeLang.nativeName}
+                / VOCABULARY · {activeLang.nativeName}
               </span>
             </div>
             <p className="text-xs text-stone-500 mt-0.5 tabular-nums">
@@ -679,16 +675,6 @@ export function VocabListView({
         </div>
       </div>
 
-      {/* Lektio 2.0 Unified Proficiency Panel (Figma Page 3 + Dual-Track Trend + Blindspots) */}
-      <ProficiencyPanel
-        userId={userId}
-        langCode={activeLang.code}
-        langNativeName={activeLang.nativeName}
-        useZhLabels={useZhLabels}
-        activeLearningCount={learningList.length}
-        graduatedCount={knownList.length}
-        onRecommendLifeLesson={onRecommendLifeLesson}
-      />
 
       {/* LingQ Import Progress / Result Banner */}
       {(importingState.running || importingState.message || importingState.error) && (
@@ -1128,21 +1114,24 @@ export function StatsView({
   activeLang,
   activity,
   knownCount,
-  weightScore,
+  learningCount = 0,
   t,
   uiLocale,
   initialMetric,
   onHistoryImported,
+  onRecommendLifeLesson,
 }: {
   userId?: string;
   activeLang: LanguageConfig;
   activity: UserActivityStats;
   knownCount: number;
-  weightScore: number;
+  learningCount?: number;
+  weightScore?: number;
   t: UIStrings;
   uiLocale?: UILocale;
   initialMetric?: TrendMetricId;
   onHistoryImported?: () => void;
+  onRecommendLifeLesson?: () => void;
 }) {
   const { theme } = useUiTheme();
   const s = getSettingsStrings(uiLocale);
@@ -1259,16 +1248,16 @@ export function StatsView({
 
   return (
     <div className={`${theme.isDark ? "bg-[#0B121C]/40" : theme.id === "mint" ? "bg-[#F6F7F9]" : ""} -mx-3 sm:-mx-4 px-3 sm:px-6 pt-5 pb-10 rounded-3xl`}>
-      <section className="space-y-5 max-w-4xl mx-auto">
+      <section className="space-y-5 max-w-5xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <CountryFlag langCode={activeLang.code} size={24} />
+            <CountryFlag langCode={activeLang.code} size={26} />
             <div className="flex flex-wrap items-baseline gap-2.5">
-              <h1 className={`text-[22px] font-bold tracking-tight ${theme.headingText}`}>
-                {activeLang.nativeName} · {useZhLabels ? "学习统计" : s.statsHeadingSuffix}
+              <h1 className={`font-serif text-2xl font-bold tracking-tight ${theme.headingText}`}>
+                {useZhLabels ? "能力与统计" : "Proficiency & Stats"}
               </h1>
-              <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${theme.isDark ? "bg-[#192638] text-slate-300" : "text-slate-500 bg-slate-200/60"}`}>
-                {s.statsSubtitle}
+              <span className={`text-[11px] font-bold uppercase tracking-widest ${theme.mutedText}`}>
+                / LEARNING PROFILE · {activeLang.nativeName}
               </span>
             </div>
           </div>
@@ -1313,103 +1302,65 @@ export function StatsView({
           </div>
         )}
 
-        {/* Unified Single Borderless KPI Strip */}
-        <div className={`rounded-2xl overflow-hidden grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x ${theme.card} ${theme.isDark ? "divide-[#223247]" : "divide-slate-100"}`}>
+        {/* Lektio 2.0 2x2 Proficiency Bento Dashboard (Sole Home for Proficiency & Calibration) */}
+        <ProficiencyPanel
+          userId={userId}
+          langCode={activeLang.code}
+          langNativeName={activeLang.nativeName}
+          useZhLabels={useZhLabels}
+          activeLearningCount={learningCount}
+          graduatedCount={knownCount}
+          onRecommendLifeLesson={onRecommendLifeLesson}
+        />
+
+        {/* Compact 2-Column Daily Goal & Streak Strip (Zero overlap with ProficiencyPanel) */}
+        <div className={`rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x ${theme.card} ${theme.isDark ? "divide-[#223247]" : "divide-slate-100"}`}>
           <button
             type="button"
             onClick={() => setSelectedMetric("coins")}
-            className={`text-left px-5 py-4 min-h-[104px] flex flex-col justify-between transition cursor-pointer ${theme.isDark ? "hover:bg-[#192638]" : "hover:bg-slate-50/70"}`}
+            className={`text-left px-5 py-4 flex flex-col justify-between gap-2 transition cursor-pointer ${theme.isDark ? "hover:bg-[#192638]" : "hover:bg-slate-50/70"}`}
           >
-            <div className={`h-5 flex items-center justify-between gap-2 text-xs font-medium ${theme.mutedText}`}>
+            <div className={`flex items-center justify-between gap-2 text-xs font-medium ${theme.mutedText}`}>
               <span className="truncate">{s.statsTodayCoins}</span>
               <span className="text-[11px] font-medium opacity-75 tabular-nums shrink-0">
-                {activity.totalCoins.toLocaleString()}
+                {useZhLabels ? `累计 ${activity.totalCoins.toLocaleString()}` : `Total ${activity.totalCoins.toLocaleString()}`}
               </span>
             </div>
-            <div className={`flex items-baseline gap-1 leading-none text-[26px] font-bold tracking-tight tabular-nums ${theme.headingText}`}>
+            <div className={`flex items-baseline gap-1 leading-none text-2xl font-bold tracking-tight tabular-nums ${theme.headingText}`}>
               <span>{activity.todayCoins.toLocaleString()}</span>
               <span className="text-xs font-medium opacity-60">
                 / {activity.dailyGoal.toLocaleString()}
               </span>
             </div>
-            <div className="h-2.5 flex items-end">
-              <div className={`h-1 w-full rounded-full overflow-hidden ${theme.barTrack}`}>
-                <div
-                  className={`h-full rounded-full transition-all ${theme.barFill}`}
-                  style={{ width: `${goalPct}%` }}
-                />
-              </div>
+            <div className={`h-1.5 w-full rounded-full overflow-hidden ${theme.barTrack}`}>
+              <div
+                className={`h-full rounded-full transition-all ${theme.barFill}`}
+                style={{ width: `${goalPct}%` }}
+              />
             </div>
           </button>
 
           <button
             type="button"
             onClick={() => setSelectedMetric("study")}
-            className={`text-left px-5 py-4 min-h-[104px] flex flex-col justify-between transition cursor-pointer ${theme.isDark ? "hover:bg-[#192638]" : "hover:bg-slate-50/70"}`}
+            className={`text-left px-5 py-4 flex flex-col justify-between gap-2 transition cursor-pointer ${theme.isDark ? "hover:bg-[#192638]" : "hover:bg-slate-50/70"}`}
           >
-            <div className={`h-5 flex items-center text-xs font-medium ${theme.mutedText}`}>
-              {useZhLabels ? "连续学习" : "Streak"}
+            <div className={`flex items-center justify-between text-xs font-medium ${theme.mutedText}`}>
+              <span>{useZhLabels ? "连续学习" : "Streak"}</span>
+              <span className="text-[11px] opacity-75">
+                {useZhLabels ? "弹性连胜保护中" : "Elastic streak active"}
+              </span>
             </div>
-            <div className={`flex items-baseline gap-1 leading-none text-[26px] font-bold tracking-tight tabular-nums ${theme.headingText}`}>
+            <div className={`flex items-baseline gap-1 leading-none text-2xl font-bold tracking-tight tabular-nums ${theme.headingText}`}>
               <span>{activity.streakDays.toLocaleString()}</span>
               <span className={`text-xs font-medium ${theme.mutedText}`}>
                 {s.statsDaysUnit}
               </span>
             </div>
-            <div className="h-2.5 flex items-end">
-              <span className={`text-[10.5px] leading-none ${theme.mutedText}`}>
-                {useZhLabels ? "弹性连胜保护中" : "Elastic streak active"}
-              </span>
+            <div className={`text-[11px] ${theme.mutedText}`}>
+              {useZhLabels ? "点击查看每日学习时长与投入趋势" : "Click to inspect daily study time trends"}
             </div>
           </button>
-
-          {(() => {
-            const prof = loadProficiencyRecord(userId, activeLang.code).state;
-            const readTier = ratingToScaleTier(prof.readingRating);
-            const listenTier = ratingToScaleTier(prof.listeningRating);
-            const confPct = Math.round(prof.readingConfidence * 100);
-            return (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setSelectedMetric("known")}
-                  className={`text-left px-5 py-4 min-h-[104px] flex flex-col justify-between transition cursor-pointer ${theme.isDark ? "hover:bg-[#192638]" : "hover:bg-slate-50/70"}`}
-                >
-                  <div className={`h-5 flex items-center justify-between text-xs font-medium ${theme.mutedText}`}>
-                    <span>{useZhLabels ? "阅读能力分" : "Reading Rating"}</span>
-                    <span className={`text-[11px] font-bold ${theme.accentText}`}>{readTier.cefr}</span>
-                  </div>
-                  <div className={`flex items-baseline leading-none text-[26px] font-bold tracking-tight tabular-nums ${theme.headingText}`}>
-                    {prof.readingRating}
-                  </div>
-                  <div className="h-2.5 flex items-end">
-                    <span className={`text-[10.5px] leading-none ${theme.mutedText}`}>
-                      {useZhLabels ? "1000–2000 统一标尺" : "1000–2000 unified scale"}
-                    </span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedMetric("lingqs")}
-                  className={`text-left px-5 py-4 min-h-[104px] flex flex-col justify-between transition cursor-pointer ${theme.isDark ? "hover:bg-[#192638]" : "hover:bg-slate-50/70"}`}
-                >
-                  <div className={`h-5 flex items-center justify-between text-xs font-medium ${theme.mutedText}`}>
-                    <span>{useZhLabels ? "听力能力分" : "Listening Rating"}</span>
-                    <span className={`text-[11px] font-bold ${theme.mutedText}`}>{listenTier.cefr}</span>
-                  </div>
-                  <div className={`flex items-baseline leading-none text-[26px] font-bold tracking-tight tabular-nums ${theme.headingText}`}>
-                    {prof.listeningRating}
-                  </div>
-                  <div className="h-2.5 flex items-end">
-                    <span className={`text-[10.5px] leading-none ${theme.mutedText}`}>
-                      {useZhLabels ? `评估置信度 ${confPct}%` : `Confidence ${confPct}%`}
-                    </span>
-                  </div>
-                </button>
-              </>
-            );
-          })()}
         </div>
 
         <LearningTrendCharts

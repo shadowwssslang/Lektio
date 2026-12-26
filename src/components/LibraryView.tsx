@@ -617,23 +617,23 @@ export default function LibraryView({
         placement: "top",
       },
       {
-        id: "nav-vocab",
-        targetSelector: '[data-tour="nav-vocab"]',
-        titleZh: "点一下进入「词汇与能力」",
-        titleEn: "Click Vocabulary & Proficiency",
-        bodyZh: "试试直接点这个高亮按钮！带你去看全新升级的 2.0 能力面板和生词洗词工具。",
-        bodyEn: "Click the highlighted button directly to jump into your upgraded 2.0 Proficiency Panel and vocabulary ledger.",
+        id: "nav-stats",
+        targetSelector: '[data-tour="nav-stats"]',
+        titleZh: "点一下进入「能力与统计」",
+        titleEn: "Click Proficiency & Stats",
+        bodyZh: "试试直接点这个高亮按钮！带你去看全新升级的 2.0 四卡片能力仪表盘与学习趋势。",
+        bodyEn: "Click the highlighted button directly to jump into your upgraded 2.0 Proficiency Dashboard & trends.",
         advanceOnTargetClick: true,
         placement: "right",
       },
       {
         id: "proficiency-panel",
         targetSelector: '[data-tour="proficiency-panel"]',
-        titleZh: "Lektio 2.0 能力雷达与微提示密度",
-        titleEn: "Lektio 2.0 Proficiency & Micro-Hints",
-        bodyZh: "这里能看读/听双能力曲线、具体词盲区，还能调 4 档生词高亮密度，或一键导入 LingQ 词库洗词估分。",
-        bodyEn: "Track reading & listening curves, inspect concrete blindspots, tune micro-hint density, or wash LingQ exports.",
-        onBeforeEnter: () => setActiveNav("vocab"),
+        titleZh: "Lektio 2.0 能力雷达与微提示滑轨",
+        titleEn: "Lektio 2.0 Proficiency & Micro-Hint Slider",
+        bodyZh: "这里集中展示阅读/听力双轨趋势、成人具体词盲区、4 档微提示滑轨，以及一键 LingQ 洗词估分。",
+        bodyEn: "View reading & listening trends, concrete blindspots, 4-stop micro-hint slider, and one-time LingQ wash.",
+        onBeforeEnter: () => setActiveNav("stats"),
         placement: "bottom",
       },
       {
@@ -1959,10 +1959,6 @@ export default function LibraryView({
                   const fresh = await getVocabMap(profile.id, profile.active_target_lang);
                   setVocabMap(fresh);
                 }}
-                onRecommendLifeLesson={() => {
-                  setActiveNav("library");
-                  setSourceChip("foryou");
-                }}
               />
             </div>
           )}
@@ -1985,6 +1981,7 @@ export default function LibraryView({
                 activeLang={activeLang}
                 activity={activity}
                 knownCount={knownCount}
+                learningCount={learningCount}
                 weightScore={weightScore}
                 t={t}
                 uiLocale={profile.ui_locale}
@@ -1992,6 +1989,10 @@ export default function LibraryView({
                 onHistoryImported={() =>
                   setActivity(getActivityStats(profile.id, profile.active_target_lang))
                 }
+                onRecommendLifeLesson={() => {
+                  setActiveNav("library");
+                  setSourceChip("foryou");
+                }}
               />
             </div>
           )}
