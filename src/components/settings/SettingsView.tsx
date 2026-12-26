@@ -48,7 +48,7 @@ import {
   getEffectiveUILocale,
   PREFERRED_TOPICS,
 } from "@/lib/preferences";
-import { ratingToScaleTier } from "@/lib/proficiencyEngine";
+import { ratingToScaleTier } from "@/lib/proficiencyShared";
 import { loadProficiencyRecord } from "@/lib/proficiencyStore";
 import { AdminPanel } from "@/components/settings/AdminPanel";
 import { UILocale, UserProfile } from "@/lib/types";
@@ -641,7 +641,7 @@ export function SettingsView({
                       <div
                         data-highlight={appearance.highlightColor}
                         data-dark-paper={previewTheme.isDark ? "true" : "false"}
-                        data-show-blue={appearance.showBlueHighlight ? "true" : "false"}
+                        data-show-blue="false"
                         data-show-lingq={appearance.showLingqHighlight ? "true" : "false"}
                         style={{
                           fontSize: appearance.fontSize,

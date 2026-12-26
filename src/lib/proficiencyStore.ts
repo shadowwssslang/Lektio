@@ -3,13 +3,12 @@
 import {
   createInitialProficiencyState,
   normalizeLangCode,
-  settleReadingChunk,
   type ChunkSettlementInput,
   type ChunkSettlementResult,
   type ContentAgeMode,
   type LingqWashResult,
   type ProficiencyState,
-} from "./proficiencyEngine";
+} from "./proficiencyShared";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
 
 export interface ProficiencyHistoryPoint {
@@ -283,40 +282,69 @@ export function updateProficiencyPreferences(
   return next;
 }
 
-export function commitChunkSettlement(
+export async function commitChunkSettlement(
   userId: string | undefined,
   langCode: string,
   input: Omit<ChunkSettlementInput, "flowMode">
-): { record: StoredProficiencyRecord; result: ChunkSettlementResult } {
+): Promise<{ record: StoredProficiencyRecord; result: ChunkSettlementResult | null }> {
   const current = loadProficiencyRecord(userId, langCode);
-  const result = settleReadingChunk(current.state, {
-    ...input,
-    flowMode: current.flowMode,
-  });
-
-  if (!result.settled && result.skipReason !== "flow_mode") {
-    return { record: current, result };
+  if (typeof window === "undefined" || !userId || userId === "guest" || !isSupabaseConfigured()) {
+    return { record: current, result: null };
   }
+  const lang = normalizeLangCode(langCode);
+  try {
+    const supabase = getSupabaseBrowserClient();
+    const { data: sessionData } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
+    const token = sessionData?.session?.access_token;
+    if (!token) return { record: current, result: null };
 
-  const today = todayDateStr();
-  const nextHistory = result.settled
-    ? [
-        ...current.history.filter((p) => p.date !== today),
-        {
-          date: today,
-          readingRating: result.nextState.readingRating,
-          listeningRating: result.nextState.listeningRating,
-        },
-      ].slice(-24)
-    : current.history;
-
-  const next: StoredProficiencyRecord = {
-    ...current,
-    state: result.nextState,
-    history: nextHistory,
-  };
-  saveProficiencyRecord(userId, langCode, next);
-  return { record: next, result };
+    const res = await fetch("/api/proficiency", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        action: "settle",
+        lang,
+        mode: input.mode,
+        dText: input.dText,
+        chunkWordCount: input.chunkWordCount,
+        wordLookups: input.wordLookups,
+        sentenceTranslations: input.sentenceTranslations,
+        activeSeconds: input.activeSeconds,
+        playbackRate: input.playbackRate ?? 1.0,
+        flowMode: current.flowMode,
+      }),
+    });
+    if (!res.ok) return { record: current, result: null };
+    const payload = (await res.json()) as {
+      ok?: boolean;
+      result?: ChunkSettlementResult;
+      history?: ProficiencyHistoryPoint[];
+    };
+    if (!payload?.ok || !payload.result) {
+      return { record: current, result: null };
+    }
+    const result = payload.result;
+    if (!result.settled && result.skipReason !== "flow_mode") {
+      return { record: current, result };
+    }
+    const next: StoredProficiencyRecord = {
+      ...current,
+      state: result.nextState,
+      history: Array.isArray(payload.history) && payload.history.length > 0 ? payload.history : current.history,
+    };
+    try {
+      window.localStorage.setItem(storageKey(userId, lang), JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { lang } }));
+    } catch {
+      // ignore quota errors
+    }
+    return { record: next, result };
+  } catch {
+    return { record: current, result: null };
+  }
 }
 
 export function subscribeProficiencyChanges(cb: () => void): () => void {

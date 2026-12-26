@@ -17,7 +17,7 @@ import {
 import { CountryFlag, getEditorialCover } from "@/components/CountryFlag";
 import { getAggregatedDailyStats } from "@/lib/dailyStats";
 import { UserActivityStats } from "@/lib/gamification";
-import { ratingToScaleTier } from "@/lib/proficiencyEngine";
+import { ratingToScaleTier } from "@/lib/proficiencyShared";
 import { loadProficiencyRecord } from "@/lib/proficiencyStore";
 import { CourseChapter, UILocale } from "@/lib/types";
 

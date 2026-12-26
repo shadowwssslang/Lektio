@@ -1,10 +1,9 @@
 "use client";
 
 import {
-  loadZipfTableBrowser,
   normalizeLangCode,
-  washLingqWordList,
-} from "./proficiencyEngine";
+  type LingqWashResult,
+} from "./proficiencyShared";
 import {
   applyLingqWashToProficiency,
   loadProficiencyRecord,
@@ -136,14 +135,32 @@ export async function runAutoVocabWashForUser(params: {
   let blindspots: string[] = [];
 
   const existingRecord = loadProficiencyRecord(userId, normLang);
-  if (!existingRecord.lastLingqWashSummary && knownTerms.length >= 20) {
-    const zipfTable = await loadZipfTableBrowser(normLang);
-    if (zipfTable) {
-      const washed = washLingqWordList(knownTerms, normLang, zipfTable);
-      applyLingqWashToProficiency(userId, normLang, washed);
-      estimatedRating = washed.estimatedRating;
-      estimatedCefr = washed.estimatedCefr;
-      blindspots = washed.concreteBlindspots;
+  if (!existingRecord.lastLingqWashSummary && knownTerms.length >= 20 && isSupabaseConfigured()) {
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { data: sessionData } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
+      const token = sessionData?.session?.access_token;
+      if (token) {
+        const res = await fetch("/api/proficiency", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ action: "wash", lang: normLang, words: knownTerms }),
+        });
+        if (res.ok) {
+          const payload = (await res.json()) as { ok?: boolean; wash?: LingqWashResult };
+          if (payload?.ok && payload.wash) {
+            applyLingqWashToProficiency(userId, normLang, payload.wash);
+            estimatedRating = payload.wash.estimatedRating;
+            estimatedCefr = payload.wash.estimatedCefr;
+            blindspots = payload.wash.concreteBlindspots;
+          }
+        }
+      }
+    } catch {
+      // best-effort calibration
     }
   }
 

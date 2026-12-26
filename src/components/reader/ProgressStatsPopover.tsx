@@ -32,7 +32,7 @@ import {
   recordDailyStat,
   StatsTimeRange,
 } from "@/lib/dailyStats";
-import { ratingToScaleTier } from "@/lib/proficiencyEngine";
+import { ratingToScaleTier } from "@/lib/proficiencyShared";
 import {
   loadProficiencyRecord,
   subscribeProficiencyChanges,

@@ -1,10 +1,5 @@
 import type { LevelName } from "./types";
-import {
-  computeTextDifficulty,
-  type CefrBand,
-  type TextDifficultyResult,
-  type ZipfTable,
-} from "./proficiencyEngine";
+import type { TextDifficultyResult } from "./proficiencyShared";
 
 export type CefrLevel = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 
@@ -280,29 +275,4 @@ export function classifyDifficulty(params: {
   };
 }
 
-/**
- * Lektio 2.0 multilingual book/course difficulty classifier backed by offline Zipf tables.
- * Works across all 23 supported languages (including CJK, RTL, agglutinative, and European).
- */
-export function classifyDifficultyWithZipf(params: {
-  langCode: string;
-  zipfTable: ZipfTable;
-  chapters: readonly ClassifiableChapter[];
-  domainOffset?: number;
-}): DifficultyClassification {
-  const sample = sampleBodyText(params.chapters, 4500);
-  const zipfStats = computeTextDifficulty({
-    text: sample,
-    langCode: params.langCode,
-    zipfTable: params.zipfTable,
-    domainOffset: params.domainOffset,
-  });
-  const level: CefrBand = zipfStats.cefr;
-  return {
-    level,
-    source: "lektio-zipf",
-    dText: zipfStats.dText,
-    detail: `D=${zipfStats.dText} (${level}), P75z=${zipfStats.p75Zipf}, P90z=${zipfStats.p90Zipf}, sent=${zipfStats.avgSentenceLength}w${zipfStats.isPunctuationLess ? " [no-punct]" : ""}`,
-    zipfStats,
-  };
-}
+

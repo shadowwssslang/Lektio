@@ -94,12 +94,10 @@ import {
 import { getTodayDailyStat, recordDailyStat } from "@/lib/dailyStats";
 import {
   cefrToDefaultRating,
-  computeAudioDifficulty,
-  computeTextDifficulty,
   loadZipfTableBrowser,
   ratingToScaleTier,
   type ZipfTable,
-} from "@/lib/proficiencyEngine";
+} from "@/lib/proficiencyShared";
 import {
   commitChunkSettlement,
   hydrateProficiencyFromSupabase,
@@ -910,15 +908,25 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     void loadZipfTableBrowser(lesson.language_code).then((zipfTable) => {
       if (cancelled || !zipfTable) return;
       setZipfTableState(zipfTable);
-      if (!lesson.content) return;
-      const diff = computeTextDifficulty({
-        text: lesson.content,
-        langCode: lesson.language_code,
-        zipfTable,
-      });
-      lessonDTextRef.current = diff.dText;
-      setLessonDText(diff.dText);
     });
+    if (lesson.content) {
+      void fetch("/api/proficiency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "analyze",
+          lang: lesson.language_code,
+          text: lesson.content.slice(0, 20000),
+        }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload: { ok?: boolean; dText?: number } | null) => {
+          if (cancelled || !payload?.ok || typeof payload.dText !== "number") return;
+          lessonDTextRef.current = payload.dText;
+          setLessonDText(payload.dText);
+        })
+        .catch(() => undefined);
+    }
     return () => {
       cancelled = true;
       if (pendingLookupTimerRef.current) {
@@ -965,23 +973,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       }
       const audioEl = chapterAudioRef.current;
       const audioPlaying = Boolean(audioEl && !audioEl.paused && !audioEl.ended);
-      const computedAudio = audioPlaying
-        ? computeAudioDifficulty({
-            dText: lessonDTextRef.current,
-            langCode: lesson.language_code,
-            wordCount: chunkWordsRef.current,
-            voiceActiveSeconds: chunkActiveSecondsRef.current,
-            playbackRate: audioEl?.playbackRate || 1.0,
-          }).dAudio
-        : undefined;
-      commitChunkSettlement(profile.id, lesson.language_code, {
+      void commitChunkSettlement(profile.id, lesson.language_code, {
         mode: audioPlaying ? "both" : "read",
         dText: lessonDTextRef.current,
-        dAudio: computedAudio,
         chunkWordCount: chunkWordsRef.current,
         wordLookups: chunkLookupsRef.current,
         sentenceTranslations: chunkSentenceTranslationsRef.current,
         activeSeconds: chunkActiveSecondsRef.current,
+        playbackRate: audioEl?.playbackRate || 1.0,
       });
       chunkWordsRef.current = 0;
       chunkLookupsRef.current = 0;
@@ -4071,7 +4070,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       data-highlight={appearance.highlightColor}
       data-dark-paper={theme.isDark ? "true" : "false"}
       data-pure-reading={pureReadingMode ? "true" : "false"}
-      data-show-blue={appearance.showBlueHighlight ? "true" : "false"}
+      data-show-blue="false"
       data-show-lingq={appearance.showLingqHighlight ? "true" : "false"}
       style={{
         backgroundColor: "var(--reader-bg)",
@@ -5104,51 +5103,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   </div>
                 )}
 
-                {/* Calm Finish Lesson Footer with 3-way blue-word settlement */}
+                {/* Calm Finish Lesson Footer (Lektio 2.0: zero blue-word settlement) */}
                 {(mode !== "page" || pageIdx >= totalPages - 1) && (
                   <div className="mt-12 pb-10 space-y-3.5">
-                    <div className="rounded-2xl border border-[var(--reader-border)] bg-[var(--reader-surface)] p-4 space-y-3.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[var(--reader-muted)]">
-                          {isZhUI
-                            ? `剩余蓝词处理（当前 ${newWordsCount} 个）`
-                            : `Remaining blue words (${newWordsCount})`}
-                        </span>
-                        <div className="inline-flex items-center gap-1.5 flex-wrap">
-                          {(
-                            [
-                              { id: "known", zh: "设为已知", en: "Mark Known" },
-                              { id: "lingq1", zh: "全部移到 1", en: "Move to 1" },
-                              { id: "ignore", zh: "全部忽略", en: "Ignore All" },
-                            ] as const
-                          ).map((opt) => {
-                            const active = blueWordFinishAction === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => handleChangeBlueWordFinishAction(opt.id)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                                  active
-                                    ? opt.id === "lingq1"
-                                      ? "bg-amber-500/15 border-amber-500/50 text-amber-700"
-                                      : opt.id === "ignore"
-                                        ? "bg-stone-500/15 border-stone-500/50 text-[var(--reader-ink)]"
-                                        : "bg-[var(--reader-accent)] border-[var(--reader-accent)] text-white"
-                                    : "border-[var(--reader-border)] bg-transparent text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)]"
-                                }`}
-                              >
-                                {isZhUI ? opt.zh : opt.en}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
+                    <div className="rounded-2xl border border-[var(--reader-border)] bg-[var(--reader-surface)] p-4">
                       <button
                         type="button"
                         disabled={finishingLesson}
-                        onClick={() => handleFinishLesson(blueWordFinishAction)}
+                        onClick={() => handleFinishLesson("ignore")}
                         className="w-full py-3 rounded-xl bg-[var(--reader-accent)] hover:opacity-92 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
                       >
                         {finishingLesson ? (
@@ -5156,19 +5118,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                         ) : (
                           <CheckCircle2 className="w-4 h-4" />
                         )}
-                        <span>
-                          {isZhUI
-                            ? blueWordFinishAction === "known"
-                              ? "完成本课（剩余蓝词设为已知）"
-                              : blueWordFinishAction === "lingq1"
-                                ? "完成本课（剩余蓝词移到 1）"
-                                : "完成本课（忽略剩余蓝词）"
-                            : blueWordFinishAction === "known"
-                              ? "Complete Lesson (Mark Blue Known)"
-                              : blueWordFinishAction === "lingq1"
-                                ? "Complete Lesson (Move Blue to 1)"
-                                : "Complete Lesson (Ignore Blue)"}
-                        </span>
+                        <span>{isZhUI ? "完成本课" : "Complete Lesson"}</span>
                       </button>
                     </div>
 

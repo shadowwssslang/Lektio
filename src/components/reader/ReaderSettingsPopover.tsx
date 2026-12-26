@@ -39,7 +39,7 @@ export const DEFAULT_READER_APPEARANCE: ReaderAppearance = {
   fontId: "lora",
   pageWidth: "standard",
   highlightColor: "green",
-  showBlueHighlight: true,
+  showBlueHighlight: false,
   showLingqHighlight: true,
   showCapsuleStatusStrip: true,
   showRubyAnnotation: true,
@@ -452,17 +452,6 @@ export function ReaderSettingsPopover({
         </div>
 
         <div className="pt-1 space-y-2 text-xs">
-          <label className="flex items-center justify-between cursor-pointer">
-            <span className="text-[var(--reader-muted)]">
-              {isZh ? "标记未遇新词" : "Mark unseen words"}
-            </span>
-            <input
-              type="checkbox"
-              checked={value.showBlueHighlight}
-              onChange={(e) => patch({ showBlueHighlight: e.target.checked })}
-              className="accent-[var(--reader-accent)] w-4 h-4 cursor-pointer"
-            />
-          </label>
           <label className="flex items-center justify-between cursor-pointer">
             <span className="text-[var(--reader-muted)]">
               {isZh ? "标记学习中词态 (1–4)" : "Mark learning words (1–4)"}

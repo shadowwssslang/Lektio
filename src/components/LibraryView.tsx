@@ -94,7 +94,7 @@ import {
   getActivePreferredTopics,
   getEffectiveUILocale,
 } from "@/lib/preferences";
-import { ratingToScaleTier } from "@/lib/proficiencyEngine";
+import { ratingToScaleTier } from "@/lib/proficiencyShared";
 import { loadProficiencyRecord, subscribeProficiencyChanges } from "@/lib/proficiencyStore";
 import {
   bulkImportPrivateCourses,

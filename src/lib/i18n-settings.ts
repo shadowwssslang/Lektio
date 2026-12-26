@@ -661,7 +661,7 @@ const ZH_CN_SETTINGS: SettingsUIStrings = {
   settingsCardsPerSession: "每组复习词卡数",
   settingsAiHeading: "自定义 AI 查词 API 与模板",
   settingsAiDesc:
-    "填入你自己的 Gemini / DeepSeek / OpenAI 兼容 Key（仅安全保存在本机浏览器，绝不上传公库）。配置后可在阅读器一键单查，或进课自动批量把本课蓝词与旧黄词全部填好。",
+    "填入你自己的 Gemini / DeepSeek / OpenAI 兼容 Key（仅安全保存在本机浏览器，绝不上传公库）。配置后可在阅读器一键单查，或对学习中的词卡批量升级语境释义。",
   settingsSavedHint: "已自动保存 ✓",
   settingsEnableAiTitle: "启用自定义 AI 查词与预处理",
   settingsEnableAiDesc:
@@ -673,7 +673,7 @@ const ZH_CN_SETTINGS: SettingsUIStrings = {
   settingsCustomModelOption: "自定义模型名...",
   settingsAutoPreprocessTitle: "进入课文时自动运行课前生词预处理",
   settingsAutoPreprocessDesc:
-    "自动跳过纯人名/地名，其余蓝词直接建为 1 级黄词并写入语境释义与笔记，旧黄词同步升级。",
+    "自动跳过纯人名/地名，对学习中词卡同步更新语境释义与笔记。",
   settingsAutoPreprocessLimit: "单课自动开跑上限（超过此词数时显示手动按钮防误耗额度）",
   settingsAutoLookupNewWord: "单点无释义新词时自动调用自定义 AI（关闭则先走免费多词典，点 ✨AI 再调用）",
   settingsPromptTemplate: "翻译规范模板（Prompt）",
@@ -684,10 +684,10 @@ const ZH_CN_SETTINGS: SettingsUIStrings = {
   settingsClearedCacheAlert: "已清空本地离线音频缓存与书库快照，下次打开将重新同步最新云端数据。",
   settingsClearCacheBtn: "清理本地缓存与离线音频",
   settingsCoinsHeading: "金币与词重规则",
-  settingsCoinsRuleCreate: "新建生词卡（蓝词 → 1–4 级）：",
+  settingsCoinsRuleCreate: "新建生词卡（进入 1–4 级学习态）：",
   settingsCoinsRuleLevelUp: "提升生词熟悉度（1→2、2→3、3→4）：",
-  settingsCoinsRuleKnown: "标记已知词（含翻页自动结算）：",
-  settingsCoinsRuleWeights: "词重权重：1 级 = 1，2 级 = 2，3 级 = 3，4 级 = 4，已知词 = 5",
+  settingsCoinsRuleKnown: "在学词卡毕业（1–4 级 → 已掌握）：",
+  settingsCoinsRuleWeights: "词重权重：1 级 = 1，2 级 = 2，3 级 = 3，4 级 = 4，已掌握 = 5",
 
   vocabNoValidTerms: "未在文件中识别到有效词条。",
   vocabImportDone: (c) => `导入完成！已同步 ${c.toLocaleString()} 条 LingQ 词汇到当前云端账号。`,
@@ -785,9 +785,9 @@ const ZH_CN_SETTINGS: SettingsUIStrings = {
   statsKnownShort: "熟词",
   statsRulesTitle: "Lektio 硬币与计分规则",
   statsRule1: "阅读与听力：每读 10 词 +1 币 · 听力每小时 +300 币（每分钟 +5 币）",
-  statsRule2: "新建词卡 / 标记已知词：+5 × 词频倍率（1×–4×，高频词倍率更高）",
+  statsRule2: "新建生词卡 / 在学词卡毕业：+5 × 词频倍率（1×–4×，高频词倍率更高）",
   statsRule3: "提升词卡熟悉度（1→2、2→3、3→4）：+1 × 词频倍率（1×–4×）",
-  statsRule4: "词汇权重分：状态 1 = 1 分，状态 2 = 2 分，状态 3 = 3 分，状态 4 = 4 分，已知词 = 5 分",
+  statsRule4: "词汇权重分：状态 1 = 1 分，状态 2 = 2 分，状态 3 = 3 分，状态 4 = 4 分，已掌握 = 5 分",
 };
 
 const ZH_TW_SETTINGS: SettingsUIStrings = {

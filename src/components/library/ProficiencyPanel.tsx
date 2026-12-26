@@ -17,13 +17,12 @@ import {
 } from "lucide-react";
 import { useUiTheme } from "@/lib/uiTheme";
 import {
-  loadZipfTableBrowser,
   parseLingqExportText,
   ratingToScaleTier,
-  washLingqWordList,
   type ContentAgeMode,
   type LingqWashResult,
-} from "@/lib/proficiencyEngine";
+} from "@/lib/proficiencyShared";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   applyLingqWashToProficiency,
   hydrateProficiencyFromSupabase,
@@ -207,18 +206,31 @@ export default function ProficiencyPanel({
         return;
       }
 
-      const zipfTable = await loadZipfTableBrowser(langCode);
-      if (!zipfTable) {
+      const supabase = getSupabaseBrowserClient();
+      const { data: sessionData } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
+      const token = sessionData?.session?.access_token;
+      if (!token) {
+        setWashError(useZhLabels ? "请先登录后再进行云端洗词估分。" : "Please sign in to run calibration.");
+        return;
+      }
+      const res = await fetch("/api/proficiency", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ action: "wash", lang: langCode, words: rawWords }),
+      });
+      const payload = (await res.json()) as { ok?: boolean; wash?: LingqWashResult; error?: string };
+      if (!res.ok || !payload?.ok || !payload.wash) {
         setWashError(
           useZhLabels
-            ? `暂未找到 ${langNativeName} 的离线词频表。`
-            : `Offline frequency table unavailable for ${langNativeName}.`
+            ? `暂无法评估 ${langNativeName} 词库，请稍后重试。`
+            : `Unable to calibrate ${langNativeName} vocabulary right now.`
         );
         return;
       }
-
-      const washed = washLingqWordList(rawWords, langCode, zipfTable);
-      setWashPreview(washed);
+      setWashPreview(payload.wash);
     } catch {
       setWashError(
         useZhLabels

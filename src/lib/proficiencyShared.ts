@@ -1,0 +1,299 @@
+/**
+ * Client-safe types, 1000–2000 Scale <-> CEFR display mappings, and lightweight parsers.
+ * All proprietary difficulty, Elo settlement, and cold-start calibration math lives strictly
+ * on the server in `src/lib/proficiencyEngine.ts` behind `/api/proficiency`.
+ */
+
+import type { LevelName } from "./types";
+
+export type CefrBand = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
+
+export type LanguageFamily =
+  | "space_analytic"
+  | "agglutinative_inflected"
+  | "rtl_abjad"
+  | "cjk"
+  | "se_asian";
+
+export type InputMode = "read" | "listen" | "both";
+export type ContentAgeMode = "adult" | "youth";
+
+export interface LanguageFamilyAdapter {
+  family: LanguageFamily;
+  lang: string;
+  isRtl: boolean;
+  preserveCapitalizedNouns: boolean;
+  baselineWpm: number;
+  defaultZA1: number;
+  defaultZC2: number;
+}
+
+export interface ZipfTable {
+  lang: string;
+  scale: number;
+  zA1: number;
+  zC2: number;
+  map: Map<string, number>;
+}
+
+export interface ProficiencyState {
+  lang: string;
+  readingRating: number;
+  listeningRating: number;
+  readingConfidence: number;
+  listeningConfidence: number;
+  readingMissStreak: number;
+  listeningMissStreak: number;
+  totalSettledWords: number;
+  lastActiveIso: string;
+  contentAgeMode: ContentAgeMode;
+}
+
+export interface TextDifficultyResult {
+  dText: number;
+  cefr: CefrBand;
+  levelName: LevelName;
+  sampledTokens: number;
+  knownZipfCoverage: number;
+  p75Zipf: number;
+  p90Zipf: number;
+  avgSentenceLength: number;
+  isPunctuationLess: boolean;
+  mweCount: number;
+  domainOffset: number;
+}
+
+export interface AudioDifficultyResult {
+  dAudio: number;
+  cefr: CefrBand;
+  effectiveWpm: number;
+  speedOffset: number;
+  accentOffset: number;
+}
+
+export interface ChunkSettlementInput {
+  mode: InputMode;
+  dText: number;
+  dAudio?: number;
+  chunkWordCount: number;
+  wordLookups: number;
+  sentenceTranslations: number;
+  activeSeconds: number;
+  authorCumulativeWords?: number;
+  flowMode?: boolean;
+  nowIso?: string;
+  /** Optional playback rate when mode !== "read" so the server can compute D_audio */
+  playbackRate?: number;
+}
+
+export interface ChunkSettlementResult {
+  settled: boolean;
+  skipReason?: "chunk_too_short" | "insufficient_active_time" | "flow_mode";
+  effectiveUnknownRate: number;
+  scoreS: number;
+  expectedReadingE?: number;
+  expectedListeningE?: number;
+  deltaReading: number;
+  deltaListening: number;
+  floorGated: boolean;
+  streakThawed: boolean;
+  seriesDiminished: boolean;
+  silentSkimDamped: boolean;
+  nextState: ProficiencyState;
+}
+
+export interface LingqWashResult {
+  rawCount: number;
+  cleanCount: number;
+  droppedCount: number;
+  dropBreakdown: {
+    nbspOrGlue: number;
+    doubleHyphen: number;
+    ipaNoise: number;
+    brokenFragment: number;
+    possessiveOrSuffix: number;
+    singleLetterOrNonWord: number;
+    outOfVocabTypo: number;
+  };
+  estimatedRating: number;
+  estimatedCefr: CefrBand;
+  initialConfidence: number;
+  bandCoverage: {
+    top1k: number;
+    top3k: number;
+    top8k: number;
+    top15k: number;
+    top30k: number;
+  };
+  concreteBlindspots: string[];
+  cleanWords: string[];
+}
+
+export const LEKTIO_SCALE_MIN = 1000;
+export const LEKTIO_SCALE_MAX = 2000;
+export const DEFAULT_AUTO_IMMERSE_RATING = 1450; // Mid-B1
+
+export interface ScaleTierInfo {
+  cefr: CefrBand;
+  level: LevelName;
+  short: string;
+  min: number;
+  max: number;
+}
+
+export const LEKTIO_SCALE_TIERS: readonly ScaleTierInfo[] = [
+  { cefr: "A1", level: "Beginner 1", short: "A1", min: 1000, max: 1150 },
+  { cefr: "A2", level: "Beginner 2", short: "A2", min: 1150, max: 1300 },
+  { cefr: "B1", level: "Intermediate 1", short: "B1", min: 1300, max: 1500 },
+  { cefr: "B2", level: "Intermediate 2", short: "B2", min: 1500, max: 1700 },
+  { cefr: "C1", level: "Advanced 1", short: "C1", min: 1700, max: 1850 },
+  { cefr: "C2", level: "Advanced 2", short: "C2", min: 1850, max: 2000 },
+];
+
+export function normalizeLangCode(langCode: string): string {
+  const short = String(langCode || "en").trim().toLowerCase().split(/[-_]/)[0];
+  return short || "en";
+}
+
+export function clampRating(rating: number): number {
+  if (!Number.isFinite(rating)) return 1200;
+  return Math.round(Math.max(LEKTIO_SCALE_MIN, Math.min(LEKTIO_SCALE_MAX, rating)));
+}
+
+export function ratingToCefr(rating: number): CefrBand {
+  const r = clampRating(rating);
+  if (r < 1150) return "A1";
+  if (r < 1300) return "A2";
+  if (r < 1500) return "B1";
+  if (r < 1700) return "B2";
+  if (r < 1850) return "C1";
+  return "C2";
+}
+
+export function cefrToDefaultRating(cefr: CefrBand): number {
+  switch (cefr) {
+    case "A1":
+      return 1075;
+    case "A2":
+      return 1225;
+    case "B1":
+      return 1400;
+    case "B2":
+      return 1600;
+    case "C1":
+      return 1775;
+    case "C2":
+      return 1925;
+  }
+}
+
+export function ratingToScaleTier(rating: number) {
+  const r = clampRating(rating);
+  const tier =
+    LEKTIO_SCALE_TIERS.find((t) => r < t.max) ||
+    LEKTIO_SCALE_TIERS[LEKTIO_SCALE_TIERS.length - 1];
+  const idx = LEKTIO_SCALE_TIERS.indexOf(tier);
+  const nextTier = idx < LEKTIO_SCALE_TIERS.length - 1 ? LEKTIO_SCALE_TIERS[idx + 1] : null;
+  const span = Math.max(1, tier.max - tier.min);
+  const progressPct = Math.max(0, Math.min(100, Math.round(((r - tier.min) / span) * 100)));
+  return {
+    rating: r,
+    ...tier,
+    nextTier,
+    remainingToNext: nextTier ? Math.max(0, nextTier.min - r) : 0,
+    progressPct,
+  };
+}
+
+export function createInitialProficiencyState(
+  lang: string,
+  initialRating = 1200,
+  contentAgeMode: ContentAgeMode = "adult",
+  nowIso = new Date().toISOString()
+): ProficiencyState {
+  const r = clampRating(initialRating);
+  return {
+    lang: normalizeLangCode(lang),
+    readingRating: r,
+    listeningRating: clampRating(r - 40),
+    readingConfidence: 0.2,
+    listeningConfidence: 0.15,
+    readingMissStreak: 0,
+    listeningMissStreak: 0,
+    totalSettledWords: 0,
+    lastActiveIso: nowIso,
+    contentAgeMode,
+  };
+}
+
+export function parseZipfTsv(tsvText: string, fallbackLang = "en"): ZipfTable {
+  const lines = tsvText.split(/\r?\n/);
+  let lang = normalizeLangCode(fallbackLang);
+  let scale = 30;
+  let zA1 = 5.08;
+  let zC2 = 3.42;
+  const map = new Map<string, number>();
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+    if (i === 0 && line.startsWith("#lektio-zipf-v1\t")) {
+      const parts = line.split("\t");
+      if (parts[1]) lang = normalizeLangCode(parts[1]);
+      if (parts[2]) scale = Number(parts[2]) || 30;
+      if (parts[3]) zA1 = Number(parts[3]) || zA1;
+      if (parts[4]) zC2 = Number(parts[4]) || zC2;
+      continue;
+    }
+    const tab = line.indexOf("\t");
+    if (tab <= 0) continue;
+    const word = line.slice(0, tab);
+    const q = Number(line.slice(tab + 1));
+    if (q > 0) {
+      map.set(word, q / scale);
+    }
+  }
+
+  return { lang, scale, zA1, zC2, map };
+}
+
+const zipfCache = new Map<string, Promise<ZipfTable | null>>();
+
+/** Load gzipped offline Zipf table in browser (used solely for inline micro-hint lookup). */
+export function loadZipfTableBrowser(langCode: string): Promise<ZipfTable | null> {
+  const lang = normalizeLangCode(langCode);
+  const existing = zipfCache.get(lang);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const res = await fetch(`/wordlists/zipf/${lang}.tsv.gz`, { cache: "force-cache" });
+      if (!res.ok || !res.body) return null;
+      if (typeof DecompressionStream !== "function") return null;
+      const ds = new DecompressionStream("gzip");
+      const text = await new Response(res.body.pipeThrough(ds)).text();
+      return parseZipfTsv(text, lang);
+    } catch {
+      return null;
+    }
+  })();
+
+  zipfCache.set(lang, promise);
+  return promise;
+}
+
+/**
+ * Parse a LingQ text/CSV export into raw word tokens before submitting to `/api/proficiency` wash.
+ */
+export function parseLingqExportText(rawText: string): string[] {
+  const out: string[] = [];
+  for (const line of String(rawText || "").split(/\r?\n/)) {
+    const trimmed = line.replace(/^[ \t]+|[ \t]+$/g, "");
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    for (const part of trimmed.split(/[,;]+/)) {
+      const token = part.replace(/^[ \t]+|[ \t]+$/g, "");
+      if (token) out.push(token);
+    }
+  }
+  return out;
+}

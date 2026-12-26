@@ -11,7 +11,7 @@ import { UserActivityStats } from "@/lib/gamification";
 import { getTodayDailyStat } from "@/lib/dailyStats";
 import { UIStrings } from "@/lib/i18n";
 import { getLanguageConfig, LanguageConfig, TARGET_LANGUAGES } from "@/lib/languages";
-import { ratingToScaleTier } from "@/lib/proficiencyEngine";
+import { ratingToScaleTier } from "@/lib/proficiencyShared";
 import {
   hydrateProficiencyFromSupabase,
   loadProficiencyRecord,
