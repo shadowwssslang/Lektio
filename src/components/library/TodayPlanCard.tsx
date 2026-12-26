@@ -162,7 +162,11 @@ export function TodayPlanCard({
             <div className={`text-[12.5px] font-semibold truncate tabular-nums leading-snug ${theme.headingText}`}>
               {plan.totalDueCount > 0
                 ? x.todayDueNow(plan.reviewDeck.length, plan.totalDueCount)
-                : x.todayAllCaughtUp}
+                : plan.reviewDeck.length > 0
+                  ? isZhUi
+                    ? `今日抽练 ${plan.reviewDeck.length} 个词`
+                    : `Practice ${plan.reviewDeck.length} words today`
+                  : x.todayAllCaughtUp}
             </div>
             <div className={`text-[11px] truncate ${theme.mutedText}`}>
               {x.todaySlotReview}

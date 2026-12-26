@@ -1415,6 +1415,7 @@ export default function LibraryView({
                         fsrsCards,
                         outputPocket,
                         progress: todayProgress,
+                        lastOpenedMap,
                       })}
                       uiLocale={effectiveUiLocale}
                       activity={activity}
@@ -1424,9 +1425,12 @@ export default function LibraryView({
                         return { ok: res.ok, reason: res.reason };
                       }}
                       onStartInput={() => {
-                        const topLesson = [...lessons].sort((a, b) =>
-                          (b.created_at || "").localeCompare(a.created_at || "")
-                        )[0];
+                        const topLesson = [...lessons].sort((a, b) => {
+                          const aOpened = lastOpenedMap[a.id] ?? 0;
+                          const bOpened = lastOpenedMap[b.id] ?? 0;
+                          if (bOpened !== aOpened) return bOpened - aOpened;
+                          return (b.created_at || "").localeCompare(a.created_at || "");
+                        })[0];
                         if (!topLesson) return;
                         void patchTodayProgress(profile.id, profile.active_target_lang, {
                           inputDone: true,

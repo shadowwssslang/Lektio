@@ -125,7 +125,7 @@ const EN_EXTRA: ExtraUIStrings = {
   todayFsrsHint: "Scheduled by FSRS-6 decay",
   todaySlotOutput: "+1 · Output Pocket",
   todayPocketCount: (n) => `${n} expressions saved`,
-  todayPocketEmpty: "Save 3 active expressions",
+  todayPocketEmpty: "Add 1 expression or save while reading",
   todayOutputPracticed: (n) => `${n} practiced today`,
   todayOutputHint: "Write 1 sentence for 3–5 items",
 
@@ -215,7 +215,7 @@ const ZH_CN_EXTRA: ExtraUIStrings = {
   todayFsrsHint: "按遗忘曲线精准安排",
   todaySlotOutput: "+1 · 输出口袋",
   todayPocketCount: (n) => `口袋内 ${n} 条表达`,
-  todayPocketEmpty: "收进 3 条想说出来的表达",
+  todayPocketEmpty: "添加 1 条想说的表达，或在阅读中收藏",
   todayOutputPracticed: (n) => `今日已造句练习 ${n} 次`,
   todayOutputHint: "每天挑 3–5 条各造 1 句",
 
@@ -301,7 +301,7 @@ const ZH_TW_EXTRA: ExtraUIStrings = {
   todayFsrsHint: "按遺忘曲線精準安排",
   todaySlotOutput: "+1 · 輸出口袋",
   todayPocketCount: (n) => `口袋內 ${n} 條表達`,
-  todayPocketEmpty: "收進 3 條想說出來的表達",
+  todayPocketEmpty: "添加 1 條想說的表達，或在閱讀中收藏",
   todayOutputPracticed: (n) => `今日已造句練習 ${n} 次`,
   todayOutputHint: "每天挑 3–5 條各造 1 句",
   pocketTitle: "輸出口袋 · Output Pocket",
