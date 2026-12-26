@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { GlobalLanguageSwitcher } from "@/components/GlobalLanguageSwitcher";
+import { ImmersiveTour, ImmersiveTourStep } from "@/components/ImmersiveTour";
 import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
 import {
   ALLOWED_PLAYBACK_RATES,
@@ -480,6 +481,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   function renderSentenceTokens(s: { index: number; text: string; tokens: WordToken[] }) {
     const phraseMap = sentencePhrasesByIdx.get(s.index);
     const nodes: React.ReactNode[] = [];
+    let firstWordTagged = false;
     let i = 0;
     while (i < s.tokens.length) {
       if (
@@ -646,10 +648,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           (selectedToken.tokenIdx === undefined
             ? selectedToken.token.normalized === tok.normalized
             : selectedToken.tokenIdx === idx);
+        const isFirstWordAnchor = !firstWordTagged;
+        if (isFirstWordAnchor) firstWordTagged = true;
         nodes.push(
           <span
             key={idx}
             data-token-idx={idx}
+            data-tour={isFirstWordAnchor ? "reader-first-word" : undefined}
             onMouseEnter={() => prefetchWordTTS(tok.text)}
             onClick={(e) => {
               e.stopPropagation();
@@ -713,6 +718,49 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   }
   const [aaOpen, setAaOpen] = useState(false);
   const [goalMenuOpen, setGoalMenuOpen] = useState(false);
+  const [readerTourOpen, setReaderTourOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.localStorage.getItem("lektio_immersive_tour_reader_v2") === "1") return;
+    const timer = setTimeout(() => setReaderTourOpen(true), 900);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const readerTourSteps = useMemo<ImmersiveTourStep[]>(
+    () => [
+      {
+        id: "reader-first-word",
+        targetSelector: '[data-tour="reader-first-word"]',
+        titleZh: "点一下任意单词秒查语境释义",
+        titleEn: "Click Any Word for Instant Context Lookup",
+        bodyZh: "试试直接点这个高亮单词！第一层只给 2–8 字精简义，不打断心流；按 1–4 标熟悉度，按 K 标熟。",
+        bodyEn: "Click the highlighted word! Layer 1 shows an ultra-short gloss without breaking flow; press 1–4 or K to mark status.",
+        advanceOnTargetClick: true,
+        placement: "bottom",
+      },
+      {
+        id: "reader-progress-btn",
+        targetSelector: '[data-tour="reader-progress-btn"]',
+        titleZh: "点这里看能力分 & 切「心流模式」",
+        titleEn: "Check Your Rating & Flow Mode",
+        bodyZh: "每读 500–800 词都会实时更新你的 1000–2000 能力分；想纯粹沉浸不计分时，点这里开启心流模式。",
+        bodyEn: "Your 1000–2000 rating updates live every 500–800 words. Tap here anytime to toggle Flow Mode.",
+        advanceOnTargetClick: true,
+        placement: "bottom",
+      },
+      {
+        id: "reader-next-page",
+        targetSelector: '[data-tour="reader-next-page"]',
+        titleZh: "翻页即自动结算本页已知词",
+        titleEn: "Turn the Page to Auto-Settle",
+        bodyZh: "翻到下一页时，本页未查词的生词会自动按语境结算，不用一个一个手动点绿，安心往前读就行！",
+        bodyEn: "Turning the page automatically settles untouched words on this page—just keep reading naturally!",
+        placement: "left",
+      },
+    ],
+    []
+  );
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [inlineAnchor, setInlineAnchor] = useState<{ x: number; y: number; bottom?: number } | null>(null);
   const [selectionPill, setSelectionPill] = useState<{
@@ -4285,6 +4333,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             <div className="relative hidden sm:block">
               <button
                 type="button"
+                data-tour="reader-progress-btn"
                 onClick={(e) => {
                   e.stopPropagation();
                   setGoalMenuOpen((v) => !v);
@@ -4602,6 +4651,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           {mode === "page" && totalPages > 1 && pageIdx < totalPages - 1 && (
             <button
               type="button"
+              data-tour="reader-next-page"
               onClick={() => goToPage(pageIdx + 1)}
               title={r.readerNextPage}
               aria-label={r.readerNextPage}
@@ -5516,6 +5566,24 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         onAutoAlignAudio={handleAutoAlignAudio}
         onMarkAllKnown={handleMarkRemainingKnown}
         onOpenShortcuts={() => setShortcutsOpen((v) => !v)}
+      />
+
+      <ImmersiveTour
+        open={readerTourOpen}
+        steps={readerTourSteps}
+        isZh={isZhUI}
+        onComplete={() => {
+          setReaderTourOpen(false);
+          if (typeof window !== "undefined") {
+            window.localStorage.setItem("lektio_immersive_tour_reader_v2", "1");
+          }
+        }}
+        onSkip={() => {
+          setReaderTourOpen(false);
+          if (typeof window !== "undefined") {
+            window.localStorage.setItem("lektio_immersive_tour_reader_v2", "1");
+          }
+        }}
       />
     </div>
   );

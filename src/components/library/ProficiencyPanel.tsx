@@ -238,7 +238,10 @@ export default function ProficiencyPanel({
         : "Last 30 Days";
 
   return (
-    <div className={`rounded-2xl px-4 py-4 space-y-3.5 transition-colors ${theme.heroCard}`}>
+    <div
+      data-tour="proficiency-panel"
+      className={`rounded-2xl px-4 py-4 space-y-3.5 transition-colors ${theme.heroCard}`}
+    >
       {/* Hidden input for Phase 4 one-time LingQ wash-and-discard */}
       <input
         ref={washFileInputRef}

@@ -44,9 +44,10 @@ import { NavTab, SidebarRail } from "@/components/library/SidebarRail";
 import { SmartRecommendView } from "@/components/library/SmartRecommendView";
 import { TodayPlanCard } from "@/components/library/TodayPlanCard";
 import { SearchableCourseItem, TopHeaderBar } from "@/components/library/TopHeaderBar";
+import { ImmersiveTour, ImmersiveTourStep } from "@/components/ImmersiveTour";
 import { OnboardingCard } from "@/components/OnboardingCard";
-import { WelcomeGuideModal } from "@/components/WelcomeGuideModal";
 import { ZhTwAutoConvert } from "@/components/ZhTwAutoConvert";
+import { runAutoVocabWashForUser } from "@/lib/autoVocabWash";
 import { TopicsFeedShelf } from "@/components/library/TopicsFeedShelf";
 import { VocabListView, StatsView } from "@/components/library/VocabAndStats";
 import type { TrendMetricId } from "@/components/library/LearningTrendCharts";
@@ -451,6 +452,7 @@ export default function LibraryView({
   const [sharingCourseSlug, setSharingCourseSlug] = useState<string | null>(null);
   const [bulkSharingCircle, setBulkSharingCircle] = useState(false);
   const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>({});
+  const [washNotice, setWashNotice] = useState<string | null>(null);
   const [activity, setActivity] = useState<UserActivityStats>(() =>
     getActivityStats(profile.id, profile.active_target_lang)
   );
@@ -547,6 +549,104 @@ export default function LibraryView({
       active = false;
     };
   }, [profile.id, profile.active_target_lang, activeLang.voices]);
+
+  // Lektio 2.0 universal one-time silent vocab wash + initial 1000-2000 proficiency calibration
+  const vocabSize = Object.keys(vocabMap).length;
+  useEffect(() => {
+    if (loading || vocabSize === 0) return;
+    let cancelled = false;
+    runAutoVocabWashForUser({
+      userId: profile.id,
+      langCode: activeLang.code,
+      vocabMap,
+    }).then((outcome) => {
+      if (cancelled || !outcome.ran) return;
+      if (outcome.droppedCount > 0 && outcome.cleanedVocabMap) {
+        setVocabMap(outcome.cleanedVocabMap);
+      }
+      if (outcome.droppedCount > 0 || outcome.estimatedRating) {
+        const ratingPart = outcome.estimatedRating
+          ? ` · 能力基准 ${outcome.estimatedRating}${outcome.estimatedCefr ? ` (${outcome.estimatedCefr})` : ""}`
+          : "";
+        setWashNotice(
+          profile.ui_locale?.startsWith("zh")
+            ? `已自动清洗 ${outcome.droppedCount} 条旧脏词${ratingPart}`
+            : `Auto-washed ${outcome.droppedCount} legacy noise entries${outcome.estimatedRating ? ` · Rating ${outcome.estimatedRating}` : ""}`
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, vocabSize, profile.id, activeLang.code]);
+
+  useEffect(() => {
+    if (!washNotice) return;
+    const timer = setTimeout(() => setWashNotice(null), 8000);
+    return () => clearTimeout(timer);
+  }, [washNotice]);
+
+  // Auto-launch immersive spotlight tour once on first Lektio 2.0 visit
+  useEffect(() => {
+    if (loading || profile.onboarding_done === false || typeof window === "undefined") return;
+    if (window.localStorage.getItem("lektio_immersive_tour_lib_v2") === "1") return;
+    const timer = setTimeout(() => setGuideOpen(true), 650);
+    return () => clearTimeout(timer);
+  }, [loading, profile.onboarding_done]);
+
+  const libraryTourSteps = useMemo<ImmersiveTourStep[]>(
+    () => [
+      {
+        id: "header-progress",
+        targetSelector: '[data-tour="header-progress"]',
+        titleZh: "你的阅读进度与 Lektio 2.0 能力胶囊",
+        titleEn: "Your Progress & Lektio 2.0 Rating Capsule",
+        bodyZh: "点这里随时查看 1000–2000 统一阅读能力分、连胜天数、今日目标，还能一键开启「心流模式」。",
+        bodyEn: "Tap here anytime to inspect your 1000–2000 reading rating, streak, daily goal, and Flow Mode toggle.",
+        placement: "bottom",
+      },
+      {
+        id: "for-you-shelf",
+        targetSelector: '[data-tour="for-you-shelf"]',
+        titleZh: "5% 甜区「为你推荐」书架",
+        titleEn: "5% Sweet-Spot For You Shelf",
+        bodyZh: "系统已根据你的词库盲区与真实水平，自动筛掉过难/低幼内容，优先推给你读起来最爽的 i+1 原文。",
+        bodyEn: "Automatically ranks lessons around your 5% unknown-word sweet spot and targets your real vocabulary blindspots.",
+        placement: "top",
+      },
+      {
+        id: "nav-vocab",
+        targetSelector: '[data-tour="nav-vocab"]',
+        titleZh: "点一下进入「词汇与能力」",
+        titleEn: "Click Vocabulary & Proficiency",
+        bodyZh: "试试直接点这个高亮按钮！带你去看全新升级的 2.0 能力面板和生词洗词工具。",
+        bodyEn: "Click the highlighted button directly to jump into your upgraded 2.0 Proficiency Panel and vocabulary ledger.",
+        advanceOnTargetClick: true,
+        placement: "right",
+      },
+      {
+        id: "proficiency-panel",
+        targetSelector: '[data-tour="proficiency-panel"]',
+        titleZh: "Lektio 2.0 能力雷达与微提示密度",
+        titleEn: "Lektio 2.0 Proficiency & Micro-Hints",
+        bodyZh: "这里能看读/听双能力曲线、具体词盲区，还能调 4 档生词高亮密度，或一键导入 LingQ 词库洗词估分。",
+        bodyEn: "Track reading & listening curves, inspect concrete blindspots, tune micro-hint density, or wash LingQ exports.",
+        onBeforeEnter: () => setActiveNav("vocab"),
+        placement: "bottom",
+      },
+      {
+        id: "help-tour-btn",
+        targetSelector: '[data-tour="help-tour-btn"]',
+        titleZh: "随时点这里重看引导",
+        titleEn: "Replay This Tour Anytime",
+        bodyZh: "以后想温习功能，点一下这个问号图标就能重新唤出引导。现在挑一篇文章开始读吧！",
+        bodyEn: "Click this help button anytime to replay the interactive walkthrough. Pick a lesson and dive in!",
+        onBeforeEnter: () => setActiveNav("library"),
+        placement: "right",
+      },
+    ],
+    []
+  );
 
   const vocabList = useMemo(
     () =>
@@ -1585,24 +1685,25 @@ export default function LibraryView({
                       );
                     } else if (shelfId === "foryou") {
                       node = (
-                        <ForYouShelf
-                          key={`foryou-${activeLang.code}`}
-                          lessons={filteredLessons}
-                          savedCourses={filteredSavedCourses}
-                          circleCourses={circleCourses}
-                          metrics={lessonMetrics}
-                          vocabMap={vocabMap}
-                          activeLang={activeLang}
-                          t={t}
-                          uiLocale={effectiveUiLocale}
-                          isZh={isZh}
-                          levelRange={levelRange}
-                          difficultyZone={difficultyZone}
-                          customRange={customRange}
-                          onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
-                          onChangeCustomRange={(range) => persistFilters({ customRange: range })}
-                          onSeeAll={() => setSourceChip("foryou")}
-                        />
+                        <div key={`foryou-${activeLang.code}`} data-tour="for-you-shelf">
+                          <ForYouShelf
+                            lessons={filteredLessons}
+                            savedCourses={filteredSavedCourses}
+                            circleCourses={circleCourses}
+                            metrics={lessonMetrics}
+                            vocabMap={vocabMap}
+                            activeLang={activeLang}
+                            t={t}
+                            uiLocale={effectiveUiLocale}
+                            isZh={isZh}
+                            levelRange={levelRange}
+                            difficultyZone={difficultyZone}
+                            customRange={customRange}
+                            onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
+                            onChangeCustomRange={(range) => persistFilters({ customRange: range })}
+                            onSeeAll={() => setSourceChip("foryou")}
+                          />
+                        </div>
                       );
                     } else if (shelfId === "graded") {
                       node = (
@@ -2072,7 +2173,7 @@ export default function LibraryView({
             });
             if (
               typeof window !== "undefined" &&
-              window.localStorage.getItem("lektio_welcome_guide_seen_v1") !== "1"
+              window.localStorage.getItem("lektio_immersive_tour_lib_v2") !== "1"
             ) {
               setGuideOpen(true);
             }
@@ -2087,12 +2188,37 @@ export default function LibraryView({
         />
       )}
 
-      <WelcomeGuideModal
+      {washNotice && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl px-4 py-3 text-xs font-semibold shadow-xl flex items-center gap-2.5 ${theme.popover}`}
+        >
+          <span className="leading-relaxed">{washNotice}</span>
+          <button
+            type="button"
+            onClick={() => setWashNotice(null)}
+            className="opacity-60 hover:opacity-100 px-1 cursor-pointer"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      <ImmersiveTour
         open={guideOpen}
-        uiLocale={profile.ui_locale}
-        onClose={() => {
+        steps={libraryTourSteps}
+        isZh={isZh}
+        onComplete={() => {
           setGuideOpen(false);
           if (typeof window !== "undefined") {
+            window.localStorage.setItem("lektio_immersive_tour_lib_v2", "1");
+            window.localStorage.setItem("lektio_welcome_guide_seen_v1", "1");
+          }
+        }}
+        onSkip={() => {
+          setGuideOpen(false);
+          if (typeof window !== "undefined") {
+            window.localStorage.setItem("lektio_immersive_tour_lib_v2", "1");
             window.localStorage.setItem("lektio_welcome_guide_seen_v1", "1");
           }
         }}

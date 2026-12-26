@@ -171,6 +171,7 @@ export function SidebarRail({
                 <button
                   key={item.id}
                   type="button"
+                  data-tour={`nav-${item.id}`}
                   onClick={() => onSelectNav(item.id)}
                   title={item.label}
                   className={`rounded-xl flex items-center transition cursor-pointer ${
@@ -221,6 +222,7 @@ export function SidebarRail({
           {onOpenGuide && (
             <button
               type="button"
+              data-tour="help-tour-btn"
               onClick={onOpenGuide}
               title={profile.ui_locale?.startsWith("zh") ? "新手指引" : "Quick Tour"}
               className={`rounded-xl flex items-center transition cursor-pointer ${theme.navInactive} ${

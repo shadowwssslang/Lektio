@@ -251,6 +251,7 @@ export function TopHeaderBar({
         {onOpenGuide && (
           <button
             type="button"
+            data-tour="help-tour-btn"
             onClick={onOpenGuide}
             title={isZhUi ? "新手指引" : "Quick Tour"}
             aria-label={isZhUi ? "新手指引" : "Quick Tour"}
@@ -291,6 +292,7 @@ export function TopHeaderBar({
         <div className="relative shrink-0" ref={goalMenuRef}>
           <button
             type="button"
+            data-tour="header-progress"
             onClick={() => setGoalMenuOpen((v) => !v)}
             className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.coinPill}`}
             title={
