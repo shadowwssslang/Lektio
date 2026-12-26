@@ -304,12 +304,10 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   background: rgba(255, 255, 255, 0.28);
 }
 
+/* Lektio 2.0: retired blue-word styling — unclicked words stay clean plain text (still clickable) */
 .lektio-sub-primary .lektio-word.st-new {
-  color: #93c5fd;
-  text-decoration: underline;
-  text-decoration-color: rgba(96, 165, 250, 0.72);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
+  color: inherit;
+  text-decoration: none;
 }
 
 .lektio-sub-primary .lektio-word.st-l1 {
@@ -688,9 +686,10 @@ html[dark] .lektio-sb-row.is-current {
 }
 
 /* Word Token Highlighting (Sidebar Light & Dark) */
+/* Lektio 2.0: retired blue-word styling in sidebar */
 .lektio-sb-text .lektio-word.st-new {
-  background: #dbeafe;
-  color: #1e3a8a;
+  background: transparent;
+  color: inherit;
 }
 
 .lektio-sb-text .lektio-word.st-l1 {
@@ -719,8 +718,8 @@ html[dark] .lektio-sb-row.is-current {
 }
 
 html[dark] .lektio-sb-text .lektio-word.st-new {
-  background: rgba(59, 130, 246, 0.28);
-  color: #dbeafe;
+  background: transparent;
+  color: inherit;
 }
 
 html[dark] .lektio-sb-text .lektio-word.st-l1 {
