@@ -887,18 +887,28 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [voiceId, setVoiceId] = useState(
     lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural"
   );
+  const [enAccent, setEnAccent] = useState<"US" | "UK">(() =>
+    (lesson.voice_id || langConfig.voices[0]?.id || "").startsWith("en-GB") ? "UK" : "US"
+  );
   const [wordVolume, setWordVolume] = useState(0.5);
   const voiceStorageKey = `lektio_voice_v1_${lesson.language_code}`;
+  const enAccentStorageKey = "lektio_en_dict_accent_v1";
   const wordVolumeStorageKey = "lektio_word_volume_v1";
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       const savedVoice = window.localStorage.getItem(voiceStorageKey);
-      if (savedVoice && langConfig.voices.some((v) => v.id === savedVoice)) {
-        setVoiceId(savedVoice);
+      const resolvedVoice =
+        savedVoice && langConfig.voices.some((v) => v.id === savedVoice)
+          ? savedVoice
+          : lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural";
+      setVoiceId(resolvedVoice);
+      const savedAccent = window.localStorage.getItem(enAccentStorageKey);
+      if (savedAccent === "US" || savedAccent === "UK") {
+        setEnAccent(savedAccent);
       } else {
-        setVoiceId(lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural");
+        setEnAccent(resolvedVoice.startsWith("en-GB") ? "UK" : "US");
       }
       const savedVol = Number(window.localStorage.getItem(wordVolumeStorageKey));
       if (Number.isFinite(savedVol) && savedVol >= 0.15 && savedVol <= 1) {
@@ -909,9 +919,25 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     }
   }, [voiceStorageKey, lesson.voice_id, langConfig.voices]);
 
+  const handleChangeEnAccent = useCallback((nextAccent: "US" | "UK") => {
+    setEnAccent(nextAccent);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(enAccentStorageKey, nextAccent);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, []);
+
   const handleChangeVoice = useCallback(
     (nextVoiceId: string) => {
       setVoiceId(nextVoiceId);
+      if (nextVoiceId.startsWith("en-GB")) {
+        handleChangeEnAccent("UK");
+      } else if (nextVoiceId.startsWith("en-US")) {
+        handleChangeEnAccent("US");
+      }
       if (typeof window !== "undefined") {
         try {
           window.localStorage.setItem(voiceStorageKey, nextVoiceId);
@@ -920,7 +946,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         }
       }
     },
-    [voiceStorageKey]
+    [voiceStorageKey, handleChangeEnAccent]
   );
 
   const handleChangeWordVolume = useCallback((nextVol: number) => {
@@ -2046,6 +2072,61 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     };
   }, [customAiCfg, lesson.id, lesson.language_code, lookupLocaleOverride, pageIdx, pages, profile]);
 
+  const fetchDictionaryWordAudioUrl = useCallback(
+    async (rawWord: string, accent: "US" | "UK"): Promise<string | null> => {
+      const clean = rawWord.trim();
+      if (!clean || !/^[a-zA-Z'-]{1,40}$/.test(clean)) return null;
+      const norm = clean.toLowerCase();
+      const cacheKey = `dict-en-${accent}::${norm}`;
+      const mem = audioCacheRef.current.get(cacheKey);
+      if (mem) return mem;
+
+      const diskKey = `https://lektio-tts-cache.local/dict-en-${accent}/${encodeURIComponent(norm)}`;
+      const cache = await getTtsDiskCache();
+      if (cache) {
+        try {
+          const hit = await cache.match(diskKey);
+          if (hit) {
+            const blob = await hit.blob();
+            if (blob.size > 400) {
+              const objUrl = URL.createObjectURL(blob);
+              audioCacheRef.current.set(cacheKey, objUrl);
+              return objUrl;
+            }
+          }
+        } catch {
+          // ignore cache read errors
+        }
+      }
+
+      const typeCode = accent === "UK" ? "1" : "2";
+      const targetUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&type=${typeCode}`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 2500);
+      try {
+        const res = await fetch(`/api/audio/proxy?url=${encodeURIComponent(targetUrl)}`, {
+          signal: ctrl.signal,
+        });
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        if (blob.size <= 400) return null;
+        const objUrl = URL.createObjectURL(blob);
+        audioCacheRef.current.set(cacheKey, objUrl);
+        if (cache) {
+          void cache
+            .put(diskKey, new Response(blob, { headers: { "Content-Type": "audio/mpeg" } }))
+            .catch(() => {});
+        }
+        return objUrl;
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    [getTtsDiskCache]
+  );
+
   const playNativeTTS = useCallback(
     async (
       text: string,
@@ -2055,14 +2136,30 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       stopAudio();
       const myReqId = ++audioReqIdRef.current;
       const rateParam = options?.slow ? "-15%" : "+0%";
+      const isWordAudio = !options?.allowLoop && typeof options?.sentenceIndex !== "number";
+      const isEnglish = (lesson.language_code || "").toLowerCase().startsWith("en");
+      const isSingleEnglishWord = isWordAudio && isEnglish && /^[a-zA-Z'-]{1,40}$/.test(text.trim());
       const ttsText = normalizeWordForTts(text, key.startsWith("word-"));
       const cacheKey = `${voiceId}::${rateParam}::${ttsText.trim().toLowerCase()}`;
 
       try {
-        let url = audioCacheRef.current.get(cacheKey);
+        let url: string | undefined;
+        let usedDictAudio = false;
+        if (isSingleEnglishWord) {
+          setAudioLoadingKey(key);
+          const dictUrl = await fetchDictionaryWordAudioUrl(text, enAccent);
+          if (audioReqIdRef.current !== myReqId) return;
+          if (dictUrl) {
+            url = dictUrl;
+            usedDictAudio = true;
+            setAudioLoadingKey(null);
+          }
+        }
+        if (!url) {
+          url = audioCacheRef.current.get(cacheKey);
+        }
         if (!url) {
           setAudioLoadingKey(key);
-          const isWordAudio = !options?.allowLoop && typeof options?.sentenceIndex !== "number";
           url = await fetchAndCacheTtsUrl(text, rateParam, ttsText, {
             timeoutMs: isWordAudio ? 3500 : undefined,
           });
@@ -2072,9 +2169,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
         if (audioReqIdRef.current !== myReqId) return;
         const audio = new Audio(url);
-        const isWordAudio = !options?.allowLoop && typeof options?.sentenceIndex !== "number";
         audio.volume = isWordAudio ? Math.min(1, Math.max(0.15, wordVolume)) : 1.0;
-        audio.playbackRate = options?.slow || isWordAudio ? 1.0 : Math.max(0.75, playbackRate);
+        audio.playbackRate = usedDictAudio
+          ? options?.slow
+            ? 0.85
+            : 1.0
+          : options?.slow || isWordAudio
+            ? 1.0
+            : Math.max(0.75, playbackRate);
         const pitchEl = audio as HTMLAudioElement & {
           preservesPitch?: boolean;
           mozPreservesPitch?: boolean;
@@ -2140,7 +2242,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         }
       }
     },
-    [langConfig.bcp47, lesson.language_code, playbackRate, sentences, stopAudio, voiceId, wordVolume]
+    [enAccent, fetchAndCacheTtsUrl, fetchDictionaryWordAudioUrl, langConfig.bcp47, lesson.language_code, normalizeWordForTts, playbackRate, sentences, stopAudio, voiceId, wordVolume]
   );
 
   type ContextLookupMode = "fast" | "ai";
@@ -2229,7 +2331,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         if (aiBacked && !data.skip && !isMultiWordPhrase && data.meaning && data.meaning.trim()) {
           const existingItem = vocabMapRef.current[norm];
           const nextStatus: VocabStatus =
-            existingItem && existingItem.status >= 1 && existingItem.status <= 5
+            existingItem &&
+            (existingItem.status === -1 || (existingItem.status >= 1 && existingItem.status <= 5))
               ? existingItem.status
               : 1;
           const noteText = typeof data.grammarNote === "string" ? data.grammarNote.trim() : "";
@@ -3815,6 +3918,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             voices={langConfig.voices}
             voiceId={voiceId}
             onChangeVoice={handleChangeVoice}
+            enAccent={lesson.language_code.toLowerCase().startsWith("en") ? enAccent : undefined}
+            onChangeEnAccent={lesson.language_code.toLowerCase().startsWith("en") ? handleChangeEnAccent : undefined}
             wordVolume={wordVolume}
             onChangeWordVolume={handleChangeWordVolume}
             onChange={setAppearance}

@@ -177,6 +177,8 @@ interface ReaderSettingsPopoverProps {
   voices?: VoiceOption[];
   voiceId?: string;
   onChangeVoice?: (voiceId: string) => void;
+  enAccent?: "US" | "UK";
+  onChangeEnAccent?: (accent: "US" | "UK") => void;
   wordVolume?: number;
   onChangeWordVolume?: (next: number) => void;
   onChange: (next: ReaderAppearance) => void;
@@ -191,6 +193,8 @@ export function ReaderSettingsPopover({
   voices,
   voiceId,
   onChangeVoice,
+  enAccent,
+  onChangeEnAccent,
   wordVolume,
   onChangeWordVolume,
   onChange,
@@ -588,6 +592,39 @@ export function ReaderSettingsPopover({
               onChange={(e) => onChangeWordVolume(Number(e.target.value))}
               className="w-full accent-[var(--reader-accent)] h-1.5 bg-[var(--reader-surface-2)] rounded-full cursor-pointer"
             />
+          </div>
+        )}
+
+        {enAccent && onChangeEnAccent && (
+          <div className="space-y-1.5 pt-2 border-t border-[var(--reader-border)]">
+            <span className="text-[11px] text-[var(--reader-muted)] block">
+              {isZh ? "英语单词词典口音（真人发音）" : "English word accent (Dictionary)"}
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(["US", "UK"] as const).map((acc) => {
+                const active = enAccent === acc;
+                return (
+                  <button
+                    key={acc}
+                    type="button"
+                    onClick={() => onChangeEnAccent(acc)}
+                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-medium border transition cursor-pointer ${
+                      active
+                        ? "bg-[var(--reader-accent-soft)] border-[var(--reader-accent)] text-[var(--reader-accent)] font-semibold"
+                        : "border-[var(--reader-border)] text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)]"
+                    }`}
+                  >
+                    {acc === "US"
+                      ? isZh
+                        ? "美音 (US)"
+                        : "American (US)"
+                      : isZh
+                        ? "英音 (UK)"
+                        : "British (UK)"}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 

@@ -237,7 +237,7 @@ export function InlineWordPopup({
     if (typeof window === "undefined" || isMobile) return {};
     const width = expanded
       ? Math.min(348, window.innerWidth - 28)
-      : Math.min(Math.max(284, cleanMeaning.length * 14 + 132), Math.min(348, window.innerWidth - 28));
+      : Math.min(Math.max(296, cleanMeaning.length * 14 + 132), Math.min(348, window.innerWidth - 28));
     const left = Math.min(Math.max(16, anchor.x - width / 2), window.innerWidth - width - 16);
     const wordBottom = anchor.bottom ?? anchor.y + 26;
     const neededBelow = expanded ? 320 : 104;
@@ -423,29 +423,10 @@ export function InlineWordPopup({
           </button>
         </div>
 
-        {/* Row 2: Compact 1-4 / Known Familiarity Strip + AI trigger */}
+        {/* Row 2: Clean Output Pocket bookmark + 1-4 / Known Familiarity Strip (zero overlap) */}
         <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--reader-border)]">
-          <div className="flex items-center gap-1">
-            {!isAiResult && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRunAiLookup();
-                }}
-                disabled={aiLoading}
-                title={t.popupAiContext}
-                className="h-7 px-2 rounded-full text-[11px] font-medium flex items-center gap-1 bg-[var(--reader-accent-soft)] text-[var(--reader-accent)] hover:opacity-85 cursor-pointer shrink-0 transition disabled:opacity-50"
-              >
-                {aiLoading ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Sparkles className="w-3 h-3" />
-                )}
-                <span>{x.popupAiShort}</span>
-              </button>
-            )}
-            {onAddToPocket && (
+          {onAddToPocket && (
+            <div className="flex items-center pr-1.5 border-r border-[var(--reader-border)] shrink-0">
               <button
                 type="button"
                 onClick={onAddToPocket}
@@ -462,10 +443,10 @@ export function InlineWordPopup({
                   <BookmarkPlus className="w-3.5 h-3.5" />
                 )}
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
-          <div className="flex-1 max-w-[216px]">{statusButtons(true)}</div>
+          <div className="flex-1 min-w-0">{statusButtons(true)}</div>
         </div>
       </div>
     );
