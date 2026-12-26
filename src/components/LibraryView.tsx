@@ -1233,7 +1233,7 @@ export default function LibraryView({
     } else if (tab === "courses") {
       setSourceChip("courses");
     } else {
-      setSourceChip("imported");
+      setSourceChip("all");
     }
   }
 
