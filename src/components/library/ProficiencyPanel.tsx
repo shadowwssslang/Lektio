@@ -5,17 +5,18 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  CloudUpload,
   Headphones,
   Info,
   Loader2,
+  Search,
   Sparkles,
-  Upload,
+  Utensils,
   Waves,
   X,
 } from "lucide-react";
 import { useUiTheme } from "@/lib/uiTheme";
 import {
-  LEKTIO_SCALE_TIERS,
   loadZipfTableBrowser,
   parseLingqExportText,
   ratingToScaleTier,
@@ -45,8 +46,8 @@ interface ProficiencyPanelProps {
 const MICRO_HINT_OPTIONS = [
   {
     level: 0 as const,
-    zhLabel: "1 关闭",
-    enLabel: "1 Off",
+    zhShort: "关",
+    enShort: "Off",
     zhName: "关闭微提示",
     enName: "Off",
     zhDesc: "完全关闭行内微提示，保持纯净原文阅读体验，仅在点击查词时弹窗。",
@@ -54,27 +55,27 @@ const MICRO_HINT_OPTIONS = [
   },
   {
     level: 1 as const,
-    zhLabel: "2 轻量",
-    enLabel: "2 Light",
+    zhShort: "轻",
+    enShort: "Light",
     zhName: "轻量提示",
     enName: "Light Hints",
-    zhDesc: "仅为在学词与极低频生词显示微提示，尽量不打断阅读。",
-    enDesc: "Hints only for active learning words and very rare vocabulary; keeps reading clean.",
+    zhDesc: "仅为在学词与极低频生词显示微提示，尽量不打断阅读节奏。",
+    enDesc: "Hints only for active learning words and rare vocabulary; keeps reading clean.",
   },
   {
     level: 2 as const,
-    zhLabel: "3 均衡",
-    enLabel: "3 Balanced",
-    zhName: "均衡提示",
+    zhShort: "适中",
+    enShort: "Balanced",
+    zhName: "适中提示",
     enName: "Balanced Hints",
-    zhDesc: "按你的阅读能力分与当前文本难度动态封顶提示密度，兼顾流畅度与理解度（推荐）。",
+    zhDesc: "按你的阅读能力分与文本难度动态封顶提示密度，兼顾流畅与理解（推荐）。",
     enDesc: "Dynamically matches hint density to your rating and text difficulty (recommended).",
   },
   {
     level: 3 as const,
-    zhLabel: "4 详细",
-    enLabel: "4 Rich",
-    zhName: "详细提示",
+    zhShort: "丰富",
+    enShort: "Rich",
+    zhName: "丰富提示",
     enName: "Rich Hints",
     zhDesc: "覆盖更广的中低频生词与在学词，适合精读或跨级挑战更高难度的材料。",
     enDesc: "Broader coverage for mid-to-low frequency words—ideal for stretching into harder texts.",
@@ -89,7 +90,6 @@ const CORE_CONCRETE_DOMAINS = [
 
 const LISTEN_LINE_COLOR = "#3B82F6";
 
-/** Builds a smooth Catmull-Rom-style cubic bezier SVG path through points */
 function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
   if (pts.length === 0) return "";
   if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
@@ -150,8 +150,11 @@ export default function ProficiencyPanel({
   const activeHintOption =
     MICRO_HINT_OPTIONS.find((o) => o.level === microHintLevel) ?? MICRO_HINT_OPTIONS[2];
 
-  // SVG Confidence Ring geometry (92px hero ring)
-  const ringRadius = 38;
+  // Large 136px Hero Ring with outer dotted orbit + gradient arc
+  const ringSize = 136;
+  const ringCenter = ringSize / 2;
+  const ringRadius = 50;
+  const outerDotRadius = 60;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringDashOffset = ringCircumference * (1 - Math.max(0.08, state.readingConfidence));
 
@@ -245,7 +248,7 @@ export default function ProficiencyPanel({
             listeningRating: Math.max(1000, state.listeningRating - 14),
           },
           {
-            date: useZhLabels ? "今日" : "Today",
+            date: useZhLabels ? "本周" : "Now",
             readingRating: state.readingRating,
             listeningRating: state.listeningRating,
           },
@@ -268,10 +271,10 @@ export default function ProficiencyPanel({
   const midVal = Math.round((minVal + maxVal) / 2);
 
   const svgW = 460;
-  const svgH = 148;
+  const svgH = 156;
   const padLeft = 40;
   const padRight = 18;
-  const padTop = 16;
+  const padTop = 20;
   const padBottom = 24;
   const chartBottomY = svgH - padBottom;
 
@@ -294,7 +297,6 @@ export default function ProficiencyPanel({
         ? "最近 6 周"
         : "Last 6 Weeks";
 
-  // Build concrete domain matrix combining detected blindspots + healthy baseline domains
   const domainMatrix = (() => {
     const blindSet = new Set(concreteBlindspots);
     const items: Array<{ label: string; isGap: boolean }> = [];
@@ -310,7 +312,7 @@ export default function ProficiencyPanel({
     return items;
   })();
 
-  const scalePct = Math.max(3, Math.min(100, ((state.readingRating - 1000) / 1000) * 100));
+  const sliderPct = (microHintLevel / 3) * 100;
 
   return (
     <div data-tour="proficiency-panel" className="space-y-4">
@@ -322,171 +324,6 @@ export default function ProficiencyPanel({
         onChange={handleLingqWashFile}
         className="hidden"
       />
-
-      {/* TIER 1: Hero Proficiency Banner (Figma Page 3 + Calibration Progress Pill) */}
-      <div className={`rounded-2xl px-5 py-5 transition-colors ${theme.heroCard}`}>
-        <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr_auto] items-center gap-5">
-          {/* Left: 92px Confidence Ring + Title + Inline Stats */}
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="relative w-[92px] h-[92px] shrink-0 flex items-center justify-center">
-              <svg className="w-[92px] h-[92px] -rotate-90" viewBox="0 0 92 92">
-                <circle
-                  cx="46"
-                  cy="46"
-                  r={ringRadius}
-                  fill="none"
-                  stroke={theme.ringTrack}
-                  strokeWidth="6.5"
-                />
-                <circle
-                  cx="46"
-                  cy="46"
-                  r={ringRadius}
-                  fill="none"
-                  stroke={theme.ringStroke}
-                  strokeWidth="6.5"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringDashOffset}
-                  className="transition-all duration-500"
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-                <span className={`text-xl font-extrabold tabular-nums tracking-tight ${theme.headingText}`}>
-                  {state.readingRating}
-                </span>
-                <span className={`text-xs font-bold mt-0.5 ${theme.accentText}`}>
-                  {readTier.cefr}
-                </span>
-              </div>
-            </div>
-
-            <div className="min-w-0 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className={`text-lg font-bold tracking-tight ${theme.headingText}`}>
-                  {useZhLabels ? `${langNativeName}综合能力` : `${langNativeName} Proficiency`}
-                </h2>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums ${theme.accentPill}`}
-                >
-                  {useZhLabels ? `置信度 ${confPct}%` : `Confidence ${confPct}%`}
-                  {isColdStart ? (useZhLabels ? " · 冷启动校准中" : " · Calibrating") : ""}
-                </span>
-              </div>
-
-              {/* Inline 4-Metric Ledger */}
-              <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums ${theme.mutedText}`}>
-                <span>
-                  {useZhLabels ? "阅读" : "Read"}{" "}
-                  <strong className={theme.headingText}>
-                    {state.readingRating} ({readTier.cefr})
-                  </strong>
-                </span>
-                <span className="opacity-35">·</span>
-                <span>
-                  {useZhLabels ? "听力" : "Listen"}{" "}
-                  <strong className={theme.headingText}>
-                    {state.listeningRating} ({listenTier.cefr})
-                  </strong>
-                </span>
-                <span className="opacity-35">·</span>
-                <span>
-                  {useZhLabels ? "在学词" : "Active"}{" "}
-                  <strong className={theme.headingText}>{activeLearningCount.toLocaleString()}</strong>
-                </span>
-                <span className="opacity-35">·</span>
-                <span>
-                  {useZhLabels ? "毕业词" : "Mastered"}{" "}
-                  <strong className={theme.headingText}>{graduatedCount.toLocaleString()}</strong>
-                </span>
-              </div>
-
-              {isColdStart && (
-                <div className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full ${theme.subCard} ${theme.bodyText}`}>
-                  <Sparkles className={`w-3 h-3 shrink-0 ${theme.accentText}`} />
-                  <span>
-                    {useZhLabels
-                      ? `还需约 ${remainingCalibrationReads} 篇日常阅读完成精确校准`
-                      : `~${remainingCalibrationReads} more reading sessions to calibrate`}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Middle: Compact 1000-2000 Scale + Active Blindspot Summary */}
-          <div className="min-w-0 lg:px-4 space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className={`font-semibold ${theme.mutedText}`}>
-                {useZhLabels ? "能力标尺" : "Lektio Scale"}
-              </span>
-              <span className={`font-bold tabular-nums ${theme.accentText}`}>
-                {readTier.cefr} · {state.readingRating}
-              </span>
-            </div>
-            <div className={`h-2.5 w-full rounded-full overflow-hidden ${theme.barTrack}`}>
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${theme.barFill}`}
-                style={{ width: `${scalePct}%` }}
-              />
-            </div>
-            <div className={`flex items-center justify-between text-[11px] tabular-nums ${theme.mutedText}`}>
-              {LEKTIO_SCALE_TIERS.map((tier) => {
-                const isCurrent = tier.cefr === readTier.cefr;
-                return (
-                  <span
-                    key={tier.cefr}
-                    className={isCurrent ? `font-bold ${theme.accentText}` : "opacity-80"}
-                  >
-                    {tier.cefr}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Right: Stacked Flow Mode + LingQ Wash Actions */}
-          <div className="flex flex-row lg:flex-col items-stretch gap-2 lg:min-w-[156px]">
-            <button
-              type="button"
-              onClick={handleFlowToggle}
-              title={
-                useZhLabels
-                  ? "心流模式：只管看视频/读小说，正常计入输入量与时长，暂停能力分波动"
-                  : "Flow Mode: Enjoy freely—logs reading/listening volume while pausing rating updates"
-              }
-              className={`flex-1 lg:flex-none h-10 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                flowMode ? theme.primaryBtn : theme.primaryBtn
-              }`}
-            >
-              <Waves className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {useZhLabels
-                  ? flowMode
-                    ? "心流模式 · 已开"
-                    : "心流模式 →"
-                  : flowMode
-                    ? "Flow · Active"
-                    : "Flow Mode →"}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={washLoading}
-              onClick={() => washFileInputRef.current?.click()}
-              className={`flex-1 lg:flex-none h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${theme.secondaryBtn}`}
-            >
-              {washLoading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : (
-                <Upload className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span>{useZhLabels ? "LingQ 洗词 →" : "Wash LingQ →"}</span>
-            </button>
-          </div>
-        </div>
-      </div>
 
       {/* Wash Error */}
       {washError && (
@@ -583,17 +420,156 @@ export default function ProficiencyPanel({
         </div>
       )}
 
-      {/* TIER 2: Always-Visible 2-Column Split (Left: Dual-Track Smooth Trend | Right: Micro-Hint + Blindspots) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4">
-        {/* Left Card: Dual-Track Smooth Curve Chart */}
+      {/* 2x2 BENTO DASHBOARD GRID */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* CARD 1 (Top-Left): 阅读能力评估 — 136px Hero Ring + Calibration Hint + Flow Mode */}
+        <div className={`rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors ${theme.heroCard}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className={`text-base font-bold tracking-tight ${theme.headingText}`}>
+                {useZhLabels ? "阅读能力评估" : `${langNativeName} Proficiency`}
+              </h2>
+              {isColdStart && (
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${theme.accentPill}`}>
+                  {useZhLabels ? "冷启动中" : "Calibrating"}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleFlowToggle}
+              title={
+                useZhLabels
+                  ? "心流模式：只管看视频/读小说，正常计入输入量与时长，暂停能力分波动"
+                  : "Flow Mode: Enjoy freely—logs reading/listening volume while pausing rating updates"
+              }
+              className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                flowMode ? theme.primaryBtn : theme.secondaryBtn
+              }`}
+            >
+              <Waves className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {useZhLabels
+                  ? flowMode
+                    ? "心流 · 已开"
+                    : "心流模式"
+                  : flowMode
+                    ? "Flow On"
+                    : "Flow Mode"}
+              </span>
+            </button>
+          </div>
+
+          {/* Center 136px Confidence Ring */}
+          <div className="flex flex-col items-center justify-center py-1 gap-3">
+            <div className="relative flex items-center justify-center" style={{ width: ringSize, height: ringSize }}>
+              <svg width={ringSize} height={ringSize} viewBox={`0 0 ${ringSize} ${ringSize}`} className="-rotate-90">
+                <defs>
+                  <linearGradient id={`ringGrad-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor={theme.ringStroke} />
+                    <stop offset="100%" stopColor="#F59E0B" />
+                  </linearGradient>
+                </defs>
+                {/* Outer subtle dotted calibration orbit */}
+                <circle
+                  cx={ringCenter}
+                  cy={ringCenter}
+                  r={outerDotRadius}
+                  fill="none"
+                  stroke={theme.ringStroke}
+                  strokeOpacity="0.28"
+                  strokeWidth="2.5"
+                  strokeDasharray="2 5.5"
+                  strokeLinecap="round"
+                />
+                {/* Inner track */}
+                <circle
+                  cx={ringCenter}
+                  cy={ringCenter}
+                  r={ringRadius}
+                  fill="none"
+                  stroke={theme.ringTrack}
+                  strokeWidth="8"
+                />
+                {/* Active gradient confidence arc */}
+                <circle
+                  cx={ringCenter}
+                  cy={ringCenter}
+                  r={ringRadius}
+                  fill="none"
+                  stroke={`url(#ringGrad-${uid})`}
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringDashOffset}
+                  className="transition-all duration-500"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold mb-1 ${theme.accentPill}`}>
+                  {readTier.cefr}
+                </span>
+                <span className={`text-3xl font-extrabold tabular-nums tracking-tight ${theme.headingText}`}>
+                  {state.readingRating}
+                </span>
+              </div>
+            </div>
+
+            <div className="text-center space-y-1.5">
+              <div className={`text-sm font-bold tabular-nums ${theme.headingText}`}>
+                {useZhLabels
+                  ? `阅读能力 · 置信度 ${confPct}%${isColdStart ? "（冷启动校准中）" : ""}`
+                  : `Reading · ${confPct}% Confidence${isColdStart ? " (Calibrating)" : ""}`}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {isColdStart ? (
+                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold ${theme.subCard} ${theme.bodyText}`}>
+                    <Sparkles className={`w-3 h-3 shrink-0 ${theme.accentText}`} />
+                    {useZhLabels
+                      ? `还需约 ${remainingCalibrationReads} 篇日常阅读完成精确校准`
+                      : `~${remainingCalibrationReads} more reads to calibrate`}
+                  </span>
+                ) : (
+                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold tabular-nums ${theme.subCard} ${theme.bodyText}`}>
+                    {useZhLabels
+                      ? `听力 ${state.listeningRating} (${listenTier.cefr}) · 在学 ${activeLearningCount.toLocaleString()} · 毕业 ${graduatedCount.toLocaleString()}`
+                      : `Listen ${state.listeningRating} (${listenTier.cefr}) · Active ${activeLearningCount.toLocaleString()} · Graduated ${graduatedCount.toLocaleString()}`}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom inline micro-ledger */}
+          <div className={`pt-2.5 border-t flex items-center justify-between text-[11px] tabular-nums ${theme.divider} ${theme.mutedText}`}>
+            <span>
+              {useZhLabels ? "在学词" : "Active"}{" "}
+              <strong className={theme.headingText}>{activeLearningCount.toLocaleString()}</strong>
+            </span>
+            <span>
+              {useZhLabels ? "毕业词" : "Graduated"}{" "}
+              <strong className={theme.headingText}>{graduatedCount.toLocaleString()}</strong>
+            </span>
+            <span>
+              {useZhLabels ? "听力" : "Listen"}{" "}
+              <strong className={theme.headingText}>
+                {state.listeningRating} ({listenTier.cefr})
+              </strong>
+            </span>
+          </div>
+        </div>
+
+        {/* CARD 2 (Top-Right): 双轨能力趋势 — Dual Badges + Smooth Bezier + Latest Callout */}
         <div className={`rounded-2xl p-5 flex flex-col justify-between gap-3 ${theme.card}`}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className={`text-base font-bold tracking-tight ${theme.headingText}`}>
-                {useZhLabels ? "双轨能力趋势" : "Reading & Listening Trend"}
+                {useZhLabels ? "双轨能力趋势" : "Dual-Track Trend"}
               </h3>
               <p className={`text-xs mt-0.5 ${theme.mutedText}`}>
-                {useZhLabels ? "阅读与听力 1000–2000 统一发展轨迹" : "Unified 1000–2000 progression"}
+                {useZhLabels ? "最近 6 周发展轨迹" : "1000–2000 reading & listening trajectory"}
               </p>
             </div>
             <span className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold tabular-nums ${theme.subCard} ${theme.bodyText}`}>
@@ -601,7 +577,6 @@ export default function ProficiencyPanel({
             </span>
           </div>
 
-          {/* Live Dual Pill Badges (Figure 2 Style) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
               <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl font-semibold ${theme.subCard} ${theme.headingText}`}>
@@ -632,13 +607,12 @@ export default function ProficiencyPanel({
               </span>
             </div>
 
-            <span className={`text-[11px] font-bold tabular-nums px-2.5 py-1 rounded-xl ${theme.accentPill}`}>
-              {useZhLabels ? "当前" : "Now"} {state.readingRating} / {state.listeningRating}
-            </span>
+            <div className={`px-2.5 py-1 rounded-xl text-[11px] font-bold tabular-nums shadow-xs ${theme.accentPill}`}>
+              {useZhLabels ? "本周最新" : "Latest"} · {state.readingRating} / {state.listeningRating}
+            </div>
           </div>
 
-          {/* Smooth Cubic Bezier SVG with Soft Area Gradient */}
-          <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-36 overflow-visible">
+          <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-40 overflow-visible">
             <defs>
               <linearGradient id={`readGrad-${uid}`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={theme.ringStroke} stopOpacity="0.22" />
@@ -650,7 +624,6 @@ export default function ProficiencyPanel({
               </linearGradient>
             </defs>
 
-            {/* Horizontal Gridlines + Y-axis labels */}
             {[maxVal, midVal, minVal].map((tick) => {
               const y = toY(tick);
               return (
@@ -679,11 +652,9 @@ export default function ProficiencyPanel({
               );
             })}
 
-            {/* Area Fills */}
             <path d={listenAreaPath} fill={`url(#listenGrad-${uid})`} />
             <path d={readAreaPath} fill={`url(#readGrad-${uid})`} />
 
-            {/* Smooth Curves */}
             <path
               d={listenPath}
               fill="none"
@@ -699,16 +670,15 @@ export default function ProficiencyPanel({
               strokeLinecap="round"
             />
 
-            {/* Endpoint Dots */}
             {listenPts.map((pt, i) => (
               <circle
                 key={`lp-${i}`}
                 cx={pt.x}
                 cy={pt.y}
-                r={i === listenPts.length - 1 ? 4 : 2.5}
+                r={i === listenPts.length - 1 ? 4.2 : 2.5}
                 fill={LISTEN_LINE_COLOR}
                 stroke="white"
-                strokeWidth="1.2"
+                strokeWidth="1.3"
               />
             ))}
             {readPts.map((pt, i) => (
@@ -716,14 +686,13 @@ export default function ProficiencyPanel({
                 key={`rp-${i}`}
                 cx={pt.x}
                 cy={pt.y}
-                r={i === readPts.length - 1 ? 4.5 : 2.8}
+                r={i === readPts.length - 1 ? 4.8 : 2.8}
                 fill={theme.ringStroke}
                 stroke="white"
-                strokeWidth="1.4"
+                strokeWidth="1.5"
               />
             ))}
 
-            {/* X-axis Date Labels */}
             {chartPoints.map((pt, i) => {
               const showTick =
                 chartPoints.length <= 6 ||
@@ -748,109 +717,193 @@ export default function ProficiencyPanel({
           </svg>
         </div>
 
-        {/* Right Card: 4-Step Micro-Hint Density + Adult Concrete Blindspots */}
+        {/* CARD 3 (Bottom-Left): 成人具体词盲区 + 推荐 1 篇生活短文 CTA */}
         <div className={`rounded-2xl p-5 flex flex-col justify-between gap-4 ${theme.card}`}>
-          {/* Micro-Hint Density Selector (Figure 1) */}
-          <div className="space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className={`text-base font-bold tracking-tight ${theme.headingText}`}>
-                {useZhLabels ? "微提示密度" : "Micro-Hint Density"}
+                {useZhLabels ? "成人具体词盲区" : "Adult Concrete Blindspots"}
               </h3>
               <p className={`text-xs mt-0.5 ${theme.mutedText}`}>
-                {useZhLabels
-                  ? "选择阅读过程中出现词义提示的频率"
-                  : "Control how often inline hints appear while reading"}
+                {useZhLabels ? "高频生活场景 · 需重点补齐" : "Everyday concrete domains to activate"}
               </p>
             </div>
 
-            <div className="grid grid-cols-4 gap-1.5">
-              {MICRO_HINT_OPTIONS.map((opt) => (
+            <div className="flex items-center gap-1 shrink-0">
+              {(["adult", "youth"] as const).map((mode) => (
                 <button
-                  key={opt.level}
+                  key={mode}
                   type="button"
-                  onClick={() => handleMicroHintChange(opt.level)}
-                  className={`h-9 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                    microHintLevel === opt.level ? theme.chipActive : theme.chipInactive
+                  onClick={() => handleAgeModeChange(mode)}
+                  className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                    state.contentAgeMode === mode ? theme.chipActive : theme.chipInactive
                   }`}
                 >
-                  {useZhLabels ? opt.zhLabel : opt.enLabel}
+                  {mode === "adult"
+                    ? useZhLabels
+                      ? "成人语境"
+                      : "Adult"
+                    : useZhLabels
+                      ? "青少年"
+                      : "Youth"}
                 </button>
               ))}
             </div>
-
-            <div className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed space-y-0.5 ${theme.subCard}`}>
-              <div className={`font-bold flex items-center gap-1.5 ${theme.headingText}`}>
-                <Info className={`w-3.5 h-3.5 shrink-0 ${theme.accentText}`} />
-                <span>
-                  {useZhLabels ? `当前：${activeHintOption.zhName}` : `Current: ${activeHintOption.enName}`}
-                </span>
-              </div>
-              <p className={`text-[11px] leading-relaxed ${theme.bodyText}`}>
-                {useZhLabels ? activeHintOption.zhDesc : activeHintOption.enDesc}
-              </p>
-            </div>
           </div>
 
-          {/* Adult Concrete Blindspots + Quick CTA (Figure 2) */}
-          <div className={`pt-3.5 border-t space-y-2.5 ${theme.divider}`}>
-            <div className="flex items-center justify-between gap-2">
-              <span className={`text-xs font-bold ${theme.headingText}`}>
-                {useZhLabels ? "成人具体词盲区" : "Concrete Word Blindspots"}
-              </span>
-              <div className="flex items-center gap-1">
-                {(["adult", "youth"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => handleAgeModeChange(mode)}
-                    className={`h-6 px-2 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                      state.contentAgeMode === mode ? theme.chipActive : theme.chipInactive
-                    }`}
-                  >
-                    {mode === "adult"
-                      ? useZhLabels
-                        ? "成人语境"
-                        : "Adult"
-                      : useZhLabels
-                        ? "青少年"
-                        : "Youth"}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
               {domainMatrix.map((d) => (
                 <span
                   key={d.label}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                    d.isGap ? theme.accentPill : `${theme.subCard} ${theme.mutedText}`
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ${
+                    d.isGap
+                      ? "bg-amber-100/90 text-amber-900 border border-amber-300/80 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700/60"
+                      : `${theme.subCard} ${theme.bodyText}`
                   }`}
                 >
-                  {d.label} · {d.isGap ? (useZhLabels ? "待补齐" : "Gap") : useZhLabels ? "良好" : "Good"}
+                  {d.isGap ? (
+                    <Search className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                  ) : (
+                    <Utensils className="w-3.5 h-3.5 shrink-0 opacity-60" />
+                  )}
+                  <span>
+                    {d.label} · {d.isGap ? (useZhLabels ? "待补齐" : "Gap") : useZhLabels ? "良好" : "Good"}
+                  </span>
                 </span>
               ))}
             </div>
 
-            {onRecommendLifeLesson && (
-              <button
-                type="button"
-                onClick={onRecommendLifeLesson}
-                className={`w-full h-9 px-3.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${theme.primaryBtn}`}
-              >
-                <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {concreteBlindspots.length > 0
-                    ? useZhLabels
-                      ? `去书库补齐「${concreteBlindspots[0]}」短文`
-                      : `Read "${concreteBlindspots[0]}" Lessons`
-                    : useZhLabels
-                      ? "推荐 1 篇 5% 甜区生活短文"
-                      : "Explore 5% Sweet-Spot Reads"}
-                </span>
-                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-              </button>
-            )}
+            <p className={`text-xs text-center ${theme.mutedText}`}>
+              {concreteBlindspots.length > 0
+                ? useZhLabels
+                  ? `发现 ${concreteBlindspots.length} 个生活短板领域，建议通过真实生活语境自然激活`
+                  : `${concreteBlindspots.length} concrete gap(s) detected—best activated in real-life stories`
+                : useZhLabels
+                  ? "日常具体词覆盖均衡，继续保持 5% 甜区泛读即可"
+                  : "Concrete everyday vocabulary looks balanced—keep reading in your 5% sweet spot"}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onRecommendLifeLesson}
+            disabled={!onRecommendLifeLesson}
+            className={`w-full h-11 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer ${theme.primaryBtn}`}
+          >
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span>
+              {concreteBlindspots.length > 0
+                ? useZhLabels
+                  ? `推荐 1 篇「${concreteBlindspots[0]}」生活短文`
+                  : `Read a "${concreteBlindspots[0]}" Story`
+                : useZhLabels
+                  ? "推荐 1 篇生活短文"
+                  : "Explore a 5% Sweet-Spot Story"}
+            </span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
+          </button>
+        </div>
+
+        {/* CARD 4 (Bottom-Right): 阅读微提示设置（4 档交互滑轨）+ 导入 LingQ 词库一次性洗词 */}
+        <div className={`rounded-2xl p-5 flex flex-col justify-between gap-4 ${theme.card}`}>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className={`text-base font-bold tracking-tight ${theme.headingText}`}>
+                {useZhLabels ? "阅读微提示设置" : "Micro-Hint Settings"}
+              </h3>
+              <p className={`text-xs mt-0.5 ${theme.mutedText}`}>
+                {useZhLabels ? "智能标注辅助 · 已毕业词自动隐藏" : "Adaptive inline hints · mastered words hidden"}
+              </p>
+            </div>
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${theme.accentPill}`}>
+              {useZhLabels ? activeHintOption.zhName : activeHintOption.enName}
+            </span>
+          </div>
+
+          {/* 4-Stop Interactive Slider Track */}
+          <div className="space-y-2.5">
+            <div className="relative pt-3 pb-1 px-2">
+              {/* Background Track */}
+              <div className={`h-1.5 w-full rounded-full ${theme.barTrack}`} />
+              {/* Active Filled Track */}
+              <div
+                className="h-1.5 rounded-full absolute top-3 left-2 transition-all duration-200"
+                style={{
+                  width: `calc(${sliderPct}% - ${sliderPct > 0 ? 16 * (sliderPct / 100) : 0}px)`,
+                  backgroundColor: theme.ringStroke,
+                }}
+              />
+              {/* 4 Clickable Stops */}
+              <div className="relative flex items-center justify-between -mt-[11px]">
+                {MICRO_HINT_OPTIONS.map((opt) => {
+                  const isActive = microHintLevel === opt.level;
+                  const isPassed = opt.level <= microHintLevel;
+                  return (
+                    <button
+                      key={opt.level}
+                      type="button"
+                      onClick={() => handleMicroHintChange(opt.level)}
+                      className="group flex flex-col items-center gap-1.5 cursor-pointer focus:outline-none"
+                    >
+                      <span
+                        className={`rounded-full transition-all flex items-center justify-center ${
+                          isActive ? "w-5 h-5 ring-4 ring-emerald-500/20 scale-110" : "w-3.5 h-3.5"
+                        }`}
+                        style={{
+                          backgroundColor: isPassed ? theme.ringStroke : undefined,
+                          border: isActive ? "2.5px solid white" : undefined,
+                        }}
+                      >
+                        {!isPassed && (
+                          <span className="w-3 h-3 rounded-full bg-slate-300 dark:bg-slate-600 group-hover:bg-slate-400 transition" />
+                        )}
+                      </span>
+                      <span
+                        className={`text-xs transition ${
+                          isActive ? `font-bold ${theme.accentText}` : `font-medium ${theme.mutedText}`
+                        }`}
+                      >
+                        {useZhLabels ? opt.zhShort : opt.enShort}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className={`rounded-xl px-3 py-2 text-[11px] leading-relaxed flex items-start gap-2 ${theme.subCard}`}>
+              <Info className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${theme.accentText}`} />
+              <span className={theme.bodyText}>
+                {useZhLabels ? activeHintOption.zhDesc : activeHintOption.enDesc}
+              </span>
+            </div>
+          </div>
+
+          {/* Full-Width LingQ One-Time Wash CTA */}
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              disabled={washLoading}
+              onClick={() => washFileInputRef.current?.click()}
+              className="w-full h-11 px-4 rounded-xl bg-amber-300/90 hover:bg-amber-300 text-amber-950 border border-amber-400/70 text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer shadow-xs disabled:opacity-50"
+            >
+              {washLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <CloudUpload className="w-4 h-4 shrink-0" />
+              )}
+              <span>
+                {useZhLabels
+                  ? "导入 LingQ 词库（一次性清洗估分）"
+                  : "Wash LingQ Export (One-Time Calibration)"}
+              </span>
+            </button>
+            <p className={`text-[11px] text-center ${theme.mutedText}`}>
+              {useZhLabels
+                ? `自动剔除脏词与重复项，一键同步 ${state.readingRating} 分基准`
+                : `Auto-removes noise & duplicates to calibrate your ${state.readingRating} baseline`}
+            </p>
           </div>
         </div>
       </div>
