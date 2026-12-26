@@ -20,8 +20,10 @@ import {
 import { normalizeTerm } from "@/lib/tokenizer";
 import { LookupResult } from "@/lib/types";
 import {
+  consumeServerQuota,
   getRequestAuthContext,
   rateLimit,
+  verifyAllowedOrigin,
   type RequestAuthContext,
 } from "@/lib/supabase/server";
 
@@ -660,9 +662,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing term" }, { status: 400 });
     }
 
-    // Abuse guard: per-IP cap on the whole endpoint (free dictionaries are cheap but not free).
-    if (!rateLimit(`lookup-ip:${clientIp(req)}`, 120, 60_000)) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    // Origin & Chrome Extension guard (blocks unauthorized third-party sites; zero impact on real users)
+    if (!verifyAllowedOrigin(req)) {
+      return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+    }
+
+    // Anti-scrape IP guard (generous 80/min per IP for shared campus/home Wi-Fi)
+    if (!rateLimit(`lookup-ip:${clientIp(req)}`, 80, 60_000)) {
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429, headers: { "Retry-After": "60" } }
+      );
     }
 
     const langConfig = getLanguageConfig(targetLang);
@@ -690,22 +700,38 @@ export async function POST(req: NextRequest) {
 
     // ---------- All lookups go through AI (with parallelized cache + fast gates first) ----------
     const ctx = await getAuthCtx();
+    // Per-user anti-scrape burst guard (45/min — far above human reading speed, stops cache scrapers)
+    if (ctx?.userId && !rateLimit(`lookup-uid-burst:${ctx.userId}`, 45, 60_000)) {
+      return NextResponse.json(
+        { error: "Lookup rate limit exceeded" },
+        { status: 429, headers: { "Retry-After": "60" } }
+      );
+    }
+
     let isPaidUser = false;
     if (ctx?.userId) {
       const appPlan = ctx.appMetadata?.plan_tier;
       if (appPlan === "pro" || appPlan === "lifetime") {
         isPaidUser = true;
       } else {
-        const adminRow = await withBudget(
+        const profileRow = await withBudget(
           Promise.resolve(
-            ctx.supabase.from("user_profiles").select("role").eq("id", ctx.userId).maybeSingle()
-          ).then((r) => r.data as { role?: string } | null),
+            ctx.supabase
+              .from("user_profiles")
+              .select("role, plan_tier")
+              .eq("id", ctx.userId)
+              .maybeSingle()
+          ).then((r) => r.data as { role?: string; plan_tier?: string } | null),
           null,
           400
         );
-        isPaidUser = adminRow?.role === "admin";
+        isPaidUser =
+          profileRow?.role === "admin" ||
+          profileRow?.plan_tier === "pro" ||
+          profileRow?.plan_tier === "lifetime";
       }
     }
+    // Cache hits & curated function words stay 0 AI quota cost for smooth reading UX
     const applyFreeTierCacheGate = (res: LookupResult): LookupResult => {
       const hasV35Payload = Boolean(res.core_framework || (res.branches && res.branches.length > 0));
       if (isPaidUser || !hasV35Payload) return res;
@@ -909,11 +935,12 @@ export async function POST(req: NextRequest) {
         (rawCustomTemplate.includes("core_framework") && rawCustomTemplate.includes("branches"));
       const hasCustomTemplate = Boolean(rawCustomTemplate) && !isCoreFrameworkRequest;
 
-      // Lock V3.5 method behind paid tier; free signed-in users get 20/day V3.5 taste lookups.
+      // Atomic server-side V3.5 daily quota (survives serverless cold starts; 0 cost on cache hits).
       // After 20/day (without BYOK), skip server AI completely ($0 cost) and use free dictionary fallback below.
       let allowV35 = isPaidUser;
       if (!allowV35 && isCoreFrameworkRequest && !byokKey && uid) {
-        allowV35 = rateLimit(`lookup-v35-free:${uid}`, FREE_V35_DAILY_LIMIT, 24 * 60 * 60_000);
+        const quota = await consumeServerQuota(ctx, "v35", FREE_V35_DAILY_LIMIT);
+        allowV35 = quota.allowed || quota.isPaid;
         if (!allowV35) {
           isDowngradedFreeLookup = true;
           return null;

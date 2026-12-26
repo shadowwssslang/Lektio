@@ -77,3 +77,109 @@ export function rateLimit(key: string, max: number, windowMs: number): boolean {
   }
   return true;
 }
+
+/**
+ * Lightweight Origin / Chrome Extension guard:
+ * - Always allows same-origin requests, localhost, Vercel deployments, and configured NEXT_PUBLIC_APP_URL.
+ * - For `chrome-extension://`: enforces LEKTIO_ALLOWED_EXTENSION_IDS when set; otherwise allows authenticated extension calls in dev.
+ * - Blocks unauthorized third-party websites from hotlinking / scraping API routes.
+ */
+export function verifyAllowedOrigin(req: NextRequest): boolean {
+  const origin = req.headers.get("origin")?.trim();
+  if (!origin) return true; // Same-origin navigation / server calls without Origin header
+
+  const reqHost = (req.headers.get("host") || "").toLowerCase();
+  if (origin.startsWith("chrome-extension://")) {
+    const allowedRaw = (process.env.LEKTIO_ALLOWED_EXTENSION_IDS || "").trim();
+    if (!allowedRaw) {
+      // Unpacked dev mode: allow if request carries auth cookie or Bearer token
+      return Boolean(req.headers.get("authorization") || req.headers.get("cookie"));
+    }
+    const extId = origin.slice("chrome-extension://".length).split("/")[0].toLowerCase();
+    const allowedIds = allowedRaw
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    return allowedIds.includes(extId);
+  }
+
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.host.toLowerCase();
+    const hostname = parsed.hostname.toLowerCase();
+    if (host === reqHost) return true;
+    if (hostname === "localhost" || hostname === "127.0.0.1") return true;
+    if (hostname.endsWith(".vercel.app")) return true;
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
+    if (appUrl) {
+      try {
+        if (new URL(appUrl).host.toLowerCase() === host) return true;
+      } catch {
+        // ignore invalid env URL
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export interface ServerQuotaResult {
+  allowed: boolean;
+  isPaid: boolean;
+  used: number;
+  limit: number;
+  source: "db" | "memory";
+}
+
+/**
+ * Atomic server-side daily quota check via Supabase RPC `consume_lookup_quota`.
+ * Gracefully falls back to in-memory sliding window if the SQL migration has not been applied yet.
+ */
+export async function consumeServerQuota(
+  ctx: RequestAuthContext | null,
+  kind: "v35" | "ai",
+  defaultLimit: number
+): Promise<ServerQuotaResult> {
+  if (!ctx?.userId) {
+    return { allowed: false, isPaid: false, used: 0, limit: 0, source: "memory" };
+  }
+  try {
+    const rpcPromise = Promise.resolve(
+      ctx.supabase.rpc("consume_lookup_quota", {
+        p_kind: kind,
+        p_default_limit: defaultLimit,
+      })
+    );
+    const timeoutPromise = new Promise<{ data: null; error: Error }>((resolve) =>
+      setTimeout(() => resolve({ data: null, error: new Error("timeout") }), 450)
+    );
+    const { data, error } = await Promise.race([rpcPromise, timeoutPromise]);
+    if (!error && data && typeof data === "object") {
+      const row = data as {
+        allowed?: boolean;
+        is_paid?: boolean;
+        used?: number;
+        limit?: number;
+      };
+      return {
+        allowed: Boolean(row.allowed),
+        isPaid: Boolean(row.is_paid),
+        used: Number(row.used ?? 0),
+        limit: Number(row.limit ?? defaultLimit),
+        source: "db",
+      };
+    }
+  } catch {
+    // Fall through to in-memory fallback
+  }
+
+  const allowed = rateLimit(`lookup-${kind}-fallback:${ctx.userId}`, defaultLimit, 24 * 60 * 60_000);
+  return {
+    allowed,
+    isPaid: false,
+    used: allowed ? 1 : defaultLimit,
+    limit: defaultLimit,
+    source: "memory",
+  };
+}
