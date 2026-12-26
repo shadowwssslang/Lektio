@@ -431,7 +431,7 @@ export default function ProficiencyPanel({
               </h2>
               {isColdStart && (
                 <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${theme.accentPill}`}>
-                  {useZhLabels ? "冷启动中" : "Calibrating"}
+                  {useZhLabels ? "初步估分中" : "Calibrating"}
                 </span>
               )}
             </div>
@@ -441,8 +441,8 @@ export default function ProficiencyPanel({
               onClick={handleFlowToggle}
               title={
                 useZhLabels
-                  ? "心流模式：只管看视频/读小说，正常计入输入量与时长，暂停能力分波动"
-                  : "Flow Mode: Enjoy freely—logs reading/listening volume while pausing rating updates"
+                  ? "心流模式（网页精读专用）：只管读小说/听播客，正常计入输入量与时长，暂停能力分波动（YouTube 插件默认自由观影，本来就不波动能力分）"
+                  : "Flow Mode (Web Reader): Log volume while pausing rating updates (YouTube extension never alters rating)"
               }
               className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
                 flowMode ? theme.primaryBtn : theme.secondaryBtn
@@ -517,10 +517,17 @@ export default function ProficiencyPanel({
             </div>
 
             <div className="text-center space-y-1.5">
-              <div className={`text-sm font-bold tabular-nums ${theme.headingText}`}>
+              <div
+                className={`text-sm font-bold tabular-nums ${theme.headingText}`}
+                title={
+                  useZhLabels
+                    ? "系统根据你的真实查词频率评估当前分数，读得越多、估得越准"
+                    : "Accuracy improves automatically as you read more texts"
+                }
+              >
                 {useZhLabels
-                  ? `阅读能力 · 置信度 ${confPct}%${isColdStart ? "（冷启动校准中）" : ""}`
-                  : `Reading · ${confPct}% Confidence${isColdStart ? " (Calibrating)" : ""}`}
+                  ? `${isColdStart ? "初步估分" : "阅读能力"} · 评估准确度 ${confPct}%`
+                  : `${isColdStart ? "Initial Estimate" : "Reading"} · ${confPct}% Accuracy`}
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -528,8 +535,8 @@ export default function ProficiencyPanel({
                   <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold ${theme.subCard} ${theme.bodyText}`}>
                     <Sparkles className={`w-3 h-3 shrink-0 ${theme.accentText}`} />
                     {useZhLabels
-                      ? `还需约 ${remainingCalibrationReads} 篇日常阅读完成精确校准`
-                      : `~${remainingCalibrationReads} more reads to calibrate`}
+                      ? `再读约 ${remainingCalibrationReads} 篇日常文章，分数会更准`
+                      : `~${remainingCalibrationReads} more reads for a sharper score`}
                   </span>
                 ) : (
                   <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold tabular-nums ${theme.subCard} ${theme.bodyText}`}>

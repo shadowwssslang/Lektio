@@ -306,8 +306,8 @@ export function TopHeaderBar({
             className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.coinPill}`}
             title={
               isZhUi
-                ? `硬币 ${activity.totalCoins.toLocaleString()} · 连续 ${activity.streakDays} 天 · 今日 ${activity.todayCoins}/${activity.dailyGoal}`
-                : `${activity.totalCoins.toLocaleString()} coins · ${activity.streakDays}-day streak · Today ${activity.todayCoins}/${activity.dailyGoal}`
+                ? `累计学习金币 ${activity.totalCoins.toLocaleString()} · 连续学习 ${activity.streakDays} 天 · 今日目标 ${activity.todayCoins}/${activity.dailyGoal} 金币`
+                : `Total ${activity.totalCoins.toLocaleString()} coins · ${activity.streakDays}-day streak · Today ${activity.todayCoins}/${activity.dailyGoal} coins`
             }
           >
             <Coins className="w-3.5 h-3.5 shrink-0" />
@@ -349,6 +349,11 @@ export function TopHeaderBar({
           <button
             type="button"
             onClick={() => setLangMenuOpen((v) => !v)}
+            title={
+              isZhUi
+                ? `当前阅读能力分 ${activeProf.rating}（${activeProf.cefr} · 统一 1000–2000 标尺），点击切换学习语言`
+                : `Reading proficiency ${activeProf.rating} (${activeProf.cefr} on 1000–2000 scale). Click to switch language`
+            }
             className={`h-10 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.secondaryBtn}`}
           >
             <CountryFlag langCode={activeLang.code} size={18} />

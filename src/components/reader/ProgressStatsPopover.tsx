@@ -445,8 +445,11 @@ export function ProgressStatsPopover({
                 <span className="text-xs font-extrabold tracking-tight text-slate-900 dark:text-slate-100 truncate">
                   {isZh ? `能力分 ${profState.readingRating}` : `Scale ${profState.readingRating}`}
                 </span>
-                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                  {isZh ? `置信 ${confPct}%` : `${confPct}%`}
+                <span
+                  title={isZh ? `评估准确度 ${confPct}%：读得越多，系统对你的能力分估得越准` : `Estimate accuracy: ${confPct}%`}
+                  className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums"
+                >
+                  {isZh ? `准度 ${confPct}%` : `${confPct}%`}
                 </span>
               </div>
               <div className="flex items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
@@ -472,8 +475,8 @@ export function ProgressStatsPopover({
               onClick={handleToggleFlowMode}
               title={
                 isZh
-                  ? "心流模式：正常累计阅读字数与时长，暂停能力分波动"
-                  : "Flow Mode: log volume & time while freezing rating updates"
+                  ? "心流模式（网页精读专用）：正常累计阅读字数与时长，暂停能力分波动（YouTube 插件默认自由观影，不波动能力分）"
+                  : "Flow Mode (Web Reader): log volume & time while freezing rating updates (YouTube extension never alters rating)"
               }
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
                 flowMode

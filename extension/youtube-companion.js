@@ -2218,19 +2218,21 @@
     const unknownPct = totalWords > 0 ? Math.round(((newWords + learningWords) / totalWords) * 100) : 0;
     const leftText =
       cues.length > 0
-        ? `生词 ${unknownPct}% · 蓝 ${newWords} / 黄 ${learningWords} · ${cues.length} 句`
+        ? `预计生词 ${unknownPct}% · ${cues.length} 句`
         : "正在等待字幕轨道...";
 
     meta.innerHTML = "";
     const leftSpan = document.createElement("span");
     leftSpan.textContent = leftText;
+    leftSpan.title = "对照你的 Lektio 词库估算本视频生词率（无需清蓝词）";
     meta.appendChild(leftSpan);
 
     if (activeVocabCount > 0) {
       const rightSpan = document.createElement("span");
       rightSpan.style.color = "#059669";
       rightSpan.style.fontWeight = "700";
-      rightSpan.textContent = `词库已同步 ${activeVocabCount.toLocaleString()} 词`;
+      rightSpan.textContent = "自由观影 · 不波动能力分";
+      rightSpan.title = `词库已同步 ${activeVocabCount.toLocaleString()} 词；YouTube 插件仅同步查词与收藏，默认不触发能力分波动，无需开启心流模式`;
       meta.appendChild(rightSpan);
     } else {
       const link = document.createElement("a");
