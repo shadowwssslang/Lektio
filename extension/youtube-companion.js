@@ -238,8 +238,19 @@
   }
 
   async function getConfig() {
+    const fallback = {
+      serverUrl: DEFAULT_SERVER,
+      lang: "auto",
+      uiLocale: "zh-CN",
+      translateLang: "zh-CN",
+      ytEnabled: true,
+      showTranslation: false,
+      subBottomPx: 58,
+      subFontSize: "md",
+    };
     return new Promise((resolve) => {
-      if (chrome?.storage?.sync) {
+      try {
+        if (!chrome?.runtime?.id || !chrome?.storage?.sync) return resolve(fallback);
         chrome.storage.sync.get(
           {
             serverUrl: DEFAULT_SERVER,
@@ -252,6 +263,7 @@
             subFontSize: "md",
           },
           (cfg) => {
+            if (chrome?.runtime?.lastError || !cfg) return resolve(fallback);
             const url = cfg.serverUrl === "https://lektio-7218.netlify.app" ? DEFAULT_SERVER : cfg.serverUrl;
             const bottom = Number.isFinite(Number(cfg.subBottomPx)) ? Number(cfg.subBottomPx) : 58;
             const tl = cfg.translateLang || cfg.uiLocale || "zh-CN";
@@ -267,17 +279,8 @@
             });
           }
         );
-      } else {
-        resolve({
-          serverUrl: DEFAULT_SERVER,
-          lang: "auto",
-          uiLocale: "zh-CN",
-          translateLang: "zh-CN",
-          ytEnabled: true,
-          showTranslation: false,
-          subBottomPx: 58,
-          subFontSize: "md",
-        });
+      } catch {
+        resolve(fallback);
       }
     });
   }
@@ -292,12 +295,17 @@
 
   function loadVocabCache() {
     return new Promise((resolve) => {
-      if (!chrome?.storage?.local) return resolve();
-      chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {} }, (res) => {
-        vocabCache = res[VOCAB_CACHE_KEY] && typeof res[VOCAB_CACHE_KEY] === "object" ? res[VOCAB_CACHE_KEY] : {};
-        refreshActiveVocabMap();
+      try {
+        if (!chrome?.runtime?.id || !chrome?.storage?.local) return resolve();
+        chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {} }, (res) => {
+          if (chrome?.runtime?.lastError || !res) return resolve();
+          vocabCache = res[VOCAB_CACHE_KEY] && typeof res[VOCAB_CACHE_KEY] === "object" ? res[VOCAB_CACHE_KEY] : {};
+          refreshActiveVocabMap();
+          resolve();
+        });
+      } catch {
         resolve();
-      });
+      }
     });
   }
 
@@ -2349,7 +2357,7 @@
       // ignore
     }
     updateSidebarStats();
-    showToast(
+    showPlayerToast(
       ytFlowMode
         ? "已开启心流模式：自由观影，不波动听力能力分"
         : "已关闭心流模式：有效观看将自动同步更新听力能力分"
@@ -2466,11 +2474,11 @@
             const dListen = Number(resp.data.delta || 0);
             const dRead = Number(resp.data.deltaReading || 0);
             if (resp.data.mode === "listen" && dListen !== 0) {
-              showToast(
+              showPlayerToast(
                 `盲听听力分已更新：${resp.data.listeningCefr} · ${resp.data.listeningRating} (${dListen > 0 ? "+" : ""}${dListen})`
               );
             } else if (dListen !== 0 || dRead !== 0) {
-              showToast(
+              showPlayerToast(
                 `视听双轨已更新：听 ${resp.data.listeningRating} · 读 ${resp.data.readingRating}`
               );
             }
