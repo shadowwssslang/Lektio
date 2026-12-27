@@ -54,6 +54,7 @@
   let loopCueIdx = -1;
   let subtitleOffsetSec = 0;
   let blindMode = false;
+  let smartBlind = true;
   let showTranslation = false;
   let subBottomPx = 58;
   let subFontSize = "md";
@@ -248,6 +249,7 @@
             translateLang: "",
             ytEnabled: true,
             showTranslation: false,
+            smartBlind: true,
             subBottomPx: 58,
             subFontSize: "md",
           },
@@ -262,6 +264,7 @@
               translateLang: tl,
               ytEnabled: cfg.ytEnabled !== false,
               showTranslation: Boolean(cfg.showTranslation),
+              smartBlind: cfg.smartBlind !== false,
               subBottomPx: Math.max(44, Math.min(480, Math.round(bottom))),
               subFontSize: cfg.subFontSize === "sm" || cfg.subFontSize === "lg" ? cfg.subFontSize : "md",
             });
@@ -275,6 +278,7 @@
           translateLang: "zh-CN",
           ytEnabled: true,
           showTranslation: false,
+          smartBlind: true,
           subBottomPx: 58,
           subFontSize: "md",
         });
@@ -2079,6 +2083,20 @@
     transEl.textContent = tr || "译文暂不可用";
   }
 
+  function cueHasUnknownOrLearningWord(text) {
+    if (!text || activeVocabCount === 0) return false;
+    const spokenOnly = String(text).replace(/\[[^\]]+\]|♪[^♪]*♪/g, " ");
+    const tokens = segmentSpokenTokens(spokenOnly, currentLang);
+    for (const item of tokens) {
+      if (!item.isWord) continue;
+      const norm = normalizeWord(item.text);
+      if (!norm) continue;
+      const st = getWordStatus(norm);
+      if (st === 0 || (st >= 1 && st <= 4)) return true;
+    }
+    return false;
+  }
+
   function renderActiveSubtitle(force = false) {
     const bar = ensureSubtitleBar();
     if (!bar) return;
@@ -2112,7 +2130,11 @@
       fillTranslationForCue(text, transEl);
     }
 
-    primary.classList.toggle("is-blurred", blindMode && !isPeeking);
+    const shouldBlur =
+      blindMode &&
+      !isPeeking &&
+      !(smartBlind && cueHasUnknownOrLearningWord(text));
+    primary.classList.toggle("is-blurred", shouldBlur);
     syncToolbarButtons();
   }
 
@@ -2289,7 +2311,30 @@
         sizeGroup.appendChild(b);
       }
       rowSize.append(lblSize, sizeGroup);
-      settingsPanel.append(rowLearn, rowTrans, rowSize);
+
+      const rowBlind = document.createElement("div");
+      rowBlind.className = "lektio-sb-set-row";
+      const lblBlind = document.createElement("span");
+      lblBlind.textContent = "盲听策略";
+      const blindGroup = document.createElement("div");
+      blindGroup.className = "lektio-sb-size-group";
+      for (const opt of [{ v: true, t: "生词句显示" }, { v: false, t: "全句盲听" }]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `lektio-sb-size-btn${smartBlind === opt.v ? " is-active" : ""}`;
+        b.dataset.smartBlind = opt.v ? "1" : "0";
+        b.textContent = opt.t;
+        b.onclick = () => {
+          smartBlind = opt.v;
+          chrome?.storage?.sync?.set({ smartBlind });
+          syncSettingsControls();
+          updateSidebarStats();
+          renderActiveSubtitle(true);
+        };
+        blindGroup.appendChild(b);
+      }
+      rowBlind.append(lblBlind, blindGroup);
+      settingsPanel.append(rowLearn, rowTrans, rowSize, rowBlind);
 
       const meta = document.createElement("div");
       meta.className = "lektio-sb-meta";
@@ -2322,8 +2367,11 @@
     if (selLearn && selLearn.value !== preferredLearnLang) selLearn.value = preferredLearnLang;
     const selTrans = sb.querySelector('[data-role="set-trans-lang"]');
     if (selTrans && selTrans.value !== translateLang) selTrans.value = translateLang;
-    sb.querySelectorAll(".lektio-sb-size-btn").forEach((b) => {
+    sb.querySelectorAll(".lektio-sb-size-btn[data-size]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.size === subFontSize);
+    });
+    sb.querySelectorAll(".lektio-sb-size-btn[data-smart-blind]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.smartBlind === (smartBlind ? "1" : "0"));
     });
   }
 
@@ -2535,14 +2583,16 @@
         : subMode === "bilingual"
           ? "双语 · 暂停计分"
           : subMode === "blind"
-            ? "盲听 · 计入听力分"
+            ? (smartBlind ? "盲听 · 生词句显示" : "全盲听 · 计入听力分")
             : "字幕 · 双轨计分";
       flowBtn.title = ytFlowMode
         ? `词库已同步 ${activeVocabCount.toLocaleString()} 词；当前为心流模式（自由观影，不波动能力分），点击恢复自动计分`
         : subMode === "bilingual"
           ? `已开启翻译字幕，自动暂停能力分波动以防虚高；关闭翻译字幕后自动恢复`
           : subMode === "blind"
-            ? `纯盲听模式：100% 权重校准听力能力分，点击可切心流模式`
+            ? (smartBlind
+                ? `智能盲听：全熟词句隐藏盲听，含生词/学习中词的句子自动浮现；100% 权重校准听力分，点击可切心流模式`
+                : `纯盲听模式：全部句子隐藏，100% 权重校准听力能力分，点击可切心流模式`)
             : `外语字幕模式：按视听双轨温和校准阅读与听力分（切盲听可全额校准听力分），点击可切心流模式`;
       flowBtn.style.cssText =
         "border:1px solid " +
@@ -2853,6 +2903,7 @@
     const cfg = await getConfig();
     enabled = cfg.ytEnabled;
     showTranslation = Boolean(cfg.showTranslation);
+    smartBlind = cfg.smartBlind !== false;
     preferredLearnLang = cfg.lang || "auto";
     currentLang = preferredLearnLang === "auto" ? "en" : preferredLearnLang;
     translateLang = cfg.translateLang || cfg.uiLocale || "zh-CN";

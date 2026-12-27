@@ -116,14 +116,22 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
 }
 
 .lektio-sub-translation {
-  margin-top: 3px;
-  font-size: clamp(14px, 1.3vw, 17px);
+  margin-top: 4px;
+  font-size: clamp(15px, 1.55vw, 20px);
   line-height: 1.38;
-  color: #e2e8f0;
+  color: rgba(241, 245, 249, 0.88);
   font-weight: 500;
   text-shadow:
     0 1px 4px rgba(0, 0, 0, 0.96),
     0 0 8px rgba(0, 0, 0, 0.85);
+}
+
+#lektio-yt-subtitle-bar[data-font-size="sm"] .lektio-sub-translation {
+  font-size: clamp(12px, 1.2vw, 15px);
+}
+
+#lektio-yt-subtitle-bar[data-font-size="lg"] .lektio-sub-translation {
+  font-size: clamp(18px, 1.95vw, 25px);
 }
 
 /* LR-style Left Edge Navigation Rail (> / replay / <) */
