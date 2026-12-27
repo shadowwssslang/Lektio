@@ -19,6 +19,10 @@ import type { TodayPlan } from "@/lib/todayPlan";
 import type { UILocale } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
+import { MicroStoryReviewModal } from "@/components/library/MicroStoryReviewModal";
+import type { FsrsCard } from "@/lib/srs/fsrs6";
+import type { VocabItem } from "@/lib/types";
+
 interface TodayPlanCardProps {
   plan: TodayPlan;
   userId?: string;
@@ -26,6 +30,8 @@ interface TodayPlanCardProps {
   uiLocale?: UILocale;
   isZh?: boolean;
   activity?: UserActivityStats;
+  vocabMap?: Record<string, VocabItem>;
+  fsrsCards?: Record<string, FsrsCard>;
   onActivateTodayWithCoins?: () => { ok: boolean; reason?: string };
   onStartInput: () => void;
   onStartReview: () => void;
@@ -51,6 +57,8 @@ export function TodayPlanCard({
   uiLocale,
   isZh,
   activity,
+  vocabMap,
+  fsrsCards,
   onActivateTodayWithCoins,
   onStartReview,
   onOpenPocket,
@@ -61,6 +69,7 @@ export function TodayPlanCard({
   const x = getExtraStrings(locale);
   const [coinFeedback, setCoinFeedback] = useState<string | null>(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [microStoryOpen, setMicroStoryOpen] = useState(false);
 
   const prefsKey = `lektio_today_rhythm_prefs_v1_${userId || "guest"}`;
   const [prefs, setPrefs] = useState<RhythmPrefs>(DEFAULT_RHYTHM_PREFS);
@@ -324,21 +333,33 @@ export function TodayPlanCard({
         )}
 
         <div className="flex items-center justify-between gap-2 text-[11.5px]">
-          <button
-            type="button"
-            onClick={handleToggleFlow}
-            title={
-              isZhUi
-                ? "开启心流模式：纯放松阅读/听播客，暂不计入能力分波动"
-                : "Flow Mode: relax and immerse without affecting your proficiency rating"
-            }
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${
-              flowMode ? theme.chipActive : theme.subCard
-            }`}
-          >
-            <Waves className="w-3 h-3" />
-            <span>{isZhUi ? (flowMode ? "心流 · 已开" : "心流模式") : flowMode ? "Flow · On" : "Flow Mode"}</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleToggleFlow}
+              title={
+                isZhUi
+                  ? "开启心流模式：纯放松阅读/听播客，暂不计入能力分波动"
+                  : "Flow Mode: relax and immerse without affecting your proficiency rating"
+              }
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${
+                flowMode ? theme.chipActive : theme.subCard
+              }`}
+            >
+              <Waves className="w-3 h-3" />
+              <span>{isZhUi ? (flowMode ? "心流 · 已开" : "心流模式") : flowMode ? "Flow · On" : "Flow Mode"}</span>
+            </button>
+            {vocabMap && (
+              <button
+                type="button"
+                onClick={() => setMicroStoryOpen(true)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${theme.subCard} ${theme.headingText} hover:opacity-85`}
+              >
+                <BookOpen className="w-3 h-3 text-emerald-500" />
+                <span>{isZhUi ? "微故事" : "Story"}</span>
+              </button>
+            )}
+          </div>
 
           {!checkedInToday && onActivateTodayWithCoins ? (
             <button
@@ -361,6 +382,18 @@ export function TodayPlanCard({
           <div className={`text-[11px] font-medium ${theme.accentText}`}>{coinFeedback}</div>
         )}
       </div>
+
+      {vocabMap && (
+        <MicroStoryReviewModal
+          open={microStoryOpen}
+          onClose={() => setMicroStoryOpen(false)}
+          userId={userId || "anon"}
+          langCode={langCode}
+          uiLocale={locale}
+          vocabMap={vocabMap}
+          fsrsCards={fsrsCards}
+        />
+      )}
     </section>
   );
 }

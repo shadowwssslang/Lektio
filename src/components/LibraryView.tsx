@@ -1530,6 +1530,8 @@ export default function LibraryView({
                       })}
                       uiLocale={effectiveUiLocale}
                       activity={activity}
+                      vocabMap={vocabMap}
+                      fsrsCards={fsrsCards}
                       onActivateTodayWithCoins={() => {
                         const res = activateTodayWithCoins(profile.id, profile.active_target_lang);
                         setActivity(res.stats);
