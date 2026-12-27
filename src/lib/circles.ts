@@ -606,6 +606,7 @@ export async function publishCourseToCircle(params: {
     if (error || !data) {
       return { error: error?.message || "Failed to publish course to circle." };
     }
+    invalidateCircleCoursesCache(params.circleId);
     return {
       course: {
         id: data.id,
@@ -641,6 +642,7 @@ export async function publishCourseToCircle(params: {
   const all = readLocal<CircleCourseRecord[]>(DEMO_CIRCLE_COURSES_KEY, []);
   all.unshift(record);
   writeLocal(DEMO_CIRCLE_COURSES_KEY, all);
+  invalidateCircleCoursesCache(params.circleId);
   return { course: record };
 }
 
@@ -654,6 +656,7 @@ export async function updateCircleCourseCover(
       .from("circle_courses")
       .update({ cover_image_url: coverImageUrl, updated_at: new Date().toISOString() })
       .eq("id", courseId);
+    invalidateCircleCoursesCache();
     return;
   }
   const all = readLocal<CircleCourseRecord[]>(DEMO_CIRCLE_COURSES_KEY, []);
@@ -662,6 +665,7 @@ export async function updateCircleCourseCover(
     all[idx] = { ...all[idx], coverImageUrl };
     writeLocal(DEMO_CIRCLE_COURSES_KEY, all);
   }
+  invalidateCircleCoursesCache();
 }
 
 export async function deleteCircleCourse(courseId: string): Promise<void> {
@@ -669,6 +673,7 @@ export async function deleteCircleCourse(courseId: string): Promise<void> {
     const supabase = getSupabaseBrowserClient()!;
     const { error } = await supabase.from("circle_courses").delete().eq("id", courseId);
     if (error) throw new Error(error.message);
+    invalidateCircleCoursesCache();
     return;
   }
   const all = readLocal<CircleCourseRecord[]>(DEMO_CIRCLE_COURSES_KEY, []);
@@ -676,4 +681,5 @@ export async function deleteCircleCourse(courseId: string): Promise<void> {
     DEMO_CIRCLE_COURSES_KEY,
     all.filter((c) => c.id !== courseId)
   );
+  invalidateCircleCoursesCache();
 }

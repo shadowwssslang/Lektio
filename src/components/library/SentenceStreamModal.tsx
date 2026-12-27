@@ -75,7 +75,6 @@ export function SentenceStreamModal({
   useEffect(() => {
     if (!open && typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      setSpeaking(false);
     }
     return () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -84,18 +83,9 @@ export function SentenceStreamModal({
     };
   }, [open]);
 
-  useEffect(() => {
-    setIdx(0);
-    setShowMeaning(false);
-  }, [langCode, open]);
-
-  useEffect(() => {
-    setCreditedSet(new Set());
-    setQuery("");
-  }, [langCode]);
-
   if (!open) return null;
 
+  const isSpeaking = open && speaking;
   const safeIdx = streamQueue.length > 0 ? Math.min(idx, streamQueue.length - 1) : 0;
   const current = streamQueue[safeIdx] ?? null;
 
@@ -252,7 +242,7 @@ export function SentenceStreamModal({
                       onClick={() => handleSpeak(current.sentence)}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${theme.chipInactive}`}
                     >
-                      <Volume2 className={`w-3.5 h-3.5 ${speaking ? "animate-pulse text-emerald-500" : ""}`} />
+                      <Volume2 className={`w-3.5 h-3.5 ${isSpeaking ? "animate-pulse text-emerald-500" : ""}`} />
                       <span>{isZh ? "朗读原句" : "Play"}</span>
                     </button>
                     <button

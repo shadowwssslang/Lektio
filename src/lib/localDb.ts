@@ -77,7 +77,15 @@ function openLocalDb(): Promise<IDBDatabase | null> {
           db.createObjectStore(STORE_KV, { keyPath: "key" });
         }
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        resolve(db);
+      };
+      req.onblocked = () => resolve(null);
       req.onerror = () => resolve(null);
     } catch {
       resolve(null);

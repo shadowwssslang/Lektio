@@ -154,24 +154,27 @@ export function PrivateCircleShelf({
   const activeCircle = circles.find((c) => c.id === activeCircleId) ?? circles[0] ?? null;
   const circleSnapKey = `lektio_circle_snap_v1_${profile.id}_${activeLang.code}`;
   const activeCircleSnapKey = `lektio_active_circle_v1_${profile.id}`;
+  const cloudLoadedRef = useRef(false);
 
   // 0ms SWR hydration from IndexedDB snapshot (avoids 5MB localStorage quota failures on 500+ books)
   useEffect(() => {
     if (typeof window === "undefined") return;
     let active = true;
-    let cachedCircle: PrivateCircle | null = null;
-    try {
-      const rawCircle = window.localStorage.getItem(activeCircleSnapKey);
-      cachedCircle = rawCircle ? (JSON.parse(rawCircle) as PrivateCircle) : null;
-      if (cachedCircle?.id) {
+    cloudLoadedRef.current = false;
+
+    void (async () => {
+      let cachedCircle: PrivateCircle | null = null;
+      try {
+        const rawCircle = window.localStorage.getItem(activeCircleSnapKey);
+        cachedCircle = rawCircle ? (JSON.parse(rawCircle) as PrivateCircle) : null;
+      } catch {
+        // ignore corrupted circle snapshot
+      }
+      if (active && cachedCircle?.id) {
         setCircles((prev) => (prev.length > 0 ? prev : [cachedCircle!]));
         setActiveCircleId((prev) => prev || cachedCircle!.id);
       }
-    } catch {
-      // ignore corrupted circle snapshot
-    }
 
-    void (async () => {
       let cachedCourses = await getKvCache<CircleCourseRecord[]>(circleSnapKey);
       if (!cachedCourses) {
         // One-time migration from legacy localStorage snapshot
@@ -186,7 +189,7 @@ export function PrivateCircleShelf({
           // ignore
         }
       }
-      if (!active || !Array.isArray(cachedCourses) || cachedCourses.length === 0) return;
+      if (!active || cloudLoadedRef.current || !Array.isArray(cachedCourses) || cachedCourses.length === 0) return;
       setCourses((prev) => (prev.length > 0 ? prev : cachedCourses!));
       if (cachedCircle?.id) {
         onCircleStateChange?.({
@@ -240,6 +243,9 @@ export function PrivateCircleShelf({
     let active = true;
     const mergeAndPublish = (cloudRows: CircleCourseRecord[], packList: CourseRecord[], persist: boolean) => {
       if (!active) return;
+      if (cloudRows.length > 0 || persist) {
+        cloudLoadedRef.current = true;
+      }
       const seenTitles = new Set(cloudRows.map((r) => r.title.trim().toLowerCase()));
       const packCourses: CircleCourseRecord[] = packList
         .filter((pc) => !seenTitles.has(pc.title.trim().toLowerCase()))

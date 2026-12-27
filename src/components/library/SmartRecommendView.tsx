@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookOpen, Dices, Flame, Headphones, RefreshCw, Sparkles, X, Zap } from "lucide-react";
@@ -104,6 +104,27 @@ function scoreText(content: string, bcp47: string, vocabMap: Record<string, Voca
   };
 }
 
+function countRecycledActiveWords(content: string, activeSet: Set<string>): number {
+  if (activeSet.size === 0 || !content) return 0;
+  const sample = (content.length > 6000 ? content.slice(0, 6000) : content).toLowerCase();
+  const seen = new Set<string>();
+  if (/[\u3040-\u30ff\u3400-\u9fff]/.test(sample)) {
+    let checked = 0;
+    for (const word of activeSet) {
+      if (word.length >= 1 && sample.includes(word)) seen.add(word);
+      if (seen.size >= 50 || ++checked >= 250) break;
+    }
+    return seen.size;
+  }
+  const tokens = sample.match(/[\p{L}\p{N}'’-]+/gu);
+  if (!tokens) return 0;
+  for (const tok of tokens) {
+    if (activeSet.has(tok)) seen.add(tok);
+    if (seen.size >= 50) break;
+  }
+  return seen.size;
+}
+
 export function SmartRecommendView({
   userId,
   activeLang,
@@ -127,11 +148,12 @@ export function SmartRecommendView({
   const s = getShelfStrings(resolvedLocale);
   const [kindFilter, setKindFilter] = useState<SourceKind>("all");
   const [showAllZone, setShowAllZone] = useState(false);
-  const [blindBoxItem, setBlindBoxItem] = useState<CandidateItem | null>(null);
-
-  useEffect(() => {
-    setBlindBoxItem(null);
-  }, [activeLang.code]);
+  const [blindBoxState, setBlindBoxState] = useState<{
+    langCode: string;
+    item: CandidateItem;
+  } | null>(null);
+  const blindBoxItem =
+    blindBoxState?.langCode === activeLang.code ? blindBoxState.item : null;
 
   const activeLearningSet = useMemo(() => {
     const set = new Set<string>();
@@ -142,27 +164,6 @@ export function SmartRecommendView({
     }
     return set;
   }, [vocabMap]);
-
-  const countRecycledActiveWords = (content: string): number => {
-    if (activeLearningSet.size === 0 || !content) return 0;
-    const sample = (content.length > 6000 ? content.slice(0, 6000) : content).toLowerCase();
-    const seen = new Set<string>();
-    if (/[\u3040-\u30ff\u3400-\u9fff]/.test(sample)) {
-      let checked = 0;
-      for (const word of activeLearningSet) {
-        if (word.length >= 1 && sample.includes(word)) seen.add(word);
-        if (seen.size >= 50 || ++checked >= 250) break;
-      }
-      return seen.size;
-    }
-    const tokens = sample.match(/[\p{L}\p{N}'’-]+/gu);
-    if (!tokens) return 0;
-    for (const tok of tokens) {
-      if (activeLearningSet.has(tok)) seen.add(tok);
-      if (seen.size >= 50) break;
-    }
-    return seen.size;
-  };
 
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
@@ -354,7 +355,7 @@ export function SmartRecommendView({
       kindFilter === "all" ? byZone : byZone.filter((c) => c.kind === kindFilter);
     const withRecycling = list.map((item) => ({
       ...item,
-      recycledCount: countRecycledActiveWords(item.content),
+      recycledCount: countRecycledActiveWords(item.content, activeLearningSet),
     }));
     return withRecycling.sort((a, b) => {
       const sa =
@@ -401,11 +402,13 @@ export function SmartRecommendView({
     const pickPool = filteredPool.slice(0, Math.min(20, filteredPool.length));
     const chosen = pickPool[Math.floor(Math.random() * pickPool.length)];
     if (!chosen) return;
-    setBlindBoxItem(
-      typeof chosen.recycledCount === "number"
-        ? chosen
-        : { ...chosen, recycledCount: countRecycledActiveWords(chosen.content) }
-    );
+    setBlindBoxState({
+      langCode: activeLang.code,
+      item:
+        typeof chosen.recycledCount === "number"
+          ? chosen
+          : { ...chosen, recycledCount: countRecycledActiveWords(chosen.content, activeLearningSet) },
+    });
   }
 
   function buildPreviewSnippet(content: string): string {
@@ -764,7 +767,7 @@ export function SmartRecommendView({
       {blindBoxItem && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-xs p-4"
-          onClick={() => setBlindBoxItem(null)}
+          onClick={() => setBlindBoxState(null)}
         >
           <div
             className={`w-full max-w-md rounded-2xl overflow-hidden shadow-xl ${theme.card}`}
@@ -782,7 +785,7 @@ export function SmartRecommendView({
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent" />
               <button
                 type="button"
-                onClick={() => setBlindBoxItem(null)}
+                onClick={() => setBlindBoxState(null)}
                 aria-label={isZhLocale ? "关闭" : "Close"}
                 className="absolute top-3 right-3 w-7 h-7 rounded-full bg-slate-950/55 text-white hover:bg-slate-950/75 flex items-center justify-center cursor-pointer transition"
               >
@@ -849,7 +852,7 @@ export function SmartRecommendView({
                   type="button"
                   onClick={() => {
                     const target = blindBoxItem;
-                    setBlindBoxItem(null);
+                    setBlindBoxState(null);
                     void handleOpenCandidate(target);
                   }}
                   className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${theme.chipActive}`}

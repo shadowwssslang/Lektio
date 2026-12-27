@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Check, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { createCardFromVocab, scheduleFsrs6, type FsrsCard } from "@/lib/srs/fsrs6";
 import { putFsrsCard } from "@/lib/localDb";
@@ -60,8 +60,9 @@ export function MicroStoryReviewModal({
   const [style, setStyle] = useState<StoryStyle>("dry_humor");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{
+  const [errorState, setErrorState] = useState<{ langCode: string; message: string } | null>(null);
+  const [resultState, setResultState] = useState<{
+    langCode: string;
     title: string;
     story: string;
     glossNote: string;
@@ -71,21 +72,15 @@ export function MicroStoryReviewModal({
   const [creditedDone, setCreditedDone] = useState(false);
   const requestSeqRef = useRef(0);
 
-  useEffect(() => {
-    requestSeqRef.current += 1;
-    setResult(null);
-    setError(null);
-    setCreditedDone(false);
-    setLoading(false);
-  }, [langCode]);
+  const result = resultState?.langCode === langCode ? resultState : null;
+  const error = errorState?.langCode === langCode ? errorState.message : null;
 
   const targetItems = useMemo(() => {
-    const nowMs = Date.now();
     return Object.values(vocabMap)
       .filter((v) => v && v.status >= 1 && v.status <= 4)
       .sort((a, b) => {
-        const da = a.next_review_at ? Date.parse(a.next_review_at) : nowMs;
-        const db = b.next_review_at ? Date.parse(b.next_review_at) : nowMs;
+        const da = a.next_review_at ? Date.parse(a.next_review_at) : 0;
+        const db = b.next_review_at ? Date.parse(b.next_review_at) : 0;
         return da - db;
       })
       .slice(0, 12);
@@ -96,15 +91,16 @@ export function MicroStoryReviewModal({
   async function handleGenerate() {
     if (targetItems.length === 0) return;
     const seq = ++requestSeqRef.current;
+    const targetLang = langCode;
     setLoading(true);
-    setError(null);
+    setErrorState(null);
     setCreditedDone(false);
     try {
       const res = await fetch("/api/ai/micro-story", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          languageCode: langCode,
+          languageCode: targetLang,
           uiLocale,
           style,
           targetWords: targetItems.map((i) => i.term),
@@ -113,7 +109,8 @@ export function MicroStoryReviewModal({
       if (!res.ok) throw new Error(isZh ? "生成失败，请稍后重试" : "Generation failed");
       const data = await res.json();
       if (requestSeqRef.current !== seq) return;
-      setResult({
+      setResultState({
+        langCode: targetLang,
         title: String(data.title || ""),
         story: String(data.story || ""),
         glossNote: String(data.glossNote || ""),
@@ -122,7 +119,10 @@ export function MicroStoryReviewModal({
       });
     } catch (err) {
       if (requestSeqRef.current !== seq) return;
-      setError(err instanceof Error ? err.message : isZh ? "生成失败" : "Generation failed");
+      setErrorState({
+        langCode: targetLang,
+        message: err instanceof Error ? err.message : isZh ? "生成失败" : "Generation failed",
+      });
     } finally {
       if (requestSeqRef.current === seq) setLoading(false);
     }

@@ -81,22 +81,29 @@ export function TodayPlanCard({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const raw = window.localStorage.getItem(prefsKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<RhythmPrefs>;
-        setPrefs({
-          showReview: Boolean(parsed.showReview),
-          showPocket: Boolean(parsed.showPocket),
-          dailyMinGoal:
-            typeof parsed.dailyMinGoal === "number" && parsed.dailyMinGoal >= 5
-              ? parsed.dailyMinGoal
-              : 30,
-        });
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const raw = window.localStorage.getItem(prefsKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<RhythmPrefs>;
+          setPrefs({
+            showReview: Boolean(parsed.showReview),
+            showPocket: Boolean(parsed.showPocket),
+            dailyMinGoal:
+              typeof parsed.dailyMinGoal === "number" && parsed.dailyMinGoal >= 5
+                ? parsed.dailyMinGoal
+                : 30,
+          });
+        }
+      } catch {
+        // ignore malformed storage
       }
-    } catch {
-      // ignore malformed storage
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [prefsKey]);
 
   useEffect(() => {
@@ -336,8 +343,8 @@ export function TodayPlanCard({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 text-[11.5px]">
-          <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={handleToggleFlow}
@@ -400,6 +407,7 @@ export function TodayPlanCard({
       {vocabMap && (
         <>
           <MicroStoryReviewModal
+            key={`story-${langCode}`}
             open={microStoryOpen}
             onClose={() => setMicroStoryOpen(false)}
             userId={userId || "anon"}
@@ -409,6 +417,7 @@ export function TodayPlanCard({
             fsrsCards={fsrsCards}
           />
           <SentenceStreamModal
+            key={`stream-${langCode}-${sentenceStreamOpen ? 1 : 0}`}
             open={sentenceStreamOpen}
             onClose={() => setSentenceStreamOpen(false)}
             userId={userId || "anon"}
