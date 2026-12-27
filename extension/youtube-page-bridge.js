@@ -21,7 +21,8 @@
     try {
       const u = new URL(url, window.location.origin);
       const vid = u.searchParams.get("v") || currentVideoId();
-      const lang = u.searchParams.get("lang") || "";
+      const tlang = u.searchParams.get("tlang") || "";
+      const lang = tlang || u.searchParams.get("lang") || "";
       const kind = u.searchParams.get("kind") || "";
       const payload = {
         source: "lektio-yt-bridge",
@@ -323,7 +324,20 @@
         const tracks = pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
         const videoDetails = pr?.videoDetails || {};
 
-        // Detect video's REAL original spoken language (NEVER trust defaultCaptionTrackIndex: 0 which points to 'ar'!)
+        // Detect video's REAL original spoken language (NEVER pick alphabetically-first 'ar' from captionTracks/adaptiveFormats!)
+        // 0. Check what CC language YouTube's player itself is currently displaying
+        let activePlayerLang = "";
+        try {
+          if (player && typeof player.getOption === "function") {
+            const activeTrack = player.getOption("captions", "track");
+            if (activeTrack?.languageCode) {
+              activePlayerLang = String(activeTrack.languageCode).split("-")[0].toLowerCase();
+            }
+          }
+        } catch {
+          // ignore
+        }
+
         // 1. ASR track is always in the spoken audio language
         const asrTrack = tracks.find(
           (t) => t.kind === "asr" || (t.vssId && String(t.vssId).startsWith("a."))
@@ -332,13 +346,16 @@
           ? asrTrack.languageCode.split("-")[0].toLowerCase()
           : "";
 
-        // 2. streamingData.adaptiveFormats audioTrack.id (e.g. "en.4", "en-US.4")
+        // 2. streamingData.adaptiveFormats ONLY when explicitly marked original or audioIsDefault
         if (!originalLang) {
           const formats = pr?.streamingData?.adaptiveFormats || [];
           const audioFormat =
-            formats.find((f) => f?.audioTrack?.audioIsDefault && f?.audioTrack?.id) ||
-            formats.find((f) => f?.audioTrack?.id && !f?.audioTrack?.isAutoDubbed) ||
-            formats.find((f) => f?.audioTrack?.id);
+            formats.find(
+              (f) =>
+                f?.audioTrack?.id &&
+                /original|原声|原音/i.test(String(f.audioTrack.displayName || ""))
+            ) ||
+            formats.find((f) => f?.audioTrack?.audioIsDefault === true && f?.audioTrack?.id);
           if (audioFormat?.audioTrack?.id) {
             const code = String(audioFormat.audioTrack.id).split(".")[0].split("-")[0].toLowerCase();
             if (/^[a-z]{2,3}$/.test(code)) originalLang = code;
@@ -352,7 +369,7 @@
             .toLowerCase();
         }
 
-        // 4. Title script heuristic (prevents picking 'ar' for English/CJK/Cyrillic titles)
+        // 4. Title script heuristic (for Latin-titled videos with English track, prefer 'en'; never default to 'ar')
         if (!originalLang && videoDetails.title) {
           const titleStr = String(videoDetails.title);
           if (/[\u3040-\u30FF]/.test(titleStr)) originalLang = "ja";
@@ -360,6 +377,13 @@
           else if (/[\u0600-\u06FF]/.test(titleStr)) originalLang = "ar";
           else if (/[\u0400-\u04FF]/.test(titleStr)) originalLang = "ru";
           else if (/[\u4E00-\u9FFF]/.test(titleStr)) originalLang = "zh";
+          else if (/[A-Za-z]/.test(titleStr)) originalLang = "en";
+        }
+
+        // If player itself already has a valid CC track (e.g. English) and we're in Auto mode,
+        // trust it unless it's 'ar' on a non-Arabic video.
+        if (!want && activePlayerLang && !(activePlayerLang === "ar" && originalLang && originalLang !== "ar")) {
+          originalLang = activePlayerLang;
         }
 
         const matchTrackLang = (code) =>
@@ -373,29 +397,13 @@
             (t) => t.languageCode && t.languageCode.toLowerCase().startsWith(code)
           );
 
-        const targetLang = want || originalLang;
+        const targetLang = want || originalLang || "en";
         const chosen =
-          (targetLang ? matchTrackLang(targetLang) : null) ||
+          matchTrackLang(targetLang) ||
           matchTrackLang("en") ||
           tracks.find((t) => t.kind !== "asr") ||
           tracks[0];
         const trackLang = (chosen?.languageCode || targetLang || "en").split("-")[0];
-
-        // If YouTube's player had a stale mismatched caption track (e.g. 'ar' left over from earlier), reset it to chosen
-        try {
-          if (player && chosen && typeof player.getOption === "function" && typeof player.setOption === "function") {
-            const activeTrack = player.getOption("captions", "track");
-            const activeCode = String(activeTrack?.languageCode || "").split("-")[0].toLowerCase();
-            if (activeCode && activeCode !== trackLang) {
-              player.setOption("captions", "track", {
-                languageCode: chosen.languageCode,
-                vssId: chosen.vssId,
-              });
-            }
-          }
-        } catch {
-          // ignore
-        }
 
         // A. Replay any buffered timedtext payload matching target/original language
         const buffered = vid ? cachedByVideo.get(vid) : null;
