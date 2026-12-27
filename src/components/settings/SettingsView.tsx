@@ -7,12 +7,14 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Info,
   Languages,
   Settings,
   Shield,
   Sparkles,
   Trash2,
   User,
+  X,
 } from "lucide-react";
 import {
   AI_MODEL_OPTIONS,
@@ -43,13 +45,15 @@ import { getSettingsStrings } from "@/lib/i18n-settings";
 import { getLanguageConfig, TARGET_LANGUAGES, UI_LOCALES } from "@/lib/languages";
 import {
   AUTO_IMMERSE_THRESHOLDS,
+  BRIDGE_PROFICIENCY_THRESHOLD,
   DEFAULT_PREFERRED_TOPICS,
   getActivePreferredTopics,
   getEffectiveUILocale,
   PREFERRED_TOPICS,
+  recommendTranslationLocale,
 } from "@/lib/preferences";
 import { ratingToScaleTier } from "@/lib/proficiencyShared";
-import { loadProficiencyRecord } from "@/lib/proficiencyStore";
+import { loadProficiencyRecord, subscribeProficiencyChanges } from "@/lib/proficiencyStore";
 import { AdminPanel } from "@/components/settings/AdminPanel";
 import { UILocale, UserProfile } from "@/lib/types";
 
@@ -182,6 +186,12 @@ export function SettingsView({
   const [aiCfg, setAiCfg] = useState<CustomAiLookupConfig>(DEFAULT_CUSTOM_AI_CONFIG);
   const [aiSavedHint, setAiSavedHint] = useState(false);
   const [topicsOpen, setTopicsOpen] = useState(true);
+  const [bridgeGuideOpen, setBridgeGuideOpen] = useState(false);
+  const [profTick, setProfTick] = useState(0);
+
+  useEffect(() => {
+    return subscribeProficiencyChanges(() => setProfTick((n) => n + 1));
+  }, []);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     appearance: true,
     popup: false,
@@ -515,34 +525,78 @@ export function SettingsView({
             {tab === "languages" && (
               <div className={`${CARD_CLASS} p-6 space-y-6`}>
                 <div>
-                  <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
-                    {s.settingsLanguagesHeading}
-                  </h2>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                      {s.settingsLanguagesHeading}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setBridgeGuideOpen(true)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition cursor-pointer"
+                    >
+                      <Info className="w-3 h-3" />
+                      <span>{useZhLabels ? "智能桥接规则" : "How auto-bridge works"}</span>
+                    </button>
+                  </div>
                   <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                    {s.settingsLanguagesDesc}
+                    {useZhLabels
+                      ? "添加新语言时默认开启「智能推荐」：结合你各门语言的能力分与语系亲缘自动匹配最佳翻译语言，并随你的进步自动升级；也可随时手动锁定。"
+                      : "Newly added languages default to Smart Auto: we match the best translation language from your B2+ ratings and language family, auto-updating as you progress."}
                   </p>
                 </div>
 
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100" data-prof-tick={profTick}>
                   {profile.target_languages.map((code) => {
                     const cfg = getLanguageConfig(code);
                     const customTransLocale = profile.translation_locales?.[code] || "";
+                    const rec = recommendTranslationLocale(profile, code);
+                    const isAuto = !customTransLocale;
+                    const differsFromRec = Boolean(customTransLocale && customTransLocale !== rec.locale);
                     return (
                       <div
                         key={code}
                         className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        <div className="flex items-center gap-3">
-                          <CountryFlag langCode={code} size={24} />
-                          <div>
-                            <div className="text-[14px] font-medium text-slate-900">
-                              {cfg.nativeName}
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className="mt-0.5 shrink-0">
+                            <CountryFlag langCode={code} size={24} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[14px] font-medium text-slate-900">
+                                {cfg.nativeName}
+                              </span>
+                              <span className="text-[11px] text-slate-400">{cfg.name}</span>
                             </div>
-                            <div className="text-[11px] text-slate-400">{cfg.name}</div>
+                            <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[11px] text-slate-500">
+                              <Sparkles className="w-3 h-3 text-emerald-600 shrink-0" />
+                              <span>
+                                {isAuto
+                                  ? useZhLabels
+                                    ? `智能推荐：${rec.localeLabel}（${rec.reasonZh}）`
+                                    : `Smart Auto: ${rec.localeLabel} (${rec.reasonEn})`
+                                  : differsFromRec
+                                    ? useZhLabels
+                                      ? `推荐 ${rec.localeLabel}（${rec.reasonZh}）`
+                                      : `Suggested: ${rec.localeLabel} (${rec.reasonEn})`
+                                    : useZhLabels
+                                      ? `已手动锁定 · 与当前推荐一致（${rec.reasonZh}）`
+                                      : `Manually pinned · matches recommendation`}
+                              </span>
+                              {!isAuto && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleTranslationLocaleChange(code, "")}
+                                  className="text-emerald-700 hover:underline font-medium cursor-pointer"
+                                >
+                                  {useZhLabels ? "切回智能推荐" : "Use Smart Auto"}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2.5 flex-wrap">
+                        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
                           <span className="text-[11.5px] text-slate-400">
                             {s.settingsTranslateTo}
                           </span>
@@ -551,7 +605,11 @@ export function SettingsView({
                             onChange={(e) => handleTranslationLocaleChange(code, e.target.value)}
                             className="h-8.5 px-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
                           >
-                            <option value="">{s.settingsFollowUi(defaultUiLabel)}</option>
+                            <option value="">
+                              {useZhLabels
+                                ? `✨ 智能推荐 (${rec.localeLabel})`
+                                : `✨ Smart Auto (${rec.localeLabel})`}
+                            </option>
                             {UI_LOCALES.map((loc) => (
                               <option key={loc.code} value={loc.code}>
                                 {loc.nativeLabel}
@@ -575,6 +633,100 @@ export function SettingsView({
                     );
                   })}
                 </div>
+
+                {bridgeGuideOpen && (
+                  <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs"
+                    onClick={() => setBridgeGuideOpen(false)}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={useZhLabels ? "智能翻译桥接规则与示例" : "Smart Bridge Language Rules"}
+                  >
+                    <div
+                      className="w-full max-w-xl max-h-[85vh] rounded-2xl bg-white shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-base font-bold text-slate-900">
+                            {useZhLabels ? "智能翻译语言是怎么推荐与调整的？" : "How Smart Translation Bridging Works"}
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {useZhLabels
+                              ? `结合「语系亲缘」与「${BRIDGE_PROFICIENCY_THRESHOLD} 分（B2）能力阈值」自动决策`
+                              : `Combines language family proximity with a ${BRIDGE_PROFICIENCY_THRESHOLD} (B2) proficiency threshold`}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setBridgeGuideOpen(false)}
+                          aria-label={useZhLabels ? "关闭" : "Close"}
+                          className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer transition"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs leading-relaxed text-slate-700">
+                        <div className="space-y-1.5">
+                          <h4 className="text-sm font-bold text-slate-900">
+                            {useZhLabels ? "1. 什么时候用母语？" : "1. When do we use your native language?"}
+                          </h4>
+                          <p>
+                            {useZhLabels
+                              ? `当你还没有一门达到 B2（≥ ${BRIDGE_PROFICIENCY_THRESHOLD} 分）的亲缘外语时，系统默认用你的母语（界面语言）释义，避免出现「用半生不熟的外语去解释另一门新语言」的认知阻力。此外，中文母语者学习日语、韩语时，因汉字词与东亚语序天然互通，也会优先推荐直接用中文。`
+                              : `When no closely related language has reached B2 (${BRIDGE_PROFICIENCY_THRESHOLD}+), we default to your native language so you never decode new words through an unfamiliar one. Chinese natives learning Japanese or Korean also stay on Chinese directly due to shared Hanzi roots.`}
+                          </p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <h4 className="text-sm font-bold text-slate-900">
+                            {useZhLabels ? "2. 什么时候自动桥接外语（Laddering）？" : "2. When do we auto-bridge to another foreign language?"}
+                          </h4>
+                          <p>
+                            {useZhLabels
+                              ? `当你已有一门同语系或高同源度的外语达到 B2（≥ ${BRIDGE_PROFICIENCY_THRESHOLD} 分）时，系统会推荐用它作为新语言的翻译语言——同源词一目了然、语法对应更贴切，还能在学新语言的同时顺带巩固 B2 外语。`
+                              : `Once a same-family or high-cognate language reaches B2 (${BRIDGE_PROFICIENCY_THRESHOLD}+), we recommend it as your bridge language—giving tighter cognate matches while passively reinforcing your B2 language.`}
+                          </p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <h4 className="text-sm font-bold text-slate-900">
+                            {useZhLabels ? "3. 随你的进步自动调整" : "3. Automatic updates as you progress"}
+                          </h4>
+                          <p>
+                            {useZhLabels
+                              ? "添加新语言时默认处于「✨ 智能推荐」模式：现在还没到 B2 就先用母语；等你以后某门亲缘外语跨过 1500 分（B2），系统会自动切换为更高效的桥接语言。如果你在下拉框里手动选定了某个语言，系统会尊重你的锁定，不会强行覆盖，随时可一键切回「智能推荐」。"
+                              : "Newly added languages start in Smart Auto: they begin with your native language and automatically upgrade once a related language crosses 1500 (B2). Manual picks are always respected until you switch back to Smart Auto."}
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl bg-emerald-50/60 border border-emerald-200/70 p-3.5 space-y-2">
+                          <h4 className="text-xs font-bold text-emerald-900">
+                            {useZhLabels ? "举几个具体例子" : "Concrete Examples"}
+                          </h4>
+                          <ul className="space-y-1.5 list-disc pl-4 text-slate-700">
+                            <li>
+                              {useZhLabels
+                                ? "母语中文、英语 1491（B1）：新加西班牙语时先自动用「简体中文」；等你英语跨过 1500（B2）后，西语与德语会自动升级为「English」桥接。"
+                                : "Chinese native with English at 1491 (B1): Spanish starts on Chinese, then automatically upgrades to English once English crosses 1500 (B2)."}
+                            </li>
+                            <li>
+                              {useZhLabels
+                                ? "如果以后意大利语也升到了 1520（B2）：学西班牙语会进一步优先推荐「Italiano」（同属罗曼语族，同源度比英语更高）。"
+                                : "If Italian later reaches 1520 (B2): Spanish prioritizes Italian (same Romance family, even closer cognates than English)."}
+                            </li>
+                            <li>
+                              {useZhLabels
+                                ? "学习日语 / 韩语：即便英语已达 B2，中文母语者仍优先推荐「简体中文」，汉字直觉比绕道英语更直接。"
+                                : "Learning Japanese or Korean: even with B2 English, Chinese natives stay on Chinese for direct Hanzi transfer."}
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {onAddLanguage && (
                   <div className="pt-5 border-t border-slate-100 space-y-3">

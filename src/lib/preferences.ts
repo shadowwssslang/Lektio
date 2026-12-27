@@ -1,4 +1,5 @@
-import { UI_LOCALES } from "./languages";
+import { getLanguageConfig, UI_LOCALES } from "./languages";
+import { isProficiencyAssessed, loadProficiencyRecord } from "./proficiencyStore";
 import { UILocale, UserProfile } from "./types";
 
 export interface PreferredTopicOption {
@@ -59,9 +60,148 @@ export const DIFFICULTY_PRESETS: DifficultyPreset[] = [
 
 const SUPPORTED_UI_LOCALE_CODES = new Set<string>(UI_LOCALES.map((l) => l.code));
 
+export const BRIDGE_PROFICIENCY_THRESHOLD = 1500; // B2 on Lektio 1000–2000 scale
+
+const ROMANCE_FAMILY = new Set(["es", "it", "fr", "pt"]);
+const GERMANIC_FAMILY = new Set(["en", "de", "nl", "sv"]);
+const CJK_FAMILY = new Set(["ja", "ko", "zh"]);
+
+export interface TranslationRecommendation {
+  locale: UILocale;
+  localeLabel: string;
+  mode: "native" | "bridge" | "fallback";
+  bridgeLangCode?: string;
+  bridgeRating?: number;
+  nearBridgeLangCode?: string;
+  nearBridgeRating?: number;
+  reasonZh: string;
+  reasonEn: string;
+}
+
+function getLocaleNativeLabel(locale: UILocale): string {
+  return UI_LOCALES.find((l) => l.code === locale)?.nativeLabel || locale;
+}
+
+/**
+ * Recommend the optimal lookup/translation language for `targetLang` based on:
+ * 1. Linguistic family proximity (Romance <-> Romance, Germanic <-> English, English -> Romance)
+ * 2. B2 (>= 1500) proficiency threshold on the user's other assessed languages
+ * 3. Native-language efficiency (e.g., Chinese native -> Japanese/Korean directly via Chinese)
+ */
+export function recommendTranslationLocale(
+  profile: UserProfile,
+  targetLang: string
+): TranslationRecommendation {
+  const targetShort = targetLang.split("-")[0].toLowerCase();
+  const nativeLocale = profile.ui_locale;
+  const nativeShort = nativeLocale.split("-")[0].toLowerCase();
+  const nativeLabel = getLocaleNativeLabel(nativeLocale);
+
+  // Gather assessed proficiency ratings for the user's other languages
+  const otherAssessed: Array<{ code: string; short: string; locale: UILocale; rating: number }> = [];
+  if (typeof window !== "undefined") {
+    for (const code of profile.target_languages || []) {
+      const short = code.split("-")[0].toLowerCase();
+      if (short === targetShort) continue;
+      const uiLoc = mapTargetLangToUILocale(code);
+      if (!uiLoc) continue;
+      const rec = loadProficiencyRecord(profile.id, code);
+      if (!isProficiencyAssessed(rec)) continue;
+      otherAssessed.push({ code, short, locale: uiLoc, rating: rec.state.readingRating });
+    }
+  }
+  otherAssessed.sort((a, b) => b.rating - a.rating);
+
+  // 1. Same-language guard (e.g. Chinese native adding Chinese to study list)
+  if (targetShort === nativeShort) {
+    const bestOther = otherAssessed[0];
+    const fallbackLoc: UILocale = bestOther?.locale || (nativeShort === "en" ? "zh-CN" : "en");
+    const fallbackLabel = getLocaleNativeLabel(fallbackLoc);
+    return {
+      locale: fallbackLoc,
+      localeLabel: fallbackLabel,
+      mode: "fallback",
+      reasonZh: `避免同语互译，自动匹配 ${fallbackLabel}`,
+      reasonEn: `Avoids same-language lookup; paired with ${fallbackLabel}`,
+    };
+  }
+
+  // 2. Chinese native learning Japanese/Korean: native Chinese is always more direct than English
+  if (nativeShort === "zh" && (targetShort === "ja" || targetShort === "ko")) {
+    return {
+      locale: nativeLocale,
+      localeLabel: nativeLabel,
+      mode: "native",
+      reasonZh: "汉字词与东亚语序天然直通，母语效率最高",
+      reasonEn: "Shared Hanzi roots make native Chinese the fastest direct match",
+    };
+  }
+
+  // 3. Build affinity-ordered bridge candidates
+  let orderedCandidates: typeof otherAssessed = [];
+  if (ROMANCE_FAMILY.has(targetShort)) {
+    const sameRomance = otherAssessed.filter((c) => ROMANCE_FAMILY.has(c.short));
+    const english = otherAssessed.filter((c) => c.short === "en");
+    orderedCandidates = [...sameRomance, ...english];
+  } else if (GERMANIC_FAMILY.has(targetShort)) {
+    const english = otherAssessed.filter((c) => c.short === "en");
+    const otherGermanic = otherAssessed.filter((c) => GERMANIC_FAMILY.has(c.short) && c.short !== "en");
+    orderedCandidates = [...english, ...otherGermanic];
+  } else if (CJK_FAMILY.has(targetShort)) {
+    orderedCandidates = otherAssessed.filter((c) => CJK_FAMILY.has(c.short));
+  }
+
+  const qualifiedBridge = orderedCandidates.find((c) => c.rating >= BRIDGE_PROFICIENCY_THRESHOLD);
+  if (qualifiedBridge) {
+    const bridgeName = getLanguageConfig(qualifiedBridge.code).nativeName;
+    const isSameFamily =
+      (ROMANCE_FAMILY.has(targetShort) && ROMANCE_FAMILY.has(qualifiedBridge.short)) ||
+      (GERMANIC_FAMILY.has(targetShort) && GERMANIC_FAMILY.has(qualifiedBridge.short)) ||
+      (CJK_FAMILY.has(targetShort) && CJK_FAMILY.has(qualifiedBridge.short));
+    const bridgeLabel = getLocaleNativeLabel(qualifiedBridge.locale);
+    return {
+      locale: qualifiedBridge.locale,
+      localeLabel: bridgeLabel,
+      mode: "bridge",
+      bridgeLangCode: qualifiedBridge.code,
+      bridgeRating: qualifiedBridge.rating,
+      reasonZh: isSameFamily
+        ? `同语系桥接 · ${bridgeName} 已达 ${qualifiedBridge.rating} (B2+)`
+        : `高同源桥接 · ${bridgeName} 已达 ${qualifiedBridge.rating} (B2+)`,
+      reasonEn: isSameFamily
+        ? `Same-family bridge · ${bridgeName} at ${qualifiedBridge.rating} (B2+)`
+        : `Cognate bridge · ${bridgeName} at ${qualifiedBridge.rating} (B2+)`,
+    };
+  }
+
+  // 4. Not yet B2: check if a close candidate is B1 (>= 1300) so we can show transparent progress
+  const nearBridge = orderedCandidates.find((c) => c.rating >= 1300);
+  if (nearBridge) {
+    const nearName = getLanguageConfig(nearBridge.code).nativeName;
+    const gap = Math.max(1, BRIDGE_PROFICIENCY_THRESHOLD - nearBridge.rating);
+    return {
+      locale: nativeLocale,
+      localeLabel: nativeLabel,
+      mode: "native",
+      nearBridgeLangCode: nearBridge.code,
+      nearBridgeRating: nearBridge.rating,
+      reasonZh: `母语直译 · ${nearName} ${nearBridge.rating} (B1)，再涨 ${gap} 分到 B2 自动切为 ${getLocaleNativeLabel(nearBridge.locale)} 桥接`,
+      reasonEn: `Native default · ${nearName} is ${nearBridge.rating} (B1); auto-bridges at 1500 (B2)`,
+    };
+  }
+
+  return {
+    locale: nativeLocale,
+    localeLabel: nativeLabel,
+    mode: "native",
+    reasonZh: "母语直译 · 尚无 B2 亲缘外语，避免用生词解释生词",
+    reasonEn: "Native default · avoids explaining new words with unfamiliar ones",
+  };
+}
+
 /**
  * Resolve the dictionary / sentence-translation language for a specific target language.
- * Lets a learner study English -> Chinese while studying Spanish -> English!
+ * Explicit manual overrides win; otherwise uses live Smart Auto-Recommend (adapts as other languages reach B2).
  */
 export function getEffectiveTranslationLocale(
   profile: UserProfile,
@@ -71,7 +211,7 @@ export function getEffectiveTranslationLocale(
   if (override && SUPPORTED_UI_LOCALE_CODES.has(override)) {
     return override;
   }
-  return profile.ui_locale;
+  return recommendTranslationLocale(profile, targetLang).locale;
 }
 
 /** Map a target study language code (e.g. "es", "ar-MA", "zh") to a supported UILocale if available */
