@@ -48,7 +48,8 @@ import { parseEpubToCourse } from "@/lib/epubParser";
 import { UIStrings } from "@/lib/i18n";
 import { getSettingsStrings } from "@/lib/i18n-settings";
 import { LanguageConfig } from "@/lib/languages";
-import { computeCourseQuickStats } from "@/lib/quickMetrics";
+import { getKvCache, setKvCache } from "@/lib/localDb";
+import { computeCourseQuickStats, pickRepresentativeChapterIndices } from "@/lib/quickMetrics";
 import { sortCircleCoursesFunFirst } from "@/lib/recommendRanker";
 import { CourseRecord, LevelName, UserProfile, VocabItem } from "@/lib/types";
 
@@ -154,31 +155,51 @@ export function PrivateCircleShelf({
   const circleSnapKey = `lektio_circle_snap_v1_${profile.id}_${activeLang.code}`;
   const activeCircleSnapKey = `lektio_active_circle_v1_${profile.id}`;
 
-  // 0ms SWR hydration from local snapshot so Library & ForYouShelf render full series immediately
+  // 0ms SWR hydration from IndexedDB snapshot (avoids 5MB localStorage quota failures on 500+ books)
   useEffect(() => {
     if (typeof window === "undefined") return;
+    let active = true;
+    let cachedCircle: PrivateCircle | null = null;
     try {
       const rawCircle = window.localStorage.getItem(activeCircleSnapKey);
-      const rawCourses = window.localStorage.getItem(circleSnapKey);
-      const cachedCircle = rawCircle ? (JSON.parse(rawCircle) as PrivateCircle) : null;
-      const cachedCourses = rawCourses ? (JSON.parse(rawCourses) as CircleCourseRecord[]) : null;
+      cachedCircle = rawCircle ? (JSON.parse(rawCircle) as PrivateCircle) : null;
       if (cachedCircle?.id) {
-        setCircles((prev) => (prev.length > 0 ? prev : [cachedCircle]));
-        setActiveCircleId((prev) => prev || cachedCircle.id);
-      }
-      if (Array.isArray(cachedCourses) && cachedCourses.length > 0) {
-        setCourses(cachedCourses);
-        if (cachedCircle?.id) {
-          onCircleStateChange?.({
-            activeCircle: cachedCircle,
-            sharedTitles: new Set(cachedCourses.map((r) => r.title.trim().toLowerCase())),
-            courses: cachedCourses,
-          });
-        }
+        setCircles((prev) => (prev.length > 0 ? prev : [cachedCircle!]));
+        setActiveCircleId((prev) => prev || cachedCircle!.id);
       }
     } catch {
-      // ignore corrupted snapshot
+      // ignore corrupted circle snapshot
     }
+
+    void (async () => {
+      let cachedCourses = await getKvCache<CircleCourseRecord[]>(circleSnapKey);
+      if (!cachedCourses) {
+        // One-time migration from legacy localStorage snapshot
+        try {
+          const rawCourses = window.localStorage.getItem(circleSnapKey);
+          if (rawCourses) {
+            const parsed = JSON.parse(rawCourses) as CircleCourseRecord[];
+            if (Array.isArray(parsed) && parsed.length > 0) cachedCourses = parsed;
+            window.localStorage.removeItem(circleSnapKey);
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (!active || !Array.isArray(cachedCourses) || cachedCourses.length === 0) return;
+      setCourses((prev) => (prev.length > 0 ? prev : cachedCourses!));
+      if (cachedCircle?.id) {
+        onCircleStateChange?.({
+          activeCircle: cachedCircle,
+          sharedTitles: new Set(cachedCourses.map((r) => r.title.trim().toLowerCase())),
+          courses: cachedCourses,
+        });
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, [activeCircleSnapKey, circleSnapKey, onCircleStateChange]);
 
   useEffect(() => {
@@ -209,9 +230,11 @@ export function PrivateCircleShelf({
   }, [profile.id, activeCircleSnapKey]);
 
   useEffect(() => {
-    if (loading) return;
+    // Do NOT wait on `listMyCircles` waterfall if `activeCircle` is already hydrated from local cache
     if (!activeCircle) {
-      onCircleStateChange?.({ activeCircle: null, sharedTitles: new Set(), courses: [] });
+      if (!loading) {
+        onCircleStateChange?.({ activeCircle: null, sharedTitles: new Set(), courses: [] });
+      }
       return;
     }
     let active = true;
@@ -236,18 +259,23 @@ export function PrivateCircleShelf({
         courses: mergedRows,
       });
       if (persist && typeof window !== "undefined") {
-        try {
-          // Compact snapshot: keep chapter count + first-chapter snippet (1200 chars) for 0ms next-open hydration
-          const compact = mergedRows.slice(0, 600).map((c) => ({
+        // Compact IndexedDB snapshot: keep the exact 3 representative non-front-matter chapters
+        // (1200 chars each) so computeCourseQuickStats produces exact scores at 0ms on next load.
+        const compact = mergedRows.slice(0, 800).map((c) => {
+          const repSet = new Set(pickRepresentativeChapterIndices(c.chapters));
+          return {
             ...c,
             chapters: (c.chapters || []).map((ch, idx) => ({
               ...ch,
-              content: idx === 0 ? String(ch.content || "").slice(0, 1200) : "",
+              content: repSet.has(idx) ? String(ch.content || "").slice(0, 1200) : "",
             })),
-          }));
-          window.localStorage.setItem(circleSnapKey, JSON.stringify(compact));
+          };
+        });
+        void setKvCache(circleSnapKey, compact);
+        try {
+          window.localStorage.removeItem(circleSnapKey);
         } catch {
-          // ignore quota errors
+          // ignore
         }
       }
     };
@@ -274,7 +302,7 @@ export function PrivateCircleShelf({
         }
       });
 
-    void listCircleCourses(activeCircle.id, activeLang.code)
+    void listCircleCourses(activeCircle.id, activeLang.code, { forceRefresh: refreshTick > 0 })
       .catch(() => [] as CircleCourseRecord[])
       .then((cloudRows) => {
         if (!active) return;
@@ -285,7 +313,14 @@ export function PrivateCircleShelf({
     return () => {
       active = false;
     };
-  }, [loading, activeCircle, activeLang.code, refreshTick, circleSnapKey, onCircleStateChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCircle?.id, activeLang.code, refreshTick, circleSnapKey, onCircleStateChange]);
+
+  useEffect(() => {
+    if (!loading && !activeCircle) {
+      onCircleStateChange?.({ activeCircle: null, sharedTitles: new Set(), courses: [] });
+    }
+  }, [loading, activeCircle, onCircleStateChange]);
 
   const levelFilteredCourses = useMemo(
     () =>

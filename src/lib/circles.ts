@@ -291,21 +291,47 @@ export async function joinPrivateCircleByCode(params: {
   return { circle: { ...target, myRole: "member" } };
 }
 
+const CIRCLE_COURSES_MEM_TTL_MS = 3 * 60_000;
+const circleCoursesMemCache = new Map<string, { ts: number; data: CircleCourseRecord[] }>();
+
+export function invalidateCircleCoursesCache(circleId?: string) {
+  if (!circleId) {
+    circleCoursesMemCache.clear();
+    return;
+  }
+  for (const key of circleCoursesMemCache.keys()) {
+    if (key.startsWith(`${circleId}::`)) {
+      circleCoursesMemCache.delete(key);
+    }
+  }
+}
+
 export async function listCircleCourses(
   circleId: string,
-  languageCode: string
+  languageCode: string,
+  options?: { forceRefresh?: boolean }
 ): Promise<CircleCourseRecord[]> {
+  const cacheKey = `${circleId}::${languageCode}`;
+  if (!options?.forceRefresh) {
+    const cached = circleCoursesMemCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < CIRCLE_COURSES_MEM_TTL_MS) {
+      return cached.data;
+    }
+  }
+
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
     const { data, error } = await supabase
       .from("circle_courses")
-      .select("*")
+      .select(
+        "id,circle_id,uploader_id,uploader_name,created_at,slug,language_code,title,author,description,level,short_level,cover_image_url,tags,chapters"
+      )
       .eq("circle_id", circleId)
       .eq("language_code", languageCode)
       .order("created_at", { ascending: false });
 
     if (error || !data) return [];
-    return data.map((row) => ({
+    const mapped = data.map((row) => ({
       id: row.id,
       circle_id: row.circle_id,
       uploader_id: row.uploader_id,
@@ -319,10 +345,12 @@ export async function listCircleCourses(
       level: (row.level || "Intermediate 1") as LevelName,
       shortLevel: row.short_level || "Int 1",
       coverImageUrl: row.cover_image_url || undefined,
-      sourceType: "original",
+      sourceType: "original" as const,
       tags: Array.isArray(row.tags) ? row.tags : ["circle-shared"],
       chapters: (row.chapters || []) as CourseChapter[],
     }));
+    circleCoursesMemCache.set(cacheKey, { ts: Date.now(), data: mapped });
+    return mapped;
   }
 
   const all = readLocal<CircleCourseRecord[]>(DEMO_CIRCLE_COURSES_KEY, []);

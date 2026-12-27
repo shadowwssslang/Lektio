@@ -40,10 +40,11 @@ export interface TodayProgressRecord {
 }
 
 const DB_NAME = "lektio_v4_local_db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_FSRS = "fsrs_cards";
 const STORE_POCKET = "output_pocket";
 const STORE_TODAY = "today_progress";
+const STORE_KV = "kv_cache";
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -71,6 +72,9 @@ function openLocalDb(): Promise<IDBDatabase | null> {
         }
         if (!db.objectStoreNames.contains(STORE_TODAY)) {
           db.createObjectStore(STORE_TODAY, { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains(STORE_KV)) {
+          db.createObjectStore(STORE_KV, { keyPath: "key" });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -310,4 +314,39 @@ export async function patchTodayProgress(
     }
   });
   return next;
+}
+
+/* ---------- Large JSON KV Cache (IndexedDB, bypasses 5MB localStorage quota) ---------- */
+
+export async function getKvCache<T>(key: string): Promise<T | null> {
+  const db = await openLocalDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, "readonly");
+      const req = tx.objectStore(STORE_KV).get(key);
+      req.onsuccess = () => {
+        const row = req.result as { key: string; value: T; updatedAt?: number } | undefined;
+        resolve(row ? row.value : null);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function setKvCache<T>(key: string, value: T): Promise<void> {
+  const db = await openLocalDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, "readwrite");
+      tx.objectStore(STORE_KV).put({ key, value, updatedAt: Date.now() });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
 }

@@ -119,9 +119,43 @@ export function computeQuickUnknownStats(
   };
 }
 
+const courseStatsCache = new WeakMap<
+  Record<string, VocabItem>,
+  WeakMap<CourseChapter[], Map<string, QuickUnknownStats | null>>
+>();
+
+/**
+ * Selects up to 3 representative story chapter indices (skipping front-matter/copyright
+ * and index 0 blurbs on 4+ chapter books) so both stats calculation and compact
+ * IndexedDB snapshots preserve the exact chapters needed for instant difficulty scoring.
+ */
+export function pickRepresentativeChapterIndices(chapters: CourseChapter[] | undefined): number[] {
+  if (!chapters || chapters.length === 0) return [];
+  const indexed = chapters.map((ch, idx) => ({ ch, idx }));
+  const substantial = indexed.filter(({ ch }) => (ch.content || "").trim().length >= 300);
+  const nonFrontMatter = substantial.filter(({ ch }) => {
+    const title = (ch.title || "").trim();
+    const body = (ch.content || "").trim();
+    if (FRONT_MATTER_TITLE_RE.test(title)) return false;
+    if (body.length < 1000 && FRONT_MATTER_CONTENT_RE.test(body)) return false;
+    return true;
+  });
+  const base = nonFrontMatter.length > 0 ? nonFrontMatter : substantial.length > 0 ? substantial : indexed;
+  const source = base.length >= 4 ? base.slice(1) : base;
+
+  if (source.length <= 3) {
+    return source.map((s) => s.idx);
+  }
+  const mid = Math.floor(source.length / 2);
+  return Array.from(
+    new Set([source[0].idx, source[mid].idx, source[Math.min(source.length - 1, mid + 1)].idx])
+  );
+}
+
 /**
  * Compute representative unknown/learning word stats across a multi-chapter course
  * by skipping front-matter/praise chapters and sampling up to 3 substantial story chapters.
+ * Memoized per (vocabMap, chapters, bcp47) reference so multiple shelves share O(1) results.
  */
 export function computeCourseQuickStats(
   chapters: CourseChapter[] | undefined,
@@ -129,34 +163,38 @@ export function computeCourseQuickStats(
   bcp47: string
 ): QuickUnknownStats | null {
   if (!chapters || chapters.length === 0) return null;
+
+  let byChapters = courseStatsCache.get(vocabMap);
+  if (!byChapters) {
+    byChapters = new WeakMap();
+    courseStatsCache.set(vocabMap, byChapters);
+  }
+  let byLang = byChapters.get(chapters);
+  if (byLang && byLang.has(bcp47)) {
+    return byLang.get(bcp47) ?? null;
+  }
+
+  let result: QuickUnknownStats | null = null;
   const totalChars = chapters.reduce((sum, ch) => sum + (ch.content || "").trim().length, 0);
   // Skip tiny stub / copyright-only courses (< ~70 English words) so they never pollute difficulty shelves
-  if (totalChars < 400) return null;
-  const substantial = chapters.filter((ch) => (ch.content || "").trim().length >= 300);
-  const nonFrontMatter = substantial.filter((ch) => {
-    const title = (ch.title || "").trim();
-    const body = (ch.content || "").trim();
-    if (FRONT_MATTER_TITLE_RE.test(title)) return false;
-    if (body.length < 1000 && FRONT_MATTER_CONTENT_RE.test(body)) return false;
-    return true;
-  });
-  const base = nonFrontMatter.length > 0 ? nonFrontMatter : substantial.length > 0 ? substantial : chapters;
-  // When a multi-chapter book has 4+ chapters, skip index 0 (often blurbs/praise/foreword)
-  const source = base.length >= 4 ? base.slice(1) : base;
-
-  const picks: CourseChapter[] = [];
-  if (source.length <= 3) {
-    picks.push(...source);
-  } else {
-    const mid = Math.floor(source.length / 2);
-    picks.push(source[0], source[mid], source[Math.min(source.length - 1, mid + 1)]);
-  }
-  const sampleParts: string[] = [];
-  for (const ch of picks) {
-    if (ch.content && ch.content.trim().length > 0) {
-      sampleParts.push(safeSampleText(ch.content.trim(), 1200));
+  if (totalChars >= 400) {
+    const pickIndices = pickRepresentativeChapterIndices(chapters);
+    const sampleParts: string[] = [];
+    for (const idx of pickIndices) {
+      const ch = chapters[idx];
+      if (ch?.content && ch.content.trim().length > 0) {
+        sampleParts.push(safeSampleText(ch.content.trim(), 1200));
+      }
+    }
+    if (sampleParts.length > 0) {
+      result = computeQuickUnknownStats(sampleParts.join("\n"), vocabMap, bcp47, 12);
     }
   }
-  if (sampleParts.length === 0) return null;
-  return computeQuickUnknownStats(sampleParts.join("\n"), vocabMap, bcp47, 12);
+
+  if (!byLang) {
+    byLang = new Map();
+    byChapters.set(chapters, byLang);
+  }
+  byLang.set(bcp47, result);
+  return result;
 }
