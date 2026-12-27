@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, Check, Coins, Headphones, Settings2, Waves, Zap } from "lucide-react";
+import { BookOpen, Check, Coins, Headphones, HelpCircle, Settings2, Waves, Zap } from "lucide-react";
 import { getTodayDailyStat } from "@/lib/dailyStats";
 import {
   ACTIVATE_TODAY_COIN_COST,
@@ -72,6 +72,7 @@ export function TodayPlanCard({
   const x = getExtraStrings(locale);
   const [coinFeedback, setCoinFeedback] = useState<string | null>(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [microStoryOpen, setMicroStoryOpen] = useState(false);
   const [sentenceStreamOpen, setSentenceStreamOpen] = useState(false);
 
@@ -179,17 +180,70 @@ export function TodayPlanCard({
           {isZhUi ? "今日节奏" : "Today's Rhythm"}
         </h2>
 
-        <button
-          type="button"
-          onClick={() => setPrefsOpen((v) => !v)}
-          title={isZhUi ? "自定义今日卡片显示项" : "Customize today card"}
-          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
-            prefsOpen ? theme.navActive : `${theme.mutedText} hover:opacity-100`
-          }`}
-        >
-          <Settings2 className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setGuideOpen((v) => !v);
+              setPrefsOpen(false);
+            }}
+            title={isZhUi ? "Lektio 2.0 玩法说明（是什么 · 为什么 · 怎么做）" : "Lektio 2.0 Guide (What · Why · How)"}
+            className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+              guideOpen ? theme.navActive : `${theme.mutedText} hover:opacity-100`
+            }`}
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPrefsOpen((v) => !v);
+              setGuideOpen(false);
+            }}
+            title={isZhUi ? "自定义今日卡片显示项" : "Customize today card"}
+            className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+              prefsOpen ? theme.navActive : `${theme.mutedText} hover:opacity-100`
+            }`}
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
+
+      {/* Compact Lektio 2.0 What / Why / How Quick Guide */}
+      {guideOpen && (
+        <div className={`rounded-xl p-3 text-[11.5px] leading-relaxed space-y-2 border ${theme.divider} ${theme.subCard}`}>
+          <div className={`font-bold ${theme.headingText}`}>
+            {isZhUi ? "Lektio 2.0 核心玩法（是什么 · 为什么 · 怎么做）" : "Lektio 2.0 Quick Guide"}
+          </div>
+          <ul className={`space-y-1.5 ${theme.bodyText}`}>
+            <li>
+              <span className="font-semibold">{isZhUi ? "微故事 / 刷句：" : "Story & Stream: "}</span>
+              {isZhUi
+                ? "把到期在学词揉进 2 分钟短文或 i+1 原声真句，在语境里自然过完 FSRS，点下方按钮即刻开始。"
+                : "Review due words inside a 2-min story or real i+1 audio sentences—tap Story or Stream below."}
+            </li>
+            <li>
+              <span className="font-semibold">{isZhUi ? "智能选书：" : "Smart Picks: "}</span>
+              {isZhUi
+                ? "去「为你推荐」按今天脑力选 98% 爽读或 94% 甜点精读，优先复现近期在学词，纠结可直接抽盲盒。"
+                : "Open For You to pick 98% easy flow or 94% sweet spot with narrow-reading recycling, or draw a blind box."}
+            </li>
+            <li>
+              <span className="font-semibold">{isZhUi ? "心流 & 野生偶遇：" : "Flow & In-the-Wild: "}</span>
+              {isZhUi
+                ? "纯放松看内容点「心流模式」暂不波动能力分；平时读完课顺畅看懂的到期词会自动顺延复习。"
+                : "Toggle Flow Mode to pause rating shifts; due words you read smoothly auto-postpone their FSRS review."}
+            </li>
+            <li>
+              <span className="font-semibold">{isZhUi ? "词块雷达：" : "Chunk Snap: "}</span>
+              {isZhUi
+                ? "阅读器里点到固定搭配（如 put up with），查词弹窗底部会自动识别整组短语，一键按语块收词。"
+                : "Tap any word inside a fixed expression in the reader to snap the full phrase in one click."}
+            </li>
+          </ul>
+        </div>
+      )}
 
       {/* Inline Customize Popover (opt-in Flashcards / Output Pocket / Goal) */}
       {prefsOpen && (
@@ -365,6 +419,11 @@ export function TodayPlanCard({
                 <button
                   type="button"
                   onClick={() => setMicroStoryOpen(true)}
+                  title={
+                    isZhUi
+                      ? "脑洞微故事复习：把最需复习的在学词揉进 2 分钟短文，在语境里自然过完 FSRS"
+                      : "Micro-Story Review: weaves your due words into a 2-minute story for natural FSRS recall"
+                  }
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${theme.subCard} ${theme.headingText} hover:opacity-85`}
                 >
                   <BookOpen className="w-3 h-3 text-emerald-500" />
@@ -373,6 +432,11 @@ export function TodayPlanCard({
                 <button
                   type="button"
                   onClick={() => setSentenceStreamOpen(true)}
+                  title={
+                    isZhUi
+                      ? "原声刷句 · i+1 例句猎手：捞出除目标词外全认识的真实原声句，边听边顺延复习"
+                      : "Sentence Stream & i+1 Finder: real audio sentences where every other word is already known"
+                  }
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${theme.subCard} ${theme.headingText} hover:opacity-85`}
                 >
                   <Headphones className="w-3 h-3 text-sky-500" />

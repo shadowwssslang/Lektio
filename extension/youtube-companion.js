@@ -49,6 +49,7 @@
   let enabled = true;
   let sidebarCollapsed = false;
   let settingsOpen = false;
+  let guideOpen = false;
   let autoPause = false;
   let loopCue = false;
   let loopCueIdx = -1;
@@ -1914,6 +1915,7 @@
       sb.querySelector('[data-role="sb-blind"]')?.classList.toggle("is-active", blindMode);
       sb.querySelector('[data-role="sb-trans"]')?.classList.toggle("is-active", showTranslation);
       sb.querySelector('[data-role="sb-settings"]')?.classList.toggle("is-active", settingsOpen);
+      sb.querySelector('[data-role="sb-guide"]')?.classList.toggle("is-active", guideOpen);
     }
     const apTrack = document.querySelector("#lektio-yt-ap-rail .lektio-ap-track");
     if (apTrack) apTrack.classList.toggle("is-on", autoPause);
@@ -2201,11 +2203,29 @@
       settingsBtn.type = "button";
       settingsBtn.className = "lektio-sb-chip-btn";
       settingsBtn.dataset.role = "sb-settings";
-      settingsBtn.title = "语言与字幕设置";
+      settingsBtn.title = "语言、字号与盲听策略设置";
       settingsBtn.textContent = "⚙";
       settingsBtn.onclick = () => {
         settingsOpen = !settingsOpen;
-        if (settingsOpen && sidebarCollapsed) sidebarCollapsed = false;
+        if (settingsOpen) {
+          guideOpen = false;
+          if (sidebarCollapsed) sidebarCollapsed = false;
+        }
+        updateSidebarCollapseUI();
+      };
+
+      const guideBtn = document.createElement("button");
+      guideBtn.type = "button";
+      guideBtn.className = "lektio-sb-chip-btn";
+      guideBtn.dataset.role = "sb-guide";
+      guideBtn.title = "玩法说明（是什么 · 为什么 · 怎么做）";
+      guideBtn.textContent = "?";
+      guideBtn.onclick = () => {
+        guideOpen = !guideOpen;
+        if (guideOpen) {
+          settingsOpen = false;
+          if (sidebarCollapsed) sidebarCollapsed = false;
+        }
         updateSidebarCollapseUI();
       };
 
@@ -2222,11 +2242,14 @@
       collapseBtn.textContent = "收起";
       collapseBtn.onclick = () => {
         sidebarCollapsed = !sidebarCollapsed;
-        if (sidebarCollapsed) settingsOpen = false;
+        if (sidebarCollapsed) {
+          settingsOpen = false;
+          guideOpen = false;
+        }
         updateSidebarCollapseUI();
       };
 
-      actions.append(transBtn, blindBtn, settingsBtn, importBtn, collapseBtn);
+      actions.append(transBtn, blindBtn, settingsBtn, guideBtn, importBtn, collapseBtn);
       header.append(brand, actions);
 
       const settingsPanel = document.createElement("div");
@@ -2347,7 +2370,18 @@
         userScrollingSidebarUntil = Date.now() + 4500;
       });
 
-      sb.append(header, settingsPanel, meta, list);
+      const guidePanel = document.createElement("div");
+      guidePanel.className = "lektio-sb-settings";
+      guidePanel.dataset.role = "guide";
+      guidePanel.style.cssText = "display:none;flex-direction:column;gap:6px;font-size:11.5px;line-height:1.5;color:#334155;";
+      guidePanel.innerHTML =
+        '<div style="font-weight:700;color:#0f172a;">Lektio 2.0 字幕玩法（是什么 · 为什么 · 怎么做）</div>' +
+        '<div><b>译文（72% 黄金字号 + 预加载）</b>：自动提前预取后 8 句秒出译文，略小于原文避免母语劫持；开双语时自动暂停能力分波动。</div>' +
+        '<div><b>智能盲听（生词句显示）</b>：全熟词句隐藏练纯听力，含生词/在学词的句子自动浮现高亮；按 <b>H</b> 秒切，可在 <b>⚙</b> 改全句盲听。</div>' +
+        '<div><b>双轨 & 心流计分</b>：外语字幕温和校准听读分，盲听全额计听力分；想纯放松看视频，点下方右侧徽章切「心流」。</div>' +
+        '<div style="color:#64748b;border-top:1px dashed #e2e8f0;padding-top:5px;"><b>操作</b>：点词查词 · 拖选查短语 · <b>A/S/D</b> 切句 · <b>Q</b> 句末暂停 · <b>R</b> 循环 · <b>C</b> 回退 3 秒</div>';
+
+      sb.append(header, settingsPanel, guidePanel, meta, list);
       host.prepend(sb);
       updateSidebarCollapseUI();
     } else if (sb.parentElement !== host) {
@@ -2379,10 +2413,12 @@
     const sb = document.getElementById(SIDEBAR_ID);
     if (!sb) return;
     const settings = sb.querySelector('[data-role="settings"]');
+    const guide = sb.querySelector('[data-role="guide"]');
     const meta = sb.querySelector('[data-role="meta"]');
     const list = sb.querySelector('[data-role="list"]');
     const btn = sb.querySelector('[data-role="collapse-btn"]');
     if (settings) settings.style.display = !sidebarCollapsed && settingsOpen ? "flex" : "none";
+    if (guide) guide.style.display = !sidebarCollapsed && guideOpen ? "flex" : "none";
     if (meta) meta.style.display = sidebarCollapsed ? "none" : "flex";
     if (list) list.style.display = sidebarCollapsed ? "none" : "block";
     if (btn) btn.textContent = sidebarCollapsed ? "展开" : "收起";

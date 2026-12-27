@@ -498,6 +498,11 @@ export function SmartRecommendView({
           type="button"
           onClick={() => handleDrawBlindBox(blindBoxItem?.id)}
           disabled={candidates.length === 0}
+          title={
+            isZhLocale
+              ? "纠结看什么？从最匹配你词库的前 20 本里随机抽 1 本，附 5 秒试读切片"
+              : "Undecided? Draws 1 pick from your top 20 vocab-matched titles with a 5s preview"
+          }
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer disabled:opacity-40 shrink-0 ${theme.chipActive}`}
         >
           <Dices className="w-3.5 h-3.5" />

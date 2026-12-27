@@ -43,6 +43,7 @@ import {
   generateFullLessonAudio,
   getCachedLessonAudio,
 } from "@/lib/audioGenerator";
+import { detectSmartChunk } from "@/lib/lookup/chunkSnap";
 import {
   AudioSyncCalibration,
   buildSpeechWeightedMap,
@@ -2720,13 +2721,49 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     await runContextualLookup(token.text, sentenceText, undefined, "ai");
   }
 
-  // Compute next word candidate for MWE "+ 合并下词" button (never hijacks native selection)
+  // Compute next word / smart chunk candidate for MWE "+ 合并" button (never hijacks native selection)
   const nextWordCandidate = useMemo(() => {
     if (!selectedToken || selectedToken.tokenIdx === undefined) return null;
     const sent = sentences.find((s) => s.index === selectedToken.token.sentenceIndex);
     if (!sent) return null;
     const startIdx = selectedToken.tokenIdx;
     const currentEnd = selectedToken.endTokenIdx ?? startIdx;
+
+    // Lektio 2.0 Smart Chunk Snap: when a single word sits inside a known fixed expression, offer 1-tap full chunk
+    if (!selectedToken.isPhrase && currentEnd === startIdx) {
+      const chunkMatch = detectSmartChunk(sent.text, selectedToken.token.text, lesson.language_code);
+      if (chunkMatch) {
+        const chunkWords = chunkMatch.canonical.split(/\s+/).filter(Boolean);
+        const wordIdxs: number[] = [];
+        for (let i = 0; i < sent.tokens.length; i++) {
+          if (sent.tokens[i].isWordLike) wordIdxs.push(i);
+        }
+        const clickedPos = wordIdxs.indexOf(startIdx);
+        if (clickedPos >= 0 && chunkWords.length >= 2) {
+          for (let offset = 0; offset < chunkWords.length; offset++) {
+            const seqStart = clickedPos - offset;
+            const seqEnd = seqStart + chunkWords.length - 1;
+            if (seqStart < 0 || seqEnd >= wordIdxs.length) continue;
+            let allMatch = true;
+            for (let k = 0; k < chunkWords.length; k++) {
+              if (sent.tokens[wordIdxs[seqStart + k]].text.toLowerCase() !== chunkWords[k]) {
+                allMatch = false;
+                break;
+              }
+            }
+            if (allMatch) {
+              return {
+                sentence: sent,
+                startIdx: wordIdxs[seqStart],
+                nextEndIdx: wordIdxs[seqEnd],
+                nextWordText: chunkMatch.surface,
+              };
+            }
+          }
+        }
+      }
+    }
+
     const currentWordCount = sent.tokens
       .slice(startIdx, currentEnd + 1)
       .filter((tk) => tk.isWordLike).length;
@@ -2747,7 +2784,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       };
     }
     return null;
-  }, [selectedToken, sentences]);
+  }, [selectedToken, sentences, lesson.language_code]);
 
   function handleMergeNextWord() {
     if (!nextWordCandidate || !inlineAnchor) return;
