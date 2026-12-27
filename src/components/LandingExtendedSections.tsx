@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Pause, Play, Volume2 } from "lucide-react";
 import { Reveal } from "@/components/EditorialMotion";
+import LandingMethodologySection from "@/components/LandingMethodologySection";
 import { LINEAGE_LINKS } from "@/lib/i18n-lineage";
 
 interface LandingExtendedSectionsProps {
@@ -487,6 +488,11 @@ export default function LandingExtendedSections({
   return (
     <>
       {/* ================================================================= */}
+      {/* LEKTIO 2.0 · FOUR-PILLAR CORE METHODOLOGY                         */}
+      {/* ================================================================= */}
+      <LandingMethodologySection isZh={isZh} isTw={isTw} serifFont={serifFont} />
+
+      {/* ================================================================= */}
       {/* CHAPTER 01 · INSIDE THE READER (Keynote Slide 2)                  */}
       {/* ================================================================= */}
       <section
@@ -526,8 +532,8 @@ export default function LandingExtendedSections({
                     <div className="text-stone-500">{isZh ? (isTw ? "核心釋義" : "核心释义") : "Exact meaning"}</div>
                   </div>
                   <div>
-                    <div className="font-semibold text-[#0C0A09] mb-1">200-RLU</div>
-                    <div className="text-stone-500">{isZh ? (isTw ? "難度軟提示" : "难度软提示") : "Soft gauge"}</div>
+                    <div className="font-semibold text-[#0C0A09] mb-1">1000–2000</div>
+                    <div className="text-stone-500">{isZh ? (isTw ? "統一能力標尺" : "统一能力标尺") : "Unified scale"}</div>
                   </div>
                   <div>
                     <div className="font-semibold text-[#0C0A09] mb-1">1–4 / ✓</div>
