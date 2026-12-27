@@ -322,12 +322,21 @@ export function ContinueStudyingHero({
         ? courseItems
         : importedLessonItems;
 
-  const PAGE_SIZE = 4;
-  const totalPages = Math.max(1, Math.ceil(activeItems.length / PAGE_SIZE));
+  const FIRST_PAGE_SIZE = 4;
+  const OTHER_PAGE_SIZE = 6;
+  const totalPages =
+    activeItems.length <= FIRST_PAGE_SIZE
+      ? 1
+      : 1 + Math.ceil((activeItems.length - FIRST_PAGE_SIZE) / OTHER_PAGE_SIZE);
   const safePage = Math.min(page, totalPages - 1);
-  const pageItems = activeItems.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-  const featured = pageItems[0] ?? null;
-  const compactRows = pageItems.slice(1, 4);
+  const featured = safePage === 0 ? (activeItems[0] ?? null) : null;
+  const compactRows =
+    safePage === 0
+      ? activeItems.slice(1, FIRST_PAGE_SIZE)
+      : activeItems.slice(
+          FIRST_PAGE_SIZE + (safePage - 1) * OTHER_PAGE_SIZE,
+          FIRST_PAGE_SIZE + safePage * OTHER_PAGE_SIZE
+        );
 
   const tabs: ReadonlyArray<{ id: ContinueTabId; label: string; count: number }> = [
     { id: "lessons", label: isZh ? "课程" : "Lessons", count: lessonItems.length },
@@ -394,7 +403,7 @@ export function ContinueStudyingHero({
         <div className={`flex-1 min-h-[220px] rounded-xl border border-dashed ${theme.divider} flex items-center justify-center text-xs ${theme.mutedText}`}>
           {t.loadingLabel}
         </div>
-      ) : !featured ? (
+      ) : activeItems.length === 0 ? (
         <div className={`flex-1 min-h-[220px] rounded-xl border border-dashed ${theme.divider} p-6 flex flex-col items-center justify-center text-center gap-3`}>
           <p className={`text-sm font-medium ${theme.bodyText}`}>
             {activeTab === "imported"
@@ -425,7 +434,8 @@ export function ContinueStudyingHero({
         </div>
       ) : (
         <div className="flex-1 flex flex-col justify-between gap-3">
-          {/* Compact Horizontal Featured Resume Bar (72x72 thumbnail + slim progress + Resume CTA) */}
+          {/* Compact Horizontal Featured Resume Bar (Page 1 only) */}
+          {featured && (
           <div
             className={`group flex items-center gap-3.5 p-3 rounded-xl transition ${theme.subCard}`}
           >
@@ -492,8 +502,9 @@ export function ContinueStudyingHero({
               />
             </div>
           </div>
+          )}
 
-          {/* 3 Compact Recent Cards Underneath */}
+          {/* Page 1: 3 Compact Cards Underneath; Page 2+: Uniform 2x3 Grid (6 Compact Cards) */}
           {compactRows.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {compactRows.map((item) => (
