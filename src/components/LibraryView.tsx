@@ -1532,6 +1532,7 @@ export default function LibraryView({
                       activity={activity}
                       vocabMap={vocabMap}
                       fsrsCards={fsrsCards}
+                      lessons={lessons}
                       onActivateTodayWithCoins={() => {
                         const res = activateTodayWithCoins(profile.id, profile.active_target_lang);
                         setActivity(res.stats);

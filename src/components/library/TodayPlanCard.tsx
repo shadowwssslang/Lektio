@@ -20,8 +20,9 @@ import type { UILocale } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
 import { MicroStoryReviewModal } from "@/components/library/MicroStoryReviewModal";
+import { SentenceStreamModal } from "@/components/library/SentenceStreamModal";
 import type { FsrsCard } from "@/lib/srs/fsrs6";
-import type { VocabItem } from "@/lib/types";
+import type { Lesson, VocabItem } from "@/lib/types";
 
 interface TodayPlanCardProps {
   plan: TodayPlan;
@@ -32,6 +33,7 @@ interface TodayPlanCardProps {
   activity?: UserActivityStats;
   vocabMap?: Record<string, VocabItem>;
   fsrsCards?: Record<string, FsrsCard>;
+  lessons?: readonly Pick<Lesson, "id" | "title" | "content" | "audio_url">[];
   onActivateTodayWithCoins?: () => { ok: boolean; reason?: string };
   onStartInput: () => void;
   onStartReview: () => void;
@@ -59,6 +61,7 @@ export function TodayPlanCard({
   activity,
   vocabMap,
   fsrsCards,
+  lessons = [],
   onActivateTodayWithCoins,
   onStartReview,
   onOpenPocket,
@@ -70,6 +73,7 @@ export function TodayPlanCard({
   const [coinFeedback, setCoinFeedback] = useState<string | null>(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [microStoryOpen, setMicroStoryOpen] = useState(false);
+  const [sentenceStreamOpen, setSentenceStreamOpen] = useState(false);
 
   const prefsKey = `lektio_today_rhythm_prefs_v1_${userId || "guest"}`;
   const [prefs, setPrefs] = useState<RhythmPrefs>(DEFAULT_RHYTHM_PREFS);
@@ -350,14 +354,24 @@ export function TodayPlanCard({
               <span>{isZhUi ? (flowMode ? "心流 · 已开" : "心流模式") : flowMode ? "Flow · On" : "Flow Mode"}</span>
             </button>
             {vocabMap && (
-              <button
-                type="button"
-                onClick={() => setMicroStoryOpen(true)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${theme.subCard} ${theme.headingText} hover:opacity-85`}
-              >
-                <BookOpen className="w-3 h-3 text-emerald-500" />
-                <span>{isZhUi ? "微故事" : "Story"}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setMicroStoryOpen(true)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${theme.subCard} ${theme.headingText} hover:opacity-85`}
+                >
+                  <BookOpen className="w-3 h-3 text-emerald-500" />
+                  <span>{isZhUi ? "微故事" : "Story"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSentenceStreamOpen(true)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${theme.subCard} ${theme.headingText} hover:opacity-85`}
+                >
+                  <Headphones className="w-3 h-3 text-sky-500" />
+                  <span>{isZhUi ? "刷句" : "Stream"}</span>
+                </button>
+              </>
             )}
           </div>
 
@@ -384,15 +398,27 @@ export function TodayPlanCard({
       </div>
 
       {vocabMap && (
-        <MicroStoryReviewModal
-          open={microStoryOpen}
-          onClose={() => setMicroStoryOpen(false)}
-          userId={userId || "anon"}
-          langCode={langCode}
-          uiLocale={locale}
-          vocabMap={vocabMap}
-          fsrsCards={fsrsCards}
-        />
+        <>
+          <MicroStoryReviewModal
+            open={microStoryOpen}
+            onClose={() => setMicroStoryOpen(false)}
+            userId={userId || "anon"}
+            langCode={langCode}
+            uiLocale={locale}
+            vocabMap={vocabMap}
+            fsrsCards={fsrsCards}
+          />
+          <SentenceStreamModal
+            open={sentenceStreamOpen}
+            onClose={() => setSentenceStreamOpen(false)}
+            userId={userId || "anon"}
+            langCode={langCode}
+            uiLocale={locale}
+            lessons={lessons}
+            vocabMap={vocabMap}
+            fsrsCards={fsrsCards}
+          />
+        </>
       )}
     </section>
   );
