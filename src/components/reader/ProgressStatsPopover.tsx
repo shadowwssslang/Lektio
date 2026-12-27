@@ -2,18 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
-  ChevronUp,
-  Coins,
-  Headphones,
   Pencil,
   SlidersHorizontal,
-  Sparkles,
   Waves,
-  Wrench,
   X,
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
@@ -70,8 +64,8 @@ const RANGE_OPTIONS: { id: StatsTimeRange; zh: string; en: string }[] = [
   { id: "all", zh: "全部时间", en: "All Time" },
 ];
 
-const ZH_DAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const EN_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const ZH_DAYS = ["日", "一", "二", "三", "四", "五", "六"];
+const EN_DAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
 interface CustomDailyTargets {
   reading?: number;
@@ -365,132 +359,98 @@ export function ProgressStatsPopover({
     RANGE_OPTIONS.find((r) => r.id === timeRange)?.[isZh ? "zh" : "en"] ??
     (isZh ? "今日活动" : "Today Activity");
 
+  const listenMinutesGoal = Math.max(5, Math.round(listeningHoursGoal * 60));
+  const listenMinutesDone = Math.round(aggregated.listen_minutes || 0);
+
   const metricRows: Array<{
     id: TrendMetricId;
     label: string;
-    valueText: string;
+    doneText: string;
+    goalText: string;
     pct: number;
     editable?: "reading" | "listening";
   }> = [
     {
       id: "reading",
-      label: isZh ? "阅读字数" : "Words of Reading",
-      valueText: `${aggregated.words_read.toLocaleString()}/${readingGoal.toLocaleString()}`,
+      label: isZh ? "阅读" : "Read",
+      doneText: aggregated.words_read.toLocaleString(),
+      goalText: readingGoal.toLocaleString(),
       pct: Math.min(100, Math.round((aggregated.words_read / Math.max(1, readingGoal)) * 100)),
       editable: "reading",
     },
     {
       id: "listening",
-      label: isZh ? "听力小时" : "Hours of Listening",
-      valueText: `${listenHours}/${listeningHoursGoal}`,
-      pct: Math.min(100, Math.round((listenHours / Math.max(0.01, listeningHoursGoal)) * 100)),
+      label: isZh ? "听力" : "Listen",
+      doneText: `${listenMinutesDone}`,
+      goalText: `${listenMinutesGoal}m`,
+      pct: Math.min(100, Math.round((listenMinutesDone / Math.max(1, listenMinutesGoal)) * 100)),
       editable: "listening",
     },
     {
       id: "lingqs",
-      label: isZh ? "新建词卡" : "LingQs Created",
-      valueText: `${aggregated.lingqs_created.toLocaleString()}/${lingqsGoal.toLocaleString()}`,
+      label: isZh ? "词卡" : "Cards",
+      doneText: aggregated.lingqs_created.toLocaleString(),
+      goalText: lingqsGoal.toLocaleString(),
       pct: Math.min(100, Math.round((aggregated.lingqs_created / Math.max(1, lingqsGoal)) * 100)),
     },
   ];
 
   return (
-    <div className="absolute right-0 top-11 w-[364px] max-w-[calc(100vw-24px)] max-h-[84vh] overflow-y-auto ling-scroll bg-white dark:bg-[#18191B] text-slate-900 dark:text-slate-100 rounded-2xl shadow-[0_16px_48px_rgba(15,23,42,0.18)] border border-slate-200/90 dark:border-slate-700/80 z-50 p-4 space-y-3.5">
-      {/* Top Row: Lektio 2.0 Confidence Ring + 1000–2000 Scale + Flow Mode Toggle + Total Coins */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {/* Compact Confidence Ring */}
-            <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
-              <svg className="w-12 h-12 -rotate-90" viewBox="0 0 52 52">
-                <circle
-                  cx="26"
-                  cy="26"
-                  r={ringRadius}
-                  fill="none"
-                  stroke={theme.ringTrack}
-                  strokeWidth="4.5"
-                />
-                <circle
-                  cx="26"
-                  cy="26"
-                  r={ringRadius}
-                  fill="none"
-                  stroke={theme.ringStroke}
-                  strokeWidth="4.5"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringDashOffset}
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-                <span className="text-[11px] font-extrabold tabular-nums text-slate-900 dark:text-slate-100">
-                  {profState.readingRating}
-                </span>
-                <span className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
-                  {readTier.cefr}
-                </span>
-              </div>
+    <div className="absolute right-0 top-11 w-[348px] max-w-[calc(100vw-24px)] max-h-[84vh] overflow-y-auto ling-scroll bg-white dark:bg-[#18191B] text-slate-900 dark:text-slate-100 rounded-2xl shadow-[0_16px_48px_rgba(15,23,42,0.16)] border border-slate-200/80 dark:border-slate-700/80 z-50 p-4 space-y-3.5">
+      {/* Zone 1: Clean Scale Overview (zero duplicate numbers) */}
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <CountryFlag langCode={langCode} size={18} />
+              <span className="text-2xl font-extrabold tracking-tight leading-none tabular-nums text-slate-900 dark:text-slate-100">
+                {profState.readingRating}
+              </span>
+              <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[11px] font-bold leading-none">
+                {readTier.cefr}
+              </span>
             </div>
-
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex items-center gap-1.5">
-                <CountryFlag langCode={langCode} size={16} />
-                <span className="text-xs font-extrabold tracking-tight text-slate-900 dark:text-slate-100 truncate">
-                  {isZh ? `能力分 ${profState.readingRating}` : `Scale ${profState.readingRating}`}
-                </span>
-                <span
-                  title={isZh ? `评估准确度 ${confPct}%：读得越多，系统对你的能力分估得越准` : `Estimate accuracy: ${confPct}%`}
-                  className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 tabular-nums"
-                >
-                  {isZh ? `准度 ${confPct}%` : `${confPct}%`}
-                </span>
-              </div>
-              <div className="flex items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                <span className="inline-flex items-center gap-1">
-                  <BookOpen className="w-3 h-3" />
-                  {profState.readingRating} ({readTier.cefr})
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <Headphones className="w-3 h-3" />
-                  {profState.listeningRating} ({listenTier.cefr})
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col items-end gap-1.5 shrink-0">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-700/60 text-amber-700 dark:text-amber-300 text-xs font-extrabold tabular-nums">
-              <Coins className="w-3.5 h-3.5 text-amber-500" />
-              {activity.totalCoins.toLocaleString()}
-            </span>
-            <button
-              type="button"
-              onClick={handleToggleFlowMode}
-              title={
-                isZh
-                  ? "心流模式：正常累计阅读字数与时长，暂停能力分波动（YouTube 插件也可单独切换心流模式）"
-                  : "Flow Mode: log volume & time while freezing rating updates (YouTube extension also has its own Flow toggle)"
-              }
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer ${
-                flowMode
-                  ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400"
-              }`}
+            <p
+              title={isZh ? `评估准确度 ${confPct}%：读得越多，系统对你的能力分估得越准` : `Estimate accuracy: ${confPct}%`}
+              className="mt-1.5 text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums"
             >
-              <Waves className="w-3 h-3" />
-              <span>{isZh ? (flowMode ? "心流 · 已开" : "心流模式") : flowMode ? "Flow · On" : "Flow"}</span>
-            </button>
+              {isZh
+                ? `阅读 ${profState.readingRating} · 听力 ${profState.listeningRating} · 准度 ${confPct}%`
+                : `Read ${profState.readingRating} · Listen ${profState.listeningRating} · ${confPct}%`}
+            </p>
           </div>
+
+          <button
+            type="button"
+            onClick={handleToggleFlowMode}
+            title={
+              isZh
+                ? "心流模式：正常累计阅读字数与时长，暂停能力分波动"
+                : "Flow Mode: log volume & time while freezing rating updates"
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer shrink-0 ${
+              flowMode
+                ? "bg-emerald-600 text-white border-emerald-600"
+                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 hover:border-emerald-400"
+            }`}
+          >
+            <Waves className="w-3 h-3" />
+            <span>{isZh ? (flowMode ? "心流已开" : "心流模式") : flowMode ? "Flow On" : "Flow"}</span>
+          </button>
         </div>
 
-        {/* Lektio 2.0 1000–2000 Scale Progress Bar */}
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-[11px] font-semibold">
-            <span className="text-emerald-700 dark:text-emerald-400">
-              {readTier.cefr} · {readTier.level}
+          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all"
+              style={{ width: `${scaleBarPct}%`, backgroundColor: theme.ringStroke }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+            <span className="font-medium">
+              {readTier.cefr} {readTier.level}
             </span>
-            <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+            <span>
               {readTier.nextTier
                 ? isZh
                   ? `距 ${readTier.nextTier.cefr} 还差 ${readTier.remainingToNext} 分`
@@ -500,79 +460,40 @@ export function ProgressStatsPopover({
                   : "C2 Mastery"}
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all"
-              style={{ width: `${scaleBarPct}%`, backgroundColor: theme.ringStroke }}
-            />
-          </div>
-          <div className="flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
-            <span>1000 · A1</span>
-            <span>
-              {isZh
-                ? `听力 ${profRecord.state.listeningRating} · ${ratingToScaleTier(profRecord.state.listeningRating).cefr}`
-                : `Listen ${profRecord.state.listeningRating} · ${ratingToScaleTier(profRecord.state.listeningRating).cefr}`}
-            </span>
-            <span>2000 · C2</span>
-          </div>
         </div>
       </div>
 
-      {/* Blue Terms Passed Banner (Reader only) */}
-      {newWordsPassed > 0 && onMarkPassedKnown && (
-        <div className="rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/60 p-3 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-900 dark:text-slate-100">
-            <span>
-              {isZh
-                ? `还有 ${newWordsPassed} 个蓝色生词未处理`
-                : `${newWordsPassed} blue terms remaining`}
-            </span>
-            <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-          </div>
+      {/* Zone 2: Calm Today Check-in Card (no countdown anxiety, compact dots) */}
+      <div className="rounded-xl bg-emerald-50/45 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+            {isZh ? "今日打卡" : "Today's Check-in"}
+          </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                onMarkPassedKnown();
-                onClose();
-              }}
-              className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer"
+              onClick={() => setGoalEditOpen((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 tabular-nums cursor-pointer transition"
+              title={isZh ? "点击调整每日硬币目标" : "Adjust daily coin goal"}
             >
-              {isZh ? "全部标熟" : "Mark Known"}
+              <span>
+                {activity.todayCoins} / {activity.dailyGoal} {isZh ? "币" : "coins"}
+              </span>
             </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-semibold cursor-pointer"
-            >
-              {isZh ? "保留蓝色" : "Keep Blue"}
-            </button>
+            {!checkedInToday && userId && (
+              <button
+                type="button"
+                onClick={handleRepairStreak}
+                className="px-2 py-0.5 rounded-md bg-emerald-100/80 dark:bg-emerald-950/60 hover:bg-emerald-200/80 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold shrink-0 cursor-pointer transition"
+              >
+                {isZh ? `${ACTIVATE_TODAY_COIN_COST}币补签` : `Repair (${ACTIVATE_TODAY_COIN_COST})`}
+              </button>
+            )}
           </div>
-        </div>
-      )}
-
-      {/* Today's Coin Goal + Repair Streak + 7-Day Check-in Row */}
-      <div className="rounded-xl bg-slate-50/85 dark:bg-slate-900/70 border border-slate-200/75 dark:border-slate-800 p-3.5 space-y-3">
-        <div className="flex items-center justify-between text-xs font-bold">
-          <span className="text-slate-700 dark:text-slate-300">
-            {isZh ? "今日进度" : "Today's Progress"}
-          </span>
-          <button
-            type="button"
-            onClick={() => setGoalEditOpen((v) => !v)}
-            className="inline-flex items-center gap-1 text-slate-900 dark:text-slate-100 hover:text-emerald-700 dark:hover:text-emerald-400 font-extrabold tabular-nums cursor-pointer transition"
-            title={isZh ? "点击调整每日硬币目标" : "Adjust daily coin goal"}
-          >
-            <Coins className="w-3.5 h-3.5 text-amber-500" />
-            <span>
-              {activity.todayCoins}/{activity.dailyGoal} {isZh ? "硬币" : "Coins"}
-            </span>
-            <Pencil className="w-3 h-3 opacity-50" />
-          </button>
         </div>
 
         {goalEditOpen && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {DAILY_GOAL_PRESETS.map((preset) => (
               <button
                 key={preset.coins}
@@ -581,7 +502,7 @@ export function ProgressStatsPopover({
                   onChangeDailyGoal(preset.coins);
                   setGoalEditOpen(false);
                 }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                   activity.dailyGoal === preset.coins
                     ? "bg-emerald-600 text-white"
                     : "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-emerald-400"
@@ -593,57 +514,33 @@ export function ProgressStatsPopover({
           </div>
         )}
 
-        <div className="h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+        <div className="h-1 w-full rounded-full bg-slate-200/70 dark:bg-slate-800 overflow-hidden">
           <div
-            className="h-full bg-emerald-600 rounded-full transition-all"
+            className="h-full bg-emerald-500 rounded-full transition-all"
             style={{ width: `${pct}%` }}
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            {isZh
-              ? `距今日结束还有 ${remH} 小时 ${remM} 分钟`
-              : `${remH}h ${remM}m left to reach your goal`}
-          </p>
-          {!checkedInToday && userId && (
-            <button
-              type="button"
-              onClick={handleRepairStreak}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200/90 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-[11px] font-bold shrink-0 cursor-pointer transition"
-            >
-              <Wrench className="w-3 h-3" />
-              <span>{isZh ? `补签 (${ACTIVATE_TODAY_COIN_COST}币)` : `Repair (${ACTIVATE_TODAY_COIN_COST})`}</span>
-            </button>
-          )}
-        </div>
-
-        {/* 7-day Streak Badges */}
+        {/* Compact 7-day dots with clean checkmarks */}
         <div className="grid grid-cols-7 gap-1 pt-0.5">
           {last7Days.map((d) => (
             <div key={d.date} className="flex flex-col items-center gap-1">
               <div
-                className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+                className={`w-6 h-6 rounded-full flex items-center justify-center transition ${
                   d.active
-                    ? "bg-emerald-600 text-white shadow-xs"
+                    ? "bg-emerald-600 text-white"
                     : d.isToday
-                      ? "border-2 border-emerald-600 bg-white dark:bg-slate-800 text-emerald-600"
-                      : "bg-slate-200/70 dark:bg-slate-800 text-slate-400"
+                      ? "border-[1.5px] border-emerald-600 bg-white dark:bg-slate-800"
+                      : "bg-slate-200/60 dark:bg-slate-800"
                 }`}
               >
-                {d.active ? (
-                  <Sparkles className="w-3.5 h-3.5" />
-                ) : d.isToday ? (
-                  <span className="w-2 h-2 rounded-full bg-emerald-600/40" />
-                ) : (
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400/50" />
-                )}
+                {d.active ? <Check className="w-3 h-3 stroke-[3]" /> : null}
               </div>
               <span
-                className={`text-[10px] font-semibold ${
+                className={`text-[10px] ${
                   d.isToday
                     ? "text-emerald-700 dark:text-emerald-400 font-bold"
-                    : "text-slate-500 dark:text-slate-400"
+                    : "text-slate-400 dark:text-slate-500"
                 }`}
               >
                 {d.dayLabel}
@@ -655,49 +552,39 @@ export function ProgressStatsPopover({
 
       {/* Feedback Banner */}
       {feedback && (
-        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
           <Check className="w-3.5 h-3.5 shrink-0" />
           <span>{feedback}</span>
         </div>
       )}
 
-      {/* Time Filter + Collapse Toggle + 5 Clickable Metric Bars */}
-      <div className="space-y-2">
+      {/* Zone 3: Unified 3-Column Metric Strip + View All Stats */}
+      <div className="rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-3 space-y-2.5">
         <div className="flex items-center justify-between relative">
           <button
             type="button"
             onClick={() => setRangeMenuOpen((v) => !v)}
-            className="inline-flex items-center gap-1 text-xs font-extrabold text-slate-800 dark:text-slate-200 hover:text-emerald-700 cursor-pointer"
+            className="inline-flex items-center gap-1 text-[11.5px] font-bold text-slate-700 dark:text-slate-300 hover:text-emerald-700 cursor-pointer"
           >
             <span>{activeRangeLabel}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+            <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>
 
-          <div className="flex items-center gap-1.5">
-            {userId && (
-              <button
-                type="button"
-                onClick={openTargetsEditor}
-                title={isZh ? "自定义各项每日目标" : "Customize daily goals"}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition ${
-                  targetsEditOpen || hasCustomTargets
-                    ? "border-emerald-300 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
-                    : "border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-                }`}
-              >
-                <SlidersHorizontal className="w-3 h-3" />
-                <span>{isZh ? "目标" : "Goals"}</span>
-              </button>
-            )}
+          {userId && (
             <button
               type="button"
-              onClick={() => setMetricsExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+              onClick={openTargetsEditor}
+              title={isZh ? "自定义各项每日目标" : "Customize daily goals"}
+              className={`inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer transition ${
+                targetsEditOpen || hasCustomTargets
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              }`}
             >
-              <span>{metricsExpanded ? (isZh ? "收起" : "See less") : isZh ? "展开" : "See more"}</span>
-              {metricsExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              <SlidersHorizontal className="w-3 h-3" />
+              <span>{isZh ? "目标" : "Goals"}</span>
             </button>
-          </div>
+          )}
 
           {rangeMenuOpen && (
             <div className="absolute left-0 top-7 w-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1 z-50">
@@ -853,82 +740,78 @@ export function ProgressStatsPopover({
           </form>
         )}
 
-        {metricsExpanded && (
-          <div className="space-y-1.5">
-            {metricRows.map((m) => (
-              <div
-                key={m.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => {
+        <div className="grid grid-cols-3 divide-x divide-slate-200/80 dark:divide-slate-800">
+          {metricRows.map((m) => (
+            <div
+              key={m.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                onClose();
+                onViewAllStats(m.id);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
                   onClose();
                   onViewAllStats(m.id);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onClose();
-                    onViewAllStats(m.id);
-                  }
-                }}
-                className="group rounded-xl bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200/80 dark:border-slate-800 px-3 py-2.5 transition cursor-pointer"
-              >
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <div className="flex items-center gap-1.5 text-xs min-w-0">
-                    <span className="font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
-                      {m.valueText}
-                    </span>
-                    <span className="font-medium text-slate-500 dark:text-slate-400 truncate">
-                      {m.label}
-                    </span>
-                    {m.editable && userId && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setManualEdit(manualEdit === m.editable ? null : m.editable!);
-                          setManualInput("");
-                        }}
-                        title={
-                          m.editable === "reading"
-                            ? isZh
-                              ? "手动补录阅读字数"
-                              : "Log reading words"
-                            : isZh
-                              ? "手动补录听力时长"
-                              : "Log listening minutes"
-                        }
-                        className="p-1 rounded-md text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition cursor-pointer"
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition shrink-0" />
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full bg-emerald-600 rounded-full transition-all"
-                    style={{ width: `${m.pct}%` }}
-                  />
-                </div>
+                }
+              }}
+              className="group px-2 first:pl-0 last:pr-0 space-y-1.5 cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
+                  {m.label}
+                </span>
+                {m.editable && userId && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setManualEdit(manualEdit === m.editable ? null : m.editable!);
+                      setManualInput("");
+                    }}
+                    title={
+                      m.editable === "reading"
+                        ? isZh
+                          ? "手动补录阅读字数"
+                          : "Log reading words"
+                        : isZh
+                          ? "手动补录听力时长"
+                          : "Log listening minutes"
+                    }
+                    className="p-0.5 rounded text-slate-400 hover:text-emerald-700 transition cursor-pointer"
+                  >
+                    <Pencil className="w-2.5 h-2.5" />
+                  </button>
+                )}
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+              <div className="text-xs tabular-nums truncate">
+                <span className="font-bold text-slate-900 dark:text-slate-100">{m.doneText}</span>
+                <span className="text-[10.5px] text-slate-400 dark:text-slate-500"> / {m.goalText}</span>
+              </div>
+              <div className="h-1 w-full rounded-full bg-slate-200/70 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 rounded-full transition-all"
+                  style={{ width: `${m.pct}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          onClose();
-          onViewAllStats();
-        }}
-        className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 border border-slate-200/80 dark:border-slate-700 text-xs font-extrabold text-slate-800 dark:text-slate-200 hover:text-emerald-800 dark:hover:text-emerald-300 inline-flex items-center justify-center gap-1 transition cursor-pointer"
-      >
-        <span>{isZh ? "查看全部统计" : "View All Statistics"}</span>
-        <ChevronRight className="w-3.5 h-3.5" />
-      </button>
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onViewAllStats();
+          }}
+          className="w-full py-2 rounded-lg bg-white dark:bg-slate-800/80 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 border border-slate-200/80 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-emerald-800 dark:hover:text-emerald-300 inline-flex items-center justify-center gap-1 transition cursor-pointer"
+        >
+          <span>{isZh ? "查看完整统计" : "View All Statistics"}</span>
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
     </div>
   );
 }
