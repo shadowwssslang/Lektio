@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Headphones, Sparkles } from "lucide-react";
+import { BookOpen, Dices, Flame, Headphones, RefreshCw, Sparkles, X, Zap } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { estimateDuration } from "@/components/library/LessonCards";
@@ -57,6 +57,8 @@ interface CandidateItem {
   learningPct: number;
   unknownTotalPct: number;
   wordCount: number;
+  /** Number of unique active learning words (status 1..4) recycled inside this text */
+  recycledCount?: number;
 }
 
 interface SmartRecommendViewProps {
@@ -125,11 +127,36 @@ export function SmartRecommendView({
   const s = getShelfStrings(resolvedLocale);
   const [kindFilter, setKindFilter] = useState<SourceKind>("all");
   const [showAllZone, setShowAllZone] = useState(false);
+  const [blindBoxItem, setBlindBoxItem] = useState<CandidateItem | null>(null);
+
+  const activeLearningSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const [norm, item] of Object.entries(vocabMap)) {
+      if (item && item.status >= 1 && item.status <= 4) {
+        set.add(norm.toLowerCase());
+      }
+    }
+    return set;
+  }, [vocabMap]);
+
+  const countRecycledActiveWords = (content: string): number => {
+    if (activeLearningSet.size === 0 || !content) return 0;
+    const sample = content.length > 6000 ? content.slice(0, 6000) : content;
+    const seen = new Set<string>();
+    const tokens = sample.toLowerCase().match(/[\p{L}\p{N}'’-]+/gu);
+    if (!tokens) return 0;
+    for (const tok of tokens) {
+      if (activeLearningSet.has(tok)) seen.add(tok);
+      if (seen.size >= 50) break;
+    }
+    return seen.size;
+  };
 
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
-  const midPct = (minPct + maxPct) / 2;
+  const isEasyFlowMode = !showAllZone && difficultyZone === "custom" && minPct === 0 && maxPct === 3;
+  const isSweetSpotMode = !showAllZone && difficultyZone === "custom" && minPct === 4 && maxPct === 8;
 
   const catalogVersion = usePreloadedCatalogVersion();
   const candidates = useMemo(() => {
@@ -313,40 +340,69 @@ export function SmartRecommendView({
       : byRange.filter((c) => c.unknownTotalPct >= minPct && c.unknownTotalPct <= maxPct);
     const list =
       kindFilter === "all" ? byZone : byZone.filter((c) => c.kind === kindFilter);
-    return [...list].sort((a, b) => {
-      const sa = computeForYouScore(
-        {
-          title: a.title,
-          subtitle: a.subtitle,
-          tags: a.tags,
-          unknownTotalPct: a.unknownTotalPct,
-          isCircle: a.isCircle,
-          isModernGraded: a.kind === "stories" || a.kind === "culture_food",
-          isWiki: a.kind === "wiki",
-          contentAgeMode,
-          concreteBlindspots,
-        },
-        minPct,
-        maxPct
-      );
-      const sb = computeForYouScore(
-        {
-          title: b.title,
-          subtitle: b.subtitle,
-          tags: b.tags,
-          unknownTotalPct: b.unknownTotalPct,
-          isCircle: b.isCircle,
-          isModernGraded: b.kind === "stories" || b.kind === "culture_food",
-          isWiki: b.kind === "wiki",
-          contentAgeMode,
-          concreteBlindspots,
-        },
-        minPct,
-        maxPct
-      );
+    const withRecycling = list.map((item) => ({
+      ...item,
+      recycledCount: countRecycledActiveWords(item.content),
+    }));
+    return withRecycling.sort((a, b) => {
+      const sa =
+        computeForYouScore(
+          {
+            title: a.title,
+            subtitle: a.subtitle,
+            tags: a.tags,
+            unknownTotalPct: a.unknownTotalPct,
+            isCircle: a.isCircle,
+            isModernGraded: a.kind === "stories" || a.kind === "culture_food",
+            isWiki: a.kind === "wiki",
+            contentAgeMode,
+            concreteBlindspots,
+          },
+          minPct,
+          maxPct
+        ) + Math.min(12, (a.recycledCount ?? 0) * 1.5);
+      const sb =
+        computeForYouScore(
+          {
+            title: b.title,
+            subtitle: b.subtitle,
+            tags: b.tags,
+            unknownTotalPct: b.unknownTotalPct,
+            isCircle: b.isCircle,
+            isModernGraded: b.kind === "stories" || b.kind === "culture_food",
+            isWiki: b.kind === "wiki",
+            contentAgeMode,
+            concreteBlindspots,
+          },
+          minPct,
+          maxPct
+        ) + Math.min(12, (b.recycledCount ?? 0) * 1.5);
       return sb - sa;
     });
-  }, [candidates, kindFilter, levelRange, minPct, maxPct, showAllZone, userId, activeLang.code]);
+  }, [candidates, kindFilter, levelRange, minPct, maxPct, showAllZone, userId, activeLang.code, activeLearningSet]);
+
+  function handleDrawBlindBox(excludeId?: string) {
+    const pool = filteredAndRanked.length > 0 ? filteredAndRanked : candidates;
+    if (pool.length === 0) return;
+    const filteredPool =
+      excludeId && pool.length > 1 ? pool.filter((p) => p.id !== excludeId) : pool;
+    const pickPool = filteredPool.slice(0, Math.min(20, filteredPool.length));
+    const chosen = pickPool[Math.floor(Math.random() * pickPool.length)];
+    if (!chosen) return;
+    setBlindBoxItem(
+      typeof chosen.recycledCount === "number"
+        ? chosen
+        : { ...chosen, recycledCount: countRecycledActiveWords(chosen.content) }
+    );
+  }
+
+  function buildPreviewSnippet(content: string): string {
+    const cleaned = String(content || "").replace(/\s+/g, " ").trim();
+    if (!cleaned) return "";
+    const words = cleaned.split(" ");
+    if (words.length <= 55) return cleaned;
+    return words.slice(0, 55).join(" ") + "…";
+  }
 
   async function handleOpenCandidate(item: CandidateItem) {
     if (item.courseHref) {
@@ -405,23 +461,71 @@ export function SmartRecommendView({
 
   return (
     <section className="space-y-5">
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className={`text-[24px] font-bold tracking-tight ${theme.headingText}`}>
-            {t.forYou}
-          </h1>
-          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums ${theme.knownBadge}`}>
-            <Sparkles className="w-3.5 h-3.5" />
-            {s.smartMatchedBadge(matchedCount, minPct, maxPct)}
-          </span>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className={`text-[24px] font-bold tracking-tight ${theme.headingText}`}>
+              {t.forYou}
+            </h1>
+            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums ${theme.knownBadge}`}>
+              <Sparkles className="w-3.5 h-3.5" />
+              {s.smartMatchedBadge(matchedCount, minPct, maxPct)}
+            </span>
+          </div>
+          <p className={`text-xs ${theme.mutedText}`}>
+            {isZhLocale
+              ? "按当下精力选难度，自动优先复现你近期查过的在学词（窄读复习）。"
+              : s.smartDesc}
+          </p>
         </div>
-        <p className={`text-xs ${theme.mutedText}`}>
-          {s.smartDesc}
-        </p>
+
+        <button
+          type="button"
+          onClick={() => handleDrawBlindBox(blindBoxItem?.id)}
+          disabled={candidates.length === 0}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer disabled:opacity-40 shrink-0 ${theme.chipActive}`}
+        >
+          <Dices className="w-3.5 h-3.5" />
+          <span>{isZhLocale ? "盲盒抽一本" : "Surprise me"}</span>
+        </button>
       </div>
 
-      {/* Adjustable Difficulty Zone Bar */}
+      {/* Adjustable Difficulty Zone Bar + Cognitive Load Quick Modes */}
       <div className={`p-4 rounded-2xl space-y-3 ${theme.card}`}>
+        <div className="flex flex-wrap items-center gap-2 pb-2.5 border-b border-slate-200/50">
+          <span className={`text-[11px] font-semibold ${theme.mutedText}`}>
+            {isZhLocale ? "今日脑力" : "Energy"}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setShowAllZone(false);
+              onChangeDifficultyZone("custom");
+              onChangeCustomRange({ min: 0, max: 3 });
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              isEasyFlowMode ? theme.chipActive : theme.chipInactive
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>{isZhLocale ? "累了 · 98% 顺滑爽读" : "Easy flow · 98% known"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowAllZone(false);
+              onChangeDifficultyZone("custom");
+              onChangeCustomRange({ min: 4, max: 8 });
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              isSweetSpotMode ? theme.chipActive : theme.chipInactive
+            }`}
+          >
+            <Flame className="w-3.5 h-3.5" />
+            <span>{isZhLocale ? "精力好 · 94% 甜点精读" : "Sweet spot · 94% known"}</span>
+          </button>
+        </div>
+
         <div className="flex flex-wrap items-center gap-1.5">
           {DIFFICULTY_PRESETS.map((preset) => (
             <button
@@ -607,15 +711,7 @@ export function SmartRecommendView({
                 </div>
 
                 <div className={`flex flex-wrap items-center justify-between gap-2 pt-2 border-t ${theme.divider} text-[11px] tabular-nums`}>
-                  <div className={`flex items-center gap-2 ${theme.bodyText}`}>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                      {item.newPct}%
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                      {item.learningPct}%
-                    </span>
+                  <div className={`flex items-center gap-1.5 ${theme.bodyText}`}>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                         isMatch
@@ -625,8 +721,21 @@ export function SmartRecommendView({
                             : "bg-slate-100 text-slate-700"
                       }`}
                     >
-                      {s.badgeTotalShort(item.unknownTotalPct)}
+                      {isZhLocale
+                        ? `熟悉度 ${Math.max(0, 100 - item.unknownTotalPct)}%`
+                        : `${Math.max(0, 100 - item.unknownTotalPct)}% known`}
                     </span>
+                    {(item.recycledCount ?? 0) > 0 && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          theme.isDark
+                            ? "bg-amber-500/20 text-amber-200"
+                            : "bg-amber-50 text-amber-700 border border-amber-200/70"
+                        }`}
+                      >
+                        {isZhLocale ? `复现 ${item.recycledCount} 词` : `${item.recycledCount} due`}
+                      </span>
+                    )}
                   </div>
                   <span className={`inline-flex items-center gap-1 ${theme.mutedText}`}>
                     <Headphones className="w-3 h-3" />
@@ -638,6 +747,102 @@ export function SmartRecommendView({
           );
         })}
       </div>
+
+      {/* Blind-Box Reveal Modal with 5-Second Preview Snippet */}
+      {blindBoxItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-xs p-4"
+          onClick={() => setBlindBoxItem(null)}
+        >
+          <div
+            className={`w-full max-w-md rounded-2xl overflow-hidden shadow-xl ${theme.card}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative h-36 w-full overflow-hidden">
+              <img
+                src={blindBoxItem.coverUrl}
+                alt={blindBoxItem.title}
+                className="w-full h-full object-cover"
+                onError={(e) =>
+                  handleCoverImageError(e, `blindbox-${blindBoxItem.id}-${blindBoxItem.title}`)
+                }
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent" />
+              <button
+                type="button"
+                onClick={() => setBlindBoxItem(null)}
+                aria-label={isZhLocale ? "关闭" : "Close"}
+                className="absolute top-3 right-3 w-7 h-7 rounded-full bg-slate-950/55 text-white hover:bg-slate-950/75 flex items-center justify-center cursor-pointer transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <div className="absolute bottom-3 left-4 right-4 text-white">
+                <div className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold bg-white/20 backdrop-blur-xs px-2 py-0.5 rounded-full mb-1.5">
+                  <Dices className="w-3 h-3" />
+                  <span>{isZhLocale ? "盲盒为你抽中" : "Picked for you"}</span>
+                </div>
+                <h3 className="text-base font-bold leading-snug line-clamp-2">
+                  {blindBoxItem.title}
+                </h3>
+              </div>
+            </div>
+
+            <div className="p-4 space-y-3.5">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
+                <span className={`px-2 py-0.5 rounded-full font-semibold ${theme.knownBadge}`}>
+                  {isZhLocale
+                    ? `熟悉度 ${Math.max(0, 100 - blindBoxItem.unknownTotalPct)}%`
+                    : `${Math.max(0, 100 - blindBoxItem.unknownTotalPct)}% known`}
+                </span>
+                {(blindBoxItem.recycledCount ?? 0) > 0 && (
+                  <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-50 text-amber-700 border border-amber-200/70">
+                    {isZhLocale
+                      ? `复现 ${blindBoxItem.recycledCount} 个在学词`
+                      : `Recycles ${blindBoxItem.recycledCount} active words`}
+                  </span>
+                )}
+                <span className={`inline-flex items-center gap-1 ${theme.mutedText}`}>
+                  <BookOpen className="w-3 h-3" />
+                  {blindBoxItem.wordCount} {t.wordsUnit}
+                </span>
+              </div>
+
+              <div
+                className={`rounded-xl p-3 text-xs leading-relaxed border ${theme.divider} ${
+                  theme.isDark ? "bg-white/5 text-slate-200" : "bg-slate-50/90 text-slate-700"
+                }`}
+              >
+                <div className={`text-[10.5px] font-semibold mb-1 ${theme.mutedText}`}>
+                  {isZhLocale ? "5 秒试读切片" : "5-second preview"}
+                </div>
+                <p className="line-clamp-4">{buildPreviewSnippet(blindBoxItem.content)}</p>
+              </div>
+
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleDrawBlindBox(blindBoxItem.id)}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${theme.chipInactive}`}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{isZhLocale ? "换一个" : "Re-roll"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = blindBoxItem;
+                    setBlindBoxItem(null);
+                    void handleOpenCandidate(target);
+                  }}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${theme.chipActive}`}
+                >
+                  <span>{isZhLocale ? "立即开读" : "Read now"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
     </section>
   );
