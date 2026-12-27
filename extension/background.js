@@ -45,12 +45,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         let meaning = "";
         const dictLines = [];
         const isSingleWord = term.length <= 36 && !/\s/.test(term);
+        // For full sentences, let Google auto-detect source language so a mismatched caption lang never breaks translation
+        const effectiveSl = isSingleWord ? sl : "auto";
 
         // 1. Primary: translate.googleapis.com with dt=t (translation) + dt=bd (instant dictionary branches)
         try {
           const dtParams = isSingleWord ? "&dt=t&dt=bd" : "&dt=t";
           const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
-            sl
+            effectiveSl
           )}&tl=${encodeURIComponent(tl)}${dtParams}&q=${encodeURIComponent(term)}`;
           const r1 = await fetchWithTimeout(gtxUrl, {}, 3500);
           if (r1.ok) {
@@ -80,7 +82,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (!meaning) {
           try {
             const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(
-              sl
+              effectiveSl
             )}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(term)}`;
             const res = await fetchWithTimeout(url, {}, 3500);
             if (res.ok) {

@@ -247,6 +247,7 @@
             uiLocale: "zh-CN",
             translateLang: "",
             ytEnabled: true,
+            showTranslation: false,
             subBottomPx: 58,
             subFontSize: "md",
           },
@@ -260,6 +261,7 @@
               uiLocale: tl,
               translateLang: tl,
               ytEnabled: cfg.ytEnabled !== false,
+              showTranslation: Boolean(cfg.showTranslation),
               subBottomPx: Math.max(44, Math.min(480, Math.round(bottom))),
               subFontSize: cfg.subFontSize === "sm" || cfg.subFontSize === "lg" ? cfg.subFontSize : "md",
             });
@@ -272,6 +274,7 @@
           uiLocale: "zh-CN",
           translateLang: "zh-CN",
           ytEnabled: true,
+          showTranslation: false,
           subBottomPx: 58,
           subFontSize: "md",
         });
@@ -1893,6 +1896,8 @@
 
       bar.append(box);
       player.appendChild(bar);
+    } else if (bar.parentElement !== player) {
+      player.appendChild(bar);
     }
     bar.style.bottom = `${subBottomPx}px`;
     bar.dataset.fontSize = subFontSize;
@@ -1912,11 +1917,16 @@
     if (loopBtn) loopBtn.classList.toggle("is-active", loopCue);
   }
 
+  let translationReqSeq = 0;
+
   async function fillTranslationForCue(cueText, transEl) {
+    if (!transEl) return;
     if (!showTranslation || !cueText) {
+      translationReqSeq += 1;
       transEl.style.display = "none";
       return;
     }
+    const seq = ++translationReqSeq;
     const cacheKey = `${currentLang}::${translateLang}::${cueText}`;
     transEl.style.display = "block";
     if (translationCache.has(cacheKey)) {
@@ -1924,42 +1934,95 @@
       return;
     }
     transEl.textContent = "翻译中...";
+    const isStale = () => {
+      const curBar = document.getElementById(BAR_ID);
+      return (
+        seq !== translationReqSeq ||
+        !showTranslation ||
+        !transEl.isConnected ||
+        (curBar && curBar.dataset.sentence !== cueText)
+      );
+    };
     try {
       const fastTr = await new Promise((resolve) => {
         if (!chrome?.runtime?.sendMessage) return resolve("");
-        chrome.runtime.sendMessage(
-          { type: "LEKTIO_FAST_DICT", term: cueText, sourceLang: currentLang, uiLocale: translateLang },
-          (resp) => resolve(!chrome.runtime.lastError && resp?.ok && resp.meaning ? resp.meaning : "")
-        );
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve("");
+          }
+        }, 4500);
+        try {
+          chrome.runtime.sendMessage(
+            { type: "LEKTIO_FAST_DICT", term: cueText, sourceLang: currentLang, uiLocale: translateLang },
+            (resp) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              resolve(!chrome.runtime.lastError && resp?.ok && resp.meaning ? resp.meaning : "");
+            }
+          );
+        } catch {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve("");
+          }
+        }
       });
+      if (isStale()) return;
       if (fastTr) {
         translationCache.set(cacheKey, fastTr);
-        if (transEl.isConnected) transEl.textContent = fastTr;
+        transEl.textContent = fastTr;
         return;
       }
       const cfg = await getConfig();
+      if (isStale()) return;
       const data = await new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage(
-          {
-            type: "LEKTIO_API_POST",
-            url: `${cfg.serverUrl}/api/translate`,
-            body: { sentence: cueText, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang },
-          },
-          (resp) => {
-            if (chrome.runtime.lastError || !resp?.ok) return reject(new Error("translate failed"));
-            resolve(resp.data);
+        if (!chrome?.runtime?.sendMessage) return reject(new Error("runtime unavailable"));
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            reject(new Error("translate timeout"));
           }
-        );
+        }, 10000);
+        try {
+          chrome.runtime.sendMessage(
+            {
+              type: "LEKTIO_API_POST",
+              url: `${cfg.serverUrl}/api/translate`,
+              body: { sentence: cueText, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang },
+            },
+            (resp) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              if (chrome.runtime.lastError || !resp?.ok) return reject(new Error("translate failed"));
+              resolve(resp.data);
+            }
+          );
+        } catch (err) {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            reject(err);
+          }
+        }
       });
-      const tr = data?.translation || "";
+      if (isStale()) return;
+      const tr = String(data?.translation || "").trim();
       if (tr) {
         translationCache.set(cacheKey, tr);
-        if (transEl.isConnected) transEl.textContent = tr;
+        transEl.textContent = tr;
       } else {
-        transEl.style.display = "none";
+        transEl.textContent = "译文暂不可用";
       }
     } catch {
-      transEl.style.display = "none";
+      if (!isStale()) {
+        transEl.textContent = "译文暂不可用";
+      }
     }
   }
 
@@ -1968,6 +2031,7 @@
     if (!bar) return;
     if (!enabled) {
       bar.style.display = "none";
+      document.body.classList.remove("lektio-hide-native-cc");
       return;
     }
 
@@ -1975,6 +2039,9 @@
     const text = cue ? cue.text : lastDomCaption;
     if (!text) {
       bar.style.display = "none";
+      if (cues.length === 0) {
+        document.body.classList.remove("lektio-hide-native-cc");
+      }
       return;
     }
 
@@ -2032,6 +2099,11 @@
       transBtn.textContent = "译文";
       transBtn.onclick = () => {
         showTranslation = !showTranslation;
+        try {
+          chrome?.storage?.sync?.set({ showTranslation });
+        } catch {
+          // ignore
+        }
         syncToolbarButtons();
         renderActiveSubtitle(true);
       };
@@ -2614,7 +2686,7 @@
     void analyzeYouTubeVideoDifficulty();
   }
 
-  async function fallbackDirectFetchTrack(tracks, preferredLang, originalLang = "") {
+  async function fallbackDirectFetchTrack(tracks, preferredLang, originalLang = "", allowReplace = false) {
     if (!Array.isArray(tracks) || tracks.length === 0) return;
     const want = String(preferredLang || "auto").split("-")[0].toLowerCase();
     const asrTrack = tracks.find(
@@ -2644,7 +2716,7 @@
       const res = await fetch(url, { credentials: "include" });
       const txt = await res.text();
       const parsed = parseTimedText(txt);
-      if (parsed.length > 0 && cues.length === 0) {
+      if (parsed.length > 0 && (allowReplace || cues.length === 0)) {
         applyLoadedCues(parsed, track.languageCode || (want !== "auto" ? want : "en"));
       }
     } catch {
@@ -2681,15 +2753,14 @@
         cfg.lang && cfg.lang !== "auto"
           ? String(cfg.lang).split("-")[0].toLowerCase()
           : detectedOrigLang || "en";
-      // If a stale mismatched timedtext payload (e.g. 'ar') already loaded before tracks arrived, clear it and reload right track
+      // Never wipe existing working cues before the replacement track actually loads & parses!
       if (cues.length > 0 && currentLang && expectedLang && currentLang !== expectedLang) {
-        cues = [];
-        fallbackDirectFetchTrack(availableTracks, cfg.lang, detectedOrigLang);
+        fallbackDirectFetchTrack(availableTracks, cfg.lang, detectedOrigLang, true);
       }
       if (fallbackTimer) clearTimeout(fallbackTimer);
       fallbackTimer = setTimeout(() => {
         if (cues.length === 0) {
-          fallbackDirectFetchTrack(availableTracks, cfg.lang, detectedOrigLang);
+          fallbackDirectFetchTrack(availableTracks, cfg.lang, detectedOrigLang, false);
         }
       }, 1200);
     }
@@ -2722,6 +2793,7 @@
 
     const cfg = await getConfig();
     enabled = cfg.ytEnabled;
+    showTranslation = Boolean(cfg.showTranslation);
     preferredLearnLang = cfg.lang || "auto";
     currentLang = preferredLearnLang === "auto" ? "en" : preferredLearnLang;
     translateLang = cfg.translateLang || cfg.uiLocale || "zh-CN";

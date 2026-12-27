@@ -16,8 +16,17 @@
     window.postMessage(payload, "*");
   }
 
+  function hasValidTimedTextContent(text) {
+    const t = String(text || "").trim();
+    if (t.length < 20) return false;
+    if (t.startsWith("{")) {
+      return t.includes('"segs"') && t.includes('"utf8"');
+    }
+    return /<(?:text|p)\b/i.test(t);
+  }
+
   function captureTimedText(url, text) {
-    if (!text || text.length < 20) return;
+    if (!hasValidTimedTextContent(text)) return;
     try {
       const u = new URL(url, window.location.origin);
       const vid = u.searchParams.get("v") || currentVideoId();
@@ -440,22 +449,14 @@
           const chosenName =
             chosen?.name?.simpleText || chosen?.name?.runs?.[0]?.text || "";
           const gotTranscript = await fetchInnerTubeTranscript(vid, trackLang, chosenName);
-          // C. If InnerTube transcript wasn't available, nudge player caption module
+          // C. If InnerTube transcript wasn't available, nudge player caption module directly (never clear with {} first)
           if (!gotTranscript && player && chosen && typeof player.loadModule === "function") {
             try {
               player.loadModule("captions");
               if (typeof player.setOption === "function") {
-                player.setOption("captions", "track", {});
-                setTimeout(() => {
-                  try {
-                    player.setOption("captions", "track", {
-                      languageCode: chosen.languageCode,
-                      vssId: chosen.vssId,
-                    });
-                  } catch {
-                    // ignore
-                  }
-                }, 150);
+                player.setOption("captions", "track", {
+                  languageCode: chosen.languageCode,
+                });
               }
             } catch {
               // ignore
