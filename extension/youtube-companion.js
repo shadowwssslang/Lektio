@@ -1918,32 +1918,21 @@
   }
 
   let translationReqSeq = 0;
+  const translationInFlight = new Map();
+  const PREFETCH_LOOKAHEAD = 8;
+  const PREFETCH_MAX_CONCURRENCY = 3;
+  let prefetchActive = 0;
+  const prefetchQueue = [];
 
-  async function fillTranslationForCue(cueText, transEl) {
-    if (!transEl) return;
-    if (!showTranslation || !cueText) {
-      translationReqSeq += 1;
-      transEl.style.display = "none";
-      return;
-    }
-    const seq = ++translationReqSeq;
-    const cacheKey = `${currentLang}::${translateLang}::${cueText}`;
-    transEl.style.display = "block";
+  function fetchCueTranslation(cueText, lang, tl) {
+    const cacheKey = `${lang}::${tl}::${cueText}`;
     if (translationCache.has(cacheKey)) {
-      transEl.textContent = translationCache.get(cacheKey);
-      return;
+      return Promise.resolve(translationCache.get(cacheKey));
     }
-    transEl.textContent = "翻译中...";
-    const isStale = () => {
-      const curBar = document.getElementById(BAR_ID);
-      return (
-        seq !== translationReqSeq ||
-        !showTranslation ||
-        !transEl.isConnected ||
-        (curBar && curBar.dataset.sentence !== cueText)
-      );
-    };
-    try {
+    if (translationInFlight.has(cacheKey)) {
+      return translationInFlight.get(cacheKey);
+    }
+    const p = (async () => {
       const fastTr = await new Promise((resolve) => {
         if (!chrome?.runtime?.sendMessage) return resolve("");
         let settled = false;
@@ -1955,7 +1944,7 @@
         }, 4500);
         try {
           chrome.runtime.sendMessage(
-            { type: "LEKTIO_FAST_DICT", term: cueText, sourceLang: currentLang, uiLocale: translateLang },
+            { type: "LEKTIO_FAST_DICT", term: cueText, sourceLang: lang, uiLocale: tl },
             (resp) => {
               if (settled) return;
               settled = true;
@@ -1971,14 +1960,11 @@
           }
         }
       });
-      if (isStale()) return;
       if (fastTr) {
         translationCache.set(cacheKey, fastTr);
-        transEl.textContent = fastTr;
-        return;
+        return fastTr;
       }
       const cfg = await getConfig();
-      if (isStale()) return;
       const data = await new Promise((resolve, reject) => {
         if (!chrome?.runtime?.sendMessage) return reject(new Error("runtime unavailable"));
         let settled = false;
@@ -1993,7 +1979,7 @@
             {
               type: "LEKTIO_API_POST",
               url: `${cfg.serverUrl}/api/translate`,
-              body: { sentence: cueText, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang },
+              body: { sentence: cueText, targetLang: lang, uiLocale: tl || cfg.translateLang },
             },
             (resp) => {
               if (settled) return;
@@ -2011,19 +1997,86 @@
           }
         }
       });
-      if (isStale()) return;
       const tr = String(data?.translation || "").trim();
-      if (tr) {
-        translationCache.set(cacheKey, tr);
-        transEl.textContent = tr;
-      } else {
-        transEl.textContent = "译文暂不可用";
-      }
-    } catch {
-      if (!isStale()) {
-        transEl.textContent = "译文暂不可用";
-      }
+      if (tr) translationCache.set(cacheKey, tr);
+      return tr;
+    })()
+      .catch(() => "")
+      .finally(() => {
+        translationInFlight.delete(cacheKey);
+      });
+    translationInFlight.set(cacheKey, p);
+    return p;
+  }
+
+  function drainPrefetchQueue() {
+    while (prefetchActive < PREFETCH_MAX_CONCURRENCY && prefetchQueue.length > 0) {
+      const item = prefetchQueue.shift();
+      if (!item || !showTranslation) continue;
+      if (item.videoId !== currentVideoId) continue;
+      const cacheKey = `${item.lang}::${item.tl}::${item.text}`;
+      if (translationCache.has(cacheKey) || translationInFlight.has(cacheKey)) continue;
+      prefetchActive += 1;
+      fetchCueTranslation(item.text, item.lang, item.tl).finally(() => {
+        prefetchActive -= 1;
+        drainPrefetchQueue();
+      });
     }
+  }
+
+  function prefetchUpcomingTranslations(startIdx) {
+    if (!showTranslation || !Array.isArray(cues) || cues.length === 0) return;
+    const baseIdx = Math.max(0, Number.isFinite(startIdx) ? startIdx : 0);
+    const endIdx = Math.min(cues.length - 1, baseIdx + PREFETCH_LOOKAHEAD);
+    const lang = currentLang;
+    const tl = translateLang;
+    const vid = currentVideoId;
+    for (let i = baseIdx; i <= endIdx; i++) {
+      const txt = cues[i]?.text;
+      if (!txt) continue;
+      const cacheKey = `${lang}::${tl}::${txt}`;
+      if (translationCache.has(cacheKey) || translationInFlight.has(cacheKey)) continue;
+      if (prefetchQueue.some((q) => q.text === txt && q.lang === lang && q.tl === tl)) continue;
+      prefetchQueue.push({ text: txt, lang, tl, videoId: vid });
+    }
+    drainPrefetchQueue();
+  }
+
+  async function fillTranslationForCue(cueText, transEl) {
+    if (!transEl) return;
+    if (!showTranslation || !cueText) {
+      translationReqSeq += 1;
+      transEl.style.display = "none";
+      return;
+    }
+    const seq = ++translationReqSeq;
+    const lang = currentLang;
+    const tl = translateLang;
+    const cacheKey = `${lang}::${tl}::${cueText}`;
+    transEl.style.display = "block";
+
+    // Warm up upcoming cues in the background so next lines appear instantly
+    if (currentCueIdx >= 0) {
+      prefetchUpcomingTranslations(currentCueIdx + 1);
+    }
+
+    if (translationCache.has(cacheKey)) {
+      transEl.textContent = translationCache.get(cacheKey);
+      return;
+    }
+    transEl.textContent = "翻译中...";
+    const isStale = () => {
+      const curBar = document.getElementById(BAR_ID);
+      return (
+        seq !== translationReqSeq ||
+        !showTranslation ||
+        !transEl.isConnected ||
+        (curBar && curBar.dataset.sentence !== cueText)
+      );
+    };
+    const tr = await fetchCueTranslation(cueText, lang, tl);
+    if (isStale()) return;
+    transEl.textContent = tr || "译文暂不可用";
   }
 
   function renderActiveSubtitle(force = false) {
@@ -2105,7 +2158,9 @@
           // ignore
         }
         syncToolbarButtons();
+        updateSidebarStats();
         renderActiveSubtitle(true);
+        if (showTranslation) prefetchUpcomingTranslations(Math.max(0, currentCueIdx));
       };
 
       const blindBtn = document.createElement("button");
@@ -2116,6 +2171,7 @@
       blindBtn.onclick = () => {
         blindMode = !blindMode;
         syncToolbarButtons();
+        updateSidebarStats();
         renderActiveSubtitle(true);
       };
 
@@ -2681,8 +2737,11 @@
     subtitleOffsetSec = 0;
     lastDomCaption = "";
     translationCache.clear();
+    translationInFlight.clear();
+    prefetchQueue.length = 0;
     applyEnabledState();
     renderSidebarList();
+    if (showTranslation) prefetchUpcomingTranslations(0);
     void analyzeYouTubeVideoDifficulty();
   }
 
@@ -2922,6 +2981,7 @@
         e.preventDefault();
         e.stopPropagation();
         blindMode = !blindMode;
+        updateSidebarStats();
         renderActiveSubtitle(true);
       } else if (key === "q") {
         e.preventDefault();
