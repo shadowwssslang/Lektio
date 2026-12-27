@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Coins, HelpCircle, Plus, Search, Users, X, Zap } from "lucide-react";
+import { Check, ChevronDown, Coins, HelpCircle, Plus, Search, Users, Waves, X, Zap } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
 import type { TrendMetricId } from "@/components/library/LearningTrendCharts";
@@ -99,6 +99,7 @@ export function TopHeaderBar({
       assessed: isProficiencyAssessed(rec),
       rating: rec.state.readingRating,
       cefr: ratingToScaleTier(rec.state.readingRating).cefr,
+      flowMode: Boolean(rec.flowMode),
     };
   }, [profile.id, activeLang.code, profTick]);
 
@@ -373,6 +374,15 @@ export function TopHeaderBar({
             ) : (
               <span className={`text-[11px] font-semibold ${theme.mutedText}`}>
                 {isZhUi ? "未评估" : "New"}
+              </span>
+            )}
+            {activeProf.flowMode && (
+              <span
+                title={isZhUi ? "心流模式已开启（暂不计分）" : "Flow Mode active (rating paused)"}
+                className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
+              >
+                <Waves className="w-2.5 h-2.5" />
+                <span>{isZhUi ? "心流" : "Flow"}</span>
               </span>
             )}
             <ChevronDown className={`w-3.5 h-3.5 ${theme.mutedText}`} />

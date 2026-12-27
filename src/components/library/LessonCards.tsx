@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Headphones, Play, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Dices, Flame, Headphones, Play, RefreshCw, Trash2, X, Zap } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
 import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
@@ -158,7 +158,13 @@ export function ForYouShelf({
   const [showAllZone, setShowAllZone] = useState(false);
   const [refreshSeed, setRefreshSeed] = useState(0);
   useEffect(() => {
-    setRefreshSeed(Math.floor(Math.random() * 1_000_000) + 1);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setRefreshSeed(Math.floor(Math.random() * 1_000_000) + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   const knownVocabCount = useMemo(
     () => Object.values(vocabMap).filter((v) => v.status === 5).length,
@@ -438,8 +444,30 @@ export function ForYouShelf({
   }, [circleCourses, savedCourses, lessons, metrics, vocabMap, isBeginnerIcebreaker, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, refreshSeed, t.chaptersUnit, t.wordsUnit]);
 
   const [expandedAll, setExpandedAll] = useState(false);
+  const [randomPickKey, setRandomPickKey] = useState<string | null>(null);
   const DEFAULT_VISIBLE = isBeginnerIcebreaker ? 10 : 5;
   const visibleGroups = expandedAll ? seriesStacks : seriesStacks.slice(0, DEFAULT_VISIBLE);
+  const isEasyMode = !showAllZone && difficultyZone === "custom" && minPct === 0 && maxPct === 3;
+  const isSweetMode =
+    !showAllZone &&
+    ((difficultyZone === "custom" && minPct === 4 && maxPct === 8) ||
+      (minPct === 4.5 && maxPct === 5.5));
+
+  const randomPickGroup = useMemo(() => {
+    if (!randomPickKey) return null;
+    return seriesStacks.find((g) => g.key === randomPickKey) ?? null;
+  }, [randomPickKey, seriesStacks]);
+
+  function handleRandomPick(excludeKey?: string | null) {
+    if (seriesStacks.length === 0) return;
+    const pool =
+      excludeKey && seriesStacks.length > 1
+        ? seriesStacks.filter((g) => g.key !== excludeKey)
+        : seriesStacks;
+    const topPool = pool.slice(0, Math.min(20, pool.length));
+    const chosen = topPool[Math.floor(Math.random() * topPool.length)];
+    if (chosen) setRandomPickKey(chosen.key);
+  }
 
   if (seriesStacks.length === 0) return null;
 
@@ -448,123 +476,142 @@ export function ForYouShelf({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-2.5">
           <h2 className={`text-[20px] font-bold tracking-tight ${theme.headingText}`}>
-            {isZhLocale ? "为你推荐系列" : "Recommended Series for You"}
+            {isZhLocale ? "为你推荐" : "Picked for You"}
           </h2>
           <span className={`text-xs ${theme.mutedText}`}>
-            {showAllZone
+            {isBeginnerIcebreaker && usedFallbackPool
               ? isZhLocale
-                ? "优先聚合系列书 · 全部生词率"
-                : "Series-first · all difficulty levels"
-              : usedFallbackPool
-                ? isBeginnerIcebreaker
-                  ? isZhLocale
-                    ? "新手起步精选 · 优先推荐 A0–A2 迷你故事、短对话与入门课程"
-                    : "Beginner starter picks · A0–A2 mini stories, dialogues & starter courses"
-                  : isZhLocale
-                    ? `暂无 ${minPct}%–${maxPct}% 生词书 · 已优先展示最易入门系列`
-                    : `No ${minPct}%–${maxPct}% match yet · showing easiest starters`
-                : isZhLocale
-                  ? `优先聚合系列书 · 仅显示生词 ${minPct}%–${maxPct}%`
-                  : `Series-first · ${minPct}%–${maxPct}% new words only`}
+                ? "新手起步精选 · A0–A2 迷你故事与入门课程"
+                : "Starter picks · A0–A2 mini stories & courses"
+              : isZhLocale
+                ? `按你当前词库匹配 · 约 ${Math.max(0, 100 - maxPct)}%–${Math.max(0, 100 - minPct)}% 熟词`
+                : `Matched to your vocab · ~${Math.max(0, 100 - maxPct)}–${Math.max(0, 100 - minPct)}% known`}
           </span>
         </div>
 
-        {/* Adjustable Difficulty Sweet-Spot Pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {DIFFICULTY_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => {
-                setShowAllZone(false);
-                onChangeDifficultyZone(preset.id);
-              }}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                !showAllZone && difficultyZone === preset.id ? theme.chipActive : theme.chipInactive
-              }`}
-            >
-              {isZhLocale ? preset.labelZh : preset.label}
-            </button>
-          ))}
+        {/* Clean Modern 3-Action Bar: Easy / Sweet Spot / Random Pick + See All */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setShowAllZone(false);
+              onChangeDifficultyZone("custom");
+              onChangeCustomRange({ min: 0, max: 3 });
+            }}
+            title={isZhLocale ? "几乎无生词，轻松顺滑看故事" : "Almost no new words — effortless flow"}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              isEasyMode ? theme.chipActive : theme.chipInactive
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>{isZhLocale ? "轻松读 · 98%" : "Easy · 98%"}</span>
+          </button>
 
           <button
             type="button"
             onClick={() => {
               setShowAllZone(false);
               onChangeDifficultyZone("custom");
+              onChangeCustomRange({ min: 4, max: 8 });
             }}
-            className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-              !showAllZone && difficultyZone === "custom" ? theme.chipActive : theme.chipInactive
+            title={isZhLocale ? "最舒适的扩词甜区，优先复现近期在学词" : "Sweet-spot vocabulary growth with active word recycling"}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              isSweetMode ? theme.chipActive : theme.chipInactive
             }`}
           >
-            {s.forYouCustomRange}
+            <Flame className="w-3.5 h-3.5" />
+            <span>{isZhLocale ? "刚刚好 · 94%" : "Sweet Spot · 94%"}</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setShowAllZone(true)}
-            className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-              showAllZone ? theme.chipActive : theme.chipInactive
+            onClick={() => handleRandomPick(randomPickKey)}
+            title={isZhLocale ? "从最匹配你词库的前 20 本里随机抽 1 本" : "Pick 1 title at random from your top 20 matches"}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              randomPickGroup ? theme.chipActive : theme.secondaryBtn
             }`}
           >
-            {t.chipAll}
+            <Dices className="w-3.5 h-3.5" />
+            <span>{isZhLocale ? "随机推荐" : "Surprise Me"}</span>
           </button>
-
-          {difficultyZone === "custom" && (
-            <div className="inline-flex items-center gap-1 ml-1 text-xs text-slate-600">
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={customRange.min}
-                onChange={(e) =>
-                  onChangeCustomRange({
-                    min: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
-                    max: customRange.max,
-                  })
-                }
-                className="w-12 h-7 px-1.5 rounded-lg border border-slate-200 bg-white text-center text-xs"
-              />
-              <span>%–</span>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={customRange.max}
-                onChange={(e) =>
-                  onChangeCustomRange({
-                    min: customRange.min,
-                    max: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
-                  })
-                }
-                className="w-12 h-7 px-1.5 rounded-lg border border-slate-200 bg-white text-center text-xs"
-              />
-              <span>%</span>
-            </div>
-          )}
 
           {seriesStacks.length > DEFAULT_VISIBLE && (
             <button
               type="button"
               onClick={() => setRefreshSeed((prev) => prev + 1 + Math.floor(Math.random() * 997))}
-              title={isZhLocale ? "换一批推荐" : "Shuffle recommendations"}
-              className={`inline-flex items-center gap-1 ml-1 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${theme.chipInactive}`}
+              title={isZhLocale ? "换一批推荐" : "Shuffle row"}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${theme.chipInactive}`}
             >
               <RefreshCw className="w-3 h-3" />
-              {isZhLocale ? "换一批" : "Shuffle"}
+              <span>{isZhLocale ? "换一批" : "Shuffle"}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={onSeeAll}
-            className={`inline-flex items-center gap-1 ml-1 text-xs font-semibold transition cursor-pointer ${theme.accentText}`}
+            className={`inline-flex items-center gap-1 ml-0.5 text-xs font-semibold transition cursor-pointer ${theme.accentText}`}
           >
-            {t.seeAll} ({seriesStacks.length})
+            <span>{isZhLocale ? `更多筛选 (${seriesStacks.length})` : `More (${seriesStacks.length})`}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
+
+      {/* Inline Random Pick Spotlight Card */}
+      {randomPickGroup && (() => {
+        const targetHref = randomPickGroup.isSeries
+          ? buildSeriesPageHref(randomPickGroup, activeLang.code)
+          : randomPickGroup.items[0].href;
+        const leadItem = randomPickGroup.items[0];
+        return (
+          <div className={`rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border ${theme.divider} ${theme.card}`}>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${theme.knownBadge}`}>
+                  <Dices className="w-3 h-3" />
+                  {isZhLocale ? "随机抽中" : "Random Pick"}
+                </span>
+                <span className={`text-[11px] font-semibold tabular-nums ${theme.mutedText}`}>
+                  {randomPickGroup.avgKnownPct}% {isZhLocale ? "已知" : "known"}
+                  {randomPickGroup.isSeries ? ` · ${randomPickGroup.items.length} ${isZhLocale ? "部系列" : "vols"}` : ""}
+                </span>
+              </div>
+              <div className={`text-[15px] font-bold truncate ${theme.headingText}`}>
+                {randomPickGroup.seriesTitle}
+              </div>
+              <div className={`text-xs truncate ${theme.mutedText}`}>
+                {leadItem.subtitle}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleRandomPick(randomPickGroup.key)}
+                className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${theme.secondaryBtn}`}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{isZhLocale ? "换一本" : "Another"}</span>
+              </button>
+              <Link
+                href={targetHref}
+                className={`h-9 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${theme.primaryBtn}`}
+              >
+                <span>{isZhLocale ? "直接开读" : "Start Reading"}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setRandomPickKey(null)}
+                aria-label={isZhLocale ? "关闭" : "Close"}
+                className={`w-8 h-8 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${theme.mutedText} hover:opacity-100`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Borderless 5-Column Fanned Multi-Book Series Row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-7 pt-1">

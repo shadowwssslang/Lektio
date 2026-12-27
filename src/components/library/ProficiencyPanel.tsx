@@ -221,10 +221,6 @@ export default function ProficiencyPanel({
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringDashOffset = ringCircumference * (1 - Math.max(0.08, state.readingConfidence));
 
-  function handleFlowToggle() {
-    const next = updateProficiencyPreferences(userId, langCode, { flowMode: !flowMode });
-    setRecord(next);
-  }
 
   function handleMicroHintChange(level: 0 | 1 | 2 | 3) {
     const next = updateProficiencyPreferences(userId, langCode, { microHintLevel: level });
@@ -520,29 +516,15 @@ export default function ProficiencyPanel({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleFlowToggle}
-              title={
-                useZhLabels
-                  ? "心流模式：只管读小说/听播客，正常计入输入量与时长，暂停能力分波动（YouTube 插件也可单独切换心流模式）"
-                  : "Flow Mode: Enjoy freely—logs volume while pausing rating updates (YouTube extension also has its own Flow toggle)"
-              }
-              className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
-                flowMode ? theme.primaryBtn : theme.secondaryBtn
-              }`}
-            >
-              <Waves className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {useZhLabels
-                  ? flowMode
-                    ? "心流 · 已开"
-                    : "心流模式"
-                  : flowMode
-                    ? "Flow On"
-                    : "Flow Mode"}
+            {flowMode && (
+              <span
+                title={useZhLabels ? "当前处于心流模式（暂不计分），可在顶部能力胶囊随时关闭" : "Flow Mode active — toggle anytime from the top bar"}
+                className="h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 bg-indigo-500/12 text-indigo-600 dark:text-indigo-300 shrink-0"
+              >
+                <Waves className="w-3 h-3 shrink-0" />
+                <span>{useZhLabels ? "心流中" : "Flow On"}</span>
               </span>
-            </button>
+            )}
           </div>
 
           {/* Center 136px Confidence Ring */}

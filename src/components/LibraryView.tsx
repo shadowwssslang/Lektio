@@ -1531,8 +1531,6 @@ export default function LibraryView({
                       uiLocale={effectiveUiLocale}
                       activity={activity}
                       vocabMap={vocabMap}
-                      fsrsCards={fsrsCards}
-                      lessons={lessons}
                       onActivateTodayWithCoins={() => {
                         const res = activateTodayWithCoins(profile.id, profile.active_target_lang);
                         setActivity(res.stats);
@@ -1553,6 +1551,7 @@ export default function LibraryView({
                       }}
                       onStartReview={() => setTodayReviewOpen(true)}
                       onOpenPocket={() => setPocketModalOpen(true)}
+                      onOpenVocabStudio={() => setActiveNav("vocab")}
                     />
                   </div>
                 </section>
@@ -1986,8 +1985,12 @@ export default function LibraryView({
                 userId={profile.id}
                 activeLang={activeLang}
                 vocabList={vocabList}
+                vocabMap={vocabMap}
+                fsrsCards={fsrsCards}
+                lessons={lessons}
                 t={t}
                 uiLocale={profile.ui_locale}
+                onOpenPocket={() => setPocketModalOpen(true)}
                 onUpdateStatus={handleVocabStatusChange}
                 onBulkUpdateStatus={handleBulkVocabUpdate}
                 onVocabImported={async () => {

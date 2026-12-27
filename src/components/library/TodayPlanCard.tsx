@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { BookOpen, Check, Coins, Headphones, HelpCircle, Settings2, Waves, Zap } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, BookOpen, Check, Coins, Headphones, Settings2, Sparkles, Zap } from "lucide-react";
 import { getTodayDailyStat } from "@/lib/dailyStats";
 import {
   ACTIVATE_TODAY_COIN_COST,
@@ -10,19 +10,9 @@ import {
   UserActivityStats,
 } from "@/lib/gamification";
 import { getExtraStrings } from "@/lib/i18n-extra";
-import {
-  loadProficiencyRecord,
-  subscribeProficiencyChanges,
-  updateProficiencyPreferences,
-} from "@/lib/proficiencyStore";
 import type { TodayPlan } from "@/lib/todayPlan";
-import type { UILocale } from "@/lib/types";
+import type { UILocale, VocabItem } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
-
-import { MicroStoryReviewModal } from "@/components/library/MicroStoryReviewModal";
-import { SentenceStreamModal } from "@/components/library/SentenceStreamModal";
-import type { FsrsCard } from "@/lib/srs/fsrs6";
-import type { Lesson, VocabItem } from "@/lib/types";
 
 interface TodayPlanCardProps {
   plan: TodayPlan;
@@ -32,24 +22,23 @@ interface TodayPlanCardProps {
   isZh?: boolean;
   activity?: UserActivityStats;
   vocabMap?: Record<string, VocabItem>;
-  fsrsCards?: Record<string, FsrsCard>;
-  lessons?: readonly Pick<Lesson, "id" | "title" | "content" | "audio_url">[];
   onActivateTodayWithCoins?: () => { ok: boolean; reason?: string };
   onStartInput: () => void;
   onStartReview: () => void;
   onOpenPocket: () => void;
+  onOpenVocabStudio?: () => void;
 }
 
 interface RhythmPrefs {
+  dailyMinGoal: number;
   showReview: boolean;
   showPocket: boolean;
-  dailyMinGoal: number;
 }
 
 const DEFAULT_RHYTHM_PREFS: RhythmPrefs = {
+  dailyMinGoal: 30,
   showReview: false,
   showPocket: false,
-  dailyMinGoal: 30,
 };
 
 export function TodayPlanCard({
@@ -60,11 +49,10 @@ export function TodayPlanCard({
   isZh,
   activity,
   vocabMap,
-  fsrsCards,
-  lessons = [],
   onActivateTodayWithCoins,
   onStartReview,
   onOpenPocket,
+  onOpenVocabStudio,
 }: TodayPlanCardProps) {
   const { theme } = useUiTheme();
   const locale = uiLocale ?? (isZh ? "zh-CN" : "en");
@@ -72,13 +60,9 @@ export function TodayPlanCard({
   const x = getExtraStrings(locale);
   const [coinFeedback, setCoinFeedback] = useState<string | null>(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
-  const [microStoryOpen, setMicroStoryOpen] = useState(false);
-  const [sentenceStreamOpen, setSentenceStreamOpen] = useState(false);
 
   const prefsKey = `lektio_today_rhythm_prefs_v1_${userId || "guest"}`;
   const [prefs, setPrefs] = useState<RhythmPrefs>(DEFAULT_RHYTHM_PREFS);
-  const [flowMode, setFlowMode] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -90,16 +74,18 @@ export function TodayPlanCard({
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<RhythmPrefs>;
           setPrefs({
-            showReview: Boolean(parsed.showReview),
-            showPocket: Boolean(parsed.showPocket),
             dailyMinGoal:
-              typeof parsed.dailyMinGoal === "number" && parsed.dailyMinGoal >= 5
+              typeof parsed.dailyMinGoal === "number" && parsed.dailyMinGoal >= 10
                 ? parsed.dailyMinGoal
                 : 30,
+            showReview: Boolean(parsed.showReview),
+            showPocket: Boolean(parsed.showPocket),
           });
+        } else {
+          setPrefs(DEFAULT_RHYTHM_PREFS);
         }
       } catch {
-        // ignore malformed storage
+        setPrefs(DEFAULT_RHYTHM_PREFS);
       }
     });
     return () => {
@@ -107,72 +93,60 @@ export function TodayPlanCard({
     };
   }, [prefsKey]);
 
-  useEffect(() => {
-    const syncFlow = () => {
-      setFlowMode(loadProficiencyRecord(userId, langCode).flowMode);
-    };
-    syncFlow();
-    return subscribeProficiencyChanges(syncFlow);
-  }, [userId, langCode]);
-
   function updatePrefs(patch: Partial<RhythmPrefs>) {
-    setPrefs((prev) => {
-      const next = { ...prev, ...patch };
-      if (typeof window !== "undefined") {
-        try {
-          window.localStorage.setItem(prefsKey, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(prefsKey, JSON.stringify(next));
+      } catch {
+        // ignore
       }
-      return next;
-    });
+    }
   }
-
-  function handleToggleFlow() {
-    const next = !flowMode;
-    setFlowMode(next);
-    updateProficiencyPreferences(userId, langCode, { flowMode: next });
-  }
-
-  const todayStat = getTodayDailyStat(userId || "anon", langCode || "en");
-  const todayWords = todayStat.words_read || 0;
-  const todayListenMin = Math.round(todayStat.listen_minutes || 0);
-  const todayTotalMin = Math.round(todayWords / 180 + (todayStat.listen_minutes || 0));
-  const goalMin = Math.max(5, prefs.dailyMinGoal);
-  const pct = Math.min(100, Math.round((todayTotalMin / goalMin) * 100));
-
-  const radius = 23;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference - (pct / 100) * circumference;
 
   const checkedInToday = activity ? isTodayCheckedIn(activity) : false;
   const weekDays = activity ? getLast7DaysCheckin(activity) : [];
   const canAffordActivate = (activity?.totalCoins ?? 0) >= ACTIVATE_TODAY_COIN_COST;
 
+  const todayStat =
+    userId && langCode ? getTodayDailyStat(userId, langCode) : null;
+  const todayWords = todayStat?.words_read ?? 0;
+  const todayListenMin = todayStat?.listen_minutes ?? 0;
+  const estReadMin = Math.round(todayWords / 150);
+  const todayTotalMin = Math.max(0, todayListenMin + estReadMin);
+  const goalMin = Math.max(10, prefs.dailyMinGoal || 30);
+  const ringPct = Math.min(100, Math.round((todayTotalMin / goalMin) * 100));
+
+  const activeLearningCount = useMemo(() => {
+    if (!vocabMap) return 0;
+    let count = 0;
+    for (const item of Object.values(vocabMap)) {
+      if (item && item.status >= 1 && item.status <= 4) count += 1;
+    }
+    return count;
+  }, [vocabMap]);
+
   function handleActivateClick() {
     if (!onActivateTodayWithCoins) return;
     const res = onActivateTodayWithCoins();
     if (res.ok) {
-      setCoinFeedback(
-        isZhUi
-          ? `已用 ${ACTIVATE_TODAY_COIN_COST} 币补签今日`
-          : `Activated today (${ACTIVATE_TODAY_COIN_COST} coins)`
-      );
-      window.setTimeout(() => setCoinFeedback(null), 3200);
-    } else if (res.reason === "insufficient_coins") {
-      setCoinFeedback(
-        isZhUi
-          ? `硬币不足（需 ${ACTIVATE_TODAY_COIN_COST} 币）`
-          : `Need ${ACTIVATE_TODAY_COIN_COST} coins`
-      );
-      window.setTimeout(() => setCoinFeedback(null), 3200);
+      setCoinFeedback(isZhUi ? "今日打卡已激活 ✓" : "Today activated ✓");
+    } else if (res.reason === "insufficient") {
+      setCoinFeedback(isZhUi ? "金币不足，读一篇文章即可获得" : "Not enough coins yet");
+    } else if (res.reason === "already") {
+      setCoinFeedback(isZhUi ? "今日已打卡" : "Already checked in");
     }
+    setTimeout(() => setCoinFeedback(null), 2600);
   }
+
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - ringPct / 100);
 
   return (
     <section
-      className={`h-full rounded-2xl p-4 flex flex-col justify-between gap-3 transition-colors relative ${theme.card}`}
+      className={`rounded-2xl p-5 flex flex-col justify-between gap-4 h-full transition-colors ${theme.card}`}
     >
       {/* Header: Today's Rhythm + Customize Gear */}
       <div className="flex items-center justify-between gap-2">
@@ -180,72 +154,19 @@ export function TodayPlanCard({
           {isZhUi ? "今日节奏" : "Today's Rhythm"}
         </h2>
 
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              setGuideOpen((v) => !v);
-              setPrefsOpen(false);
-            }}
-            title={isZhUi ? "Lektio 2.0 玩法说明（是什么 · 为什么 · 怎么做）" : "Lektio 2.0 Guide (What · Why · How)"}
-            className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
-              guideOpen ? theme.navActive : `${theme.mutedText} hover:opacity-100`
-            }`}
-          >
-            <HelpCircle className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPrefsOpen((v) => !v);
-              setGuideOpen(false);
-            }}
-            title={isZhUi ? "自定义今日卡片显示项" : "Customize today card"}
-            className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
-              prefsOpen ? theme.navActive : `${theme.mutedText} hover:opacity-100`
-            }`}
-          >
-            <Settings2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setPrefsOpen((v) => !v)}
+          title={isZhUi ? "自定义今日目标" : "Customize daily goal"}
+          className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${
+            prefsOpen ? theme.navActive : `${theme.mutedText} hover:opacity-100`
+          }`}
+        >
+          <Settings2 className="w-3.5 h-3.5" />
+        </button>
       </div>
 
-      {/* Compact Lektio 2.0 What / Why / How Quick Guide */}
-      {guideOpen && (
-        <div className={`rounded-xl p-3 text-[11.5px] leading-relaxed space-y-2 border ${theme.divider} ${theme.subCard}`}>
-          <div className={`font-bold ${theme.headingText}`}>
-            {isZhUi ? "Lektio 2.0 核心玩法（是什么 · 为什么 · 怎么做）" : "Lektio 2.0 Quick Guide"}
-          </div>
-          <ul className={`space-y-1.5 ${theme.bodyText}`}>
-            <li>
-              <span className="font-semibold">{isZhUi ? "微故事 / 刷句：" : "Story & Stream: "}</span>
-              {isZhUi
-                ? "把到期在学词揉进 2 分钟短文或 i+1 原声真句，在语境里自然过完 FSRS，点下方按钮即刻开始。"
-                : "Review due words inside a 2-min story or real i+1 audio sentences—tap Story or Stream below."}
-            </li>
-            <li>
-              <span className="font-semibold">{isZhUi ? "智能选书：" : "Smart Picks: "}</span>
-              {isZhUi
-                ? "去「为你推荐」按今天脑力选 98% 爽读或 94% 甜点精读，优先复现近期在学词，纠结可直接抽盲盒。"
-                : "Open For You to pick 98% easy flow or 94% sweet spot with narrow-reading recycling, or draw a blind box."}
-            </li>
-            <li>
-              <span className="font-semibold">{isZhUi ? "心流 & 野生偶遇：" : "Flow & In-the-Wild: "}</span>
-              {isZhUi
-                ? "纯放松看内容点「心流模式」暂不波动能力分；平时读完课顺畅看懂的到期词会自动顺延复习。"
-                : "Toggle Flow Mode to pause rating shifts; due words you read smoothly auto-postpone their FSRS review."}
-            </li>
-            <li>
-              <span className="font-semibold">{isZhUi ? "词块雷达：" : "Chunk Snap: "}</span>
-              {isZhUi
-                ? "阅读器里点到固定搭配（如 put up with），查词弹窗底部会自动识别整组短语，一键按语块收词。"
-                : "Tap any word inside a fixed expression in the reader to snap the full phrase in one click."}
-            </li>
-          </ul>
-        </div>
-      )}
-
-      {/* Inline Customize Popover (opt-in Flashcards / Output Pocket / Goal) */}
+      {/* Inline Customize Popover */}
       {prefsOpen && (
         <div
           className={`rounded-xl p-3 text-xs space-y-2 border ${theme.divider} ${theme.subCard}`}
@@ -264,7 +185,7 @@ export function TodayPlanCard({
             </select>
           </div>
           <label className="flex items-center justify-between gap-2 cursor-pointer">
-            <span className={theme.bodyText}>{isZhUi ? "显示 FSRS 闪卡复习" : "Show FSRS Flashcards"}</span>
+            <span className={theme.bodyText}>{isZhUi ? "显示传统闪卡快捷项" : "Show Flashcard shortcut"}</span>
             <input
               type="checkbox"
               checked={prefs.showReview}
@@ -273,7 +194,7 @@ export function TodayPlanCard({
             />
           </label>
           <label className="flex items-center justify-between gap-2 cursor-pointer">
-            <span className={theme.bodyText}>{isZhUi ? "显示输出口袋" : "Show Output Pocket"}</span>
+            <span className={theme.bodyText}>{isZhUi ? "显示随手造句快捷项" : "Show Sentence shortcut"}</span>
             <input
               type="checkbox"
               checked={prefs.showPocket}
@@ -331,7 +252,7 @@ export function TodayPlanCard({
         </div>
       </div>
 
-      {/* Optional Opt-in Modules (Hidden by default for pure CI) */}
+      {/* Optional Opt-in Shortcuts */}
       {(prefs.showReview || prefs.showPocket) && (
         <div className="space-y-1.5">
           {prefs.showReview && (
@@ -344,12 +265,10 @@ export function TodayPlanCard({
                 {plan.totalDueCount > 0
                   ? x.todayDueNow(plan.reviewDeck.length, plan.totalDueCount)
                   : isZhUi
-                    ? "FSRS 闪卡复习"
-                    : "FSRS Review"}
+                    ? "传统闪卡复习"
+                    : "Flashcard Review"}
               </span>
-              <span className={`text-[10.5px] shrink-0 ${theme.accentText}`}>
-                {isZhUi ? "开始 →" : "Start →"}
-              </span>
+              <span className={`text-[11px] shrink-0 ${theme.accentText}`}>→</span>
             </button>
           )}
           {prefs.showPocket && (
@@ -359,18 +278,18 @@ export function TodayPlanCard({
               className={`w-full text-left rounded-xl px-3 py-1.5 text-xs font-semibold flex items-center justify-between gap-2 transition cursor-pointer ${theme.subCard} ${theme.headingText}`}
             >
               <span className="truncate">
-                {isZhUi ? "输出口袋 · 收藏地道表达" : "Output Pocket"}
+                {isZhUi
+                  ? `随手造句 (${plan.totalPocketCount} 词)`
+                  : `Sentence Builder (${plan.totalPocketCount})`}
               </span>
-              <span className={`text-[10.5px] shrink-0 ${theme.accentText}`}>
-                {isZhUi ? "打开 →" : "Open →"}
-              </span>
+              <span className={`text-[11px] shrink-0 ${theme.accentText}`}>→</span>
             </button>
           )}
         </div>
       )}
 
-      {/* Compact 7-day Streak Strip + Flow Mode + Subtle Coin Repair */}
-      <div className={`pt-2.5 border-t space-y-2 ${theme.divider}`}>
+      {/* Footer: 7-Day Check-in + Single Clean Link to Review Studio */}
+      <div className={`pt-2.5 border-t space-y-2.5 ${theme.divider}`}>
         {activity && (
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
@@ -397,67 +316,41 @@ export function TodayPlanCard({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center justify-between gap-2 text-[11.5px]">
+          {onOpenVocabStudio ? (
             <button
               type="button"
-              onClick={handleToggleFlow}
-              title={
-                isZhUi
-                  ? "开启心流模式：纯放松阅读/听播客，暂不计入能力分波动"
-                  : "Flow Mode: relax and immerse without affecting your proficiency rating"
-              }
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${
-                flowMode ? theme.chipActive : theme.subCard
-              }`}
+              onClick={onOpenVocabStudio}
+              className={`inline-flex items-center gap-1.5 font-semibold transition cursor-pointer ${theme.accentText} hover:opacity-80`}
             >
-              <Waves className="w-3 h-3" />
-              <span>{isZhUi ? (flowMode ? "心流 · 已开" : "心流模式") : flowMode ? "Flow · On" : "Flow Mode"}</span>
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>
+                {activeLearningCount > 0
+                  ? isZhUi
+                    ? `${activeLearningCount} 个在学词 · 微故事与刷句`
+                    : `${activeLearningCount} active · Stories & Stream`
+                  : isZhUi
+                    ? "前往词库与复习"
+                    : "Open Review Studio"}
+              </span>
+              <ArrowRight className="w-3 h-3" />
             </button>
-            {vocabMap && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setMicroStoryOpen(true)}
-                  title={
-                    isZhUi
-                      ? "脑洞微故事复习：把最需复习的在学词揉进 2 分钟短文，在语境里自然过完 FSRS"
-                      : "Micro-Story Review: weaves your due words into a 2-minute story for natural FSRS recall"
-                  }
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${theme.subCard} ${theme.headingText} hover:opacity-85`}
-                >
-                  <BookOpen className="w-3 h-3 text-emerald-500" />
-                  <span>{isZhUi ? "微故事" : "Story"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSentenceStreamOpen(true)}
-                  title={
-                    isZhUi
-                      ? "原声刷句 · i+1 例句猎手：捞出除目标词外全认识的真实原声句，边听边顺延复习"
-                      : "Sentence Stream & i+1 Finder: real audio sentences where every other word is already known"
-                  }
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${theme.subCard} ${theme.headingText} hover:opacity-85`}
-                >
-                  <Headphones className="w-3 h-3 text-sky-500" />
-                  <span>{isZhUi ? "刷句" : "Stream"}</span>
-                </button>
-              </>
-            )}
-          </div>
+          ) : (
+            <span />
+          )}
 
           {!checkedInToday && onActivateTodayWithCoins ? (
             <button
               type="button"
               onClick={handleActivateClick}
               disabled={!canAffordActivate}
-              className={`inline-flex items-center gap-1 text-[11px] font-medium transition cursor-pointer disabled:opacity-40 ${theme.mutedText} hover:opacity-100`}
+              className={`inline-flex items-center gap-1 text-[11px] font-medium transition cursor-pointer disabled:opacity-40 shrink-0 ${theme.mutedText} hover:opacity-100`}
             >
               <Coins className="w-3 h-3 text-amber-500" />
               <span>{isZhUi ? `${ACTIVATE_TODAY_COIN_COST} 币补签` : `${ACTIVATE_TODAY_COIN_COST}c repair`}</span>
             </button>
           ) : (
-            <span className={`text-[11px] font-medium ${theme.accentText}`}>
+            <span className={`text-[11px] font-medium shrink-0 ${theme.accentText}`}>
               {isZhUi ? "今日已打卡 ✓" : "Checked in ✓"}
             </span>
           )}
@@ -467,32 +360,6 @@ export function TodayPlanCard({
           <div className={`text-[11px] font-medium ${theme.accentText}`}>{coinFeedback}</div>
         )}
       </div>
-
-      {vocabMap && (
-        <>
-          <MicroStoryReviewModal
-            key={`story-${langCode}`}
-            open={microStoryOpen}
-            onClose={() => setMicroStoryOpen(false)}
-            userId={userId || "anon"}
-            langCode={langCode}
-            uiLocale={locale}
-            vocabMap={vocabMap}
-            fsrsCards={fsrsCards}
-          />
-          <SentenceStreamModal
-            key={`stream-${langCode}-${sentenceStreamOpen ? 1 : 0}`}
-            open={sentenceStreamOpen}
-            onClose={() => setSentenceStreamOpen(false)}
-            userId={userId || "anon"}
-            langCode={langCode}
-            uiLocale={locale}
-            lessons={lessons}
-            vocabMap={vocabMap}
-            fsrsCards={fsrsCards}
-          />
-        </>
-      )}
     </section>
   );
 }

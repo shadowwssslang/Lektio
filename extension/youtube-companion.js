@@ -2169,6 +2169,20 @@
       const actions = document.createElement("div");
       actions.className = "lektio-sb-actions";
 
+      const showFirstUseHint = (hintKey, msg) => {
+        const storageKey = `lektio_yt_hint_${hintKey}`;
+        try {
+          chrome.storage.local.get({ [storageKey]: false }, (res) => {
+            if (!res?.[storageKey]) {
+              chrome.storage.local.set({ [storageKey]: true });
+              showToast(msg);
+            }
+          });
+        } catch {
+          showToast(msg);
+        }
+      };
+
       const transBtn = document.createElement("button");
       transBtn.type = "button";
       transBtn.className = "lektio-sb-chip-btn";
@@ -2184,7 +2198,13 @@
         syncToolbarButtons();
         updateSidebarStats();
         renderActiveSubtitle(true);
-        if (showTranslation) prefetchUpcomingTranslations(Math.max(0, currentCueIdx));
+        if (showTranslation) {
+          prefetchUpcomingTranslations(Math.max(0, currentCueIdx));
+          showFirstUseHint(
+            "trans_v1",
+            "译文已开启并提前预加载（略小于原文避免抢眼，双语时暂不波动能力分）"
+          );
+        }
       };
 
       const blindBtn = document.createElement("button");
@@ -2197,6 +2217,14 @@
         syncToolbarButtons();
         updateSidebarStats();
         renderActiveSubtitle(true);
+        if (blindMode) {
+          showFirstUseHint(
+            "blind_v1",
+            smartBlind
+              ? "智能盲听已开：熟词句自动隐藏，遇到生词句自动浮现（⚙ 可切全句盲听）"
+              : "全句盲听已开：100% 计入听力能力分，按住 S 或移上去可偷看"
+          );
+        }
       };
 
       const settingsBtn = document.createElement("button");

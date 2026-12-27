@@ -2,13 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowRight,
+  BookOpen,
   Check,
   ChevronDown,
   Download,
   EyeOff,
   Filter,
+  Headphones,
   Layers,
   Loader2,
+  PenLine,
   Search,
   Sparkles,
   Upload,
@@ -17,9 +21,12 @@ import {
 } from "lucide-react";
 import { CountryFlag } from "@/components/CountryFlag";
 import { LearningTrendCharts, type TrendMetricId } from "@/components/library/LearningTrendCharts";
+import { MicroStoryReviewModal } from "@/components/library/MicroStoryReviewModal";
 import ProficiencyPanel from "@/components/library/ProficiencyPanel";
+import { SentenceStreamModal } from "@/components/library/SentenceStreamModal";
 
 import { SrsReviewModal } from "@/components/review/SrsReviewModal";
+import type { FsrsCard } from "@/lib/srs/fsrs6";
 import {
   fetchCloudLingqHistoryArchive,
   getLingqHistoryArchive,
@@ -46,7 +53,7 @@ import {
   revertImplicitKnownStateInSupabase,
 } from "@/lib/readingLogic";
 import { useUiTheme } from "@/lib/uiTheme";
-import { LookupResult, UILocale, VocabItem, VocabStatus } from "@/lib/types";
+import { Lesson, LookupResult, UILocale, VocabItem, VocabStatus } from "@/lib/types";
 
 type VocabSubTab = "all" | "phrases" | "srs" | "implicit";
 
@@ -126,8 +133,12 @@ export function VocabListView({
   userId,
   activeLang,
   vocabList,
+  vocabMap,
+  fsrsCards,
+  lessons = [],
   t,
   uiLocale,
+  onOpenPocket,
   onUpdateStatus,
   onBulkUpdateStatus,
   onVocabImported,
@@ -135,12 +146,17 @@ export function VocabListView({
   userId?: string;
   activeLang: LanguageConfig;
   vocabList: VocabItem[];
+  vocabMap?: Record<string, VocabItem>;
+  fsrsCards?: Record<string, FsrsCard>;
+  lessons?: readonly Pick<Lesson, "id" | "title" | "content" | "audio_url">[];
   t: UIStrings;
   uiLocale?: UILocale;
+  onOpenPocket?: () => void;
   onUpdateStatus: (item: VocabItem, nextStatus: VocabStatus) => Promise<void>;
   onBulkUpdateStatus: (items: VocabItem[], mode: "plus" | "minus" | "known") => Promise<void>;
   onVocabImported?: () => Promise<void>;
 }) {
+  const { theme } = useUiTheme();
   const s = getSettingsStrings(uiLocale);
   const useZhLabels = uiLocale === "zh-CN" || uiLocale === "zh-TW";
   const [subTab, setSubTab] = useState<VocabSubTab>("all");
@@ -151,6 +167,8 @@ export function VocabListView({
   const [statusFilter, setStatusFilter] = useState<number[]>([1, 2, 3, 4, 5]);
   const [selectedTerms, setSelectedTerms] = useState<Set<string>>(new Set());
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [microStoryOpen, setMicroStoryOpen] = useState(false);
+  const [sentenceStreamOpen, setSentenceStreamOpen] = useState(false);
 
   const [reviewSessionDeck, setReviewSessionDeck] = useState<VocabItem[]>([]);
   const [reviewSessionId, setReviewSessionId] = useState(0);
@@ -582,17 +600,17 @@ export function VocabListView({
           <CountryFlag langCode={activeLang.code} size={28} />
           <div>
             <div className="flex items-baseline gap-2.5">
-              <h1 className="font-serif text-2xl font-bold text-stone-950 tracking-tight">
-                {useZhLabels ? "词库管理" : t.navVocab}
+              <h1 className={`text-2xl font-bold tracking-tight ${theme.headingText}`}>
+                {useZhLabels ? "词库与复习" : t.navVocab}
               </h1>
-              <span className="text-[11px] font-bold uppercase tracking-widest text-stone-400">
-                / VOCABULARY · {activeLang.nativeName}
+              <span className={`text-[11px] font-bold uppercase tracking-widest ${theme.mutedText}`}>
+                / VOCABULARY & REVIEW · {activeLang.nativeName}
               </span>
             </div>
-            <p className="text-xs text-stone-500 mt-0.5 tabular-nums">
+            <p className={`text-xs mt-0.5 tabular-nums ${theme.mutedText}`}>
               {useZhLabels
-                ? `共 ${vocabList.length.toLocaleString()} 条记录 · 在学 ${learningList.length.toLocaleString()} · 毕业 ${knownList.length.toLocaleString()}`
-                : `${vocabList.length.toLocaleString()} entries · ${learningList.length.toLocaleString()} active · ${knownList.length.toLocaleString()} graduated`}
+                ? `共 ${vocabList.length.toLocaleString()} 条记录 · 在学 ${learningList.length.toLocaleString()} · 已掌握 ${knownList.length.toLocaleString()}`
+                : `${vocabList.length.toLocaleString()} entries · ${learningList.length.toLocaleString()} active · ${knownList.length.toLocaleString()} known`}
             </p>
           </div>
         </div>
@@ -665,6 +683,104 @@ export function VocabListView({
         </div>
       </div>
 
+      {/* Modern 3-Card Contextual Review Studio (Single Home for Story / Stream / Sentences) */}
+      {vocabMap && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <button
+            type="button"
+            onClick={() => setMicroStoryOpen(true)}
+            className={`group text-left rounded-2xl p-4.5 border transition hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between gap-3 ${theme.divider} ${theme.card}`}
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`w-9 h-9 rounded-xl inline-flex items-center justify-center ${theme.subCard} ${theme.accentText}`}>
+                  <BookOpen className="w-4.5 h-4.5" />
+                </span>
+                <span className={`text-[11px] font-semibold tabular-nums ${theme.mutedText}`}>
+                  {useZhLabels ? `${learningList.length} 个在学词` : `${learningList.length} active`}
+                </span>
+              </div>
+              <div>
+                <div className={`text-[15px] font-bold tracking-tight ${theme.headingText}`}>
+                  {useZhLabels ? "微故事" : "Micro-Story"}
+                </div>
+                <p className={`text-xs leading-relaxed mt-1 ${theme.mutedText}`}>
+                  {useZhLabels
+                    ? "把近期生词编成一篇 2 分钟短文，在故事里自然记住。"
+                    : "Weave your recent words into a 2-minute story for effortless recall."}
+                </p>
+              </div>
+            </div>
+            <div className={`inline-flex items-center gap-1 text-xs font-semibold ${theme.accentText} group-hover:translate-x-0.5 transition`}>
+              <span>{useZhLabels ? "生成一篇故事" : "Generate story"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSentenceStreamOpen(true)}
+            className={`group text-left rounded-2xl p-4.5 border transition hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between gap-3 ${theme.divider} ${theme.card}`}
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`w-9 h-9 rounded-xl inline-flex items-center justify-center ${theme.subCard} text-sky-500`}>
+                  <Headphones className="w-4.5 h-4.5" />
+                </span>
+                <span className={`text-[11px] font-semibold ${theme.mutedText}`}>
+                  {useZhLabels ? "原声例句" : "Real Audio"}
+                </span>
+              </div>
+              <div>
+                <div className={`text-[15px] font-bold tracking-tight ${theme.headingText}`}>
+                  {useZhLabels ? "原声刷句" : "Sentence Stream"}
+                </div>
+                <p className={`text-xs leading-relaxed mt-1 ${theme.mutedText}`}>
+                  {useZhLabels
+                    ? "只挑「只差这 1 个词就全懂」的真实原声句，边听边过。"
+                    : "Real sentences where every surrounding word is already known."}
+                </p>
+              </div>
+            </div>
+            <div className={`inline-flex items-center gap-1 text-xs font-semibold ${theme.accentText} group-hover:translate-x-0.5 transition`}>
+              <span>{useZhLabels ? "开始刷句" : "Start listening"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenPocket?.()}
+            disabled={!onOpenPocket}
+            className={`group text-left rounded-2xl p-4.5 border transition hover:-translate-y-0.5 cursor-pointer disabled:opacity-50 flex flex-col justify-between gap-3 ${theme.divider} ${theme.card}`}
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`w-9 h-9 rounded-xl inline-flex items-center justify-center ${theme.subCard} text-amber-500`}>
+                  <PenLine className="w-4.5 h-4.5" />
+                </span>
+                <span className={`text-[11px] font-semibold ${theme.mutedText}`}>
+                  {useZhLabels ? "主动输出" : "Active Use"}
+                </span>
+              </div>
+              <div>
+                <div className={`text-[15px] font-bold tracking-tight ${theme.headingText}`}>
+                  {useZhLabels ? "随手造句" : "Sentence Builder"}
+                </div>
+                <p className={`text-xs leading-relaxed mt-1 ${theme.mutedText}`}>
+                  {useZhLabels
+                    ? "用刚眼熟的词写一句自己的话，把看懂变成真正会用。"
+                    : "Write one quick line with words you just recognized to lock them in."}
+                </p>
+              </div>
+            </div>
+            <div className={`inline-flex items-center gap-1 text-xs font-semibold ${theme.accentText} group-hover:translate-x-0.5 transition`}>
+              <span>{useZhLabels ? "去写一句" : "Write a line"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+          </button>
+        </div>
+      )}
 
       {/* LingQ Import Progress / Result Banner */}
       {(importingState.running || importingState.message || importingState.error) && (
@@ -1084,7 +1200,31 @@ export function VocabListView({
         onClose={() => setReviewOpen(false)}
       />
 
-
+      {vocabMap && (
+        <>
+          <MicroStoryReviewModal
+            key={`vocab-story-${activeLang.code}`}
+            open={microStoryOpen}
+            onClose={() => setMicroStoryOpen(false)}
+            userId={userId || "anon"}
+            langCode={activeLang.code}
+            uiLocale={uiLocale || "zh-CN"}
+            vocabMap={vocabMap}
+            fsrsCards={fsrsCards}
+          />
+          <SentenceStreamModal
+            key={`vocab-stream-${activeLang.code}-${sentenceStreamOpen ? 1 : 0}`}
+            open={sentenceStreamOpen}
+            onClose={() => setSentenceStreamOpen(false)}
+            userId={userId || "anon"}
+            langCode={activeLang.code}
+            uiLocale={uiLocale || "zh-CN"}
+            vocabMap={vocabMap}
+            fsrsCards={fsrsCards}
+            lessons={lessons}
+          />
+        </>
+      )}
     </section>
   );
 }
