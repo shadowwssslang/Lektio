@@ -87,6 +87,69 @@ const CORE_CONCRETE_DOMAINS = [
   { zh: "蔬果食材", en: "Produce & Food" },
 ];
 
+const SCALE_GUIDE_TIERS = [
+  {
+    cefr: "A1",
+    range: "1000 – 1149",
+    min: 1000,
+    max: 1150,
+    zhTitle: "起步入门",
+    enTitle: "Starter",
+    zhDesc: "高频日常短句、迷你故事与入门分级读物",
+    enDesc: "Everyday phrases, mini stories, and starter graded readers",
+  },
+  {
+    cefr: "A2",
+    range: "1150 – 1299",
+    min: 1150,
+    max: 1300,
+    zhTitle: "初级进阶",
+    enTitle: "Elementary",
+    zhDesc: "生活化对话、慢速播客与简单连载故事",
+    enDesc: "Everyday dialogues, slow podcasts, and easy series",
+  },
+  {
+    cefr: "B1",
+    range: "1300 – 1499",
+    min: 1300,
+    max: 1500,
+    zhTitle: "中级独立",
+    enTitle: "Intermediate",
+    zhDesc: "日常播客、轻松 YouTube 频道与入门原版书",
+    enDesc: "Conversational podcasts, YouTube vlogs, and bridge novels",
+  },
+  {
+    cefr: "B2",
+    range: "1500 – 1699",
+    min: 1500,
+    max: 1700,
+    zhTitle: "中高级流利",
+    enTitle: "Upper-Intermediate",
+    zhDesc: "原版畅销小说、主流外刊专栏与深度访谈",
+    enDesc: "Native novels, mainstream journalism, and in-depth interviews",
+  },
+  {
+    cefr: "C1",
+    range: "1700 – 1849",
+    min: 1700,
+    max: 1850,
+    zhTitle: "高级精通",
+    enTitle: "Advanced",
+    zhDesc: "长篇非虚构、专业播客与复杂叙事文学",
+    enDesc: "Long-form nonfiction, expert podcasts, and complex fiction",
+  },
+  {
+    cefr: "C2",
+    range: "1850 – 2000",
+    min: 1850,
+    max: 2001,
+    zhTitle: "母语级自如",
+    enTitle: "Mastery",
+    zhDesc: "经典名著、学术评论与地道文化梗几乎无障碍",
+    enDesc: "Literary classics, academic essays, and native nuance",
+  },
+] as const;
+
 const LISTEN_LINE_COLOR = "#3B82F6";
 
 function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
@@ -128,6 +191,7 @@ export default function ProficiencyPanel({
   const [washLoading, setWashLoading] = useState(false);
   const [washPreview, setWashPreview] = useState<LingqWashResult | null>(null);
   const [washError, setWashError] = useState<string | null>(null);
+  const [scaleGuideOpen, setScaleGuideOpen] = useState(false);
   const washFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -437,7 +501,7 @@ export default function ProficiencyPanel({
         {/* CARD 1 (Top-Left): 阅读能力评估 — 136px Hero Ring + Calibration Hint + Flow Mode */}
         <div className={`rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors ${theme.heroCard}`}>
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <h2 className={`text-base font-bold tracking-tight ${theme.headingText}`}>
                 {useZhLabels ? "阅读能力评估" : `${langNativeName} Proficiency`}
               </h2>
@@ -446,6 +510,14 @@ export default function ProficiencyPanel({
                   {useZhLabels ? "初步估分中" : "Calibrating"}
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => setScaleGuideOpen(true)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium transition cursor-pointer ${theme.mutedText} ${theme.hoverAccentText}`}
+              >
+                <Info className="w-3 h-3" />
+                <span>{useZhLabels ? "标尺说明" : "How it works"}</span>
+              </button>
             </div>
 
             <button
@@ -926,6 +998,147 @@ export default function ProficiencyPanel({
           </div>
         </div>
       </div>
+
+      {/* Lektio 1000–2000 Scale & Methodology Explainer Modal */}
+      {scaleGuideOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs"
+          onClick={() => setScaleGuideOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={useZhLabels ? "Lektio 1000–2000 能力标尺说明" : "Lektio 1000–2000 Scale Guide"}
+        >
+          <div
+            className={`w-full max-w-2xl max-h-[85vh] rounded-2xl shadow-2xl border ${theme.divider} ${theme.heroCard} flex flex-col overflow-hidden`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={`px-5 py-4 border-b ${theme.divider} flex items-center justify-between gap-3`}>
+              <div>
+                <h3 className={`text-base font-bold ${theme.headingText}`}>
+                  {useZhLabels ? "Lektio 1000–2000 能力标尺说明" : "Lektio 1000–2000 Scale Guide"}
+                </h3>
+                <p className={`text-xs mt-0.5 ${theme.mutedText}`}>
+                  {useZhLabels
+                    ? "同一套分数同时衡量你的语言能力与文章难度，跨语种通用"
+                    : "One unified scale for both your proficiency and text difficulty across every language"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScaleGuideOpen(false)}
+                aria-label={useZhLabels ? "关闭" : "Close"}
+                className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition ${theme.subCard} ${theme.mutedText} ${theme.hoverAccentText}`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs leading-relaxed">
+              {/* Section 1: 6-tier CEFR mapping */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className={`text-sm font-bold ${theme.headingText}`}>
+                    {useZhLabels ? "1. 分数段与等级对照" : "1. Score Bands & CEFR Levels"}
+                  </h4>
+                  <span className={`text-[11px] font-semibold tabular-nums ${theme.accentText}`}>
+                    {useZhLabels
+                      ? `当前：${state.readingRating}（${readTier.cefr}）`
+                      : `Current: ${state.readingRating} (${readTier.cefr})`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {SCALE_GUIDE_TIERS.map((tier) => {
+                    const isCurrent = state.readingRating >= tier.min && state.readingRating < tier.max;
+                    return (
+                      <div
+                        key={tier.cefr}
+                        className={`rounded-xl p-3 border transition ${
+                          isCurrent
+                            ? `border-emerald-500/80 bg-emerald-50/50 dark:bg-emerald-950/35`
+                            : `${theme.divider} ${theme.subCard}`
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`px-1.5 py-0.5 rounded-md text-[10.5px] font-bold ${
+                                isCurrent ? "bg-emerald-600 text-white" : theme.accentPill
+                              }`}
+                            >
+                              {tier.cefr}
+                            </span>
+                            <span className={`font-bold ${theme.headingText}`}>
+                              {useZhLabels ? tier.zhTitle : tier.enTitle}
+                            </span>
+                          </div>
+                          <span className={`text-[11px] font-semibold tabular-nums ${theme.mutedText}`}>
+                            {tier.range}
+                          </span>
+                        </div>
+                        <p className={`mt-1.5 text-[11px] ${theme.mutedText}`}>
+                          {useZhLabels ? tier.zhDesc : tier.enDesc}
+                        </p>
+                        {isCurrent && (
+                          <p className={`mt-1 text-[10.5px] font-semibold ${theme.accentText}`}>
+                            {useZhLabels
+                              ? `你当前在这里 · ${state.readingRating} 分`
+                              : `You are here · ${state.readingRating}`}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Section 2: How the score is calculated */}
+              <div className="space-y-2">
+                <h4 className={`text-sm font-bold ${theme.headingText}`}>
+                  {useZhLabels ? "2. 分数是怎么算出来的？" : "2. How Is Your Score Calculated?"}
+                </h4>
+                <ul className={`space-y-1.5 list-disc pl-4 ${theme.bodyText}`}>
+                  <li>
+                    {useZhLabels
+                      ? "按真实阅读与听力表现动态更新：每读完一篇课文或听完一段播客/YouTube，系统会对比「内容难度」与你的「查词比例、阅读流畅度」，像国际象棋等级分一样平滑微调。"
+                      : "Dynamic updates from real immersion: after each lesson, podcast, or YouTube session, Lektio compares content difficulty against your lookup rate and reading flow to adjust your rating smoothly."}
+                  </li>
+                  <li>
+                    {useZhLabels
+                      ? "读得越多越准：刚起步时样本少，「评估准确度」较低，分数会快速向你的真实水平靠拢；读满 5–10 篇后趋于稳定，人名、地名等专有名词会自动排除干扰。"
+                      : "Higher accuracy over time: early sessions calibrate quickly with wider steps; after 5–10 sessions your score stabilizes, and proper nouns or noisy tokens are filtered out."}
+                  </li>
+                  <li>
+                    {useZhLabels
+                      ? "阅读与听力双轨独立：两项分数互不干扰；开启「心流模式」时可随时暂停分数波动，只记录阅读字数与听力时长。"
+                      : "Separate reading & listening tracks: both scores evolve independently, and Flow Mode lets you freeze rating changes anytime while still logging volume."}
+                  </li>
+                </ul>
+              </div>
+
+              {/* Section 3: Why 1000-2000 instead of Known Words */}
+              <div className="space-y-2">
+                <h4 className={`text-sm font-bold ${theme.headingText}`}>
+                  {useZhLabels
+                    ? "3. 为什么选 1000–2000 标尺，而不是数「已知词数」？"
+                    : "3. Why a 1000–2000 Scale Instead of Known Words?"}
+                </h4>
+                <div className={`rounded-xl p-3.5 space-y-1.5 ${theme.subCard} ${theme.bodyText}`}>
+                  <p>
+                    {useZhLabels
+                      ? "• 一把尺子同时量「人」和「内容」：类似英文蓝思值（Lexile），你的能力和每篇文章/视频都落在同一把 1000–2000 标尺上，选接近自己分数的材料，就是最顺手的 i+1 舒适区。"
+                      : "• One ruler for both you and your content: like Lexile, both your skill and every text/video share the 1000–2000 scale, making it effortless to pick i+1 sweet-spot material."}
+                  </p>
+                  <p>
+                    {useZhLabels
+                      ? "• 跨语种可比、拒绝数字注水：不同语种的词形变化和分词规则差异极大，「滑过即已知」还会把人名、拼写变体算进词量；统一标尺在英语、西语、日语、德语里含义完全一致。"
+                      : "• Cross-language & noise-resistant: raw word counts inflate with inflections, names, and skimmed pages and cannot compare across languages; a unified 1000–2000 scale means the same thing in every language."}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
