@@ -112,6 +112,8 @@ import {
   shouldShowMicroHint,
   upsertVocabSense,
 } from "@/lib/reverseVocab";
+import { listFsrsCards, putFsrsCard } from "@/lib/localDb";
+import { creditNaturalReadingEncounter } from "@/lib/srs/fsrs6";
 import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
 import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
@@ -3791,25 +3793,46 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         }
       }
 
-      // Lektio 2.0 Natural Reading Graduation (Path 1 of 3: 3 distinct articles + >= 7 days)
-      const nowIso = new Date().toISOString();
+      // Lektio 2.0 Natural Reading Graduation (Path 1 of 3) + In-the-Wild FSRS Credit
+      const nowDate = new Date();
+      const nowIso = nowDate.toISOString();
       const seenNormsInScope = new Set<string>();
       for (const s of scopeSentences) {
         for (const tok of s.tokens) {
           if (tok.isWordLike) seenNormsInScope.add(tok.normalized);
         }
       }
+      const fsrsCards = await listFsrsCards(profile.id, lesson.language_code).catch(
+        () => ({} as Record<string, import("@/lib/srs/fsrs6").FsrsCard>)
+      );
       const naturalUpdates: VocabItem[] = [];
       const naturallyGraduated: VocabItem[] = [];
+      const fsrsCreditedItems: Array<{ item: VocabItem; card: import("@/lib/srs/fsrs6").FsrsCard }> = [];
       for (const norm of seenNormsInScope) {
         if (lessonLookedUpSetRef.current.has(norm)) continue;
         const existing = vocabMap[norm];
         if (!existing || existing.status < 1 || existing.status > 4) continue;
         const exp = recordNaturalReadingExposure(existing, lesson.id, nowIso);
-        naturalUpdates.push(exp.item);
+        let updatedItem = exp.item;
         if (exp.graduated) {
-          naturallyGraduated.push(exp.item);
+          naturallyGraduated.push(updatedItem);
+        } else {
+          const credit = creditNaturalReadingEncounter(
+            profile.id,
+            updatedItem,
+            fsrsCards[norm],
+            nowDate
+          );
+          if (credit.credited) {
+            updatedItem = {
+              ...updatedItem,
+              next_review_at: credit.result.nextReviewAt,
+              updated_at: nowIso,
+            };
+            fsrsCreditedItems.push({ item: updatedItem, card: credit.result.card });
+          }
         }
+        naturalUpdates.push(updatedItem);
       }
       if (naturalUpdates.length > 0) {
         setVocabMap((prev) => {
@@ -3817,6 +3840,25 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           for (const item of naturalUpdates) next[item.normalized_term] = item;
           return next;
         });
+      }
+      if (fsrsCreditedItems.length > 0) {
+        void Promise.allSettled(
+          fsrsCreditedItems.flatMap(({ item, card }) => [
+            putFsrsCard(card),
+            upsertVocabItem(profile.id, {
+              language_code: item.language_code,
+              term: item.term,
+              normalized_term: item.normalized_term,
+              is_phrase: item.is_phrase,
+              status: item.status,
+              meaning: item.meaning,
+              phonetic: item.phonetic,
+              context_sentence: item.context_sentence,
+              next_review_at: item.next_review_at,
+              natural_exposure_articles: item.natural_exposure_articles,
+            }),
+          ])
+        );
       }
       if (naturallyGraduated.length > 0) {
         knownAdded += naturallyGraduated.length;
@@ -3876,6 +3918,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         listenSeconds,
         studySeconds,
         coinsEarned: totalCoinsEarned,
+        inTheWildCredited: fsrsCreditedItems.length,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "结课结算失败，请重试";

@@ -301,3 +301,49 @@ export function formatIntervalLabel(days: number, isZh: boolean): string {
   const y = Math.round((days / 365) * 10) / 10;
   return isZh ? `${y} 年` : `${y}y`;
 }
+
+const NATURAL_CREDIT_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * In-the-Wild Encounter Credit (Lektio 2.0):
+ * When a learner smoothly reads an active learning word (status 1..4) in a real article
+ * WITHOUT looking it up, and that word is already due (or due within 24h) for FSRS review,
+ * credit it as a natural "Good" (rating = 3) recall and push its next review interval forward.
+ * Enforces a 12-hour cooldown so flipping multiple pages never double-credits the same word.
+ */
+export function creditNaturalReadingEncounter(
+  userId: string,
+  item: VocabItem,
+  existingCard: FsrsCard | undefined,
+  now: Date = new Date()
+): { credited: false } | { credited: true; result: FsrsScheduleResult } {
+  if (item.status < 1 || item.status > 4) {
+    return { credited: false };
+  }
+
+  const nowMs = now.getTime();
+  const baseCard = existingCard ?? createCardFromVocab(userId, item, now);
+
+  const lastReviewMs = baseCard.lastReview ? Date.parse(baseCard.lastReview) : NaN;
+  if (Number.isFinite(lastReviewMs) && nowMs - lastReviewMs < NATURAL_CREDIT_COOLDOWN_MS) {
+    return { credited: false };
+  }
+
+  const dueIso = existingCard?.due || item.next_review_at;
+  if (dueIso) {
+    const dueMs = Date.parse(dueIso);
+    // Only pay off cards already overdue or coming due within 24 hours
+    if (Number.isFinite(dueMs) && dueMs > nowMs + DAY_MS) {
+      return { credited: false };
+    }
+  } else {
+    // No explicit schedule yet: only credit if item is at least 12h old
+    const createdMs = Date.parse(item.first_seen_at || item.updated_at || "");
+    if (!Number.isFinite(createdMs) || nowMs - createdMs < NATURAL_CREDIT_COOLDOWN_MS) {
+      return { credited: false };
+    }
+  }
+
+  const result = scheduleFsrs6(baseCard, 3, now);
+  return { credited: true, result };
+}

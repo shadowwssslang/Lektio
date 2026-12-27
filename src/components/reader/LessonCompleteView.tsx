@@ -32,6 +32,8 @@ export interface LessonCompleteSummary {
   listenSeconds: number;
   studySeconds: number;
   coinsEarned: number;
+  /** Number of due FSRS review words automatically pushed forward via unassisted reading */
+  inTheWildCredited?: number;
 }
 
 interface LessonCompleteViewProps {
@@ -202,6 +204,17 @@ export function LessonCompleteView({
               <span>{completionTag}</span>
             </span>
           </div>
+
+          {(summary.inTheWildCredited ?? 0) > 0 && (
+            <div className="mb-4 rounded-xl bg-emerald-50/80 border border-emerald-200/70 px-4 py-2.5 flex items-center gap-2.5 text-xs text-emerald-900">
+              <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                {isZh
+                  ? `野生偶遇自动抵债：本课顺畅读懂了 ${summary.inTheWildCredited} 个到期在学词，已自动顺延它们的 FSRS 复习计划，省去重复刷卡。`
+                  : `In-the-Wild Credit: You naturally read ${summary.inTheWildCredited} due words without looking them up—their FSRS review schedule was pushed forward automatically.`}
+              </span>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
             {/* Cover thumbnail */}
