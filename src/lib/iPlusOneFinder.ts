@@ -29,6 +29,22 @@ function tokenizeSimple(sentence: string): string[] {
   return m || [];
 }
 
+function countOtherUnknown(
+  tokens: string[],
+  cleanTarget: string,
+  vocabMap: Record<string, VocabItem>
+): number {
+  let count = 0;
+  for (const tok of tokens) {
+    if (tok === cleanTarget) continue;
+    const entry = vocabMap[tok];
+    if (entry && entry.status >= 1 && entry.status <= 4) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 /**
  * Finds the cleanest real-context sentences containing `targetWord` across the user's lessons.
  * Under Lektio 2.0 Reverse Tracking, a sentence is pure `i+1` when ZERO other tokens
@@ -60,14 +76,7 @@ export function findIPlusOneSentences(
       seen.add(dedupeKey);
 
       const tokens = tokenizeSimple(sentence);
-      let otherUnknownCount = 0;
-      for (const tok of tokens) {
-        if (tok === cleanTarget) continue;
-        const entry = vocabMap[tok];
-        if (entry && entry.status >= 1 && entry.status <= 4) {
-          otherUnknownCount += 1;
-        }
-      }
+      const otherUnknownCount = countOtherUnknown(tokens, cleanTarget, vocabMap);
 
       hits.push({
         lessonId: lesson.id,
@@ -123,15 +132,17 @@ export function buildSentenceStreamQueue(
         targetMeaning: item.meaning || found.targetMeaning,
       });
     } else if (item.context_sentence && item.context_sentence.trim().length >= 10) {
-      const tokens = tokenizeSimple(item.context_sentence);
+      const cleanSentence = item.context_sentence.trim();
+      const tokens = tokenizeSimple(cleanSentence);
+      const otherUnknownCount = countOtherUnknown(tokens, item.normalized_term.toLowerCase(), vocabMap);
       queue.push({
         lessonId: "",
         lessonTitle: "",
-        sentence: item.context_sentence.trim(),
+        sentence: cleanSentence,
         targetTerm: item.term,
         targetMeaning: item.meaning || "",
-        otherUnknownCount: 0,
-        isPureIPlusOne: true,
+        otherUnknownCount,
+        isPureIPlusOne: otherUnknownCount === 0,
         wordCount: tokens.length,
       });
     }

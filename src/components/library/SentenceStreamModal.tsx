@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronRight, Headphones, Search, Sparkles, Volume2, X } from "lucide-react";
 import {
   buildSentenceStreamQueue,
@@ -25,11 +25,12 @@ interface SentenceStreamModalProps {
 }
 
 function highlightTarget(sentence: string, target: string) {
-  if (!target.trim()) return sentence;
-  const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const parts = sentence.split(new RegExp(`(${escaped})`, "gi"));
+  const cleanTarget = target.trim();
+  if (!cleanTarget) return sentence;
+  const escaped = cleanTarget.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = sentence.split(new RegExp(`((?<!\\p{L})${escaped}(?!\\p{L}))`, "giu"));
   return parts.map((p, i) =>
-    p.toLowerCase() === target.toLowerCase() ? (
+    p.toLowerCase() === cleanTarget.toLowerCase() ? (
       <mark
         key={i}
         className="px-1 py-0.5 rounded bg-amber-100 text-amber-900 font-bold border-b border-amber-400"
@@ -71,9 +72,27 @@ export function SentenceStreamModal({
     return findIPlusOneSentences(query.trim(), lessons, vocabMap, 6);
   }, [open, query, lessons, vocabMap]);
 
+  useEffect(() => {
+    if (!open && typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+    }
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
+    setIdx(0);
+    setShowMeaning(false);
+  }, [langCode, open]);
+
   if (!open) return null;
 
-  const current = streamQueue[idx] ?? null;
+  const safeIdx = streamQueue.length > 0 ? Math.min(idx, streamQueue.length - 1) : 0;
+  const current = streamQueue[safeIdx] ?? null;
 
   function handleSpeak(text: string) {
     if (typeof window === "undefined" || !("speechSynthesis" in window) || !text.trim()) return;
@@ -189,7 +208,7 @@ export function SentenceStreamModal({
               <div className="space-y-4">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className={`font-semibold tabular-nums ${theme.mutedText}`}>
-                    {idx + 1} / {streamQueue.length}
+                    {safeIdx + 1} / {streamQueue.length}
                   </span>
                   {current.isPureIPlusOne ? (
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold ${theme.knownBadge}`}>

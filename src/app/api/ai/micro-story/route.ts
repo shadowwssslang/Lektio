@@ -125,7 +125,7 @@ Rules:
     const fb = buildFallbackStory(targetWords, langConfig.nativeName);
     return NextResponse.json({
       ...fb,
-      usedWords: targetWords.map((w) => w.toLowerCase()),
+      usedWords: [],
       source: "fallback",
     });
   } catch (err) {

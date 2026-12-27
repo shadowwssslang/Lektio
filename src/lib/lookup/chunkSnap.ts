@@ -105,7 +105,6 @@ const MULTIWORD_CHUNKS: Record<string, readonly string[]> = {
     "all'improvviso",
     "per lo più",
     "a volte",
-    "inoltre",
     "rendersi conto",
     "andare d'accordo",
     "fare finta",

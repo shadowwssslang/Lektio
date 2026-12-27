@@ -258,7 +258,7 @@ export function MicroStoryReviewModal({
           )}
         </div>
 
-        {result && (
+        {result && result.source !== "fallback" && (
           <div className={`px-5 py-3.5 border-t ${theme.divider} flex items-center justify-between gap-3`}>
             <span className={`text-[11.5px] ${theme.mutedText}`}>
               {creditedDone
