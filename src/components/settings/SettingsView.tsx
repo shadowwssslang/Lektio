@@ -681,12 +681,17 @@ export function SettingsView({
 
                         <div className="space-y-1.5">
                           <h4 className="text-sm font-bold text-slate-900">
-                            {useZhLabels ? "2. 什么时候自动桥接外语（Laddering）？" : "2. When do we auto-bridge to another foreign language?"}
+                            {useZhLabels ? "2. 什么时候自动桥接外语（Laddering）？会用生词解释生词吗？" : "2. When do we auto-bridge, and will it use obscure words?"}
                           </h4>
                           <p>
                             {useZhLabels
-                              ? `当你已有一门同语系或高同源度的外语达到 B2（≥ ${BRIDGE_PROFICIENCY_THRESHOLD} 分）时，系统会推荐用它作为新语言的翻译语言——同源词一目了然、语法对应更贴切，还能在学新语言的同时顺带巩固 B2 外语。`
-                              : `Once a same-family or high-cognate language reaches B2 (${BRIDGE_PROFICIENCY_THRESHOLD}+), we recommend it as your bridge language—giving tighter cognate matches while passively reinforcing your B2 language.`}
+                              ? `当你已有一门同语系或高同源度的外语达到 B2（≥ ${BRIDGE_PROFICIENCY_THRESHOLD} 分）时，你在该语言中通常已能直觉理解 4,000–6,000 个高频日常词，系统会推荐用它做桥接——同源词一目了然、语法对应更贴切，还能顺带巩固 B2 外语。`
+                              : `Once a same-family or high-cognate language reaches B2 (${BRIDGE_PROFICIENCY_THRESHOLD}+), your core 4,000–6,000 everyday words are automatic—making it an ideal bridge for tighter cognates while reinforcing your B2 language.`}
+                          </p>
+                          <p className="text-slate-600">
+                            {useZhLabels
+                              ? "但达到 B2 也绝不意味着「用生词解释生词」：查词引擎受浅显高频词护栏约束，只用 A1–B1 级高频熟词做外语桥接；如果目标词对应的是生僻动植物或专业冷门词（例如西语 ornitorrinco 对应的英文 platypus），会自动改用浅显白话描述或回退母语，避免把你卡在桥接词上。"
+                              : "Reaching B2 never means explaining unknown words with rare ones: our lookup guard restricts bridge glosses to everyday A1–B1 vocabulary, and automatically simplifies or falls back when the direct equivalent is rare or specialized."}
                           </p>
                         </div>
 

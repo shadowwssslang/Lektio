@@ -166,11 +166,11 @@ export function recommendTranslationLocale(
       bridgeLangCode: qualifiedBridge.code,
       bridgeRating: qualifiedBridge.rating,
       reasonZh: isSameFamily
-        ? `同语系桥接 · ${bridgeName} 已达 ${qualifiedBridge.rating} (B2+)`
-        : `高同源桥接 · ${bridgeName} 已达 ${qualifiedBridge.rating} (B2+)`,
+        ? `同语系桥接 · ${bridgeName} 已达 ${qualifiedBridge.rating} (B2+)，高频熟词直连`
+        : `高同源桥接 · ${bridgeName} 已达 ${qualifiedBridge.rating} (B2+)，高频熟词直连`,
       reasonEn: isSameFamily
-        ? `Same-family bridge · ${bridgeName} at ${qualifiedBridge.rating} (B2+)`
-        : `Cognate bridge · ${bridgeName} at ${qualifiedBridge.rating} (B2+)`,
+        ? `Same-family bridge · ${bridgeName} at ${qualifiedBridge.rating} (B2+), everyday words only`
+        : `Cognate bridge · ${bridgeName} at ${qualifiedBridge.rating} (B2+), everyday words only`,
     };
   }
 
@@ -194,8 +194,8 @@ export function recommendTranslationLocale(
     locale: nativeLocale,
     localeLabel: nativeLabel,
     mode: "native",
-    reasonZh: "母语直译 · 尚无 B2 亲缘外语，避免用生词解释生词",
-    reasonEn: "Native default · avoids explaining new words with unfamiliar ones",
+    reasonZh: "母语直译 · 尚无 B2 亲缘外语，避免用半生不熟的外语解释新词",
+    reasonEn: "Native default · avoids explaining new words through a below-B2 language",
   };
 }
 
