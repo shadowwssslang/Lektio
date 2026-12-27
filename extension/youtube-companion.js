@@ -2677,6 +2677,15 @@
       availableTracks = Array.isArray(event.data.tracks) ? event.data.tracks : [];
       const detectedOrigLang = typeof event.data.originalLang === "string" ? event.data.originalLang : "";
       const cfg = await getConfig();
+      const expectedLang =
+        cfg.lang && cfg.lang !== "auto"
+          ? String(cfg.lang).split("-")[0].toLowerCase()
+          : detectedOrigLang || "en";
+      // If a stale mismatched timedtext payload (e.g. 'ar') already loaded before tracks arrived, clear it and reload right track
+      if (cues.length > 0 && currentLang && expectedLang && currentLang !== expectedLang) {
+        cues = [];
+        fallbackDirectFetchTrack(availableTracks, cfg.lang, detectedOrigLang);
+      }
       if (fallbackTimer) clearTimeout(fallbackTimer);
       fallbackTimer = setTimeout(() => {
         if (cues.length === 0) {

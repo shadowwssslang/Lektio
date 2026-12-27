@@ -323,36 +323,43 @@
         const tracks = pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
         const videoDetails = pr?.videoDetails || {};
 
-        // Detect video's original spoken language (avoid picking alphabetically-first translated track like 'ar')
+        // Detect video's REAL original spoken language (NEVER trust defaultCaptionTrackIndex: 0 which points to 'ar'!)
+        // 1. ASR track is always in the spoken audio language
         const asrTrack = tracks.find(
           (t) => t.kind === "asr" || (t.vssId && String(t.vssId).startsWith("a."))
         );
         let originalLang = asrTrack?.languageCode
           ? asrTrack.languageCode.split("-")[0].toLowerCase()
           : "";
+
+        // 2. streamingData.adaptiveFormats audioTrack.id (e.g. "en.4", "en-US.4")
         if (!originalLang) {
-          const renderer = pr?.captions?.playerCaptionsTracklistRenderer;
-          const audioTracks = renderer?.audioTracks;
-          if (Array.isArray(audioTracks) && audioTracks.length > 0) {
-            const defIdx =
-              typeof renderer.defaultAudioTrackIndex === "number"
-                ? renderer.defaultAudioTrackIndex
-                : 0;
-            const audioTrack = audioTracks[defIdx] || audioTracks[0];
-            if (
-              typeof audioTrack?.defaultCaptionTrackIndex === "number" &&
-              tracks[audioTrack.defaultCaptionTrackIndex]?.languageCode
-            ) {
-              originalLang = tracks[audioTrack.defaultCaptionTrackIndex].languageCode
-                .split("-")[0]
-                .toLowerCase();
-            }
+          const formats = pr?.streamingData?.adaptiveFormats || [];
+          const audioFormat =
+            formats.find((f) => f?.audioTrack?.audioIsDefault && f?.audioTrack?.id) ||
+            formats.find((f) => f?.audioTrack?.id && !f?.audioTrack?.isAutoDubbed) ||
+            formats.find((f) => f?.audioTrack?.id);
+          if (audioFormat?.audioTrack?.id) {
+            const code = String(audioFormat.audioTrack.id).split(".")[0].split("-")[0].toLowerCase();
+            if (/^[a-z]{2,3}$/.test(code)) originalLang = code;
           }
         }
+
+        // 3. microformat defaultAudioLanguage
         if (!originalLang && pr?.microformat?.playerMicroformatRenderer?.defaultAudioLanguage) {
           originalLang = String(pr.microformat.playerMicroformatRenderer.defaultAudioLanguage)
             .split("-")[0]
             .toLowerCase();
+        }
+
+        // 4. Title script heuristic (prevents picking 'ar' for English/CJK/Cyrillic titles)
+        if (!originalLang && videoDetails.title) {
+          const titleStr = String(videoDetails.title);
+          if (/[\u3040-\u30FF]/.test(titleStr)) originalLang = "ja";
+          else if (/[\uAC00-\uD7AF]/.test(titleStr)) originalLang = "ko";
+          else if (/[\u0600-\u06FF]/.test(titleStr)) originalLang = "ar";
+          else if (/[\u0400-\u04FF]/.test(titleStr)) originalLang = "ru";
+          else if (/[\u4E00-\u9FFF]/.test(titleStr)) originalLang = "zh";
         }
 
         const matchTrackLang = (code) =>
@@ -373,6 +380,22 @@
           tracks.find((t) => t.kind !== "asr") ||
           tracks[0];
         const trackLang = (chosen?.languageCode || targetLang || "en").split("-")[0];
+
+        // If YouTube's player had a stale mismatched caption track (e.g. 'ar' left over from earlier), reset it to chosen
+        try {
+          if (player && chosen && typeof player.getOption === "function" && typeof player.setOption === "function") {
+            const activeTrack = player.getOption("captions", "track");
+            const activeCode = String(activeTrack?.languageCode || "").split("-")[0].toLowerCase();
+            if (activeCode && activeCode !== trackLang) {
+              player.setOption("captions", "track", {
+                languageCode: chosen.languageCode,
+                vssId: chosen.vssId,
+              });
+            }
+          }
+        } catch {
+          // ignore
+        }
 
         // A. Replay any buffered timedtext payload matching target/original language
         const buffered = vid ? cachedByVideo.get(vid) : null;
