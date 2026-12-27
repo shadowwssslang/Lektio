@@ -48,10 +48,19 @@ function todayDateStr(): string {
   return `${y}-${m}-${day}`;
 }
 
+export function isProficiencyAssessed(rec: StoredProficiencyRecord): boolean {
+  if (!rec?.state) return false;
+  if ((rec.state.totalSettledWords || 0) > 0) return true;
+  if (rec.lastLingqWashSummary) return true;
+  if (Array.isArray(rec.history) && rec.history.length > 1) return true;
+  if (rec.state.readingRating !== 1000 && rec.state.readingRating !== 1200) return true;
+  return false;
+}
+
 export function loadProficiencyRecord(
   userId: string | undefined,
   langCode: string,
-  fallbackRating = 1200
+  fallbackRating = 1000
 ): StoredProficiencyRecord {
   const lang = normalizeLangCode(langCode);
   if (typeof window !== "undefined") {

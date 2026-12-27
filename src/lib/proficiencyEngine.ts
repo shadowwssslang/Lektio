@@ -172,7 +172,7 @@ export const LEKTIO_SCALE_TIERS: readonly ScaleTierInfo[] = [
 ];
 
 export function clampRating(rating: number): number {
-  if (!Number.isFinite(rating)) return 1200;
+  if (!Number.isFinite(rating)) return 1000;
   return Math.round(Math.max(LEKTIO_SCALE_MIN, Math.min(LEKTIO_SCALE_MAX, rating)));
 }
 
@@ -223,7 +223,7 @@ export function ratingToScaleTier(rating: number) {
 
 export function createInitialProficiencyState(
   lang: string,
-  initialRating = 1200,
+  initialRating = 1000,
   contentAgeMode: ContentAgeMode = "adult",
   nowIso = new Date().toISOString()
 ): ProficiencyState {

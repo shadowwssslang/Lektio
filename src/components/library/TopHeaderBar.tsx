@@ -14,6 +14,7 @@ import { getLanguageConfig, LanguageConfig, TARGET_LANGUAGES } from "@/lib/langu
 import { ratingToScaleTier } from "@/lib/proficiencyShared";
 import {
   hydrateProficiencyFromSupabase,
+  isProficiencyAssessed,
   loadProficiencyRecord,
   subscribeProficiencyChanges,
 } from "@/lib/proficiencyStore";
@@ -95,6 +96,7 @@ export function TopHeaderBar({
     void profTick;
     const rec = loadProficiencyRecord(profile.id, activeLang.code);
     return {
+      assessed: isProficiencyAssessed(rec),
       rating: rec.state.readingRating,
       cefr: ratingToScaleTier(rec.state.readingRating).cefr,
     };
@@ -350,17 +352,29 @@ export function TopHeaderBar({
             type="button"
             onClick={() => setLangMenuOpen((v) => !v)}
             title={
-              isZhUi
-                ? `当前阅读能力分 ${activeProf.rating}（${activeProf.cefr} · 统一 1000–2000 标尺），点击切换学习语言`
-                : `Reading proficiency ${activeProf.rating} (${activeProf.cefr} on 1000–2000 scale). Click to switch language`
+              activeProf.assessed
+                ? isZhUi
+                  ? `当前阅读能力分 ${activeProf.rating}（${activeProf.cefr} · 统一 1000–2000 标尺），点击切换学习语言`
+                  : `Reading proficiency ${activeProf.rating} (${activeProf.cefr} on 1000–2000 scale). Click to switch language`
+                : isZhUi
+                  ? "该语言尚未开始评估，读完第一篇短文即可自动估分"
+                  : "Not yet assessed — finish your first lesson to estimate your level"
             }
             className={`h-10 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-bold transition cursor-pointer tabular-nums shrink-0 ${theme.secondaryBtn}`}
           >
             <CountryFlag langCode={activeLang.code} size={18} />
-            <span>{activeProf.rating}</span>
-            <span className={`hidden md:inline text-[11px] font-bold ${theme.accentText}`}>
-              {activeProf.cefr}
-            </span>
+            {activeProf.assessed ? (
+              <>
+                <span>{activeProf.rating}</span>
+                <span className={`hidden md:inline text-[11px] font-bold ${theme.accentText}`}>
+                  {activeProf.cefr}
+                </span>
+              </>
+            ) : (
+              <span className={`text-[11px] font-semibold ${theme.mutedText}`}>
+                {isZhUi ? "未评估" : "New"}
+              </span>
+            )}
             <ChevronDown className={`w-3.5 h-3.5 ${theme.mutedText}`} />
           </button>
 
@@ -409,6 +423,13 @@ export function TopHeaderBar({
                             <span className="inline-flex items-center gap-2 text-xs font-semibold tabular-nums">
                               {(() => {
                                 const rec = loadProficiencyRecord(profile.id, lang.code);
+                                if (!isProficiencyAssessed(rec)) {
+                                  return (
+                                    <span className={`text-[11px] font-medium ${theme.mutedText}`}>
+                                      {isZhUi ? "未评估" : "Unassessed"}
+                                    </span>
+                                  );
+                                }
                                 const tier = ratingToScaleTier(rec.state.readingRating);
                                 return (
                                   <span>
