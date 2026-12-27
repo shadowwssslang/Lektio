@@ -144,7 +144,77 @@
     return segs;
   }
 
-  async function fetchInnerTubeTranscript(vid, fallbackLang) {
+  function findTranscriptLanguageMenuItems(obj, depth = 0) {
+    if (!obj || typeof obj !== "object" || depth > 18) return null;
+    if (
+      obj.sortFilterSubMenuRenderer &&
+      Array.isArray(obj.sortFilterSubMenuRenderer.subMenuItems)
+    ) {
+      const items = obj.sortFilterSubMenuRenderer.subMenuItems;
+      const hasTranscriptParam = items.some(
+        (it) =>
+          it?.continuation?.reloadContinuationData?.continuation ||
+          it?.serviceEndpoint?.getTranscriptEndpoint?.params
+      );
+      if (hasTranscriptParam) return items;
+    }
+    if (Array.isArray(obj)) {
+      for (let i = 0; i < obj.length; i++) {
+        const hit = findTranscriptLanguageMenuItems(obj[i], depth + 1);
+        if (hit) return hit;
+      }
+    } else {
+      const keys = Object.keys(obj);
+      for (let i = 0; i < keys.length; i++) {
+        const hit = findTranscriptLanguageMenuItems(obj[keys[i]], depth + 1);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+
+  const LANG_TITLE_ALIASES = {
+    en: ["english", "英语", "英語", "英文"],
+    es: ["spanish", "español", "西班牙语", "西班牙語"],
+    ja: ["japanese", "日本語", "日语", "日語"],
+    fr: ["french", "français", "法语", "法語"],
+    de: ["german", "deutsch", "德语", "德語"],
+    it: ["italian", "italiano", "意大利语", "義大利語"],
+    ko: ["korean", "한국어", "韩语", "韓語"],
+    pt: ["portuguese", "português", "葡萄牙语", "葡萄牙語"],
+    zh: ["chinese", "中文", "汉语", "漢語"],
+    ru: ["russian", "русский", "俄语", "俄語"],
+  };
+
+  function matchesTranscriptMenuTitle(title, targetLang, chosenTrackName) {
+    const t = String(title || "").toLowerCase().trim();
+    if (!t) return false;
+    const cn = String(chosenTrackName || "").toLowerCase().trim();
+    if (cn && (t === cn || t.startsWith(cn) || cn.startsWith(t))) return true;
+    const code = String(targetLang || "").split("-")[0].toLowerCase();
+    const aliases = LANG_TITLE_ALIASES[code] || (code ? [code] : []);
+    return aliases.some((a) => t.includes(a));
+  }
+
+  function isAutoGenMenuTitle(title) {
+    const t = String(title || "").toLowerCase();
+    return t.includes("auto-generated") || t.includes("自动生成") || t.includes("自動產生");
+  }
+
+  function textMatchesExpectedScript(segs, targetLang) {
+    const code = String(targetLang || "").split("-")[0].toLowerCase();
+    if (!code || !Array.isArray(segs) || segs.length === 0) return true;
+    const sample = segs.slice(0, 12).map((s) => s.text || "").join(" ");
+    const latinLangs = new Set(["en", "es", "fr", "de", "it", "pt", "nl", "sv", "pl", "tr", "vi"]);
+    if (latinLangs.has(code)) {
+      const latinCount = (sample.match(/[A-Za-zÀ-ÿ]/g) || []).length;
+      const nonLatinLetters = (sample.match(/[\u0600-\u06FF\u0590-\u05FF\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/g) || []).length;
+      if (nonLatinLetters > 15 && nonLatinLetters > latinCount * 2) return false;
+    }
+    return true;
+  }
+
+  async function fetchInnerTubeTranscript(vid, targetLang, chosenTrackName = "") {
     try {
       const ytdApp = document.querySelector("ytd-app");
       const dataSource = ytdApp?.data?.response || window.ytInitialData;
@@ -155,21 +225,48 @@
       const context = window.ytcfg?.get?.("INNERTUBE_CONTEXT") || window.ytcfg?.data_?.INNERTUBE_CONTEXT;
       if (!apiKey || !context) return false;
 
-      const res = await origFetch(`https://www.youtube.com/youtubei/v1/get_transcript?key=${apiKey}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ context, params }),
-      });
-      if (!res.ok) return false;
-      const json = await res.json();
+      const postTranscript = async (reqParams) => {
+        const res = await origFetch(`https://www.youtube.com/youtubei/v1/get_transcript?key=${apiKey}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ context, params: reqParams }),
+        });
+        if (!res.ok) return null;
+        return res.json();
+      };
+
+      let json = await postTranscript(params);
+      if (!json) return false;
+
+      // YouTube's default get_transcript often returns the alphabetically-first language (e.g. Arabic).
+      // Inspect languageMenu and switch to the target/original language if the selected item mismatches.
+      const menuItems = findTranscriptLanguageMenuItems(json);
+      if (menuItems && menuItems.length > 0 && (targetLang || chosenTrackName)) {
+        const selectedItem = menuItems.find((it) => it.selected);
+        if (!selectedItem || !matchesTranscriptMenuTitle(selectedItem.title, targetLang, chosenTrackName)) {
+          const candidates = menuItems.filter((it) =>
+            matchesTranscriptMenuTitle(it.title, targetLang, chosenTrackName)
+          );
+          const bestItem =
+            candidates.find((it) => !isAutoGenMenuTitle(it.title)) || candidates[0];
+          const nextParams =
+            bestItem?.serviceEndpoint?.getTranscriptEndpoint?.params ||
+            bestItem?.continuation?.reloadContinuationData?.continuation;
+          if (nextParams && nextParams !== params) {
+            const switched = await postTranscript(nextParams);
+            if (switched) json = switched;
+          }
+        }
+      }
+
       const segs = extractSegmentsFromTranscriptResponse(json);
-      if (segs.length > 0) {
+      if (segs.length > 0 && textMatchesExpectedScript(segs, targetLang)) {
         emitPayload({
           source: "lektio-yt-bridge",
           type: "TRANSCRIPT_CUES",
           videoId: vid,
-          lang: fallbackLang || "en",
+          lang: targetLang || "en",
           cues: segs,
         });
         return true;
@@ -309,7 +406,9 @@
           buffered.length > 0 &&
           (!targetLang || buffered.some((p) => p.lang.toLowerCase().startsWith(targetLang)));
         if (!hasMatchingBuffered) {
-          const gotTranscript = await fetchInnerTubeTranscript(vid, trackLang);
+          const chosenName =
+            chosen?.name?.simpleText || chosen?.name?.runs?.[0]?.text || "";
+          const gotTranscript = await fetchInnerTubeTranscript(vid, trackLang, chosenName);
           // C. If InnerTube transcript wasn't available, nudge player caption module
           if (!gotTranscript && player && chosen && typeof player.loadModule === "function") {
             try {
