@@ -6,6 +6,7 @@ export interface IPlusOneSentence {
   audioUrl?: string | null;
   sentence: string;
   targetTerm: string;
+  normalizedTerm: string;
   targetMeaning?: string;
   otherUnknownCount: number;
   isPureIPlusOne: boolean;
@@ -84,6 +85,7 @@ export function findIPlusOneSentences(
         audioUrl: lesson.audio_url ?? null,
         sentence,
         targetTerm: targetItem?.term || targetWord.trim(),
+        normalizedTerm: targetItem?.normalized_term || cleanTarget,
         targetMeaning: targetItem?.meaning || "",
         otherUnknownCount,
         isPureIPlusOne: otherUnknownCount === 0,
@@ -129,6 +131,7 @@ export function buildSentenceStreamQueue(
       queue.push({
         ...found,
         targetTerm: item.term,
+        normalizedTerm: item.normalized_term,
         targetMeaning: item.meaning || found.targetMeaning,
       });
     } else if (item.context_sentence && item.context_sentence.trim().length >= 10) {
@@ -140,6 +143,7 @@ export function buildSentenceStreamQueue(
         lessonTitle: "",
         sentence: cleanSentence,
         targetTerm: item.term,
+        normalizedTerm: item.normalized_term,
         targetMeaning: item.meaning || "",
         otherUnknownCount,
         isPureIPlusOne: otherUnknownCount === 0,

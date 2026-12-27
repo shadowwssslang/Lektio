@@ -89,10 +89,22 @@ export function SentenceStreamModal({
     setShowMeaning(false);
   }, [langCode, open]);
 
+  useEffect(() => {
+    setCreditedSet(new Set());
+    setQuery("");
+  }, [langCode]);
+
   if (!open) return null;
 
   const safeIdx = streamQueue.length > 0 ? Math.min(idx, streamQueue.length - 1) : 0;
   const current = streamQueue[safeIdx] ?? null;
+
+  function stopSpeaking() {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeaking(false);
+  }
 
   function handleSpeak(text: string) {
     if (typeof window === "undefined" || !("speechSynthesis" in window) || !text.trim()) return;
@@ -111,19 +123,21 @@ export function SentenceStreamModal({
   }
 
   async function handleCreditCurrent(item: IPlusOneSentence) {
-    const norm = item.targetTerm.toLowerCase();
-    const vocab = vocabMap[norm];
-    if (!vocab || creditedSet.has(norm)) {
-      if (idx + 1 < streamQueue.length) {
-        setIdx(idx + 1);
+    stopSpeaking();
+    const norm = item.normalizedTerm || item.targetTerm.toLowerCase();
+    const vocab = vocabMap[norm] ?? vocabMap[item.targetTerm.toLowerCase()];
+    const resolvedKey = vocab?.normalized_term ?? norm;
+    if (!vocab || creditedSet.has(resolvedKey)) {
+      if (safeIdx + 1 < streamQueue.length) {
+        setIdx(safeIdx + 1);
         setShowMeaning(false);
       }
       return;
     }
     const now = new Date();
-    const baseCard = fsrsCards[norm] ?? createCardFromVocab(userId, vocab, now);
+    const baseCard = fsrsCards[resolvedKey] ?? createCardFromVocab(userId, vocab, now);
     const sched = scheduleFsrs6(baseCard, 3, now);
-    setCreditedSet((prev) => new Set(prev).add(norm));
+    setCreditedSet((prev) => new Set(prev).add(resolvedKey));
     void Promise.allSettled([
       putFsrsCard(sched.card),
       upsertVocabItem(userId, {
@@ -138,8 +152,8 @@ export function SentenceStreamModal({
         next_review_at: sched.nextReviewAt,
       }),
     ]);
-    if (idx + 1 < streamQueue.length) {
-      setIdx(idx + 1);
+    if (safeIdx + 1 < streamQueue.length) {
+      setIdx(safeIdx + 1);
       setShowMeaning(false);
     }
   }
@@ -265,7 +279,8 @@ export function SentenceStreamModal({
                   <button
                     type="button"
                     onClick={() => {
-                      setIdx((i) => (i + 1) % streamQueue.length);
+                      stopSpeaking();
+                      setIdx((safeIdx + 1) % streamQueue.length);
                       setShowMeaning(false);
                     }}
                     className={`flex-1 inline-flex items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${theme.chipInactive}`}
@@ -280,7 +295,7 @@ export function SentenceStreamModal({
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>
-                      {creditedSet.has(current.targetTerm.toLowerCase())
+                      {creditedSet.has(current.normalizedTerm || current.targetTerm.toLowerCase())
                         ? isZh
                           ? "已顺延"
                           : "Credited"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookOpen, Dices, Flame, Headphones, RefreshCw, Sparkles, X, Zap } from "lucide-react";
@@ -129,6 +129,10 @@ export function SmartRecommendView({
   const [showAllZone, setShowAllZone] = useState(false);
   const [blindBoxItem, setBlindBoxItem] = useState<CandidateItem | null>(null);
 
+  useEffect(() => {
+    setBlindBoxItem(null);
+  }, [activeLang.code]);
+
   const activeLearningSet = useMemo(() => {
     const set = new Set<string>();
     for (const [norm, item] of Object.entries(vocabMap)) {
@@ -141,9 +145,17 @@ export function SmartRecommendView({
 
   const countRecycledActiveWords = (content: string): number => {
     if (activeLearningSet.size === 0 || !content) return 0;
-    const sample = content.length > 6000 ? content.slice(0, 6000) : content;
+    const sample = (content.length > 6000 ? content.slice(0, 6000) : content).toLowerCase();
     const seen = new Set<string>();
-    const tokens = sample.toLowerCase().match(/[\p{L}\p{N}'’-]+/gu);
+    if (/[\u3040-\u30ff\u3400-\u9fff]/.test(sample)) {
+      let checked = 0;
+      for (const word of activeLearningSet) {
+        if (word.length >= 1 && sample.includes(word)) seen.add(word);
+        if (seen.size >= 50 || ++checked >= 250) break;
+      }
+      return seen.size;
+    }
+    const tokens = sample.match(/[\p{L}\p{N}'’-]+/gu);
     if (!tokens) return 0;
     for (const tok of tokens) {
       if (activeLearningSet.has(tok)) seen.add(tok);
@@ -795,7 +807,13 @@ export function SmartRecommendView({
                     : `${Math.max(0, 100 - blindBoxItem.unknownTotalPct)}% known`}
                 </span>
                 {(blindBoxItem.recycledCount ?? 0) > 0 && (
-                  <span className="px-2 py-0.5 rounded-full font-semibold bg-amber-50 text-amber-700 border border-amber-200/70">
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-semibold ${
+                      theme.isDark
+                        ? "bg-amber-500/20 text-amber-200"
+                        : "bg-amber-50 text-amber-700 border border-amber-200/70"
+                    }`}
+                  >
                     {isZhLocale
                       ? `复现 ${blindBoxItem.recycledCount} 个在学词`
                       : `Recycles ${blindBoxItem.recycledCount} active words`}

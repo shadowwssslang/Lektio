@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { createCardFromVocab, scheduleFsrs6, type FsrsCard } from "@/lib/srs/fsrs6";
 import { putFsrsCard } from "@/lib/localDb";
@@ -69,6 +69,15 @@ export function MicroStoryReviewModal({
     source?: string;
   } | null>(null);
   const [creditedDone, setCreditedDone] = useState(false);
+  const requestSeqRef = useRef(0);
+
+  useEffect(() => {
+    requestSeqRef.current += 1;
+    setResult(null);
+    setError(null);
+    setCreditedDone(false);
+    setLoading(false);
+  }, [langCode]);
 
   const targetItems = useMemo(() => {
     const nowMs = Date.now();
@@ -86,6 +95,7 @@ export function MicroStoryReviewModal({
 
   async function handleGenerate() {
     if (targetItems.length === 0) return;
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     setCreditedDone(false);
@@ -102,6 +112,7 @@ export function MicroStoryReviewModal({
       });
       if (!res.ok) throw new Error(isZh ? "生成失败，请稍后重试" : "Generation failed");
       const data = await res.json();
+      if (requestSeqRef.current !== seq) return;
       setResult({
         title: String(data.title || ""),
         story: String(data.story || ""),
@@ -110,14 +121,15 @@ export function MicroStoryReviewModal({
         source: data.source,
       });
     } catch (err) {
+      if (requestSeqRef.current !== seq) return;
       setError(err instanceof Error ? err.message : isZh ? "生成失败" : "Generation failed");
     } finally {
-      setLoading(false);
+      if (requestSeqRef.current === seq) setLoading(false);
     }
   }
 
   async function handleMarkUnderstood() {
-    if (!result || saving || creditedDone) return;
+    if (!result || result.source === "fallback" || saving || creditedDone) return;
     setSaving(true);
     try {
       const now = new Date();

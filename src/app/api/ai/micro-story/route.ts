@@ -11,7 +11,11 @@ const STYLE_PROMPTS: Record<MicroStoryStyle, string> = {
   scifi: "playful bite-sized sci-fi / speculative fiction with a warm human touch",
 };
 
-function buildFallbackStory(words: string[], langName: string): {
+function buildFallbackStory(
+  words: string[],
+  langName: string,
+  isZh: boolean
+): {
   title: string;
   story: string;
   glossNote: string;
@@ -21,7 +25,9 @@ function buildFallbackStory(words: string[], langName: string): {
   return {
     title: `${langName} Quick Review Story`,
     story: `Today's AI story generator is temporarily unavailable, so here is your quick focus set to review in context: ${wordLine}.\n\nTry picturing a single funny scene that connects three of these words at once—even a slightly absurd mental image boosts recall far better than drilling isolated cards.`,
-    glossNote: "未检测到可用的 AI_API_KEY 或上游请求超时，已为你整理本次待复习重点词。",
+    glossNote: isZh
+      ? "未检测到可用的 AI_API_KEY 或上游请求超时，已为你整理本次待复习重点词。"
+      : "AI story generator is temporarily unavailable; showing your priority review set instead.",
   };
 }
 
@@ -122,7 +128,11 @@ Rules:
       }
     }
 
-    const fb = buildFallbackStory(targetWords, langConfig.nativeName);
+    const fb = buildFallbackStory(
+      targetWords,
+      langConfig.nativeName,
+      uiLocale.toLowerCase().startsWith("zh")
+    );
     return NextResponse.json({
       ...fb,
       usedWords: [],
