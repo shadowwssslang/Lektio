@@ -652,26 +652,16 @@ export function VocabListView({
               </button>
             </>
           )}
-          <button
-            type="button"
-            onClick={runVocabV2BatchUpgrade}
-            className={`h-9 px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
-              v2BatchState.running
-                ? "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
-                : "border-blue-200 bg-[#edf4ff] hover:bg-[#ddeaff] text-[#1d4ed8]"
-            }`}
-          >
-            {v2BatchState.running ? (
+          {v2BatchState.running && (
+            <button
+              type="button"
+              onClick={runVocabV2BatchUpgrade}
+              className="h-9 px-3.5 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5" />
-            )}
-            {v2BatchState.running
-              ? s.vocabStopUpgrade(v2BatchState.done, v2BatchState.total)
-              : selectedItems.length > 0
-                ? s.vocabUpgradeSelected(selectedItems.length)
-                : s.vocabUpgradeBatch}
-          </button>
+              {s.vocabStopUpgrade(v2BatchState.done, v2BatchState.total)}
+            </button>
+          )}
           <button
             type="button"
             onClick={exportAnkiTsv}
@@ -1033,6 +1023,23 @@ export function VocabListView({
                 {s.vocabBulkKnown(selectedItems.length)}
               </button>
               <div className="my-1 h-px bg-stone-100" />
+              <button
+                type="button"
+                onClick={() => {
+                  setActionsOpen(false);
+                  void runVocabV2BatchUpgrade();
+                }}
+                className="w-full text-left px-3 py-2 rounded-xl hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {v2BatchState.running
+                    ? s.vocabStopUpgrade(v2BatchState.done, v2BatchState.total)
+                    : selectedItems.length > 0
+                      ? s.vocabUpgradeSelected(selectedItems.length)
+                      : s.vocabUpgradeBatch}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={exportAnkiTsv}

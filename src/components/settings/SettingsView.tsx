@@ -185,6 +185,7 @@ export function SettingsView({
   const [behavior, setBehavior] = useState<ReaderBehaviorPrefs>(DEFAULT_BEHAVIOR_PREFS);
   const [aiCfg, setAiCfg] = useState<CustomAiLookupConfig>(DEFAULT_CUSTOM_AI_CONFIG);
   const [aiSavedHint, setAiSavedHint] = useState(false);
+  const [byokOpen, setByokOpen] = useState(false);
   const [topicsOpen, setTopicsOpen] = useState(true);
   const [bridgeGuideOpen, setBridgeGuideOpen] = useState(false);
   const [profTick, setProfTick] = useState(0);
@@ -1032,277 +1033,351 @@ export function SettingsView({
               </div>
             )}
 
-            {tab === "ai" && (
-              <div className={`${CARD_CLASS} p-6 space-y-6`}>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
-                        {s.settingsAiHeading}
-                      </h2>
-                      {aiSavedHint && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#EBF6F1] text-emerald-700 text-[11px] font-medium shrink-0">
-                          {s.settingsSavedHint}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                      {s.settingsAiDesc}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Master Toggle */}
-                <div className="py-3.5 border-y border-slate-100 flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[13.5px] font-medium text-slate-800">
-                      {s.settingsEnableAiTitle}
-                    </div>
-                    <div className="text-xs text-slate-400 mt-0.5">{s.settingsEnableAiDesc}</div>
-                  </div>
-                  <ToggleSwitch
-                    checked={aiCfg.enabled}
-                    ariaLabel={s.settingsEnableAiTitle}
-                    onChange={(checked) => patchAiCfg({ enabled: checked })}
-                  />
-                </div>
-
-                {/* Provider Presets — Segmented Pill */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-medium text-slate-600">
-                    {s.settingsProviderPreset}
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100/80">
-                    {(["gemini", "deepseek", "openai", "custom"] as CustomAiProvider[]).map(
-                      (prov) => {
-                        const active = aiCfg.provider === prov;
-                        return (
-                          <button
-                            key={prov}
-                            type="button"
-                            onClick={() => {
-                              const preset = AI_PROVIDER_PRESETS[prov];
-                              patchAiCfg({
-                                provider: prov,
-                                baseUrl: preset.baseUrl || aiCfg.baseUrl,
-                                model: preset.defaultModel || aiCfg.model,
-                                enabled: true,
-                              });
-                            }}
-                            className={`px-3 py-2 rounded-lg text-xs transition cursor-pointer ${
-                              active
-                                ? "bg-white text-emerald-700 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                                : "text-slate-500 font-medium hover:text-slate-800"
-                            }`}
-                          >
-                            {prov === "gemini"
-                              ? "Gemini"
-                              : prov === "deepseek"
-                                ? "DeepSeek"
-                                : prov === "openai"
-                                  ? "OpenAI"
-                                  : s.settingsProviderCustom}
-                          </button>
-                        );
-                      }
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    {useZhLabels
-                      ? AI_PROVIDER_PRESETS[aiCfg.provider].hintZh
-                      : AI_PROVIDER_PRESETS[aiCfg.provider].hintEn}
-                  </p>
-                </div>
-
-                {/* Endpoint / Key / Model */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                      API Key
-                    </label>
-                    <input
-                      type="password"
-                      value={aiCfg.apiKey}
-                      onChange={(e) =>
-                        patchAiCfg({
-                          apiKey: e.target.value,
-                          enabled: Boolean(e.target.value.trim()) || aiCfg.enabled,
-                        })
-                      }
-                      placeholder="sk-... / AIza..."
-                      className="w-full h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono text-slate-800 focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                      Base URL
-                    </label>
-                    <input
-                      type="url"
-                      value={aiCfg.baseUrl}
-                      onChange={(e) => patchAiCfg({ baseUrl: e.target.value })}
-                      placeholder="https://generativelanguage.googleapis.com/v1beta/openai"
-                      className="w-full h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono text-slate-800 focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                      {s.settingsModelLabel}
-                    </label>
-                    {AI_MODEL_OPTIONS[aiCfg.provider].length > 0 ? (
-                      <div className="space-y-1.5">
-                        <select
-                          value={
-                            AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model)
-                              ? aiCfg.model
-                              : "__custom__"
-                          }
-                          onChange={(e) => {
-                            if (e.target.value !== "__custom__") {
-                              patchAiCfg({ model: e.target.value });
-                            }
-                          }}
-                          className="w-full sm:max-w-sm h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer"
-                        >
-                          {AI_MODEL_OPTIONS[aiCfg.provider].map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {`${m.label}  ${m.stars}${m.recommended ? s.settingsRecommendedTag : ""}`}
-                            </option>
-                          ))}
-                          <option value="__custom__">{s.settingsCustomModelOption}</option>
-                        </select>
-                        {!AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model) && (
-                          <input
-                            type="text"
-                            value={aiCfg.model}
-                            onChange={(e) => patchAiCfg({ model: e.target.value })}
-                            placeholder="model-id"
-                            className="w-full sm:max-w-sm h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono focus:outline-none focus:border-emerald-500"
-                          />
+            {tab === "ai" && (() => {
+              const hasByokKey = Boolean(aiCfg.apiKey.trim());
+              const isPaidMember = profile.role === "admin" || profile.plan_tier === "lifetime" || profile.plan_tier === "pro";
+              const showByokForm = byokOpen || hasByokKey;
+              const lookupMode: "free" | "auto" = aiCfg.enabled && aiCfg.autoLookupNewWord ? "auto" : "free";
+              return (
+                <div className={`${CARD_CLASS} p-6 space-y-5`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2.5">
+                        <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                          {useZhLabels ? "查词引擎与偏好" : "Lookup Engine & Preferences"}
+                        </h2>
+                        {aiSavedHint && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#EBF6F1] text-emerald-700 text-[11px] font-medium shrink-0">
+                            {s.settingsSavedHint}
+                          </span>
                         )}
-                        {(() => {
-                          const sel = AI_MODEL_OPTIONS[aiCfg.provider].find(
-                            (m) => m.id === aiCfg.model
-                          );
-                          return sel ? (
-                            <p className="text-[11px] text-emerald-700/80">
-                              {sel.stars} {useZhLabels ? sel.noteZh : sel.noteEn}
-                            </p>
-                          ) : null;
-                        })()}
                       </div>
-                    ) : (
-                      <input
-                        type="text"
-                        value={aiCfg.model}
-                        onChange={(e) => patchAiCfg({ model: e.target.value })}
-                        placeholder="deepseek-chat / gemini-2.5-flash"
-                        className="w-full sm:max-w-sm h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono focus:outline-none focus:border-emerald-500"
-                      />
-                    )}
-                  </div>
-                </div>
-
-                {/* Automation switches */}
-                <div className="divide-y divide-slate-100 border-t border-slate-100">
-                  <div className="py-3.5 flex items-center justify-between gap-4">
-                    <div className="text-[13px] font-medium text-slate-800">
-                      {s.settingsAutoLookupNewWord}
-                    </div>
-                    <ToggleSwitch
-                      checked={aiCfg.autoLookupNewWord}
-                      ariaLabel={s.settingsAutoLookupNewWord}
-                      onChange={(checked) => patchAiCfg({ autoLookupNewWord: checked })}
-                    />
-                  </div>
-                </div>
-
-                {/* Prompt Preset & Custom Editor */}
-                <div className="space-y-3 pt-4 border-t border-slate-100">
-                  <label className="block text-xs font-medium text-slate-600">
-                    {s.settingsPromptTemplate}
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {(["core_framework", "custom"] as PromptPresetId[]).map((pid) => {
-                      const meta = pid === "custom" ? null : PROMPT_PRESETS[pid];
-                      const active = aiCfg.presetId === pid;
-                      return (
-                        <button
-                          key={pid}
-                          type="button"
-                          onClick={() =>
-                            patchAiCfg({
-                              presetId: pid,
-                              customPrompt: pid === "custom" ? aiCfg.customPrompt : "",
-                            })
-                          }
-                          className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
-                            active
-                              ? "border-emerald-300/80 bg-[#F1F9F5]"
-                              : "border-slate-200/80 bg-white hover:bg-slate-50/70"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[13px] font-semibold text-slate-900">
-                              {meta
-                                ? useZhLabels
-                                  ? meta.labelZh
-                                  : meta.labelEn
-                                : s.settingsCustomPromptTitle}
-                            </span>
-                            {active && (
-                              <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
-                                <Check className="w-2.5 h-2.5" />
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11.5px] text-slate-500 mt-1 line-clamp-2">
-                            {meta
-                              ? useZhLabels
-                                ? meta.descZh
-                                : meta.descEn
-                              : s.settingsCustomPromptDesc}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {aiCfg.presetId === "custom" ? (
-                    <textarea
-                      rows={6}
-                      value={aiCfg.customPrompt}
-                      onChange={(e) =>
-                        patchAiCfg({ presetId: "custom", customPrompt: e.target.value })
-                      }
-                      placeholder={
-                        useZhLabels
-                          ? "输入你的自定义查词 Prompt，支持 {{word}}、{{sentence}}、{{targetLang}}、{{meaningLang}} 变量..."
-                          : "Write your custom lookup prompt using {{word}}, {{sentence}}, {{targetLang}}, {{meaningLang}}..."
-                      }
-                      className="w-full rounded-xl border border-slate-200/70 bg-slate-50/70 focus:bg-white p-3.5 text-xs font-mono text-slate-700 leading-relaxed focus:outline-none focus:border-emerald-500"
-                    />
-                  ) : (
-                    <div className="rounded-xl border border-emerald-200/70 bg-[#F5FBF8] px-4 py-3 text-xs text-slate-600 leading-relaxed">
-                      <div className="font-semibold text-emerald-800">
+                      <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                         {useZhLabels
-                          ? "Lektio 核心义框架（V3.5）· 云端引擎托管"
-                          : "Lektio Core Framework (V3.5) · Server Managed"}
-                      </div>
-                      <p className="mt-1 text-[11.5px] text-slate-500">
-                        {profile.role === "admin" || profile.plan_tier === "lifetime" || profile.plan_tier === "pro"
-                          ? useZhLabels
-                            ? "当前账号已解锁完整 V3.5 核心义与高频引申分支总结，无需手动维护提示词。"
-                            : "Full V3.5 core-meaning & extension framework is unlocked for your account."
-                          : useZhLabels
-                          ? "免费版每日提供 20 次 V3.5 核心义深度查词体验，超出后自动切换为免费词典基础释义；升级 Pro 或永久会员即可无限使用。"
-                          : "Free plan includes 20 V3.5 deep lookups/day, then switches to free dictionary meanings. Upgrade to Pro or Lifetime for unlimited V3.5."}
+                          ? "所有登录用户默认可用云端语境查词与免费多词典；如需无限额使用，可在下方高级选项中填入自己的 API Key（仅存本机浏览器，他人不可见）。"
+                          : "Signed-in accounts use cloud contextual lookup and free dictionaries by default. Add your own API key below for unlimited personal lookups (stored locally in your browser only)."}
                       </p>
                     </div>
-                  )}
+                  </div>
+
+                  {/* Current Cloud Engine Status */}
+                  <div className="rounded-xl border border-emerald-200/70 bg-[#F5FBF8] px-4 py-3 text-xs text-slate-600 leading-relaxed">
+                    <div className="font-semibold text-emerald-800">
+                      {hasByokKey && aiCfg.enabled
+                        ? useZhLabels
+                          ? `当前引擎：我的自带 Key（${aiCfg.provider === "gemini" ? "Gemini" : aiCfg.provider === "deepseek" ? "DeepSeek" : aiCfg.provider === "openai" ? "OpenAI" : "自定义"}）`
+                          : `Active engine: Your own API key (${aiCfg.provider})`
+                        : useZhLabels
+                          ? "当前引擎：Lektio 云端语境引擎（托管，无需配置）"
+                          : "Active engine: Lektio Cloud Contextual Engine (Managed)"}
+                    </div>
+                    <p className="mt-1 text-[11.5px] text-slate-500">
+                      {isPaidMember
+                        ? useZhLabels
+                          ? "当前账号已解锁无限次语境查词与核心义延伸解析，系统提示词在服务端托管，无需手动维护。"
+                          : "Your account includes unlimited contextual lookups. System prompts are securely managed on the server."
+                        : useZhLabels
+                          ? "免费登录用户每日提供 20 次云端语境查词（缓存命中不扣次），超出后自动切换为免费多词典。"
+                          : "Free signed-in accounts get 20 cloud contextual lookups/day (cache hits are free), then fall back to free dictionaries."}
+                    </p>
+                  </div>
+
+                  {/* Single Unified Lookup Mode Selector (replaces 2 duplicate toggles) */}
+                  <div className="space-y-2">
+                    <label className="block text-xs font-medium text-slate-600">
+                      {useZhLabels ? "新词查词策略" : "New Word Lookup Strategy"}
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => patchAiCfg({ enabled: false, autoLookupNewWord: false })}
+                        className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
+                          lookupMode === "free"
+                            ? "border-emerald-300/80 bg-[#F1F9F5]"
+                            : "border-slate-200/80 bg-white hover:bg-slate-50/70"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-semibold text-slate-900">
+                            {useZhLabels ? "免费词典优先（省额度）" : "Free Dictionary First"}
+                          </span>
+                          {lookupMode === "free" && (
+                            <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11.5px] text-slate-500 mt-1">
+                          {useZhLabels
+                            ? "点新词秒出免费词典释义，需要深度语境解析时再点 ✨ AI。"
+                            : "Instant free dictionary meanings; tap ✨ AI on demand for deep context."}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => patchAiCfg({ enabled: true, autoLookupNewWord: true })}
+                        className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
+                          lookupMode === "auto"
+                            ? "border-emerald-300/80 bg-[#F1F9F5]"
+                            : "border-slate-200/80 bg-white hover:bg-slate-50/70"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-semibold text-slate-900">
+                            {useZhLabels ? "新词自动语境解析" : "Auto Contextual AI"}
+                          </span>
+                          {lookupMode === "auto" && (
+                            <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11.5px] text-slate-500 mt-1">
+                          {useZhLabels
+                            ? "点击无释义新词时自动调用 AI（优先用你的 Key，未填则走云端额度）。"
+                            : "Automatically calls AI for new words (uses your Key first, then cloud quota)."}
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Collapsible Advanced BYOK Section */}
+                  <div className="pt-4 border-t border-slate-100 space-y-4">
+                    <button
+                      type="button"
+                      onClick={() => setByokOpen((v) => !v)}
+                      className="w-full flex items-center justify-between gap-3 text-left cursor-pointer group"
+                    >
+                      <div>
+                        <div className="text-[13.5px] font-semibold text-slate-800 group-hover:text-emerald-700 transition">
+                          {useZhLabels ? "高级：自带 API Key（仅存本机）" : "Advanced: Bring Your Own API Key (Local Only)"}
+                        </div>
+                        <div className="text-[11.5px] text-slate-400 mt-0.5">
+                          {hasByokKey
+                            ? useZhLabels
+                              ? "当前浏览器已保存个人 Key，不会上传至他人账号。"
+                              : "Personal key saved in this browser only; never shared with other users."
+                            : useZhLabels
+                              ? "可选填入 Gemini / DeepSeek / OpenAI 兼容 Key，不占云端每日限额。"
+                              : "Optional Gemini / DeepSeek / OpenAI-compatible key for unlimited lookups."}
+                        </div>
+                      </div>
+                      <span className="text-xs font-medium text-slate-500 shrink-0">
+                        {showByokForm ? (useZhLabels ? "收起" : "Hide") : (useZhLabels ? "展开配置" : "Configure")}
+                      </span>
+                    </button>
+
+                    {showByokForm && (
+                      <div className="space-y-4 pt-1">
+                        {/* Provider Presets */}
+                        <div className="space-y-2">
+                          <label className="block text-xs font-medium text-slate-600">
+                            {s.settingsProviderPreset}
+                          </label>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100/80">
+                            {(["gemini", "deepseek", "openai", "custom"] as CustomAiProvider[]).map(
+                              (prov) => {
+                                const active = aiCfg.provider === prov;
+                                return (
+                                  <button
+                                    key={prov}
+                                    type="button"
+                                    onClick={() => {
+                                      const preset = AI_PROVIDER_PRESETS[prov];
+                                      patchAiCfg({
+                                        provider: prov,
+                                        baseUrl: preset.baseUrl || aiCfg.baseUrl,
+                                        model: preset.defaultModel || aiCfg.model,
+                                        enabled: true,
+                                      });
+                                    }}
+                                    className={`px-3 py-2 rounded-lg text-xs transition cursor-pointer ${
+                                      active
+                                        ? "bg-white text-emerald-700 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                                        : "text-slate-500 font-medium hover:text-slate-800"
+                                    }`}
+                                  >
+                                    {prov === "gemini"
+                                      ? "Gemini"
+                                      : prov === "deepseek"
+                                        ? "DeepSeek"
+                                        : prov === "openai"
+                                          ? "OpenAI"
+                                          : s.settingsProviderCustom}
+                                  </button>
+                                );
+                              }
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-400">
+                            {useZhLabels
+                              ? AI_PROVIDER_PRESETS[aiCfg.provider].hintZh
+                              : AI_PROVIDER_PRESETS[aiCfg.provider].hintEn}
+                          </p>
+                        </div>
+
+                        {/* Endpoint / Key / Model */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                              API Key
+                            </label>
+                            <input
+                              type="password"
+                              value={aiCfg.apiKey}
+                              onChange={(e) =>
+                                patchAiCfg({
+                                  apiKey: e.target.value,
+                                  enabled: Boolean(e.target.value.trim()) || aiCfg.enabled,
+                                })
+                              }
+                              placeholder="sk-... / AIza..."
+                              className="w-full h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono text-slate-800 focus:outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                              Base URL
+                            </label>
+                            <input
+                              type="url"
+                              value={aiCfg.baseUrl}
+                              onChange={(e) => patchAiCfg({ baseUrl: e.target.value })}
+                              placeholder="https://generativelanguage.googleapis.com/v1beta/openai"
+                              className="w-full h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono text-slate-800 focus:outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                              {s.settingsModelLabel}
+                            </label>
+                            {AI_MODEL_OPTIONS[aiCfg.provider].length > 0 ? (
+                              <div className="space-y-1.5">
+                                <select
+                                  value={
+                                    AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model)
+                                      ? aiCfg.model
+                                      : "__custom__"
+                                  }
+                                  onChange={(e) => {
+                                    if (e.target.value !== "__custom__") {
+                                      patchAiCfg({ model: e.target.value });
+                                    }
+                                  }}
+                                  className="w-full sm:max-w-sm h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                                >
+                                  {AI_MODEL_OPTIONS[aiCfg.provider].map((m) => (
+                                    <option key={m.id} value={m.id}>
+                                      {`${m.label}  ${m.stars}${m.recommended ? s.settingsRecommendedTag : ""}`}
+                                    </option>
+                                  ))}
+                                  <option value="__custom__">{s.settingsCustomModelOption}</option>
+                                </select>
+                                {!AI_MODEL_OPTIONS[aiCfg.provider].some((m) => m.id === aiCfg.model) && (
+                                  <input
+                                    type="text"
+                                    value={aiCfg.model}
+                                    onChange={(e) => patchAiCfg({ model: e.target.value })}
+                                    placeholder="model-id"
+                                    className="w-full sm:max-w-sm h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                                  />
+                                )}
+                                {(() => {
+                                  const sel = AI_MODEL_OPTIONS[aiCfg.provider].find(
+                                    (m) => m.id === aiCfg.model
+                                  );
+                                  return sel ? (
+                                    <p className="text-[11px] text-emerald-700/80">
+                                      {sel.stars} {useZhLabels ? sel.noteZh : sel.noteEn}
+                                    </p>
+                                  ) : null;
+                                })()}
+                              </div>
+                            ) : (
+                              <input
+                                type="text"
+                                value={aiCfg.model}
+                                onChange={(e) => patchAiCfg({ model: e.target.value })}
+                                placeholder="deepseek-chat / gemini-2.5-flash"
+                                className="w-full sm:max-w-sm h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                              />
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Optional Prompt Override */}
+                        <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                          <label className="block text-xs font-medium text-slate-600">
+                            {useZhLabels ? "自定义提示词（可选覆盖）" : "Custom Prompt Override (Optional)"}
+                          </label>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {(["core_framework", "custom"] as PromptPresetId[]).map((pid) => {
+                              const meta = pid === "custom" ? null : PROMPT_PRESETS[pid];
+                              const active = aiCfg.presetId === pid;
+                              return (
+                                <button
+                                  key={pid}
+                                  type="button"
+                                  onClick={() =>
+                                    patchAiCfg({
+                                      presetId: pid,
+                                      customPrompt: pid === "custom" ? aiCfg.customPrompt : "",
+                                    })
+                                  }
+                                  className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
+                                    active
+                                      ? "border-emerald-300/80 bg-[#F1F9F5]"
+                                      : "border-slate-200/80 bg-white hover:bg-slate-50/70"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[13px] font-semibold text-slate-900">
+                                      {meta
+                                        ? useZhLabels
+                                          ? meta.labelZh
+                                          : meta.labelEn
+                                        : s.settingsCustomPromptTitle}
+                                    </span>
+                                    {active && (
+                                      <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+                                        <Check className="w-2.5 h-2.5" />
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11.5px] text-slate-500 mt-1 line-clamp-2">
+                                    {meta
+                                      ? useZhLabels
+                                        ? meta.descZh
+                                        : meta.descEn
+                                      : s.settingsCustomPromptDesc}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {aiCfg.presetId === "custom" && (
+                            <textarea
+                              rows={6}
+                              value={aiCfg.customPrompt}
+                              onChange={(e) =>
+                                patchAiCfg({ presetId: "custom", customPrompt: e.target.value })
+                              }
+                              placeholder={
+                                useZhLabels
+                                  ? "输入你的自定义查词 Prompt，支持 {{word}}、{{sentence}}、{{targetLang}}、{{meaningLang}} 变量..."
+                                  : "Write your custom lookup prompt using {{word}}, {{sentence}}, {{targetLang}}, {{meaningLang}}..."
+                              }
+                              className="w-full rounded-xl border border-slate-200/70 bg-slate-50/70 focus:bg-white p-3.5 text-xs font-mono text-slate-700 leading-relaxed focus:outline-none focus:border-emerald-500"
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {tab === "account" && (
               <div className={`${CARD_CLASS} overflow-hidden`}>

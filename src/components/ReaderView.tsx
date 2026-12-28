@@ -4420,60 +4420,17 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              if (preprocessUi.running) {
-                stopLessonV2Preprocess();
-              } else {
-                void startLessonV2Preprocess(pendingPreprocessQueue.length === 0);
-              }
-            }}
-            className={`h-8 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
-              preprocessUi.running
-                ? "bg-[var(--reader-accent-soft)] text-[var(--reader-accent)]"
-                : "text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)]"
-            }`}
-            title={
-              preprocessUi.running
-                ? `${r.panelStop} (${preprocessUi.done}/${preprocessUi.total})`
-                : pendingPreprocessQueue.length > 0
-                ? `${r.panelAutoFillAi} (${pendingPreprocessQueue.length})`
-                : r.panelRefillAll
-            }
-          >
-            {preprocessUi.running ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span className="tabular-nums">
-                  {preprocessUi.done}/{preprocessUi.total}
-                </span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">
-                  {pendingPreprocessQueue.length > 0
-                    ? `${r.panelAutoFillAi} (${pendingPreprocessQueue.length})`
-                    : r.panelRefillAll}
-                </span>
-              </>
-            )}
-          </button>
-
-          {!preprocessUi.running && pendingPreprocessQueue.length > 0 && (
+          {preprocessUi.running && (
             <button
               type="button"
-              onClick={() => void startLessonV2Preprocess(true)}
-              className="h-8 w-8 rounded-full flex items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition cursor-pointer shrink-0"
-              title={
-                isZhUI
-                  ? "强制重刷本课全部生词与学习词（忽略已缓存，覆盖旧释义）"
-                  : "Force re-lookup all blue & learning words in this lesson"
-              }
-              aria-label={isZhUI ? "强制重刷全部" : "Force re-lookup all"}
+              onClick={() => stopLessonV2Preprocess()}
+              className="h-8 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 bg-[var(--reader-accent-soft)] text-[var(--reader-accent)]"
+              title={`${r.panelStop} (${preprocessUi.done}/${preprocessUi.total})`}
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span className="tabular-nums">
+                {preprocessUi.done}/{preprocessUi.total}
+              </span>
             </button>
           )}
 

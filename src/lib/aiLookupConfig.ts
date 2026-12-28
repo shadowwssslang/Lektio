@@ -132,16 +132,16 @@ export const PROMPT_PRESETS: Record<
   { labelZh: string; labelEn: string; descZh: string; descEn: string }
 > = {
   core_framework: {
-    labelZh: "V3.4 两层语境精读规范（最新推荐）",
-    labelEn: "V3.4 Two-Tier Immersion Spec (Recommended)",
-    descZh: "第一层 2–8 字极简语境义（零词性/零标点堆砌）；第二层仅对多义/画面词展开核心画面 + 常见延伸 + 搭配/≠避坑。",
-    descEn: "Layer 1 ultra-short contextual gloss (zero POS/jargon); Layer 2 core image + natural extensions for polysemous words only.",
+    labelZh: "Lektio 默认语境释义（推荐）",
+    labelEn: "Lektio Contextual Meaning (Recommended)",
+    descZh: "第一层极简语境义，第二层仅对多义/画面词展开核心画面与常见延伸。",
+    descEn: "Concise contextual gloss with core image and natural extensions for polysemous words.",
   },
   v2_spec: {
-    labelZh: "V2.0 精读双轨规范（推荐）",
-    labelEn: "V2.0 Dual-Track Immersion Spec (Recommended)",
-    descZh: "零词性缩写/零语法术语；英语轻重词分档 + ▌分块 Notes；西/意单行简单英文防雷；自动跳过纯人名地名。",
-    descEn: "Zero POS/grammar jargon; EN light/heavy tiers + block Notes; ES/IT single-line simple English; skips pure proper nouns.",
+    labelZh: "精读双轨规范",
+    labelEn: "Dual-Track Immersion Spec",
+    descZh: "轻重词分档解析；西/意单行简单英文防雷；自动跳过纯人名地名。",
+    descEn: "Light/heavy tiers for English; simple single-line bridges for ES/IT.",
   },
   concise: {
     labelZh: "简洁语境释义",
