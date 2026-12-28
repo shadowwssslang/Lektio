@@ -1142,7 +1142,7 @@ export function SettingsView({
             {tab === "ai" && (() => {
               const hasByokKey = Boolean(aiCfg.apiKey.trim());
               const isPaidMember = profile.role === "admin" || profile.plan_tier === "lifetime" || profile.plan_tier === "pro";
-              const showByokForm = byokOpen || hasByokKey;
+              const showByokForm = byokOpen;
               const lookupMode: "free" | "auto" = aiCfg.enabled && aiCfg.autoLookupNewWord ? "auto" : "free";
               return (
                 <div className={`${CARD_CLASS} p-6 space-y-5`}>
@@ -1178,13 +1178,17 @@ export function SettingsView({
                           : "Active engine: Lektio Cloud Contextual Engine (Managed)"}
                     </div>
                     <p className="mt-1 text-[11.5px] text-slate-500">
-                      {isPaidMember
+                      {hasByokKey && aiCfg.enabled
                         ? useZhLabels
-                          ? "当前账号已解锁无限次语境查词与核心义延伸解析，系统提示词在服务端托管，无需手动维护。"
-                          : "Your account includes unlimited contextual lookups. System prompts are securely managed on the server."
-                        : useZhLabels
-                          ? "免费登录用户每日提供 20 次云端语境查词（缓存命中不扣次），超出后自动切换为免费多词典。"
-                          : "Free signed-in accounts get 20 cloud contextual lookups/day (cache hits are free), then fall back to free dictionaries."}
+                          ? "已启用你的 API Key，同时默认套用 Lektio 自研的语境词义总结提示词（含核心画面与多义延伸），服务端持续托管调优，无需自己写 Prompt。"
+                          : "Using your own API key with Lektio's built-in contextual word-summary prompt (core imagery & extensions) automatically included and tuned on the server."
+                        : isPaidMember
+                          ? useZhLabels
+                            ? "当前账号已解锁无限次语境查词与核心义延伸解析，默认使用 Lektio 自研的语境词义总结提示词，服务端托管无需手动维护。"
+                            : "Your account includes unlimited contextual lookups powered by Lektio's built-in contextual word-summary prompt, managed on the server."
+                          : useZhLabels
+                            ? "免费登录用户每日提供 20 次云端语境查词（缓存命中不扣次），超出后自动切换为免费多词典；自带 API Key 同样可用 Lektio 自研的语境词义总结提示词。"
+                            : "Free signed-in accounts get 20 cloud contextual lookups/day (cache hits are free). Bring your own key to keep using Lektio's built-in word-summary prompt with no daily cap."}
                     </p>
                   </div>
 
@@ -1262,15 +1266,20 @@ export function SettingsView({
                         <div className="text-[11.5px] text-slate-400 mt-0.5">
                           {hasByokKey
                             ? useZhLabels
-                              ? "当前浏览器已保存个人 Key，不会上传至他人账号。"
-                              : "Personal key saved in this browser only; never shared with other users."
+                              ? "当前浏览器已保存个人 Key，默认套用 Lektio 自研词义总结提示词，不会上传至他人账号。"
+                              : "Personal key saved locally; uses Lektio's built-in word-summary prompt automatically."
                             : useZhLabels
-                              ? "可选填入 Gemini / DeepSeek / OpenAI 兼容 Key，不占云端每日限额。"
-                              : "Optional Gemini / DeepSeek / OpenAI-compatible key for unlimited lookups."}
+                              ? "可选填入 Gemini / DeepSeek / OpenAI 兼容 Key，不占云端额度，同样自动套用 Lektio 自研词义总结提示词。"
+                              : "Optional Gemini / DeepSeek / OpenAI-compatible key — no daily cap, and still powered by Lektio's built-in word-summary prompt."}
                         </div>
                       </div>
-                      <span className="text-xs font-medium text-slate-500 shrink-0">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200/80 bg-slate-50 group-hover:bg-slate-100 text-xs font-medium text-slate-600 shrink-0 transition">
                         {showByokForm ? (useZhLabels ? "收起" : "Hide") : (useZhLabels ? "展开配置" : "Configure")}
+                        {showByokForm ? (
+                          <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                        )}
                       </span>
                     </button>
 
