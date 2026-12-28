@@ -1980,7 +1980,18 @@
   let prefetchActive = 0;
   const prefetchQueue = [];
 
-  function fetchCueTranslation(cueText, lang, tl) {
+  function safeSyncSet(patch) {
+    try {
+      if (chrome?.runtime?.id && chrome?.storage?.sync) {
+        chrome.storage.sync.set(patch);
+      }
+    } catch {
+      // ignore when extension context was reloaded on an open tab
+    }
+  }
+
+  function fetchCueTranslation(cueText, lang, rawTl) {
+    const tl = rawTl || translateLang || "zh-CN";
     const cacheKey = `${lang}::${tl}::${cueText}`;
     if (translationCache.has(cacheKey)) {
       return Promise.resolve(translationCache.get(cacheKey));
@@ -1989,6 +2000,7 @@
       return translationInFlight.get(cacheKey);
     }
     const p = (async () => {
+      if (!chrome?.runtime?.id) return "__CTX_INVALID__";
       const fastTr = await new Promise((resolve) => {
         if (!chrome?.runtime?.sendMessage) return resolve("");
         let settled = false;
@@ -2132,6 +2144,10 @@
     };
     const tr = await fetchCueTranslation(cueText, lang, tl);
     if (isStale()) return;
+    if (tr === "__CTX_INVALID__") {
+      transEl.textContent = "插件已更新，请按 F5 刷新页面恢复翻译";
+      return;
+    }
     transEl.textContent = tr || "译文暂不可用";
   }
 
@@ -2434,9 +2450,9 @@
         b.textContent = sz.t;
         b.onclick = () => {
           subFontSize = sz.v;
-          chrome?.storage?.sync?.set({ subFontSize });
           applySubtitleAppearance();
           syncSettingsControls();
+          safeSyncSet({ subFontSize });
         };
         sizeGroup.appendChild(b);
       }
@@ -2462,9 +2478,9 @@
         dot.style.background = c.hex;
         dot.onclick = () => {
           subColor = c.v;
-          chrome?.storage?.sync?.set({ subColor });
           applySubtitleAppearance();
           syncSettingsControls();
+          safeSyncSet({ subColor });
         };
         colorGroup.appendChild(dot);
       }
@@ -2491,9 +2507,9 @@
         dot.style.background = c.bg;
         dot.onclick = () => {
           newWordColor = c.v;
-          chrome?.storage?.sync?.set({ newWordColor });
           applySubtitleAppearance();
           syncSettingsControls();
+          safeSyncSet({ newWordColor });
         };
         newColorGroup.appendChild(dot);
       }
@@ -2513,9 +2529,9 @@
         b.textContent = bg.t;
         b.onclick = () => {
           subBg = bg.v;
-          chrome?.storage?.sync?.set({ subBg });
           applySubtitleAppearance();
           syncSettingsControls();
+          safeSyncSet({ subBg });
         };
         bgGroup.appendChild(b);
       }
@@ -2541,11 +2557,11 @@
         newWordColor = "none";
         subBg = "none";
         subBottomPx = 58;
-        chrome?.storage?.sync?.set({ smartBlind, showHighlights, subFontSize, subColor, newWordColor, subBg, subBottomPx });
         applySubtitleAppearance();
         syncSettingsControls();
         updateSidebarStats();
         renderActiveSubtitle(true);
+        safeSyncSet({ smartBlind, showHighlights, subFontSize, subColor, newWordColor, subBg, subBottomPx });
         showPlayerToast("已恢复默认字幕与盲听设置");
       };
       footerRow.append(shortcutSpan, resetBtn);

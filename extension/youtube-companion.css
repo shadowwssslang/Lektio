@@ -76,8 +76,10 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   transition: background 0.16s ease;
 }
 
-.lektio-sub-box:hover {
-  background: rgba(0, 0, 0, 0.34);
+#lektio-yt-subtitle-bar[data-sub-bg="none"] .lektio-sub-box,
+#lektio-yt-subtitle-bar[data-sub-bg="none"] .lektio-sub-box:hover {
+  background: transparent !important;
+  backdrop-filter: none !important;
 }
 
 .lektio-sub-primary {
@@ -577,7 +579,8 @@ html[dark] .lektio-sb-size-btn {
   color: #cbd5e1;
 }
 
-.lektio-sb-size-btn.is-active {
+.lektio-sb-size-btn.is-active,
+html[dark] .lektio-sb-size-btn.is-active {
   background: #059669;
   border-color: #059669;
   color: #ffffff;
@@ -632,7 +635,8 @@ html[dark] .lektio-switch {
   background: #334155;
 }
 
-.lektio-switch.is-on {
+.lektio-switch.is-on,
+html[dark] .lektio-switch.is-on {
   background: #059669;
 }
 
@@ -677,10 +681,11 @@ html[dark] .lektio-color-dot {
   transform: scale(1.1);
 }
 
-.lektio-color-dot.is-active {
-  border-color: #059669;
-  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.28);
-  transform: scale(1.08);
+.lektio-color-dot.is-active,
+html[dark] .lektio-color-dot.is-active {
+  border-color: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.45);
+  transform: scale(1.1);
 }
 
 .lektio-sb-set-footer {
