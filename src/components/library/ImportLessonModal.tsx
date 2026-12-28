@@ -878,17 +878,26 @@ export function ImportLessonModal({
                     </span>
                   </div>
                   <p className="text-[11px] text-stone-500 leading-relaxed">
-                    下载解压 → 打开 <code className="px-1 py-0.5 rounded bg-white border border-stone-200 text-stone-700">chrome://extensions</code> 开启右上角「开发者模式」→ 点「加载已解压的扩展程序」选中解压文件夹即可。
+                    Windows 推荐下载一键脚本：双击自动下载解压到 <code className="px-1 py-0.5 rounded bg-white border border-stone-200 text-stone-700">C:\LektioExt</code> 并自动打开浏览器扩展页，首次选该文件夹、以后点刷新按钮即可。
                   </p>
                 </div>
-                <a
-                  href="/downloads/Lektio-Companion-latest.zip"
-                  download="Lektio-Companion-v2.6.3.zip"
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-bold transition shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  下载扩展 v2.6.3 (.zip)
-                </a>
+                <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
+                  <a
+                    href="/downloads/Lektio-OneClick-Install.bat"
+                    download="Lektio一键安装更新.bat"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-bold transition whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Windows 一键安装 / 更新 (.bat)
+                  </a>
+                  <a
+                    href="/downloads/Lektio-Companion-latest.zip"
+                    download="Lektio-Companion-v2.6.3.zip"
+                    className="inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-stone-500 hover:text-stone-900 transition whitespace-nowrap"
+                  >
+                    或下载手动压缩包 v2.6.3 (.zip)
+                  </a>
+                </div>
               </div>
             </div>
           ) : step === 2 ? (
