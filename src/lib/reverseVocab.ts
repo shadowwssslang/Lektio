@@ -117,10 +117,10 @@ export function graduateVocabItem(
 }
 
 /**
- * Relapse handler:
- * If a graduated (`status === 5`) word is looked up again during reading, smoothly bring it
- * back into active learning (`status = 2`), increment `relapse_count`, reset natural exposure
- * articles, and optionally append the new context sense.
+ * Gentle step-down relapse handler:
+ * Drops familiarity by 1 level at a time (5 -> 4 -> 3 -> 2 -> 1) instead of slamming
+ * directly to 2, increments `relapse_count`, resets natural exposure articles, schedules
+ * earlier review, and optionally appends the new context sense.
  */
 export function relapseGraduatedWord(
   item: VocabItem,
@@ -128,9 +128,10 @@ export function relapseGraduatedWord(
   nowIso = new Date().toISOString()
 ): VocabItem {
   const nextSenses = newSense ? upsertVocabSense(item.senses, newSense) : item.senses;
+  const steppedStatus = Math.max(1, (item.status > 1 ? item.status - 1 : 1)) as VocabStatus;
   return {
     ...item,
-    status: 2,
+    status: steppedStatus,
     meaning: newSense?.meaning || item.meaning,
     phonetic: newSense?.ipa || item.phonetic,
     context_sentence: newSense?.context_sentence || item.context_sentence,
@@ -138,6 +139,7 @@ export function relapseGraduatedWord(
     natural_exposure_articles: [],
     graduated_at: null,
     relapse_count: (item.relapse_count ?? 0) + 1,
+    next_review_at: nowIso,
     updated_at: nowIso,
   };
 }

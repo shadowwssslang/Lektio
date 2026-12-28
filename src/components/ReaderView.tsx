@@ -890,6 +890,75 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const lessonLookedUpSetRef = useRef<Set<string>>(new Set());
   const lastActivityAtRef = useRef<number>(Date.now());
   const pendingLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeLookupSessionRef = useRef<{
+    normalized: string;
+    prevItem: VocabItem | undefined;
+    prevStatus: VocabStatus;
+    recordedFriction: number;
+    alreadyInChunkSet: boolean;
+    autoRelapsed: boolean;
+    pronunciationReplays: number;
+    resolvedByButton: boolean;
+  } | null>(null);
+
+  const setLookupSessionFriction = useCallback((targetWeight: number) => {
+    const session = activeLookupSessionRef.current;
+    if (!session) return;
+    const clamped = Math.max(0, targetWeight);
+    if (clamped > 0) {
+      if (session.alreadyInChunkSet && session.recordedFriction === 0) {
+        return;
+      }
+      chunkLookedUpSetRef.current.add(session.normalized);
+    } else if (!session.alreadyInChunkSet) {
+      chunkLookedUpSetRef.current.delete(session.normalized);
+    }
+    const delta = clamped - session.recordedFriction;
+    chunkLookupsRef.current = Math.max(0, chunkLookupsRef.current + delta);
+    session.recordedFriction = clamped;
+  }, []);
+
+  const applyGentleAutoRelapseIfNeeded = useCallback(() => {
+    const session = activeLookupSessionRef.current;
+    if (!session || session.autoRelapsed || session.resolvedByButton) return;
+    const prev = session.prevItem;
+    if (!prev || prev.status < 2) return;
+    session.autoRelapsed = true;
+    const relapsed = relapseGraduatedWord(prev, undefined, new Date().toISOString());
+    setVocabMap((map) => ({ ...map, [session.normalized]: relapsed }));
+    void upsertVocabItem(profile.id, {
+      language_code: relapsed.language_code,
+      term: relapsed.term,
+      normalized_term: relapsed.normalized_term,
+      is_phrase: relapsed.is_phrase,
+      status: relapsed.status,
+      meaning: relapsed.meaning,
+      phonetic: relapsed.phonetic,
+      context_sentence: relapsed.context_sentence,
+      senses: relapsed.senses,
+      natural_exposure_articles: relapsed.natural_exposure_articles,
+      graduated_at: relapsed.graduated_at,
+      relapse_count: relapsed.relapse_count,
+      next_review_at: relapsed.next_review_at,
+    }).catch(() => undefined);
+  }, [profile.id]);
+
+  const recordPronunciationReplay = useCallback(() => {
+    const session = activeLookupSessionRef.current;
+    if (!session || session.resolvedByButton) return;
+    session.pronunciationReplays += 1;
+    // Multiple listens (auto-play + >=1 manual replay after 0.8s, or >=2 rapid manual replays)
+    // indicate genuine recall friction -> full 1.0 lookup friction + gentle 1-step decay
+    if (session.recordedFriction > 0 || session.pronunciationReplays >= 2) {
+      if (pendingLookupTimerRef.current) {
+        clearTimeout(pendingLookupTimerRef.current);
+        pendingLookupTimerRef.current = null;
+      }
+      lessonLookedUpSetRef.current.add(session.normalized);
+      setLookupSessionFriction(1.0);
+      applyGentleAutoRelapseIfNeeded();
+    }
+  }, [applyGentleAutoRelapseIfNeeded, setLookupSessionFriction]);
 
   useEffect(() => {
     const sync = () => setProfRecord(loadProficiencyRecord(profile.id, lesson.language_code));
@@ -938,6 +1007,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         clearTimeout(pendingLookupTimerRef.current);
         pendingLookupTimerRef.current = null;
       }
+      activeLookupSessionRef.current = null;
     };
   }, [lesson.id, lesson.language_code, lesson.content]);
 
@@ -2605,9 +2675,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   // Cancel pending < 0.8s tap-debounce lookup if popup closes immediately
   useEffect(() => {
-    if (!selectedToken && pendingLookupTimerRef.current) {
-      clearTimeout(pendingLookupTimerRef.current);
-      pendingLookupTimerRef.current = null;
+    if (!selectedToken) {
+      if (pendingLookupTimerRef.current) {
+        clearTimeout(pendingLookupTimerRef.current);
+        pendingLookupTimerRef.current = null;
+      }
+      activeLookupSessionRef.current = null;
     }
   }, [selectedToken]);
 
@@ -2632,38 +2705,33 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     });
     setActiveSentenceIdx(token.sentenceIndex);
 
-    // Lektio 2.0 < 0.8s tap debounce: only count deliberate lookups toward Elo friction, exposure & relapse
+    // Lektio 2.0 atomic lookup session with 0.8s tap debounce:
+    // - Close < 0.8s (even after 1 auto-played audio): 0 friction, no status drop.
+    // - Dwell >= 0.8s without clicking a button: gentle 0.5 friction + 1-step decay for familiar words (5->4->3->2->1),
+    //   or 1.0 friction for unknown/learning-1 words or after multiple pronunciation replays.
     if (pendingLookupTimerRef.current) {
       clearTimeout(pendingLookupTimerRef.current);
     }
     const tappedNorm = token.normalized;
     const tappedExisting = vocabMap[tappedNorm];
+    activeLookupSessionRef.current = {
+      normalized: tappedNorm,
+      prevItem: tappedExisting,
+      prevStatus: tappedExisting?.status ?? 0,
+      recordedFriction: 0,
+      alreadyInChunkSet: chunkLookedUpSetRef.current.has(tappedNorm),
+      autoRelapsed: false,
+      pronunciationReplays: 0,
+      resolvedByButton: false,
+    };
     pendingLookupTimerRef.current = setTimeout(() => {
       pendingLookupTimerRef.current = null;
+      const session = activeLookupSessionRef.current;
+      if (!session || session.normalized !== tappedNorm || session.resolvedByButton) return;
       lessonLookedUpSetRef.current.add(tappedNorm);
-      if (!chunkLookedUpSetRef.current.has(tappedNorm)) {
-        chunkLookedUpSetRef.current.add(tappedNorm);
-        chunkLookupsRef.current += 1;
-      }
-      // Auto-relapse graduated (status === 5) word back to active learning (status = 2) on deliberate re-lookup
-      if (tappedExisting && tappedExisting.status === 5) {
-        const relapsed = relapseGraduatedWord(tappedExisting, undefined, new Date().toISOString());
-        setVocabMap((prev) => ({ ...prev, [tappedNorm]: relapsed }));
-        void upsertVocabItem(profile.id, {
-          language_code: relapsed.language_code,
-          term: relapsed.term,
-          normalized_term: relapsed.normalized_term,
-          is_phrase: relapsed.is_phrase,
-          status: relapsed.status,
-          meaning: relapsed.meaning,
-          phonetic: relapsed.phonetic,
-          context_sentence: relapsed.context_sentence,
-          senses: relapsed.senses,
-          natural_exposure_articles: relapsed.natural_exposure_articles,
-          graduated_at: relapsed.graduated_at,
-          relapse_count: relapsed.relapse_count,
-        }).catch(() => undefined);
-      }
+      const isGentleFamiliarSlip = session.prevStatus >= 2 && session.pronunciationReplays === 0;
+      setLookupSessionFriction(isGentleFamiliarSlip ? 0.5 : 1.0);
+      applyGentleAutoRelapseIfNeeded();
     }, 800);
 
     sendReadingEvent({
@@ -2819,22 +2887,39 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const handleSaveStatus = useCallback(
     async (status: VocabStatus) => {
       if (!selectedToken) return;
-      if ((status === 5 || status === -1) && pendingLookupTimerRef.current) {
+      if (pendingLookupTimerRef.current) {
         clearTimeout(pendingLookupTimerRef.current);
         pendingLookupTimerRef.current = null;
       }
       const { token, sentenceText, isPhrase } = selectedToken;
-      const prevItem = vocabMap[token.normalized];
+      const session = activeLookupSessionRef.current;
+      const isSameSession = Boolean(session && session.normalized === token.normalized);
+      if (isSameSession && session) {
+        session.resolvedByButton = true;
+      }
+      // Always evaluate transition from the pre-lookup status if auto-relapse already fired in this popup
+      const prevItem = isSameSession && session?.autoRelapsed ? session.prevItem : vocabMap[token.normalized];
       const nowIso = new Date().toISOString();
       const nextMeaning = status === -1 ? "" : meaningInput.trim();
       const nextPhonetic = status === -1 ? "" : phoneticInput.trim();
 
-      // Lektio 2.0 manual status transition (2->K / 3->2 / 5->1..4 relapse & Elo friction)
+      // Lektio 2.0 atomic final-intent friction settlement (replaces timer friction; zero double-counting)
       const transition = prevItem
         ? applyManualStatusTransition(prevItem, status, nowIso)
         : null;
-      if (transition && transition.eloFrictionWeight > 0) {
-        chunkLookupsRef.current += transition.eloFrictionWeight;
+      let finalFriction = 0;
+      if (status === -1 || status === 5) {
+        finalFriction = 0;
+      } else if (!prevItem || prevItem.status === 0) {
+        finalFriction = 1.0;
+      } else if (transition) {
+        finalFriction = transition.eloFrictionWeight;
+      }
+      if (isSameSession) {
+        setLookupSessionFriction(finalFriction);
+      } else if (finalFriction > 0 && !chunkLookedUpSetRef.current.has(token.normalized)) {
+        chunkLookedUpSetRef.current.add(token.normalized);
+        chunkLookupsRef.current += finalFriction;
       }
 
       const nextSenses =
@@ -3656,6 +3741,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       if (lower === "s") {
         if (!selectedToken) return;
         e.preventDefault();
+        recordPronunciationReplay();
         playNativeTTS(
           selectedToken.token.text,
           `word-${selectedToken.token.normalized}`
@@ -5448,13 +5534,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             onNoteChange={setGrammarNote}
             onRunAiLookup={handleRunAiLookup}
             onRefreshDictionary={handleRefreshDictionary}
-            onPlayWord={(slow) =>
+            onPlayWord={(slow) => {
+              recordPronunciationReplay();
               playNativeTTS(
                 selectedToken.token.text,
                 `${slow ? "word-slow" : "word"}-${selectedToken.token.normalized}`,
                 { slow }
-              )
-            }
+              );
+            }}
             onSaveStatus={handleSaveStatus}
             onAddToPocket={() => {
               const norm = selectedToken.token.normalized || selectedToken.token.text.toLowerCase();
