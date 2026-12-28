@@ -224,3 +224,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   return false;
 });
+
+// Auto-refresh open YouTube watch tabs after extension reload/update so content scripts never stay stranded
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason !== "install" && details.reason !== "update") return;
+  try {
+    chrome.tabs.query({ url: ["*://*.youtube.com/watch*"] }, (tabs) => {
+      if (chrome.runtime.lastError || !Array.isArray(tabs)) return;
+      for (const tab of tabs) {
+        if (tab?.id) {
+          chrome.tabs.reload(tab.id);
+        }
+      }
+    });
+  } catch {
+    // ignore
+  }
+});

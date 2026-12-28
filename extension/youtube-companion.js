@@ -306,26 +306,36 @@
             subBg: 0,
             showHighlights: true,
           },
-          (cfg) => {
-            if (chrome?.runtime?.lastError || !cfg) return resolve(fallback);
-            const url = cfg.serverUrl === "https://lektio-7218.netlify.app" ? DEFAULT_SERVER : cfg.serverUrl;
-            const bottom = Number.isFinite(Number(cfg.subBottomPx)) ? Number(cfg.subBottomPx) : 58;
-            const tl = cfg.translateLang || cfg.uiLocale || "zh-CN";
-            resolve({
-              serverUrl: (url || DEFAULT_SERVER).replace(/\/+$/, ""),
-              lang: cfg.lang || "auto",
-              uiLocale: tl,
-              translateLang: tl,
-              ytEnabled: cfg.ytEnabled !== false,
-              showTranslation: Boolean(cfg.showTranslation),
-              smartBlind: cfg.smartBlind !== false,
-              subBottomPx: Math.max(44, Math.min(480, Math.round(bottom))),
-              subFontSize: normalizeSubFontSize(cfg.subFontSize),
-              subColor: normalizeSubColor(cfg.subColor),
-              newWordColor: normalizeNewWordColor(cfg.newWordColor),
-              subBg: normalizeSubBg(cfg.subBg),
-              showHighlights: cfg.showHighlights !== false,
-            });
+          (syncCfg) => {
+            if (chrome?.runtime?.lastError || !syncCfg) return resolve(fallback);
+            const finish = (localAppear) => {
+              const cfg = { ...syncCfg, ...(localAppear && typeof localAppear === "object" ? localAppear : {}) };
+              const url = cfg.serverUrl === "https://lektio-7218.netlify.app" ? DEFAULT_SERVER : cfg.serverUrl;
+              const bottom = Number.isFinite(Number(cfg.subBottomPx)) ? Number(cfg.subBottomPx) : 58;
+              const tl = cfg.translateLang || cfg.uiLocale || "zh-CN";
+              resolve({
+                serverUrl: (url || DEFAULT_SERVER).replace(/\/+$/, ""),
+                lang: cfg.lang || "auto",
+                uiLocale: tl,
+                translateLang: tl,
+                ytEnabled: cfg.ytEnabled !== false,
+                showTranslation: Boolean(cfg.showTranslation),
+                smartBlind: cfg.smartBlind !== false,
+                subBottomPx: Math.max(44, Math.min(480, Math.round(bottom))),
+                subFontSize: normalizeSubFontSize(cfg.subFontSize),
+                subColor: normalizeSubColor(cfg.subColor),
+                newWordColor: normalizeNewWordColor(cfg.newWordColor),
+                subBg: normalizeSubBg(cfg.subBg),
+                showHighlights: cfg.showHighlights !== false,
+              });
+            };
+            try {
+              chrome.storage.local.get({ lektio_yt_appearance_v1: null }, (loc) => {
+                finish(!chrome.runtime.lastError ? loc?.lektio_yt_appearance_v1 : null);
+              });
+            } catch {
+              finish(null);
+            }
           }
         );
       } catch {
@@ -2006,24 +2016,27 @@
   const prefetchQueue = [];
 
   let syncPatchTimer = null;
-  let pendingSyncPatch = {};
+  let pendingLocalAppear = {};
   function safeSyncSet(patch, immediate = false) {
-    Object.assign(pendingSyncPatch, patch);
+    Object.assign(pendingLocalAppear, patch);
     const flush = () => {
-      const toWrite = pendingSyncPatch;
-      pendingSyncPatch = {};
+      const toMerge = pendingLocalAppear;
+      pendingLocalAppear = {};
       syncPatchTimer = null;
       try {
-        if (chrome?.runtime?.id && chrome?.storage?.sync) {
-          chrome.storage.sync.set(toWrite);
-        }
+        if (!chrome?.runtime?.id || !chrome?.storage?.local) return;
+        chrome.storage.local.get({ lektio_yt_appearance_v1: {} }, (res) => {
+          if (chrome.runtime.lastError) return;
+          const prev = res?.lektio_yt_appearance_v1 && typeof res.lektio_yt_appearance_v1 === "object" ? res.lektio_yt_appearance_v1 : {};
+          chrome.storage.local.set({ lektio_yt_appearance_v1: { ...prev, ...toMerge } });
+        });
       } catch {
         // ignore when extension context was reloaded on an open tab
       }
     };
     if (syncPatchTimer) clearTimeout(syncPatchTimer);
     if (immediate) flush();
-    else syncPatchTimer = setTimeout(flush, 180);
+    else syncPatchTimer = setTimeout(flush, 120);
   }
 
   function fetchCueTranslation(cueText, lang, rawTl) {
