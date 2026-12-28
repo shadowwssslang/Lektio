@@ -2374,27 +2374,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       const myReqId = ++audioReqIdRef.current;
       const rateParam = options?.slow ? "-15%" : "+0%";
       const isWordAudio = !options?.allowLoop && typeof options?.sentenceIndex !== "number";
-      const isEnglish = (lesson.language_code || "").toLowerCase().startsWith("en");
-      const isSingleEnglishWord = isWordAudio && isEnglish && /^[a-zA-Z'-]{1,40}$/.test(text.trim());
       const ttsText = normalizeWordForTts(text, key.startsWith("word-"));
       const cacheKey = `${voiceId}::${rateParam}::${ttsText.trim().toLowerCase()}`;
 
       try {
-        let url: string | undefined;
-        let usedDictAudio = false;
-        if (isSingleEnglishWord) {
-          setAudioLoadingKey(key);
-          const dictUrl = await fetchDictionaryWordAudioUrl(text, enAccent);
-          if (audioReqIdRef.current !== myReqId) return;
-          if (dictUrl) {
-            url = dictUrl;
-            usedDictAudio = true;
-            setAudioLoadingKey(null);
-          }
-        }
-        if (!url) {
-          url = audioCacheRef.current.get(cacheKey);
-        }
+        // Always use the user's unified Edge Neural Voice (voiceId) for words & sentences
+        // so every word shares identical timbre and consistent studio loudness.
+        let url: string | undefined = audioCacheRef.current.get(cacheKey);
         if (!url) {
           setAudioLoadingKey(key);
           url = await fetchAndCacheTtsUrl(text, rateParam, ttsText, {
@@ -2407,13 +2393,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         if (audioReqIdRef.current !== myReqId) return;
         const audio = new Audio(url);
         audio.volume = isWordAudio ? Math.min(1, Math.max(0.15, wordVolume)) : 1.0;
-        audio.playbackRate = usedDictAudio
-          ? options?.slow
-            ? 0.85
-            : 1.0
-          : options?.slow || isWordAudio
-            ? 1.0
-            : Math.max(0.75, playbackRate);
+        audio.playbackRate = options?.slow || isWordAudio ? 1.0 : Math.max(0.75, playbackRate);
         const pitchEl = audio as HTMLAudioElement & {
           preservesPitch?: boolean;
           mozPreservesPitch?: boolean;
@@ -2839,6 +2819,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const handleSaveStatus = useCallback(
     async (status: VocabStatus) => {
       if (!selectedToken) return;
+      if ((status === 5 || status === -1) && pendingLookupTimerRef.current) {
+        clearTimeout(pendingLookupTimerRef.current);
+        pendingLookupTimerRef.current = null;
+      }
       const { token, sentenceText, isPhrase } = selectedToken;
       const prevItem = vocabMap[token.normalized];
       const nowIso = new Date().toISOString();
