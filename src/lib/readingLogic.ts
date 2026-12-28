@@ -69,12 +69,14 @@ export function computeRluWindowStats(
   if (totalWords === 0) return null;
 
   const per100 = Math.round((unknownTokens / totalWords) * 1000) / 10;
-  const sweetCap = hasAudio ? 6.0 : 5.0;
+  // Align with Library "Sweet Spot · 94%" (5%–8% unknown; +1% tolerance with audio)
+  // so recommended sweet-spot lessons never flip to "Challenge" upon opening.
+  const sweetCap = hasAudio ? 9.0 : 8.0;
 
   let zone: RluZone = "sweet";
   let labelZh = "甜点";
   let labelEn = "Sweet";
-  if (per100 <= 2.0) {
+  if (per100 <= 2.5) {
     zone = "fluent";
     labelZh = "流畅";
     labelEn = "Fluent";
