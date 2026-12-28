@@ -66,6 +66,7 @@ import {
 } from "@/lib/localDb";
 import type { FsrsCard } from "@/lib/srs/fsrs6";
 import { buildTodayPlan } from "@/lib/todayPlan";
+import { recordDailyStat } from "@/lib/dailyStats";
 import {
   activateTodayWithCoins,
   awardCoins,
@@ -1268,6 +1269,9 @@ export default function LibraryView({
       writeLibrarySnapshot(profile.id, profile.active_target_lang, lessons, next);
       return next;
     });
+    if (nextStatus === 5 && item.status >= 1 && item.status <= 4) {
+      recordDailyStat(profile.id, profile.active_target_lang, { lexemes_graduated: 1 });
+    }
     const coins = computeTransitionCoins(item.status, nextStatus);
     if (coins > 0) {
       setActivity(awardCoins(profile.id, profile.active_target_lang, coins));

@@ -2828,7 +2828,6 @@
     ytChunkActiveSec = 0;
     ytChunkLookups.clear();
 
-    if (flowSnapshot) return;
     ytSettling = true;
     try {
       const cfg = await getConfig();
@@ -2845,7 +2844,7 @@
             chunkWordCount: wordsToSend,
             wordLookups: lookupsToSend,
             activeSeconds: secToSend,
-            flowMode: false,
+            flowMode: flowSnapshot,
           },
         },
         (resp) => {

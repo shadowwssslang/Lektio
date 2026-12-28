@@ -883,6 +883,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [lessonDText, setLessonDText] = useState<number | null>(null);
   const lessonDTextRef = useRef<number>(cefrToDefaultRating("B1"));
   const chunkWordsRef = useRef<number>(0);
+  const lessonSettledWordsRef = useRef<number>(0);
   const chunkLookupsRef = useRef<number>(0);
   const chunkSentenceTranslationsRef = useRef<number>(0);
   const chunkActiveSecondsRef = useRef<number>(0);
@@ -982,6 +983,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   useEffect(() => {
     chunkWordsRef.current = 0;
+    lessonSettledWordsRef.current = 0;
     chunkLookupsRef.current = 0;
     chunkSentenceTranslationsRef.current = 0;
     chunkActiveSecondsRef.current = 0;
@@ -1061,15 +1063,17 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       }
       const audioEl = chapterAudioRef.current;
       const audioPlaying = Boolean(audioEl && !audioEl.paused && !audioEl.ended);
+      const settledWords = chunkWordsRef.current;
       void commitChunkSettlement(profile.id, lesson.language_code, {
         mode: audioPlaying ? "both" : "read",
         dText: lessonDTextRef.current,
-        chunkWordCount: chunkWordsRef.current,
+        chunkWordCount: settledWords,
         wordLookups: chunkLookupsRef.current,
         sentenceTranslations: chunkSentenceTranslationsRef.current,
         activeSeconds: chunkActiveSecondsRef.current,
         playbackRate: audioEl?.playbackRate || 1.0,
       });
+      lessonSettledWordsRef.current += settledWords;
       chunkWordsRef.current = 0;
       chunkLookupsRef.current = 0;
       chunkSentenceTranslationsRef.current = 0;
@@ -2979,7 +2983,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         recordDailyStat(profile.id, lesson.language_code, { lexemes_graduated: 1 });
       } else if (prevStatus !== 5 && status === 5) {
         coinDelta = LINGQ_COIN_RULES.MARK_KNOWN * freqMult;
-        recordDailyStat(profile.id, lesson.language_code, { lexemes_graduated: 1 });
       }
       if (coinDelta > 0) {
         setActivity(awardCoins(profile.id, lesson.language_code, coinDelta));
@@ -3930,7 +3933,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               getWordFrequencyMultiplier(item.normalized_term, lesson.language_code);
           }
           totalCoinsEarned += knownCoins;
-          recordDailyStat(profile.id, lesson.language_code, { lexemes_graduated: saved.length });
         } else if (saved.length > 0 && action === "lingq1") {
           lingqsCreated = saved.length;
           let lingqCoins = 0;
@@ -3958,11 +3960,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       );
       const naturalUpdates: VocabItem[] = [];
       const naturallyGraduated: VocabItem[] = [];
+      const exposureOnlyItems: VocabItem[] = [];
       const fsrsCreditedItems: Array<{ item: VocabItem; card: import("@/lib/srs/fsrs6").FsrsCard }> = [];
       for (const norm of seenNormsInScope) {
         if (lessonLookedUpSetRef.current.has(norm)) continue;
         const existing = vocabMap[norm];
         if (!existing || existing.status < 1 || existing.status > 4) continue;
+        const prevExposureCount = existing.natural_exposure_articles?.length ?? 0;
         const exp = recordNaturalReadingExposure(existing, lesson.id, nowIso);
         let updatedItem = exp.item;
         if (exp.graduated) {
@@ -3981,6 +3985,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               updated_at: nowIso,
             };
             fsrsCreditedItems.push({ item: updatedItem, card: credit.result.card });
+          } else if ((updatedItem.natural_exposure_articles?.length ?? 0) > prevExposureCount) {
+            exposureOnlyItems.push(updatedItem);
           }
         }
         naturalUpdates.push(updatedItem);
@@ -3991,6 +3997,24 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           for (const item of naturalUpdates) next[item.normalized_term] = item;
           return next;
         });
+      }
+      if (exposureOnlyItems.length > 0) {
+        void Promise.allSettled(
+          exposureOnlyItems.map((item) =>
+            upsertVocabItem(profile.id, {
+              language_code: item.language_code,
+              term: item.term,
+              normalized_term: item.normalized_term,
+              is_phrase: item.is_phrase,
+              status: item.status,
+              meaning: item.meaning,
+              phonetic: item.phonetic,
+              context_sentence: item.context_sentence,
+              first_seen_at: item.first_seen_at,
+              natural_exposure_articles: item.natural_exposure_articles,
+            })
+          )
+        );
       }
       if (fsrsCreditedItems.length > 0) {
         void Promise.allSettled(
@@ -4041,9 +4065,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         );
       }
 
-      // Flush remaining reading chunk (allow >= 400w at chapter end)
-      if (chunkWordsRef.current < 400 && totalScopeWords > 0) {
-        chunkWordsRef.current += totalScopeWords;
+      // Flush remaining unsettled reading chunk (never double-count words already settled on earlier pages)
+      const remainingLessonWords = Math.max(0, totalScopeWords - lessonSettledWordsRef.current);
+      if (chunkWordsRef.current < remainingLessonWords) {
+        chunkWordsRef.current = remainingLessonWords;
       }
       flushProficiencyChunk(400);
 

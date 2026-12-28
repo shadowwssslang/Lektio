@@ -148,7 +148,7 @@ export async function POST(req: NextRequest) {
         : 0;
     const wordLookups =
       typeof body.wordLookups === "number" && Number.isFinite(body.wordLookups)
-        ? Math.max(0, Math.min(300, Math.round(body.wordLookups)))
+        ? Math.max(0, Math.min(300, Number(body.wordLookups)))
         : 0;
     const activeSeconds =
       typeof body.activeSeconds === "number" && Number.isFinite(body.activeSeconds)
@@ -190,19 +190,21 @@ export async function POST(req: NextRequest) {
         flowMode,
       });
 
-      if (result.settled) {
+      if (result.settled || result.skipReason === "flow_mode") {
         const today = todayDateStr();
         const prevHistory = Array.isArray(existing?.history)
           ? (existing.history as Array<{ date: string; readingRating: number; listeningRating: number }>)
           : [];
-        const nextHistory = [
-          ...prevHistory.filter((p) => p && p.date !== today),
-          {
-            date: today,
-            readingRating: result.nextState.readingRating,
-            listeningRating: result.nextState.listeningRating,
-          },
-        ].slice(-24);
+        const nextHistory = result.settled
+          ? [
+              ...prevHistory.filter((p) => p && p.date !== today),
+              {
+                date: today,
+                readingRating: result.nextState.readingRating,
+                listeningRating: result.nextState.listeningRating,
+              },
+            ].slice(-24)
+          : prevHistory;
 
         await auth.supabase.from("user_proficiency").upsert(
           {
