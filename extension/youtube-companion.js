@@ -58,6 +58,9 @@
   let showTranslation = false;
   let subBottomPx = 58;
   let subFontSize = "md";
+  let subColor = "white";
+  let subBg = "none";
+  let showHighlights = true;
   let preferredLearnLang = "auto";
   let translateLang = "zh-CN";
 
@@ -238,6 +241,16 @@
     }));
   }
 
+  function normalizeSubFontSize(v) {
+    return v === "sm" || v === "lg" || v === "xl" ? v : "md";
+  }
+  function normalizeSubColor(v) {
+    return v === "amber" || v === "mint" || v === "sky" ? v : "white";
+  }
+  function normalizeSubBg(v) {
+    return v === "soft" || v === "solid" ? v : "none";
+  }
+
   async function getConfig() {
     const fallback = {
       serverUrl: DEFAULT_SERVER,
@@ -249,6 +262,9 @@
       smartBlind: true,
       subBottomPx: 58,
       subFontSize: "md",
+      subColor: "white",
+      subBg: "none",
+      showHighlights: true,
     };
     return new Promise((resolve) => {
       try {
@@ -264,6 +280,9 @@
             smartBlind: true,
             subBottomPx: 58,
             subFontSize: "md",
+            subColor: "white",
+            subBg: "none",
+            showHighlights: true,
           },
           (cfg) => {
             if (chrome?.runtime?.lastError || !cfg) return resolve(fallback);
@@ -279,7 +298,10 @@
               showTranslation: Boolean(cfg.showTranslation),
               smartBlind: cfg.smartBlind !== false,
               subBottomPx: Math.max(44, Math.min(480, Math.round(bottom))),
-              subFontSize: cfg.subFontSize === "sm" || cfg.subFontSize === "lg" ? cfg.subFontSize : "md",
+              subFontSize: normalizeSubFontSize(cfg.subFontSize),
+              subColor: normalizeSubColor(cfg.subColor),
+              subBg: normalizeSubBg(cfg.subBg),
+              showHighlights: cfg.showHighlights !== false,
             });
           }
         );
@@ -1911,9 +1933,18 @@
     } else if (bar.parentElement !== player) {
       player.appendChild(bar);
     }
+    applySubtitleAppearance(bar);
+    return bar;
+  }
+
+  function applySubtitleAppearance(targetBar) {
+    const bar = targetBar || document.getElementById(BAR_ID);
+    if (!bar) return;
     bar.style.bottom = `${subBottomPx}px`;
     bar.dataset.fontSize = subFontSize;
-    return bar;
+    bar.dataset.subColor = subColor;
+    bar.dataset.subBg = subBg;
+    bar.dataset.highlights = showHighlights ? "on" : "off";
   }
 
   function syncToolbarButtons() {
@@ -2181,11 +2212,11 @@
           chrome.storage.local.get({ [storageKey]: false }, (res) => {
             if (!res?.[storageKey]) {
               chrome.storage.local.set({ [storageKey]: true });
-              showToast(msg);
+              showPlayerToast(msg);
             }
           });
         } catch {
-          showToast(msg);
+          showPlayerToast(msg);
         }
       };
 
@@ -2237,8 +2268,8 @@
       settingsBtn.type = "button";
       settingsBtn.className = "lektio-sb-chip-btn";
       settingsBtn.dataset.role = "sb-settings";
-      settingsBtn.title = "语言、字号与盲听策略设置";
-      settingsBtn.textContent = "⚙";
+      settingsBtn.title = "字幕外观、颜色、字号与盲听设置";
+      settingsBtn.textContent = "⚙ 设置";
       settingsBtn.onclick = () => {
         settingsOpen = !settingsOpen;
         if (settingsOpen && sidebarCollapsed) sidebarCollapsed = false;
@@ -2325,13 +2356,64 @@
       };
       rowTrans.append(lblTrans, selTrans);
 
+      const secBlind = document.createElement("div");
+      secBlind.className = "lektio-sb-set-sec";
+      secBlind.textContent = "盲听与学习";
+
+      const rowSmartBlind = document.createElement("div");
+      rowSmartBlind.className = "lektio-sb-set-row";
+      const lblSmartBlind = document.createElement("span");
+      lblSmartBlind.textContent = "智能盲听";
+      const swSmartBlind = document.createElement("button");
+      swSmartBlind.type = "button";
+      swSmartBlind.className = `lektio-switch${smartBlind ? " is-on" : ""}`;
+      swSmartBlind.dataset.role = "set-smart-blind";
+      swSmartBlind.setAttribute("aria-label", "智能盲听开关");
+      swSmartBlind.onclick = () => {
+        smartBlind = !smartBlind;
+        chrome?.storage?.sync?.set({ smartBlind });
+        syncSettingsControls();
+        updateSidebarStats();
+        renderActiveSubtitle(true);
+        showPlayerToast(smartBlind ? "已开启智能盲听：生词句自动浮现" : "已关闭智能盲听：切换为纯全句盲听");
+      };
+      rowSmartBlind.append(lblSmartBlind, swSmartBlind);
+
+      const smartBlindSub = document.createElement("div");
+      smartBlindSub.className = "lektio-sb-set-sub";
+      smartBlindSub.dataset.role = "set-smart-blind-desc";
+      smartBlindSub.textContent = smartBlind
+        ? "开启：全熟词句隐藏盲听，含生词/在学词的句子自动显示"
+        : "关闭：全部句子隐藏盲听，按住 S 或悬停字幕可偷看";
+
+      const rowHl = document.createElement("div");
+      rowHl.className = "lektio-sb-set-row";
+      const lblHl = document.createElement("span");
+      lblHl.textContent = "在学词高亮";
+      const swHl = document.createElement("button");
+      swHl.type = "button";
+      swHl.className = `lektio-switch${showHighlights ? " is-on" : ""}`;
+      swHl.dataset.role = "set-highlights";
+      swHl.setAttribute("aria-label", "在学词高亮开关");
+      swHl.onclick = () => {
+        showHighlights = !showHighlights;
+        chrome?.storage?.sync?.set({ showHighlights });
+        applySubtitleAppearance();
+        syncSettingsControls();
+      };
+      rowHl.append(lblHl, swHl);
+
+      const secLook = document.createElement("div");
+      secLook.className = "lektio-sb-set-sec";
+      secLook.textContent = "字幕外观";
+
       const rowSize = document.createElement("div");
       rowSize.className = "lektio-sb-set-row";
       const lblSize = document.createElement("span");
       lblSize.textContent = "字幕字号";
       const sizeGroup = document.createElement("div");
       sizeGroup.className = "lektio-sb-size-group";
-      for (const sz of [{ v: "sm", t: "小" }, { v: "md", t: "中" }, { v: "lg", t: "大" }]) {
+      for (const sz of [{ v: "sm", t: "小" }, { v: "md", t: "中" }, { v: "lg", t: "大" }, { v: "xl", t: "超大" }]) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = `lektio-sb-size-btn${subFontSize === sz.v ? " is-active" : ""}`;
@@ -2340,40 +2422,97 @@
         b.onclick = () => {
           subFontSize = sz.v;
           chrome?.storage?.sync?.set({ subFontSize });
+          applySubtitleAppearance();
           syncSettingsControls();
-          const bar = document.getElementById(BAR_ID);
-          if (bar) bar.dataset.fontSize = subFontSize;
         };
         sizeGroup.appendChild(b);
       }
       rowSize.append(lblSize, sizeGroup);
 
-      const rowBlind = document.createElement("div");
-      rowBlind.className = "lektio-sb-set-row";
-      const lblBlind = document.createElement("span");
-      lblBlind.textContent = "盲听策略";
-      const blindGroup = document.createElement("div");
-      blindGroup.className = "lektio-sb-size-group";
-      for (const opt of [{ v: true, t: "生词句显示" }, { v: false, t: "全句盲听" }]) {
+      const rowColor = document.createElement("div");
+      rowColor.className = "lektio-sb-set-row";
+      const lblColor = document.createElement("span");
+      lblColor.textContent = "字幕颜色";
+      const colorGroup = document.createElement("div");
+      colorGroup.className = "lektio-color-group";
+      for (const c of [
+        { v: "white", hex: "#ffffff", label: "纯白" },
+        { v: "amber", hex: "#fde68a", label: "暖黄" },
+        { v: "mint", hex: "#a7f3d0", label: "薄荷" },
+        { v: "sky", hex: "#bae6fd", label: "冰蓝" },
+      ]) {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = `lektio-color-dot${subColor === c.v ? " is-active" : ""}`;
+        dot.dataset.subColor = c.v;
+        dot.title = c.label;
+        dot.style.background = c.hex;
+        dot.onclick = () => {
+          subColor = c.v;
+          chrome?.storage?.sync?.set({ subColor });
+          applySubtitleAppearance();
+          syncSettingsControls();
+        };
+        colorGroup.appendChild(dot);
+      }
+      rowColor.append(lblColor, colorGroup);
+
+      const rowBg = document.createElement("div");
+      rowBg.className = "lektio-sb-set-row";
+      const lblBg = document.createElement("span");
+      lblBg.textContent = "字幕底框";
+      const bgGroup = document.createElement("div");
+      bgGroup.className = "lektio-sb-size-group";
+      for (const bg of [{ v: "none", t: "无底框" }, { v: "soft", t: "半透明" }, { v: "solid", t: "深色条" }]) {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = `lektio-sb-size-btn${smartBlind === opt.v ? " is-active" : ""}`;
-        b.dataset.smartBlind = opt.v ? "1" : "0";
-        b.textContent = opt.t;
+        b.className = `lektio-sb-size-btn${subBg === bg.v ? " is-active" : ""}`;
+        b.dataset.subBg = bg.v;
+        b.textContent = bg.t;
         b.onclick = () => {
-          smartBlind = opt.v;
-          chrome?.storage?.sync?.set({ smartBlind });
+          subBg = bg.v;
+          chrome?.storage?.sync?.set({ subBg });
+          applySubtitleAppearance();
           syncSettingsControls();
-          updateSidebarStats();
-          renderActiveSubtitle(true);
         };
-        blindGroup.appendChild(b);
+        bgGroup.appendChild(b);
       }
-      rowBlind.append(lblBlind, blindGroup);
-      const rowShortcut = document.createElement("div");
-      rowShortcut.style.cssText = "font-size:11px;color:#64748b;border-top:1px solid #f1f5f9;padding-top:6px;margin-top:2px;line-height:1.45;";
-      rowShortcut.textContent = "快捷键：H 盲听 · A/S/D 切句 · Q 句末停 · R 循环 · C 退 3 秒 · 拖选查短语";
-      settingsPanel.append(rowLearn, rowTrans, rowSize, rowBlind, rowShortcut);
+      rowBg.append(lblBg, bgGroup);
+
+      const secLang = document.createElement("div");
+      secLang.className = "lektio-sb-set-sec";
+      secLang.textContent = "语言设置";
+
+      const footerRow = document.createElement("div");
+      footerRow.className = "lektio-sb-set-footer";
+      const shortcutSpan = document.createElement("span");
+      shortcutSpan.textContent = "H 盲听 · A/S/D 切句 · Q 句末停 · R 循环 · C 退 3s";
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "lektio-sb-reset-btn";
+      resetBtn.textContent = "恢复默认";
+      resetBtn.onclick = () => {
+        smartBlind = true;
+        showHighlights = true;
+        subFontSize = "md";
+        subColor = "white";
+        subBg = "none";
+        subBottomPx = 58;
+        chrome?.storage?.sync?.set({ smartBlind, showHighlights, subFontSize, subColor, subBg, subBottomPx });
+        applySubtitleAppearance();
+        syncSettingsControls();
+        updateSidebarStats();
+        renderActiveSubtitle(true);
+        showPlayerToast("已恢复默认字幕与盲听设置");
+      };
+      footerRow.append(shortcutSpan, resetBtn);
+
+      settingsPanel.append(
+        secBlind, rowSmartBlind, smartBlindSub, rowHl,
+        secLook, rowSize, rowColor, rowBg,
+        secLang, rowLearn, rowTrans,
+        footerRow
+      );
 
       const meta = document.createElement("div");
       meta.className = "lektio-sb-meta";
@@ -2406,11 +2545,22 @@
     if (selLearn && selLearn.value !== preferredLearnLang) selLearn.value = preferredLearnLang;
     const selTrans = sb.querySelector('[data-role="set-trans-lang"]');
     if (selTrans && selTrans.value !== translateLang) selTrans.value = translateLang;
+    sb.querySelector('[data-role="set-smart-blind"]')?.classList.toggle("is-on", smartBlind);
+    const sbDesc = sb.querySelector('[data-role="set-smart-blind-desc"]');
+    if (sbDesc) {
+      sbDesc.textContent = smartBlind
+        ? "开启：全熟词句隐藏盲听，含生词/在学词的句子自动显示"
+        : "关闭：全部句子隐藏盲听，按住 S 或悬停字幕可偷看";
+    }
+    sb.querySelector('[data-role="set-highlights"]')?.classList.toggle("is-on", showHighlights);
     sb.querySelectorAll(".lektio-sb-size-btn[data-size]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.size === subFontSize);
     });
-    sb.querySelectorAll(".lektio-sb-size-btn[data-smart-blind]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.smartBlind === (smartBlind ? "1" : "0"));
+    sb.querySelectorAll(".lektio-color-dot[data-sub-color]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.subColor === subColor);
+    });
+    sb.querySelectorAll(".lektio-sb-size-btn[data-sub-bg]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.subBg === subBg);
     });
   }
 
@@ -2948,6 +3098,9 @@
     translateLang = cfg.translateLang || cfg.uiLocale || "zh-CN";
     subBottomPx = cfg.subBottomPx;
     subFontSize = cfg.subFontSize;
+    subColor = cfg.subColor;
+    subBg = cfg.subBg;
+    showHighlights = cfg.showHighlights;
     await loadVocabCache();
 
     ensurePlayerControlToggle();
@@ -3156,9 +3309,25 @@
           needRerender = true;
         }
         if (changes.subFontSize && changes.subFontSize.newValue) {
-          subFontSize = changes.subFontSize.newValue;
-          const bar = document.getElementById(BAR_ID);
-          if (bar) bar.dataset.fontSize = subFontSize;
+          subFontSize = normalizeSubFontSize(changes.subFontSize.newValue);
+          applySubtitleAppearance();
+        }
+        if (changes.subColor && changes.subColor.newValue) {
+          subColor = normalizeSubColor(changes.subColor.newValue);
+          applySubtitleAppearance();
+        }
+        if (changes.subBg && changes.subBg.newValue) {
+          subBg = normalizeSubBg(changes.subBg.newValue);
+          applySubtitleAppearance();
+        }
+        if (changes.showHighlights && typeof changes.showHighlights.newValue === "boolean") {
+          showHighlights = changes.showHighlights.newValue;
+          applySubtitleAppearance();
+        }
+        if (changes.smartBlind && typeof changes.smartBlind.newValue === "boolean") {
+          smartBlind = changes.smartBlind.newValue;
+          updateSidebarStats();
+          needRerender = true;
         }
         syncSettingsControls();
         if (needRerender && cues.length > 0) {

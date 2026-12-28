@@ -94,6 +94,21 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   font-size: clamp(24px, 2.7vw, 34px);
 }
 
+#lektio-yt-subtitle-bar[data-font-size="xl"] .lektio-sub-primary {
+  font-size: clamp(28px, 3.25vw, 42px);
+}
+
+#lektio-yt-subtitle-bar[data-sub-bg="soft"] .lektio-sub-box {
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(6px);
+  padding: 8px 20px;
+}
+
+#lektio-yt-subtitle-bar[data-sub-bg="solid"] .lektio-sub-box {
+  background: rgba(10, 14, 22, 0.84);
+  padding: 8px 20px;
+}
+
 .lektio-sub-primary {
   letter-spacing: 0;
   color: #ffffff;
@@ -102,6 +117,18 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
     0 0 10px rgba(0, 0, 0, 0.85),
     1px 1px 0 rgba(0, 0, 0, 0.9),
     -1px -1px 0 rgba(0, 0, 0, 0.9);
+}
+
+#lektio-yt-subtitle-bar[data-sub-color="amber"] .lektio-sub-primary {
+  color: #fde68a;
+}
+
+#lektio-yt-subtitle-bar[data-sub-color="mint"] .lektio-sub-primary {
+  color: #a7f3d0;
+}
+
+#lektio-yt-subtitle-bar[data-sub-color="sky"] .lektio-sub-primary {
+  color: #bae6fd;
 }
 
 .lektio-sub-primary.is-blurred {
@@ -132,6 +159,10 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
 
 #lektio-yt-subtitle-bar[data-font-size="lg"] .lektio-sub-translation {
   font-size: clamp(18px, 1.95vw, 25px);
+}
+
+#lektio-yt-subtitle-bar[data-font-size="xl"] .lektio-sub-translation {
+  font-size: clamp(20px, 2.35vw, 30px);
 }
 
 /* LR-style Left Edge Navigation Rail (> / replay / <) */
@@ -351,7 +382,12 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
 }
 
 .lektio-sub-primary .lektio-word.st-known {
-  color: #ffffff;
+  color: inherit;
+  text-decoration: none;
+}
+
+#lektio-yt-subtitle-bar[data-highlights="off"] .lektio-sub-primary .lektio-word {
+  color: inherit;
   text-decoration: none;
 }
 
@@ -529,6 +565,138 @@ html[dark] .lektio-sb-size-btn {
   background: #059669;
   border-color: #059669;
   color: #ffffff;
+}
+
+.lektio-sb-set-sec {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.lektio-sb-set-sec:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+html[dark] .lektio-sb-set-sec {
+  color: #94a3b8;
+  border-top-color: #272e3b;
+}
+
+.lektio-sb-set-sub {
+  font-size: 10.5px;
+  color: #64748b;
+  line-height: 1.4;
+  margin-top: -3px;
+}
+
+html[dark] .lektio-sb-set-sub {
+  color: #94a3b8;
+}
+
+.lektio-switch {
+  position: relative;
+  width: 34px;
+  height: 19px;
+  border-radius: 999px;
+  border: none;
+  padding: 0;
+  background: #cbd5e1;
+  cursor: pointer;
+  transition: background 0.16s ease;
+  flex-shrink: 0;
+}
+
+html[dark] .lektio-switch {
+  background: #334155;
+}
+
+.lektio-switch.is-on {
+  background: #059669;
+}
+
+.lektio-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.16s ease;
+}
+
+.lektio-switch.is-on::after {
+  transform: translateX(15px);
+}
+
+.lektio-color-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.lektio-color-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 2px solid #cbd5e1;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+html[dark] .lektio-color-dot {
+  border-color: #475569;
+}
+
+.lektio-color-dot:hover {
+  transform: scale(1.1);
+}
+
+.lektio-color-dot.is-active {
+  border-color: #059669;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.28);
+  transform: scale(1.08);
+}
+
+.lektio-sb-set-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 7px;
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+html[dark] .lektio-sb-set-footer {
+  border-top-color: #272e3b;
+  color: #94a3b8;
+}
+
+.lektio-sb-reset-btn {
+  border: none;
+  background: transparent;
+  color: #059669;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
+
+.lektio-sb-reset-btn:hover {
+  text-decoration: underline;
 }
 
 .lektio-sb-brand {
