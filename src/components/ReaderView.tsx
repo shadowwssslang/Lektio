@@ -130,6 +130,7 @@ import {
   getVocabMap,
   openOrCreateCourseChapter,
   parseCourseSourceUrl,
+  promoteLessonInLibrarySnapshot,
   readLibrarySnapshot,
   bulkSetWordsStatus,
   recordLessonOpened,
@@ -1186,7 +1187,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     setAudioSyncCal(loadAudioSyncCalibration(lesson.id));
     setSentenceTimestamps(null);
     recordLessonOpened(profile.id, lesson.id);
-  }, [profile.id, lesson.id]);
+    promoteLessonInLibrarySnapshot(profile.id, lesson);
+  }, [profile.id, lesson]);
   const [voiceId, setVoiceId] = useState(
     lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural"
   );
@@ -1518,10 +1520,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
   useEffect(() => {
     if (!posRestoredRef.current || typeof window === "undefined") return;
+    // Never overwrite a saved playback position with 0 while <audio> is still loading metadata
     const nextAudioTime =
-      chapterAudioRef.current && Number.isFinite(chapterAudioRef.current.currentTime)
-        ? chapterAudioRef.current.currentTime
-        : lastSavedPosRef.current.audioTime;
+      pendingAudioRestoreRef.current !== null
+        ? pendingAudioRestoreRef.current
+        : chapterAudioRef.current && Number.isFinite(chapterAudioRef.current.currentTime)
+          ? chapterAudioRef.current.currentTime
+          : lastSavedPosRef.current.audioTime;
     lastSavedPosRef.current = {
       pageIdx,
       activeSentenceIdx,
@@ -1547,9 +1552,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const flushPos = () => {
       if (!posRestoredRef.current) return;
       const curTime =
-        chapterAudioRef.current && Number.isFinite(chapterAudioRef.current.currentTime)
-          ? chapterAudioRef.current.currentTime
-          : lastSavedPosRef.current.audioTime;
+        pendingAudioRestoreRef.current !== null
+          ? pendingAudioRestoreRef.current
+          : chapterAudioRef.current && Number.isFinite(chapterAudioRef.current.currentTime)
+            ? chapterAudioRef.current.currentTime
+            : lastSavedPosRef.current.audioTime;
       try {
         window.localStorage.setItem(
           readerPosKey,
@@ -4700,10 +4707,24 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             loop={loopSentence}
             onError={() => {
               if (!audioProxyFallback && canProxyAudio) {
+                // Preserve current/saved playback position across proxy src switch
+                const cur = chapterAudioRef.current?.currentTime || lastSavedPosRef.current.audioTime;
+                if (pendingAudioRestoreRef.current === null && cur > 0) {
+                  pendingAudioRestoreRef.current = cur;
+                }
                 setAudioProxyFallback(true);
               }
             }}
             onCanPlay={(e) => {
+              const dur = e.currentTarget.duration;
+              if (pendingAudioRestoreRef.current !== null && Number.isFinite(dur) && dur > 0) {
+                const target = Math.min(pendingAudioRestoreRef.current, Math.max(0, dur - 0.5));
+                if (Math.abs(e.currentTarget.currentTime - target) > 1.2) {
+                  e.currentTarget.currentTime = target;
+                }
+                setChapterCurrentTime(target);
+                pendingAudioRestoreRef.current = null;
+              }
               if (pendingAutoPlayAfterProxyRef.current) {
                 pendingAutoPlayAfterProxyRef.current = false;
                 e.currentTarget.playbackRate = Math.max(0.75, playbackRate);
@@ -4723,9 +4744,15 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 setChapterDuration(dur);
                 if (pendingAudioRestoreRef.current !== null) {
                   const target = Math.min(pendingAudioRestoreRef.current, Math.max(0, dur - 0.5));
-                  e.currentTarget.currentTime = target;
+                  try {
+                    e.currentTarget.currentTime = target;
+                  } catch {
+                    // Retry in onCanPlay
+                  }
                   setChapterCurrentTime(target);
-                  pendingAudioRestoreRef.current = null;
+                  if (e.currentTarget.readyState >= 2 && Math.abs(e.currentTarget.currentTime - target) < 2) {
+                    pendingAudioRestoreRef.current = null;
+                  }
                 }
               }
             }}

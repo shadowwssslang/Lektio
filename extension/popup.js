@@ -1,5 +1,6 @@
 const langEl = document.getElementById("lang");
 const translateLangEl = document.getElementById("translateLang");
+const extUiLangEl = document.getElementById("extUiLang");
 const serverEl = document.getElementById("serverUrl");
 const btn = document.getElementById("importBtn");
 const statusEl = document.getElementById("status");
@@ -15,6 +16,107 @@ if (verBadge && chrome?.runtime?.getManifest) {
 const DEFAULT_SERVER = "https://lektio.top";
 const VOCAB_CACHE_KEY = "lektio_vocab_cache_v2";
 
+const POPUP_I18N = {
+  "zh-CN": {
+    brandSub: "YouTube 字幕 · 全网页划词 · 一键导入",
+    syncChecking: "检查词库同步...",
+    syncNow: "立即同步",
+    syncing: "同步中...",
+    syncOkAll: (learning, langs) => `词库已同步 · 在学 ${learning.toLocaleString()} 词 (${langs.join("/")})`,
+    syncOkOne: (learning, base) => `词库已同步 · 在学 ${learning.toLocaleString()} 词 (${base})`,
+    syncTip: "已连接 Lektio 云端词库，看 YouTube 时自动高亮你的在学词卡（1–4 级）并同步查词记录",
+    syncNone: "未同步词库",
+    syncNoneOne: (base) => `未同步 ${base} 词库`,
+    syncOpenTab: "正在打开 Lektio 首页，加载完书库后点一下「立即同步」即可。",
+    syncWaitTab: "请先切到 Lektio 书库首页等待词库加载完，再点「立即同步」。",
+    syncDone: (total, langs) => `✓ 词库同步成功（${total.toLocaleString()} 词 · ${langs.join("/")}），YouTube 字幕已实时更新！`,
+    syncFail: (msg) => `同步失败：${msg}`,
+    langLabel: "学习语言",
+    langAuto: "跟随视频 (Auto)",
+    translateLangLabel: "翻译语言",
+    extUiLangLabel: "插件界面语言",
+    extUiAuto: "跟随浏览器 (Auto)",
+    importBtn: "一键导入当前页面 / 视频到 Lektio",
+    webLookupHtml: '<b>全网页划词查词</b> <span style="color:#64748b;">(划选外文词同步词库)</span>',
+    feat1Html: "<b>智能盲听</b>：熟词句自动隐藏练听力，遇到生词句自动浮现",
+    feat2Html: "<b>即时译文</b>：提前预加载秒出译文，字号略小于原文不抢眼",
+    feat3Html: "<b>全网页划词</b>：刷 Reddit / 博客 / 外刊划词秒查并直通词库",
+    keysHtml: "<b>A/S/D</b> 切句 · <b>Q</b> 句末暂停 · <b>R</b> 循环 · <b>H</b> 盲听 · <b>C</b> 回退 · <b>1–4/K</b> 标词",
+    advSummary: "高级设置",
+    serverUrlLabel: "Lektio 服务地址",
+  },
+  en: {
+    brandSub: "YouTube Subtitles · Web Lookup · 1-Click Import",
+    syncChecking: "Checking vocab sync...",
+    syncNow: "Sync Now",
+    syncing: "Syncing...",
+    syncOkAll: (learning, langs) => `Synced · ${learning.toLocaleString()} learning (${langs.join("/")})`,
+    syncOkOne: (learning, base) => `Synced · ${learning.toLocaleString()} learning (${base})`,
+    syncTip: "Connected to Lektio cloud vocab. Automatically highlights learning words (Lv 1–4) on YouTube and syncs lookups.",
+    syncNone: "Vocab not synced",
+    syncNoneOne: (base) => `${base} vocab not synced`,
+    syncOpenTab: "Opening Lektio home. Once your library loads, click Sync Now.",
+    syncWaitTab: "Switch to your Lektio library tab until vocab loads, then click Sync Now.",
+    syncDone: (total, langs) => `✓ Synced ${total.toLocaleString()} words (${langs.join("/")}). YouTube subtitles updated!`,
+    syncFail: (msg) => `Sync failed: ${msg}`,
+    langLabel: "Target Language",
+    langAuto: "Follow Video (Auto)",
+    translateLangLabel: "Translation Language",
+    extUiLangLabel: "Extension UI Language",
+    extUiAuto: "Follow Browser (Auto)",
+    importBtn: "Import Current Page / Video to Lektio",
+    webLookupHtml: '<b>Web Text Lookup</b> <span style="color:#64748b;">(select words to sync vocab)</span>',
+    feat1Html: "<b>Smart Blind Listen</b>: Hides known lines for listening, reveals lines with unknown words",
+    feat2Html: "<b>Instant Translation</b>: Preloads bilingual captions cleanly below the original text",
+    feat3Html: "<b>Web Lookup</b>: Highlight words on Reddit, blogs, or news and sync to Lektio",
+    keysHtml: "<b>A/S/D</b> Cue · <b>Q</b> Pause · <b>R</b> Loop · <b>H</b> Blind · <b>C</b> Rewind · <b>1–4/K</b> Status",
+    advSummary: "Advanced Settings",
+    serverUrlLabel: "Lektio Server URL",
+  },
+};
+
+let currentPopupLocale = "zh-CN";
+
+function resolvePopupLocale(pref) {
+  if (pref === "en" || pref === "zh-CN") return pref;
+  const browserLang = (chrome?.i18n?.getUILanguage?.() || navigator.language || "zh-CN").toLowerCase();
+  return browserLang.startsWith("zh") ? "zh-CN" : "en";
+}
+
+function tPopup() {
+  return POPUP_I18N[currentPopupLocale] || POPUP_I18N["zh-CN"];
+}
+
+function applyPopupLocale(pref) {
+  currentPopupLocale = resolvePopupLocale(pref);
+  document.documentElement.lang = currentPopupLocale;
+  const tr = tPopup();
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  const setHtml = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = val;
+  };
+  setText("brandSub", tr.brandSub);
+  if (syncNowBtn && !syncNowBtn.disabled) syncNowBtn.textContent = tr.syncNow;
+  setText("langLabel", tr.langLabel);
+  setText("langAutoOpt", tr.langAuto);
+  setText("translateLangLabel", tr.translateLangLabel);
+  setText("extUiLangLabel", tr.extUiLangLabel);
+  setText("extUiAutoOpt", tr.extUiAuto);
+  if (btn && !btn.disabled) btn.textContent = tr.importBtn;
+  setHtml("webLookupLabel", tr.webLookupHtml);
+  setHtml("feat1", tr.feat1Html);
+  setHtml("feat2", tr.feat2Html);
+  setHtml("feat3", tr.feat3Html);
+  setHtml("keysHint", tr.keysHtml);
+  setText("advSummary", tr.advSummary);
+  setText("serverUrlLabel", tr.serverUrlLabel);
+  refreshSyncBadge(langEl.value);
+}
+
 function countLearningWords(wordsObj) {
   if (!wordsObj) return 0;
   let n = 0;
@@ -27,6 +129,7 @@ function countLearningWords(wordsObj) {
 
 function refreshSyncBadge(lang) {
   chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {} }, (res) => {
+    const tr = tPopup();
     const cache = res[VOCAB_CACHE_KEY] || {};
     if (!lang || lang === "auto") {
       const langs = Object.keys(cache).filter((k) => k !== "_meta" && cache[k]?.words);
@@ -34,11 +137,11 @@ function refreshSyncBadge(lang) {
       const learning = langs.reduce((sum, k) => sum + countLearningWords(cache[k].words), 0);
       if (total > 0) {
         syncDot.classList.add("ok");
-        syncText.textContent = `词库已同步 · 在学 ${learning.toLocaleString()} 词 (${langs.join("/")})`;
-        syncText.title = "已连接 Lektio 云端词库，看 YouTube 时自动高亮你的在学词卡（1–4 级）并同步查词记录";
+        syncText.textContent = tr.syncOkAll(learning, langs);
+        syncText.title = tr.syncTip;
       } else {
         syncDot.classList.remove("ok");
-        syncText.textContent = "未同步词库";
+        syncText.textContent = tr.syncNone;
         syncText.title = "";
       }
       return;
@@ -49,11 +152,11 @@ function refreshSyncBadge(lang) {
     const learning = bucket && bucket.words ? countLearningWords(bucket.words) : 0;
     if (count > 0) {
       syncDot.classList.add("ok");
-      syncText.textContent = `词库已同步 · 在学 ${learning.toLocaleString()} 词 (${base})`;
-      syncText.title = "已连接 Lektio 云端词库，看 YouTube 时自动高亮你的在学词卡（1–4 级）并同步查词记录";
+      syncText.textContent = tr.syncOkOne(learning, base);
+      syncText.title = tr.syncTip;
     } else {
       syncDot.classList.remove("ok");
-      syncText.textContent = `未同步 ${base} 词库`;
+      syncText.textContent = tr.syncNoneOne(base);
       syncText.title = "";
     }
   });
@@ -103,8 +206,9 @@ function readLektioVocabInTab() {
 }
 
 syncNowBtn.addEventListener("click", async () => {
+  const tr = tPopup();
   syncNowBtn.disabled = true;
-  syncNowBtn.textContent = "同步中...";
+  syncNowBtn.textContent = tr.syncing;
   statusEl.textContent = "";
   try {
     const server = (serverEl.value.trim() || DEFAULT_SERVER).replace(/\/+$/, "");
@@ -113,7 +217,7 @@ syncNowBtn.addEventListener("click", async () => {
     });
 
     if (!tabs || tabs.length === 0) {
-      statusEl.textContent = "正在打开 Lektio 首页，加载完书库后点一下「立即同步」即可。";
+      statusEl.textContent = tr.syncOpenTab;
       chrome.tabs.create({ url: server });
       return;
     }
@@ -142,7 +246,7 @@ syncNowBtn.addEventListener("click", async () => {
 
     const langs = Object.keys(mergedByLang);
     if (langs.length === 0) {
-      statusEl.textContent = "请先切到 Lektio 书库首页等待词库加载完，再点「立即同步」。";
+      statusEl.textContent = tr.syncWaitTab;
       return;
     }
 
@@ -158,22 +262,23 @@ syncNowBtn.addEventListener("click", async () => {
 
     refreshSyncBadge(langEl.value);
     const totalCnt = langs.reduce((sum, l) => sum + (next[l]?.count || 0), 0);
-    statusEl.textContent = `✓ 词库同步成功（${totalCnt.toLocaleString()} 词 · ${langs.join("/")}），YouTube 字幕已实时更新！`;
+    statusEl.textContent = tr.syncDone(totalCnt, langs);
   } catch (err) {
-    statusEl.textContent = "同步失败：" + (err instanceof Error ? err.message : String(err));
+    statusEl.textContent = tr.syncFail(err instanceof Error ? err.message : String(err));
   } finally {
     syncNowBtn.disabled = false;
-    syncNowBtn.textContent = "立即同步";
+    syncNowBtn.textContent = tPopup().syncNow;
   }
 });
 
-chrome.storage.sync.get({ lang: "auto", translateLang: "", uiLocale: "zh-CN", serverUrl: DEFAULT_SERVER, webLookupEnabled: true }, (cfg) => {
+chrome.storage.sync.get({ lang: "auto", translateLang: "", extUiLang: "auto", uiLocale: "zh-CN", serverUrl: DEFAULT_SERVER, webLookupEnabled: true }, (cfg) => {
   langEl.value = cfg.lang || "auto";
   translateLangEl.value = cfg.translateLang || cfg.uiLocale || "zh-CN";
+  if (extUiLangEl) extUiLangEl.value = cfg.extUiLang || "auto";
   const server = cfg.serverUrl === "https://lektio-7218.netlify.app" ? DEFAULT_SERVER : cfg.serverUrl;
   serverEl.value = server;
   if (webLookupToggle) webLookupToggle.checked = cfg.webLookupEnabled !== false;
-  refreshSyncBadge(langEl.value);
+  applyPopupLocale(cfg.extUiLang || "auto");
 });
 
 langEl.addEventListener("change", () => {
@@ -183,6 +288,12 @@ langEl.addEventListener("change", () => {
 translateLangEl.addEventListener("change", () => {
   chrome.storage.sync.set({ translateLang: translateLangEl.value });
 });
+if (extUiLangEl) {
+  extUiLangEl.addEventListener("change", () => {
+    chrome.storage.sync.set({ extUiLang: extUiLangEl.value });
+    applyPopupLocale(extUiLangEl.value);
+  });
+}
 serverEl.addEventListener("change", () => {
   const server = serverEl.value.trim() || DEFAULT_SERVER;
   chrome.storage.sync.set({ serverUrl: server });

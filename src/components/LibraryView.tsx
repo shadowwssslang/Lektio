@@ -111,6 +111,7 @@ import {
   getVocabMap,
   hydrateSavedCoursesFromLessons,
   listLessons,
+  listRecentLessonsFast,
   listSavedCourses,
   openOrCreateCourseChapter,
   readLibrarySnapshot,
@@ -515,6 +516,32 @@ export default function LibraryView({
       const lessonsTask = (async () => {
         if (!snap || snap.lessons.length === 0) {
           await ensureStarterLibrarySeeded(profile.id, profile.active_target_lang);
+        }
+        // Fast 1-roundtrip paint for Continue Studying (~150ms) before full 10k+ library sync
+        try {
+          const openedMap = getLastOpenedMap(profile.id);
+          const topOpenedIds = Object.entries(openedMap)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 24)
+            .map(([id]) => id);
+          const fastRows = await listRecentLessonsFast(
+            profile.id,
+            profile.active_target_lang,
+            topOpenedIds
+          );
+          if (active && fastRows.length > 0) {
+            const byId = new Map<string, Lesson>();
+            for (const row of fastRows) byId.set(row.id, row);
+            for (const prevRow of latestLessons ?? []) {
+              if (!byId.has(prevRow.id)) byId.set(prevRow.id, prevRow);
+            }
+            const mergedFast = Array.from(byId.values());
+            latestLessons = mergedFast;
+            setLessons(mergedFast);
+            setLoading(false);
+          }
+        } catch {
+          // Continue to full sync
         }
         const lessonRows = await deduplicateUserLessons(profile.id, profile.active_target_lang);
         if (!active) return;

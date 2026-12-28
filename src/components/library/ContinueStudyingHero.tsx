@@ -171,90 +171,60 @@ export function ContinueStudyingHero({
     return cleaned ? formatCourseDisplayTitle(cleaned) : activeLang.nativeName;
   }
 
-  const lessonItems = useMemo<HeroContinueItem[]>(() => {
-    return lessons
-      .map((lesson) => {
-        const key = `lesson:${lesson.id}`;
-        const m = lessonMetrics[lesson.id];
-        const meta = resolveLessonMeta(lesson);
-        const parsedCourse = parseCourseSourceUrl(lesson.source_url);
-        const detailHref = parsedCourse
-          ? `/courses/${parsedCourse.courseSlug}?lang=${activeLang.code}`
-          : `/lessons/${lesson.id}`;
-        const newCount = m?.newCount ?? 0;
-        const learningCount = m?.learningCount ?? 0;
-        const knownCount = m?.knownCount ?? Math.max(0, Math.round(lesson.word_count * 0.7));
-        const knownPct = m ? Math.max(0, 100 - m.unknownTotalPct) : 90;
-        const matchedCourse = findMatchingCourse(lesson, parsedCourse);
-        const coverImage = resolveContinueCover(
-          matchedCourse,
-          meta.coverImage,
-          Boolean(parsedCourse || matchedCourse)
-        );
-        return {
-          key,
-          href: `/lessons/${lesson.id}`,
-          detailHref,
-          title: formatCourseDisplayTitle(lesson.title),
-          source: parsedCourse
-            ? cleanCourseSourceLabel(parsedCourse.courseSlug)
-            : activeLang.nativeName,
-          shortLevel: meta.shortLevel || matchedCourse?.shortLevel || (m ? estimateLevel(m.unknownTotalPct) : "Int 1"),
-          durationOrMeta: `${estimateDuration(lesson.word_count)} · ${lesson.word_count} ${t.wordsUnit}`,
-          coverImage,
-          seed: `continue-lesson-${lesson.id}`,
-          newCount,
-          learningCount,
-          knownCount,
-          knownPct,
-        };
-      })
-      .filter((item) => !dismissedKeys.has(item.key));
-  }, [lessons, lessonMetrics, activeLang.code, activeLang.nativeName, t.wordsUnit, dismissedKeys, findMatchingCourse]);
-
-  const importedLessonItems = useMemo<HeroContinueItem[]>(() => {
-    return lessons
-      .filter((lesson) => isUserImportedLesson(lesson))
-      .map((lesson) => {
-        const key = `lesson:${lesson.id}`;
-        const m = lessonMetrics[lesson.id];
-        const meta = resolveLessonMeta(lesson);
-        const parsedCourse = parseCourseSourceUrl(lesson.source_url);
-        const detailHref = parsedCourse
-          ? `/courses/${parsedCourse.courseSlug}?lang=${activeLang.code}`
-          : `/lessons/${lesson.id}`;
-        const newCount = m?.newCount ?? 0;
-        const learningCount = m?.learningCount ?? 0;
-        const knownCount = m?.knownCount ?? Math.max(0, Math.round(lesson.word_count * 0.7));
-        const knownPct = m ? Math.max(0, 100 - m.unknownTotalPct) : 90;
-        const matchedCourse = findMatchingCourse(lesson, parsedCourse);
-        const coverImage = resolveContinueCover(
-          matchedCourse,
-          meta.coverImage,
-          Boolean(parsedCourse || matchedCourse)
-        );
-        return {
-          key,
-          href: `/lessons/${lesson.id}`,
-          detailHref,
-          title: formatCourseDisplayTitle(lesson.title),
-          source: parsedCourse
-            ? cleanCourseSourceLabel(parsedCourse.courseSlug)
-            : isZh
+  const toHeroLessonItem = useCallback(
+    (lesson: Lesson, importedStyle: boolean): HeroContinueItem => {
+      const key = `lesson:${lesson.id}`;
+      const m = lessonMetrics[lesson.id];
+      const meta = resolveLessonMeta(lesson);
+      const parsedCourse = parseCourseSourceUrl(lesson.source_url);
+      const detailHref = parsedCourse
+        ? `/courses/${parsedCourse.courseSlug}?lang=${activeLang.code}`
+        : `/lessons/${lesson.id}`;
+      const newCount = m?.newCount ?? 0;
+      const learningCount = m?.learningCount ?? 0;
+      const knownCount = m?.knownCount ?? Math.max(0, Math.round(lesson.word_count * 0.7));
+      const knownPct = m ? Math.max(0, 100 - m.unknownTotalPct) : 90;
+      const matchedCourse = findMatchingCourse(lesson, parsedCourse);
+      const coverImage = resolveContinueCover(
+        matchedCourse,
+        meta.coverImage,
+        Boolean(parsedCourse || matchedCourse)
+      );
+      return {
+        key,
+        href: `/lessons/${lesson.id}`,
+        detailHref,
+        title: formatCourseDisplayTitle(lesson.title),
+        source: parsedCourse
+          ? cleanCourseSourceLabel(parsedCourse.courseSlug)
+          : importedStyle
+            ? isZh
               ? "我的导入"
-              : "Imported",
-          shortLevel: meta.shortLevel || matchedCourse?.shortLevel || (m ? estimateLevel(m.unknownTotalPct) : "Int 1"),
-          durationOrMeta: `${estimateDuration(lesson.word_count)} · ${lesson.word_count} ${t.wordsUnit}`,
-          coverImage,
-          seed: `continue-imp-${lesson.id}`,
-          newCount,
-          learningCount,
-          knownCount,
-          knownPct,
-        };
-      })
-      .filter((item) => !dismissedKeys.has(item.key));
-  }, [lessons, lessonMetrics, activeLang.code, isZh, t.wordsUnit, dismissedKeys, findMatchingCourse]);
+              : "Imported"
+            : activeLang.nativeName,
+        shortLevel: meta.shortLevel || matchedCourse?.shortLevel || (m ? estimateLevel(m.unknownTotalPct) : "Int 1"),
+        durationOrMeta: `${estimateDuration(lesson.word_count)} · ${lesson.word_count} ${t.wordsUnit}`,
+        coverImage,
+        seed: importedStyle ? `continue-imp-${lesson.id}` : `continue-lesson-${lesson.id}`,
+        newCount,
+        learningCount,
+        knownCount,
+        knownPct,
+      };
+    },
+    [lessonMetrics, activeLang.code, activeLang.nativeName, isZh, t.wordsUnit, findMatchingCourse, courseLookupBySlug]
+  );
+
+  // Keep raw filtered arrays lightweight (O(N) string check only; never map 10k+ lessons eagerly)
+  const visibleLessons = useMemo(
+    () => lessons.filter((lesson) => !dismissedKeys.has(`lesson:${lesson.id}`)),
+    [lessons, dismissedKeys]
+  );
+
+  const visibleImportedLessons = useMemo(
+    () => visibleLessons.filter((lesson) => isUserImportedLesson(lesson)),
+    [visibleLessons]
+  );
 
   const courseItems = useMemo<HeroContinueItem[]>(() => {
     const seen = new Set<string>();
@@ -315,36 +285,44 @@ export function ContinueStudyingHero({
       .filter((item) => !dismissedKeys.has(item.key));
   }, [savedCourses, allCourses, lessons, lastOpenedMap, vocabMap, activeLang.bcp47, activeLang.code, activeLang.nativeName, t.chaptersUnit, dismissedKeys]);
 
-  const activeItems =
+  const activeCount =
     activeTab === "lessons"
-      ? lessonItems
+      ? visibleLessons.length
       : activeTab === "courses"
-        ? courseItems
-        : importedLessonItems;
+        ? courseItems.length
+        : visibleImportedLessons.length;
 
   const FIRST_PAGE_SIZE = 4;
   const OTHER_PAGE_SIZE = 6;
   const totalPages =
-    activeItems.length <= FIRST_PAGE_SIZE
+    activeCount <= FIRST_PAGE_SIZE
       ? 1
-      : 1 + Math.ceil((activeItems.length - FIRST_PAGE_SIZE) / OTHER_PAGE_SIZE);
+      : 1 + Math.ceil((activeCount - FIRST_PAGE_SIZE) / OTHER_PAGE_SIZE);
   const safePage = Math.min(page, totalPages - 1);
-  const featured = safePage === 0 ? (activeItems[0] ?? null) : null;
-  const compactRows =
-    safePage === 0
-      ? activeItems.slice(1, FIRST_PAGE_SIZE)
-      : activeItems.slice(
-          FIRST_PAGE_SIZE + (safePage - 1) * OTHER_PAGE_SIZE,
-          FIRST_PAGE_SIZE + safePage * OTHER_PAGE_SIZE
-        );
+
+  // Only materialize metadata & covers for the 4-6 cards visible on the current page
+  const { featured, compactRows } = useMemo(() => {
+    const sliceStart = safePage === 0 ? 0 : FIRST_PAGE_SIZE + (safePage - 1) * OTHER_PAGE_SIZE;
+    const sliceEnd = safePage === 0 ? FIRST_PAGE_SIZE : FIRST_PAGE_SIZE + safePage * OTHER_PAGE_SIZE;
+    const pageItems: HeroContinueItem[] =
+      activeTab === "courses"
+        ? courseItems.slice(sliceStart, sliceEnd)
+        : activeTab === "lessons"
+          ? visibleLessons.slice(sliceStart, sliceEnd).map((l) => toHeroLessonItem(l, false))
+          : visibleImportedLessons.slice(sliceStart, sliceEnd).map((l) => toHeroLessonItem(l, true));
+    return {
+      featured: safePage === 0 ? (pageItems[0] ?? null) : null,
+      compactRows: safePage === 0 ? pageItems.slice(1, FIRST_PAGE_SIZE) : pageItems,
+    };
+  }, [activeTab, safePage, courseItems, visibleLessons, visibleImportedLessons, toHeroLessonItem]);
 
   const tabs: ReadonlyArray<{ id: ContinueTabId; label: string; count: number }> = [
-    { id: "lessons", label: isZh ? "课程" : "Lessons", count: lessonItems.length },
+    { id: "lessons", label: isZh ? "课程" : "Lessons", count: visibleLessons.length },
     { id: "courses", label: isZh ? "系列" : "Courses", count: courseItems.length },
     {
       id: "imported",
       label: isZh ? "已导入" : "Imported",
-      count: importedLessonItems.length,
+      count: visibleImportedLessons.length,
     },
   ];
 
@@ -403,7 +381,7 @@ export function ContinueStudyingHero({
         <div className={`flex-1 min-h-[220px] rounded-xl border border-dashed ${theme.divider} flex items-center justify-center text-xs ${theme.mutedText}`}>
           {t.loadingLabel}
         </div>
-      ) : activeItems.length === 0 ? (
+      ) : activeCount === 0 ? (
         <div className={`flex-1 min-h-[220px] rounded-xl border border-dashed ${theme.divider} p-6 flex flex-col items-center justify-center text-center gap-3`}>
           <p className={`text-sm font-medium ${theme.bodyText}`}>
             {activeTab === "imported"
@@ -565,8 +543,8 @@ export function ContinueStudyingHero({
             <div className="flex items-center justify-between pt-0.5">
               <span className={`text-[11px] tabular-nums ${theme.mutedText}`}>
                 {isZh
-                  ? `第 ${safePage + 1} / ${totalPages} 页 · 共 ${activeItems.length} 项`
-                  : `Page ${safePage + 1} / ${totalPages} · ${activeItems.length} items`}
+                  ? `第 ${safePage + 1} / ${totalPages} 页 · 共 ${activeCount} 项`
+                  : `Page ${safePage + 1} / ${totalPages} · ${activeCount} items`}
               </span>
               <div className="flex items-center gap-1.5">
                 <button
@@ -620,8 +598,8 @@ export function ContinueStudyingHero({
                 </h2>
                 <p className={`text-xs mt-0.5 ${theme.mutedText}`}>
                   {isZh
-                    ? `共 ${lessonItems.length} 篇（按最近阅读时间排序，点击即可接着读）`
-                    : `${lessonItems.length} lessons (sorted by most recently read)`}
+                    ? `共 ${visibleLessons.length} 篇（按最近阅读时间排序，点击即可接着读）`
+                    : `${visibleLessons.length} lessons (sorted by most recently read)`}
                 </p>
               </div>
               <button
@@ -650,14 +628,14 @@ export function ContinueStudyingHero({
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
               {(() => {
                 const q = historyQuery.trim().toLowerCase();
-                const filtered = q
-                  ? lessonItems.filter(
-                      (item) =>
-                        item.title.toLowerCase().includes(q) ||
-                        item.source.toLowerCase().includes(q)
+                const filteredRaw = q
+                  ? visibleLessons.filter(
+                      (l) =>
+                        l.title.toLowerCase().includes(q) ||
+                        (l.source_url || "").toLowerCase().includes(q)
                     )
-                  : lessonItems;
-                const shown = filtered.slice(0, 100);
+                  : visibleLessons;
+                const shown = filteredRaw.slice(0, 100).map((l) => toHeroLessonItem(l, false));
                 if (shown.length === 0) {
                   return (
                     <div className={`py-12 text-center text-xs ${theme.mutedText}`}>
@@ -713,11 +691,11 @@ export function ContinueStudyingHero({
                         />
                       </div>
                     ))}
-                    {filtered.length > shown.length && (
+                    {filteredRaw.length > shown.length && (
                       <p className={`pt-2 text-center text-xs ${theme.mutedText}`}>
                         {isZh
-                          ? `已显示最近 ${shown.length} / ${filtered.length} 篇，输入关键词可快速查找更早记录`
-                          : `Showing ${shown.length} of ${filtered.length} lessons — search to find older ones`}
+                          ? `已显示最近 ${shown.length} / ${filteredRaw.length} 篇，输入关键词可快速查找更早记录`
+                          : `Showing ${shown.length} of ${filteredRaw.length} lessons — search to find older ones`}
                       </p>
                     )}
                   </>

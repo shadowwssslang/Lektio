@@ -492,6 +492,53 @@ export async function listLessonHeadersForLibrary(
   return headers;
 }
 
+/**
+ * Ultra-fast first-paint loader for Continue Studying: 1 parallel roundtrip
+ * fetching the 40 newest lessons plus up to 24 recently-opened lesson IDs.
+ */
+export async function listRecentLessonsFast(
+  userId: string,
+  languageCode: string,
+  recentOpenedIds: string[]
+): Promise<Lesson[]> {
+  if (!isSupabaseConfigured()) {
+    return listLessons(userId, languageCode);
+  }
+  const supabase = getSupabaseBrowserClient()!;
+  const cols = "id,user_id,language_code,title,source_url,audio_url,voice_id,word_count,created_at,content";
+  const newestTask = supabase
+    .from("lessons")
+    .select(cols)
+    .eq("user_id", userId)
+    .eq("language_code", languageCode)
+    .order("created_at", { ascending: false })
+    .range(0, 39);
+
+  const uniqIds = Array.from(new Set(recentOpenedIds.filter(Boolean))).slice(0, 24);
+  const openedTask =
+    uniqIds.length > 0
+      ? supabase
+          .from("lessons")
+          .select(cols)
+          .eq("user_id", userId)
+          .eq("language_code", languageCode)
+          .in("id", uniqIds)
+      : Promise.resolve({ data: [] as Lesson[], error: null });
+
+  const [newestRes, openedRes] = await Promise.all([newestTask, openedTask]);
+  const byId = new Map<string, Lesson>();
+  const pushRows = (rows: unknown) => {
+    if (!Array.isArray(rows)) return;
+    for (const raw of rows as Lesson[]) {
+      if (!raw?.id || byId.has(raw.id)) continue;
+      byId.set(raw.id, isR2Pointer(raw.content) ? { ...raw, content: "" } : raw);
+    }
+  };
+  if (!openedRes.error) pushRows(openedRes.data);
+  if (!newestRes.error) pushRows(newestRes.data);
+  return Array.from(byId.values());
+}
+
 export async function getLessonById(lessonId: string): Promise<Lesson | null> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
@@ -1233,6 +1280,28 @@ export function readLibrarySnapshot(userId: string, langCode: string): LibrarySn
   }
 }
 
+export function promoteLessonInLibrarySnapshot(userId: string, lesson: Lesson): void {
+  if (typeof window === "undefined" || !userId || !lesson?.id || !lesson.language_code) return;
+  try {
+    const key = `lektio_lib_snap_v1_${userId}_${lesson.language_code}`;
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return;
+    const snap = JSON.parse(raw) as LibrarySnapshot;
+    if (!snap || !Array.isArray(snap.lessons)) return;
+    const compact: Lesson = {
+      ...lesson,
+      content: (lesson.content || "").slice(0, 2600),
+    };
+    const nextLessons = [compact, ...snap.lessons.filter((l) => l.id !== lesson.id)].slice(0, 50);
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({ ...snap, lessons: nextLessons, savedAt: Date.now() })
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+
 export function writeLibrarySnapshot(
   userId: string,
   langCode: string,
@@ -1241,8 +1310,15 @@ export function writeLibrarySnapshot(
 ): void {
   if (typeof window === "undefined") return;
   try {
-    // Store compact lesson previews (first 50) + compact status-only vocab map (~200 KB for 14k words)
-    const compactLessons = lessons.slice(0, 50).map((l) => ({
+    // Prioritize recently opened lessons so Continue Studying paints the exact top 50 in 0ms
+    const openedMap = getLastOpenedMap(userId);
+    const prioritized = [...lessons].sort((a, b) => {
+      const ta = openedMap[a.id] ?? 0;
+      const tb = openedMap[b.id] ?? 0;
+      if (tb !== ta) return tb - ta;
+      return b.created_at.localeCompare(a.created_at);
+    });
+    const compactLessons = prioritized.slice(0, 50).map((l) => ({
       ...l,
       content: l.content.slice(0, 2600),
     }));
