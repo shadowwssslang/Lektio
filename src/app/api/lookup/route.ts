@@ -755,10 +755,11 @@ export async function POST(req: NextRequest) {
           profileRow?.plan_tier === "lifetime";
       }
     }
+    const byokKey = (customAi?.apiKey || "").trim();
     // Cache hits & curated function words stay 0 AI quota cost for smooth reading UX
     const applyFreeTierCacheGate = (res: LookupResult): LookupResult => {
       const hasV35Payload = Boolean(res.core_framework || (res.branches && res.branches.length > 0));
-      if (isPaidUser || !hasV35Payload) return res;
+      if (isPaidUser || Boolean(byokKey) || !hasV35Payload) return res;
       const uid = ctx?.userId ?? null;
       if (uid && rateLimit(`lookup-v35-free:${uid}`, FREE_V35_DAILY_LIMIT, 24 * 60 * 60_000)) {
         return res;
@@ -923,7 +924,6 @@ export async function POST(req: NextRequest) {
     }
 
     // User BYOK customAi takes top priority, then server env AI_API_KEY
-    const byokKey = (customAi?.apiKey || "").trim();
     const serverKey =
       process.env.AI_API_KEY && !process.env.AI_API_KEY.includes("your-ai-api-key")
         ? process.env.AI_API_KEY
@@ -968,8 +968,8 @@ export async function POST(req: NextRequest) {
 
       // Atomic server-side V3.5 daily quota (survives serverless cold starts; 0 cost on cache hits).
       // After 20/day (without BYOK), skip server AI completely ($0 cost) and use free dictionary fallback below.
-      let allowV35 = isPaidUser;
-      if (!allowV35 && isCoreFrameworkRequest && !byokKey && uid) {
+      let allowV35 = isPaidUser || Boolean(byokKey);
+      if (!allowV35 && isCoreFrameworkRequest && uid) {
         const quota = await consumeServerQuota(ctx, "v35", FREE_V35_DAILY_LIMIT);
         allowV35 = quota.allowed || quota.isPaid;
         if (!allowV35) {
