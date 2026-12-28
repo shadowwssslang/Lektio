@@ -196,21 +196,67 @@ export function recordDailyStat(
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      void supabase
-        .from("user_daily_stats")
-        .upsert(
-          {
-            user_id: userId,
-            lang,
-            stat_date: today,
-            words_read: Math.round(next.words_read),
-            listen_minutes: Math.round(next.listen_minutes),
-            lexemes_graduated: Math.round(next.lexemes_graduated),
-          },
-          { onConflict: "user_id,lang,stat_date" }
-        )
-        .then(() => undefined, () => undefined);
+    const rpcWords = Math.max(0, Math.round(dw));
+    const rpcListen = Math.max(0, Math.round(dl));
+    const rpcGrad = Math.max(0, Math.round(dg));
+    if (supabase && (rpcWords > 0 || rpcListen > 0 || rpcGrad > 0)) {
+      void Promise.resolve(
+        supabase.rpc("increment_user_daily_stat", {
+          p_lang: lang,
+          p_stat_date: today,
+          p_words_read: rpcWords,
+          p_listen_minutes: rpcListen,
+          p_lexemes_graduated: rpcGrad,
+          p_forms_graduated: 0,
+        })
+      ).then(
+        (res) => {
+          const errMsg = res?.error?.message || "";
+          const rpcMissing =
+            res?.error?.code === "PGRST202" ||
+            res?.error?.code === "42883" ||
+            (/increment_user_daily_stat/i.test(errMsg) && /not found|does not exist/i.test(errMsg));
+          if (rpcMissing) {
+            // Graceful fallback until migration 20261228_atomic_daily_stats_rpc.sql is applied.
+            void supabase
+              .from("user_daily_stats")
+              .upsert(
+                {
+                  user_id: userId,
+                  lang,
+                  stat_date: today,
+                  words_read: Math.round(next.words_read),
+                  listen_minutes: Math.round(next.listen_minutes),
+                  lexemes_graduated: Math.round(next.lexemes_graduated),
+                },
+                { onConflict: "user_id,lang,stat_date" }
+              )
+              .then(() => undefined, () => undefined);
+            return;
+          }
+          if (!res?.error && Array.isArray(res?.data) && res.data.length > 0) {
+            const row = res.data[0] as {
+              words_read?: number | null;
+              listen_minutes?: number | null;
+              lexemes_graduated?: number | null;
+            };
+            const refreshedMap = readLocalDailyStats(userId, lang);
+            const cur = refreshedMap[today] ?? next;
+            refreshedMap[today] = {
+              ...cur,
+              stat_date: today,
+              words_read: Math.max(cur.words_read, Number(row.words_read) || 0),
+              listen_minutes: Math.max(cur.listen_minutes, Number(row.listen_minutes) || 0),
+              lexemes_graduated: Math.max(
+                cur.lexemes_graduated,
+                Number(row.lexemes_graduated) || 0
+              ),
+            };
+            writeLocalDailyStats(userId, lang, refreshedMap);
+          }
+        },
+        () => undefined
+      );
     }
   }
 }

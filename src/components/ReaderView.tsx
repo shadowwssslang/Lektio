@@ -1733,10 +1733,22 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     autoPreprocessTriggeredRef.current = false;
     setVocabLoaded(false);
     getVocabMap(profile.id, lesson.language_code).then((map) => {
-      if (mounted) {
-        setVocabMap(map);
-        setVocabLoaded(true);
-      }
+      if (!mounted) return;
+      // [#5] Merge cloud map without clobbering optimistic writes performed during initial fetch.
+      setVocabMap((prev) => {
+        const merged: Record<string, VocabItem> = { ...map };
+        for (const [norm, localItem] of Object.entries(prev)) {
+          const remoteItem = merged[norm];
+          const hasLocalWrite = (vocabWriteSeqRef.current.get(norm) ?? 0) > 0;
+          const localTs = localItem?.updated_at ? Date.parse(localItem.updated_at) : 0;
+          const remoteTs = remoteItem?.updated_at ? Date.parse(remoteItem.updated_at) : 0;
+          if (hasLocalWrite || (localTs > 0 && localTs > remoteTs)) {
+            merged[norm] = localItem;
+          }
+        }
+        return merged;
+      });
+      setVocabLoaded(true);
     });
     return () => {
       mounted = false;
@@ -1948,13 +1960,31 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             }
 
             if (ctrl.signal.aborted) break;
+            const seqBeforeLookup = vocabWriteSeqRef.current.get(item.normalized) ?? 0;
             if (res.ok) {
               const data: LookupResult = await res.json();
               if (data.skip) {
                 skipped++;
                 markV2UpgradedTerms(profile.id, lesson.language_code, [item.normalized]);
               } else if (data.meaning) {
-                const targetStatus: VocabStatus = item.isBlue ? 1 : item.existingStatus;
+                // [#4] Skip stale batch overwrite if user manually edited or marked Ignore (-1) / Known (5).
+                const latestItem = vocabMapRef.current[item.normalized];
+                const seqNow = vocabWriteSeqRef.current.get(item.normalized) ?? 0;
+                const userLocked =
+                  latestItem && (latestItem.status === -1 || latestItem.status === 5);
+                if (seqNow !== seqBeforeLookup || userLocked) {
+                  markV2UpgradedTerms(profile.id, lesson.language_code, [item.normalized]);
+                  done++;
+                  setPreprocessUi({ running: true, done, total: snapshot.length });
+                  continue;
+                }
+                const targetStatus: VocabStatus =
+                  latestItem && latestItem.status >= 1 && latestItem.status <= 4
+                    ? latestItem.status
+                    : item.isBlue
+                    ? 1
+                    : item.existingStatus;
+                const writeSeq = nextVocabWriteSeq(item.normalized);
                 const cleanMeaning = data.meaning.trim();
                 const cleanPhonetic = (data.phonetic || "").trim();
                 const optimisticItem: VocabItem = {
@@ -1973,7 +2003,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   writeSavedVocabNote(item.normalized, data.grammarNote);
                 }
                 markV2UpgradedTerms(profile.id, lesson.language_code, [item.normalized]);
-                setVocabMap((prev) => ({ ...prev, [item.normalized]: { ...(prev[item.normalized] ?? {}), ...optimisticItem } }));
+                setVocabMap((prev) => {
+                  const cur = prev[item.normalized];
+                  if (cur && (cur.status === -1 || cur.status === 5)) return prev;
+                  return { ...prev, [item.normalized]: { ...(cur ?? {}), ...optimisticItem } };
+                });
                 if (selectedToken?.token.normalized === item.normalized) {
                   setMeaningInput(cleanMeaning);
                   if (cleanPhonetic) setPhoneticInput(cleanPhonetic);
@@ -1992,6 +2026,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   context_sentence: item.sentenceText,
                 })
                   .then((saved) => {
+                    if (vocabWriteSeqRef.current.get(item.normalized) !== writeSeq) return;
                     setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
                   })
                   .catch(() => {});
@@ -2642,10 +2677,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         // Plain fast dictionary lookups stay lightweight and never touch user_vocab.
         const aiBacked = data.source === "ai" && (sendAi || data.cached === true);
         if (aiBacked && !data.skip && !isMultiWordPhrase && data.meaning && data.meaning.trim()) {
+          // [#9] Never let a late lookup overwrite an Ignored (-1) word or a newer manual write.
           const existingItem = vocabMapRef.current[norm];
+          if (existingItem?.status === -1) return;
+          const writeSeq = nextVocabWriteSeq(norm);
           const nextStatus: VocabStatus =
-            existingItem &&
-            (existingItem.status === -1 || (existingItem.status >= 1 && existingItem.status <= 5))
+            existingItem && existingItem.status >= 1 && existingItem.status <= 5
               ? existingItem.status
               : 1;
           const noteText = typeof data.grammarNote === "string" ? data.grammarNote.trim() : "";
@@ -2661,6 +2698,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             context_sentence: sentenceText,
           })
             .then((saved) => {
+              if (vocabWriteSeqRef.current.get(norm) !== writeSeq) return;
               setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
               markV2UpgradedTerms(profile.id, lang, [norm]);
             })
@@ -2918,6 +2956,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         clearTimeout(pendingLookupTimerRef.current);
         pendingLookupTimerRef.current = null;
       }
+      // [#9] Cancel any in-flight contextual lookup so its late response cannot clobber this manual save.
+      lookupReqIdRef.current += 1;
+      setLookupLoading(false);
+      setLookupPhase("idle");
       const { token, sentenceText, isPhrase } = selectedToken;
       const session = activeLookupSessionRef.current;
       const isSameSession = Boolean(session && session.normalized === token.normalized);
