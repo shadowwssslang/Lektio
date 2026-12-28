@@ -59,6 +59,7 @@
   let subBottomPx = 58;
   let subFontSize = "md";
   let subColor = "white";
+  let newWordColor = "none";
   let subBg = "none";
   let showHighlights = true;
   let preferredLearnLang = "auto";
@@ -247,6 +248,9 @@
   function normalizeSubColor(v) {
     return v === "amber" || v === "mint" || v === "sky" ? v : "white";
   }
+  function normalizeNewWordColor(v) {
+    return v === "blue" || v === "emerald" || v === "amber" || v === "rose" ? v : "none";
+  }
   function normalizeSubBg(v) {
     return v === "soft" || v === "solid" ? v : "none";
   }
@@ -263,6 +267,7 @@
       subBottomPx: 58,
       subFontSize: "md",
       subColor: "white",
+      newWordColor: "none",
       subBg: "none",
       showHighlights: true,
     };
@@ -281,6 +286,7 @@
             subBottomPx: 58,
             subFontSize: "md",
             subColor: "white",
+            newWordColor: "none",
             subBg: "none",
             showHighlights: true,
           },
@@ -300,6 +306,7 @@
               subBottomPx: Math.max(44, Math.min(480, Math.round(bottom))),
               subFontSize: normalizeSubFontSize(cfg.subFontSize),
               subColor: normalizeSubColor(cfg.subColor),
+              newWordColor: normalizeNewWordColor(cfg.newWordColor),
               subBg: normalizeSubBg(cfg.subBg),
               showHighlights: cfg.showHighlights !== false,
             });
@@ -1939,12 +1946,18 @@
 
   function applySubtitleAppearance(targetBar) {
     const bar = targetBar || document.getElementById(BAR_ID);
-    if (!bar) return;
-    bar.style.bottom = `${subBottomPx}px`;
-    bar.dataset.fontSize = subFontSize;
-    bar.dataset.subColor = subColor;
-    bar.dataset.subBg = subBg;
-    bar.dataset.highlights = showHighlights ? "on" : "off";
+    if (bar) {
+      bar.style.bottom = `${subBottomPx}px`;
+      bar.dataset.fontSize = subFontSize;
+      bar.dataset.subColor = subColor;
+      bar.dataset.newColor = newWordColor;
+      bar.dataset.subBg = subBg;
+      bar.dataset.highlights = showHighlights ? "on" : "off";
+    }
+    const sb = document.getElementById(SIDEBAR_ID);
+    if (sb) {
+      sb.dataset.newColor = showHighlights ? newWordColor : "none";
+    }
   }
 
   function syncToolbarButtons() {
@@ -2457,6 +2470,35 @@
       }
       rowColor.append(lblColor, colorGroup);
 
+      const rowNewColor = document.createElement("div");
+      rowNewColor.className = "lektio-sb-set-row";
+      const lblNewColor = document.createElement("span");
+      lblNewColor.textContent = "生词颜色";
+      const newColorGroup = document.createElement("div");
+      newColorGroup.className = "lektio-color-group";
+      for (const c of [
+        { v: "none", bg: "linear-gradient(135deg, transparent 43%, #94a3b8 44%, #94a3b8 56%, transparent 57%)", label: "无色（极简）" },
+        { v: "blue", bg: "#60a5fa", label: "天空蓝" },
+        { v: "emerald", bg: "#34d399", label: "薄荷绿" },
+        { v: "amber", bg: "#fbbf24", label: "琥珀黄" },
+        { v: "rose", bg: "#fb7185", label: "珊瑚粉" },
+      ]) {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = `lektio-color-dot${newWordColor === c.v ? " is-active" : ""}`;
+        dot.dataset.newColor = c.v;
+        dot.title = c.label;
+        dot.style.background = c.bg;
+        dot.onclick = () => {
+          newWordColor = c.v;
+          chrome?.storage?.sync?.set({ newWordColor });
+          applySubtitleAppearance();
+          syncSettingsControls();
+        };
+        newColorGroup.appendChild(dot);
+      }
+      rowNewColor.append(lblNewColor, newColorGroup);
+
       const rowBg = document.createElement("div");
       rowBg.className = "lektio-sb-set-row";
       const lblBg = document.createElement("span");
@@ -2496,9 +2538,10 @@
         showHighlights = true;
         subFontSize = "md";
         subColor = "white";
+        newWordColor = "none";
         subBg = "none";
         subBottomPx = 58;
-        chrome?.storage?.sync?.set({ smartBlind, showHighlights, subFontSize, subColor, subBg, subBottomPx });
+        chrome?.storage?.sync?.set({ smartBlind, showHighlights, subFontSize, subColor, newWordColor, subBg, subBottomPx });
         applySubtitleAppearance();
         syncSettingsControls();
         updateSidebarStats();
@@ -2509,7 +2552,7 @@
 
       settingsPanel.append(
         secBlind, rowSmartBlind, smartBlindSub, rowHl,
-        secLook, rowSize, rowColor, rowBg,
+        secLook, rowSize, rowColor, rowNewColor, rowBg,
         secLang, rowLearn, rowTrans,
         footerRow
       );
@@ -2534,6 +2577,7 @@
 
     syncSettingsControls();
     sb.dataset.lang = currentLang && currentLang !== "auto" ? currentLang : "en";
+    sb.dataset.newColor = showHighlights ? newWordColor : "none";
     sb.style.display = enabled ? "block" : "none";
     return sb;
   }
@@ -2558,6 +2602,9 @@
     });
     sb.querySelectorAll(".lektio-color-dot[data-sub-color]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.subColor === subColor);
+    });
+    sb.querySelectorAll(".lektio-color-dot[data-new-color]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.newColor === newWordColor);
     });
     sb.querySelectorAll(".lektio-sb-size-btn[data-sub-bg]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.subBg === subBg);
@@ -3099,6 +3146,7 @@
     subBottomPx = cfg.subBottomPx;
     subFontSize = cfg.subFontSize;
     subColor = cfg.subColor;
+    newWordColor = cfg.newWordColor;
     subBg = cfg.subBg;
     showHighlights = cfg.showHighlights;
     await loadVocabCache();
@@ -3314,6 +3362,10 @@
         }
         if (changes.subColor && changes.subColor.newValue) {
           subColor = normalizeSubColor(changes.subColor.newValue);
+          applySubtitleAppearance();
+        }
+        if (changes.newWordColor && changes.newWordColor.newValue) {
+          newWordColor = normalizeNewWordColor(changes.newWordColor.newValue);
           applySubtitleAppearance();
         }
         if (changes.subBg && changes.subBg.newValue) {
