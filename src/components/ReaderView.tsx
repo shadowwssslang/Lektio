@@ -890,6 +890,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const lessonLookedUpSetRef = useRef<Set<string>>(new Set());
   const lastActivityAtRef = useRef<number>(Date.now());
   const pendingLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const vocabWriteSeqRef = useRef<Map<string, number>>(new Map());
+  const nextVocabWriteSeq = useCallback((norm: string) => {
+    const next = (vocabWriteSeqRef.current.get(norm) ?? 0) + 1;
+    vocabWriteSeqRef.current.set(norm, next);
+    return next;
+  }, []);
   const activeLookupSessionRef = useRef<{
     normalized: string;
     prevItem: VocabItem | undefined;
@@ -924,8 +930,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     const prev = session.prevItem;
     if (!prev || prev.status < 2) return;
     session.autoRelapsed = true;
+    const norm = session.normalized;
+    const writeSeq = nextVocabWriteSeq(norm);
     const relapsed = relapseGraduatedWord(prev, undefined, new Date().toISOString());
-    setVocabMap((map) => ({ ...map, [session.normalized]: relapsed }));
+    setVocabMap((map) => ({ ...map, [norm]: relapsed }));
     void upsertVocabItem(profile.id, {
       language_code: relapsed.language_code,
       term: relapsed.term,
@@ -940,8 +948,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       graduated_at: relapsed.graduated_at,
       relapse_count: relapsed.relapse_count,
       next_review_at: relapsed.next_review_at,
-    }).catch(() => undefined);
-  }, [profile.id]);
+    })
+      .then((saved) => {
+        if (vocabWriteSeqRef.current.get(norm) !== writeSeq) return;
+        setVocabMap((map) => ({ ...map, [saved.normalized_term]: saved }));
+      })
+      .catch(() => undefined);
+  }, [nextVocabWriteSeq, profile.id]);
 
   const recordPronunciationReplay = useCallback(() => {
     const session = activeLookupSessionRef.current;
@@ -2989,6 +3002,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         }
       }
 
+      const writeSeq = nextVocabWriteSeq(token.normalized);
       upsertVocabItem(profile.id, {
         language_code: lesson.language_code,
         term: token.text,
@@ -3006,9 +3020,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         next_review_at: optimistic.next_review_at,
       })
         .then((saved) => {
+          if (vocabWriteSeqRef.current.get(token.normalized) !== writeSeq) return;
           setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
         })
         .catch(() => {
+          if (vocabWriteSeqRef.current.get(token.normalized) !== writeSeq) return;
           setVocabMap((prev) => {
             const copy = { ...prev };
             if (prevItem) copy[token.normalized] = prevItem;
@@ -3026,12 +3042,14 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       grammarNote,
       lesson.language_code,
       meaningInput,
+      nextVocabWriteSeq,
       phoneticInput,
       profile.id,
       profile.ui_locale,
       r.readerToastIgnored,
       r.readerToastKnown,
       selectedToken,
+      setLookupSessionFriction,
       showToast,
       t.saveWord,
       vocabMap,

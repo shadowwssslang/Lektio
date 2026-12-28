@@ -3,6 +3,7 @@
 // 2. LEKTIO_API_POST: CORS-free proxy for Lektio /api/lookup and /api/translate
 
 const fastDictCache = new Map();
+const ttsDataUrlCache = new Map();
 
 function toGoogleLang(code) {
   const c = String(code || "en").trim();
@@ -174,6 +175,48 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           status: 0,
           error: err instanceof Error ? err.message : String(err),
         });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === "LEKTIO_TTS_FETCH") {
+    (async () => {
+      try {
+        const text = String(msg.text || "").trim();
+        const lang = String(msg.lang || "en").trim();
+        const serverUrl = String(msg.serverUrl || "https://lektio.top").replace(/\/+$/, "");
+        if (!text) return sendResponse({ ok: false });
+        const cacheKey = `${lang}::${text.toLowerCase()}`;
+        if (ttsDataUrlCache.has(cacheKey)) {
+          return sendResponse({ ok: true, dataUrl: ttsDataUrlCache.get(cacheKey), cached: true });
+        }
+        const res = await fetchWithTimeout(
+          `${serverUrl}/api/tts`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text, lang }),
+          },
+          7000
+        );
+        if (!res.ok) return sendResponse({ ok: false, status: res.status });
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let binary = "";
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+        }
+        const dataUrl = `data:audio/mpeg;base64,${btoa(binary)}`;
+        if (ttsDataUrlCache.size >= 60) {
+          const oldest = ttsDataUrlCache.keys().next().value;
+          if (oldest) ttsDataUrlCache.delete(oldest);
+        }
+        ttsDataUrlCache.set(cacheKey, dataUrl);
+        sendResponse({ ok: true, dataUrl });
+      } catch {
+        sendResponse({ ok: false });
       }
     })();
     return true;

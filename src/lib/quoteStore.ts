@@ -87,3 +87,39 @@ export function removeSavedQuote(id: string, languageCode?: string): SavedQuote[
   safeWriteAll(next);
   return listSavedQuotes(languageCode);
 }
+
+export function exportSavedQuotesJson(): string {
+  return JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), quotes: safeReadAll() }, null, 2);
+}
+
+export function importSavedQuotesJson(rawJson: string, languageCode?: string): { added: number; quotes: SavedQuote[] } {
+  const parsed = JSON.parse(rawJson);
+  const incoming: SavedQuote[] = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.quotes)
+    ? parsed.quotes
+    : [];
+  const existing = safeReadAll();
+  const seen = new Set(existing.map((q) => `${q.languageCode.toLowerCase()}::${q.text.trim().toLowerCase()}`));
+  let added = 0;
+  for (const item of incoming) {
+    if (!item || typeof item.text !== "string" || typeof item.languageCode !== "string") continue;
+    const cleanText = item.text.trim();
+    if (!cleanText) continue;
+    const key = `${item.languageCode.toLowerCase()}::${cleanText.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    existing.unshift({
+      id: item.id || `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      languageCode: item.languageCode,
+      text: cleanText,
+      translation: typeof item.translation === "string" ? item.translation.trim() || undefined : undefined,
+      lessonId: typeof item.lessonId === "string" ? item.lessonId : undefined,
+      lessonTitle: typeof item.lessonTitle === "string" ? item.lessonTitle : undefined,
+      createdAt: typeof item.createdAt === "number" ? item.createdAt : Date.now(),
+    });
+    added += 1;
+  }
+  if (added > 0) safeWriteAll(existing);
+  return { added, quotes: listSavedQuotes(languageCode) };
+}

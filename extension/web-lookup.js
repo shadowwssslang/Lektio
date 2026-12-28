@@ -217,7 +217,9 @@
     }
   }
 
-  function speak(term, lang) {
+  let activeAudioEl = null;
+
+  function speakFallbackBrowser(term, lang) {
     try {
       if (!window.speechSynthesis) return;
       window.speechSynthesis.cancel();
@@ -228,6 +230,33 @@
     } catch {
       // ignore
     }
+  }
+
+  function speak(term, lang) {
+    try {
+      if (activeAudioEl) {
+        activeAudioEl.pause();
+        activeAudioEl = null;
+      }
+      if (chrome?.runtime?.sendMessage) {
+        chrome.runtime.sendMessage(
+          { type: "LEKTIO_TTS_FETCH", text: term, lang, serverUrl },
+          (resp) => {
+            if (!chrome.runtime.lastError && resp?.ok && resp.dataUrl) {
+              const audio = new Audio(resp.dataUrl);
+              activeAudioEl = audio;
+              audio.play().catch(() => speakFallbackBrowser(term, lang));
+            } else {
+              speakFallbackBrowser(term, lang);
+            }
+          }
+        );
+        return;
+      }
+    } catch {
+      // fallback below
+    }
+    speakFallbackBrowser(term, lang);
   }
 
   function saveStatus(term, lang, newStatus, meaning, phonetic, sentence) {
@@ -335,7 +364,11 @@
           fetchedPhonetic = resp.data.phonetic || "";
           mEl.textContent = fetchedMeaning;
           if (pEl) pEl.textContent = fetchedPhonetic;
-          if (eEl && resp.data.contextNote) eEl.textContent = resp.data.contextNote;
+          const extraLine =
+            resp.data.extra_note ||
+            resp.data.core_framework ||
+            (Array.isArray(resp.data.branches) && resp.data.branches[0] ? String(resp.data.branches[0]) : "");
+          if (eEl && extraLine) eEl.textContent = extraLine;
         }
       );
     } catch {

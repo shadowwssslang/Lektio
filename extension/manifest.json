@@ -9,8 +9,10 @@
     "https://*.lektio.top/*",
     "http://localhost:3000/*",
     "https://*.youtube.com/*",
-    "https://*/*",
-    "http://*/*"
+    "https://translate.googleapis.com/*",
+    "https://clients5.google.com/*",
+    "https://dict.youdao.com/*",
+    "https://api.mymemory.translated.net/*"
   ],
   "background": {
     "service_worker": "background.js"

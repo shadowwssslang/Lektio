@@ -1,8 +1,14 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Bookmark, Copy, Check, Search, Trash2, Volume2, X } from "lucide-react";
-import { listSavedQuotes, removeSavedQuote, type SavedQuote } from "@/lib/quoteStore";
+import React, { useMemo, useRef, useState } from "react";
+import { Bookmark, Copy, Check, Download, Search, Trash2, Upload, Volume2, X } from "lucide-react";
+import {
+  exportSavedQuotesJson,
+  importSavedQuotesJson,
+  listSavedQuotes,
+  removeSavedQuote,
+  type SavedQuote,
+} from "@/lib/quoteStore";
 
 interface QuoteLockerModalProps {
   open: boolean;
@@ -20,9 +26,16 @@ export function QuoteLockerModal({
   onSpeak,
 }: QuoteLockerModalProps) {
   const useZh = uiLocale.toLowerCase().startsWith("zh");
-  const [quotes, setQuotes] = useState<SavedQuote[]>(() => listSavedQuotes(langCode));
+  const [refreshTick, setRefreshTick] = useState(0);
   const [query, setQuery] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const quotes = useMemo(() => {
+    void refreshTick;
+    return open ? listSavedQuotes(langCode) : [];
+  }, [open, langCode, refreshTick]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -46,7 +59,36 @@ export function QuoteLockerModal({
   };
 
   const handleDelete = (id: string) => {
-    setQuotes(removeSavedQuote(id, langCode));
+    removeSavedQuote(id, langCode);
+    setRefreshTick((n) => n + 1);
+  };
+
+  const handleExport = () => {
+    const blob = new Blob([exportSavedQuotesJson()], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `lektio-quotes-${langCode}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBackupMsg(useZh ? "已导出备份 JSON" : "Exported JSON backup");
+    setTimeout(() => setBackupMsg(null), 2000);
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    file.text().then((txt) => {
+      try {
+        const res = importSavedQuotesJson(txt, langCode);
+        setRefreshTick((n) => n + 1);
+        setBackupMsg(useZh ? `已导入 ${res.added} 条好句` : `Imported ${res.added} sentences`);
+      } catch {
+        setBackupMsg(useZh ? "导入失败：JSON 格式无效" : "Import failed: invalid JSON");
+      }
+      setTimeout(() => setBackupMsg(null), 2500);
+    });
   };
 
   return (
@@ -75,14 +117,43 @@ export function QuoteLockerModal({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-stone-500 hover:bg-stone-100 hover:text-stone-900 transition cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {backupMsg && <span className="text-[11px] font-semibold text-emerald-700 mr-1">{backupMsg}</span>}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title={useZh ? "导入备份" : "Import backup"}
+              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-stone-200 text-xs font-semibold text-stone-600 hover:bg-stone-100 transition cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{useZh ? "导入" : "Import"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={quotes.length === 0}
+              title={useZh ? "导出备份" : "Export backup"}
+              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-stone-200 text-xs font-semibold text-stone-600 hover:bg-stone-100 disabled:opacity-40 transition cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{useZh ? "导出" : "Export"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-stone-500 hover:bg-stone-100 hover:text-stone-900 transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Search */}
