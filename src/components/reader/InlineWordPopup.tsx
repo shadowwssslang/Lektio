@@ -35,6 +35,8 @@ interface InlineWordPopupProps {
   lookupMeta?: LookupResult | null;
   dictionaries?: DictionaryCandidate[];
   status: VocabStatus;
+  familiarityPct?: number;
+  onExpandLayer2?: () => void;
   uiLocale: UILocale;
   lookupLoading: boolean;
   lookupPhase?: "idle" | "fast" | "ai";
@@ -88,6 +90,8 @@ export function InlineWordPopup({
   lookupMeta = null,
   dictionaries = [],
   status,
+  familiarityPct,
+  onExpandLayer2,
   uiLocale,
   lookupLoading,
   lookupPhase = "idle",
@@ -200,9 +204,15 @@ export function InlineWordPopup({
     entryClass === "D" ||
     otherHomonyms.length > 0 ||
     Boolean(pronunciationNote || autoAntonym || falseFriendAlert);
-  const isClassC = entryClass === "C" || (!entryClass && (Boolean(coreFramework) || branches.length > 0));
   const isSinglePlainNoteClass =
-    entryClass === "B" || entryClass === "E" || entryClass === "F" || entryClass === "L";
+    (entryClass === "B" && branches.length === 0) ||
+    entryClass === "E" ||
+    entryClass === "F" ||
+    entryClass === "L";
+  const isClassC =
+    entryClass === "C" ||
+    (entryClass === "B" && branches.length > 0) ||
+    (!entryClass && (Boolean(coreFramework) || branches.length > 0));
   const showSchemaDiagram = (entryClass === "F" || entryClass === "L") && schemaIcon !== null;
 
   const singlePlainNote = useMemo(() => {
@@ -210,22 +220,34 @@ export function InlineWordPopup({
     return parts.join(" ");
   }, [coreFramework, extraNote, rawFallback]);
 
-  const hasLayer2Content = Boolean(
+  // Exact match to what actually renders in Layer 2 (prevents empty dropdowns)
+  const hasVisibleLayer2Content = Boolean(
     !isClassA &&
       (showSchemaDiagram ||
-        coreFramework ||
-        branches.length > 0 ||
-        collocations.length > 0 ||
-        extraNote ||
-        rawFallback ||
-        otherHomonyms.length > 0 ||
-        pronunciationNote ||
-        autoAntonym ||
-        falseFriendAlert)
+        (isClassD &&
+          (otherHomonyms.length > 0 ||
+            Boolean(pronunciationNote || autoAntonym || falseFriendAlert) ||
+            Boolean(singlePlainNote))) ||
+        (isSinglePlainNoteClass && !isClassD && Boolean(singlePlainNote)) ||
+        (isClassC &&
+          !isClassD &&
+          !isSinglePlainNoteClass &&
+          Boolean(coreFramework || branches.length > 0 || collocations.length > 0 || extraNote)) ||
+        (!isClassC && !isClassD && !isSinglePlainNoteClass && Boolean(rawFallback)))
   );
+  const hasLayer2Content = hasVisibleLayer2Content;
   const showLayer2Body = Boolean(
-    hasLayer2Content || aiLoading || (canMergeNext && onMergeNextWord) || dictionaries.length > 0
+    hasVisibleLayer2Content || aiLoading || (canMergeNext && onMergeNextWord) || dictionaries.length > 0
   );
+
+  // Notify parent when user opens Layer 2 (feeds gentle continuous familiarity nudge)
+  const expandNotifiedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    if (expandNotifiedRef.current === term) return;
+    expandNotifiedRef.current = term;
+    onExpandLayer2?.();
+  }, [expanded, onExpandLayer2, term]);
 
   // When the user expands a saved word that has no V3.5 details yet, auto-fetch V3.5 once
   const autoAiFiredRef = useRef<string | null>(null);
@@ -418,7 +440,7 @@ export function InlineWordPopup({
             </button>
           )}
 
-          {showLayer2Body && (
+          {hasVisibleLayer2Content && (
             <button
               type="button"
               onClick={() => setExpanded(true)}
@@ -432,29 +454,42 @@ export function InlineWordPopup({
 
         {/* Row 2: Optional Output Pocket bookmark + 1-4 / Known Familiarity Strip */}
         {showCapsuleStatusStrip && (
-          <div className="flex items-center justify-between gap-2 pt-1.5 pr-0.5 border-t border-[var(--reader-border)]">
-            {onAddToPocket && (
-              <div className="flex items-center pr-1.5 border-r border-[var(--reader-border)] shrink-0">
-                <button
-                  type="button"
-                  onClick={onAddToPocket}
-                  title={inPocket ? x.popupPocketAdded : x.popupPocketAdd}
-                  className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition ${
-                    inPocket
-                      ? "bg-[var(--reader-accent)] text-white"
-                      : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)]"
-                  }`}
-                >
-                  {inPocket ? (
-                    <BookmarkCheck className="w-3.5 h-3.5" />
-                  ) : (
-                    <BookmarkPlus className="w-3.5 h-3.5" />
-                  )}
-                </button>
+          <div className="space-y-1.5 pt-1.5 pr-0.5 border-t border-[var(--reader-border)]">
+            <div className="flex items-center justify-between gap-2">
+              {onAddToPocket && (
+                <div className="flex items-center pr-1.5 border-r border-[var(--reader-border)] shrink-0">
+                  <button
+                    type="button"
+                    onClick={onAddToPocket}
+                    title={inPocket ? x.popupPocketAdded : x.popupPocketAdd}
+                    className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition ${
+                      inPocket
+                        ? "bg-[var(--reader-accent)] text-white"
+                        : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)]"
+                    }`}
+                  >
+                    {inPocket ? (
+                      <BookmarkCheck className="w-3.5 h-3.5" />
+                    ) : (
+                      <BookmarkPlus className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              )}
+
+              <div className="flex-1 min-w-0">{statusButtons(true)}</div>
+            </div>
+            {typeof familiarityPct === "number" && familiarityPct > 0 && status >= 1 && status <= 4 && (
+              <div
+                className="h-[2px] w-full rounded-full bg-[var(--reader-surface-2)] overflow-hidden"
+                title={isZh ? `熟悉度 ${familiarityPct}%` : `Familiarity ${familiarityPct}%`}
+              >
+                <div
+                  className="h-full rounded-full bg-[var(--reader-accent)]/70 transition-all duration-300"
+                  style={{ width: `${Math.min(100, Math.max(4, familiarityPct))}%` }}
+                />
               </div>
             )}
-
-            <div className="flex-1 min-w-0">{statusButtons(true)}</div>
           </div>
         )}
       </div>
@@ -506,6 +541,14 @@ export function InlineWordPopup({
               {isPhrase && (
                 <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-[var(--reader-surface-2)] text-[var(--reader-muted)]">
                   {isZh ? "短语" : "Phrase"}
+                </span>
+              )}
+              {typeof familiarityPct === "number" && familiarityPct > 0 && status >= 1 && status <= 4 && (
+                <span
+                  className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-md bg-[var(--reader-surface-2)] text-[var(--reader-muted)] tabular-nums"
+                  title={isZh ? `当前熟悉度 ${familiarityPct}%` : `Familiarity ${familiarityPct}%`}
+                >
+                  {familiarityPct}%
                 </span>
               )}
             </div>

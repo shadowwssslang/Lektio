@@ -302,21 +302,184 @@ export function formatIntervalLabel(days: number, isZh: boolean): string {
   return isZh ? `${y} 年` : `${y}y`;
 }
 
+export function stabilityToFamiliarity(stability: number): number {
+  if (!Number.isFinite(stability) || stability <= 0) return 0;
+  return Math.round(clamp((100 * Math.log(1 + stability)) / Math.log(61), 0, 100));
+}
+
+export function familiarityToStability(pct: number): number {
+  const clamped = clamp(Number.isFinite(pct) ? pct : 0, 0, 100);
+  return Math.round((Math.pow(61, clamped / 100) - 1) * 100) / 100;
+}
+
+export function defaultFamiliarityForStatus(status: VocabStatus): number {
+  switch (status) {
+    case 1:
+      return 12;
+    case 2:
+      return 37;
+    case 3:
+      return 62;
+    case 4:
+      return 84;
+    case 5:
+      return 98;
+    default:
+      return 0;
+  }
+}
+
+export function familiarityToStatus(pct: number): VocabStatus {
+  const clamped = clamp(Math.round(pct), 0, 100);
+  if (clamped >= 95) return 5;
+  if (clamped >= 75) return 4;
+  if (clamped >= 50) return 3;
+  if (clamped >= 25) return 2;
+  if (clamped >= 1) return 1;
+  return 0;
+}
+
+export function getCardFamiliarity(
+  card: FsrsCard | undefined,
+  fallbackStatus: VocabStatus
+): number {
+  if (fallbackStatus === -1) return 0;
+  if (card && Number.isFinite(card.stability) && card.stability > 0) {
+    return stabilityToFamiliarity(card.stability);
+  }
+  return defaultFamiliarityForStatus(fallbackStatus);
+}
+
+/**
+ * Calibrate FSRS-6 card stability & difficulty whenever the learner manually taps 1..4 / ✓.
+ * Keeps continuous 0%-100% familiarity and manual intent 100% aligned.
+ */
+export function calibrateCardForManualStatus(
+  userId: string,
+  item: VocabItem,
+  nextStatus: VocabStatus,
+  existingCard: FsrsCard | undefined,
+  now: Date = new Date()
+): FsrsCard {
+  const baseCard = existingCard ?? createCardFromVocab(userId, item, now);
+  const targetPct = defaultFamiliarityForStatus(nextStatus);
+  const nextS = Math.max(0.1, familiarityToStability(targetPct));
+  const targetDifficultyByStatus: Record<number, number> = {
+    1: 6.8,
+    2: 6.0,
+    3: 5.2,
+    4: 4.5,
+    5: 3.8,
+  };
+  const nextD = targetDifficultyByStatus[nextStatus] ?? baseCard.difficulty;
+  const intervalDays = nextStatus === 5 ? 60 : Math.max(1, nextIntervalFromStability(nextS));
+  const nowIso = now.toISOString();
+  const nextDue = new Date(now.getTime() + Math.round(intervalDays * DAY_MS)).toISOString();
+  return {
+    ...baseCard,
+    term: item.term,
+    state: nextStatus >= 3 ? "review" : "learning",
+    stability: nextS,
+    difficulty: Math.round(nextD * 100) / 100,
+    due: nextDue,
+    lastReview: nowIso,
+  };
+}
+
+export type PassiveLookupIntensity = "glance" | "dwell" | "deep";
+
+export interface PassiveLookupNudgeResult {
+  card: FsrsCard;
+  prevPct: number;
+  nextPct: number;
+  nextStatus: VocabStatus;
+  statusChanged: boolean;
+}
+
+/**
+ * Continuous Comprehensible-Input lookup nudge:
+ * - "glance" (< 2s quick confirm): 0% change (zero penalty)
+ * - "dwell" (>= 2s Layer 1): -6% for active words (-10% for Known 5 -> softly enters 4)
+ * - "deep" (expanded Layer 2 or >=2 audio replays): -10% for active words (-14% for Known)
+ * Because familiarity is continuous (0-100%), a single lookup on a 2/3/4 word gently lowers
+ * its percentage without jarring single-tap color jumps unless it crosses a 25/50/75/95 boundary.
+ */
+export function applyPassiveLookupFamiliarityNudge(
+  userId: string,
+  item: VocabItem,
+  existingCard: FsrsCard | undefined,
+  intensity: PassiveLookupIntensity,
+  now: Date = new Date(),
+  alreadyAppliedDelta = 0
+): PassiveLookupNudgeResult {
+  const baseCard = existingCard ?? createCardFromVocab(userId, item, now);
+  const prevPct = getCardFamiliarity(existingCard, item.status);
+  if (intensity === "glance" || item.status <= 0) {
+    return {
+      card: baseCard,
+      prevPct,
+      nextPct: prevPct,
+      nextStatus: item.status,
+      statusChanged: false,
+    };
+  }
+
+  const totalDelta =
+    intensity === "deep"
+      ? item.status === 5
+        ? -14
+        : -10
+      : item.status === 5
+        ? -10
+        : -6;
+  const incrementalDelta = Math.min(0, totalDelta - alreadyAppliedDelta);
+  const nextPct = clamp(prevPct + incrementalDelta, 5, 99);
+  const nextS = Math.max(0.1, familiarityToStability(nextPct));
+  const diffBump = intensity === "deep" ? 0.25 : 0.12;
+  const nextD = clamp(Math.round((baseCard.difficulty + diffBump) * 100) / 100, 1, 10);
+  const intervalDays = Math.max(1, nextIntervalFromStability(nextS));
+  const nowIso = now.toISOString();
+  const nextDue = new Date(now.getTime() + Math.round(intervalDays * DAY_MS)).toISOString();
+  const nextStatus = familiarityToStatus(nextPct);
+
+  const nextCard: FsrsCard = {
+    ...baseCard,
+    term: item.term,
+    state: nextStatus >= 3 ? "review" : "relearning",
+    stability: nextS,
+    difficulty: nextD,
+    lapses: incrementalDelta < 0 && item.status === 5 ? baseCard.lapses + 1 : baseCard.lapses,
+    due: nextDue,
+    lastReview: nowIso,
+  };
+
+  return {
+    card: nextCard,
+    prevPct,
+    nextPct,
+    nextStatus,
+    statusChanged: nextStatus !== item.status,
+  };
+}
+
 const NATURAL_CREDIT_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
 /**
- * In-the-Wild Encounter Credit (Lektio 2.0):
+ * In-the-Wild Passive Encounter Credit (Lektio Comprehensible Input Engine):
  * When a learner smoothly reads an active learning word (status 1..4) in a real article
- * WITHOUT looking it up, and that word is already due (or due within 24h) for FSRS review,
- * credit it as a natural "Good" (rating = 3) recall and push its next review interval forward.
- * Enforces a 12-hour cooldown so flipping multiple pages never double-credits the same word.
+ * WITHOUT looking it up, boost its continuous familiarity (0-100%) based on spacing:
+ * - >= 7 days since last encounter: +18%
+ * - >= 3 days: +14%
+ * - >= 12 hours (or new article after cooldown): +10%
+ * Projects the new continuous percentage onto 1..4 / 5 so highlights naturally auto-fade
+ * across articles without flashcard drilling.
  */
 export function creditNaturalReadingEncounter(
   userId: string,
   item: VocabItem,
   existingCard: FsrsCard | undefined,
   now: Date = new Date()
-): { credited: false } | { credited: true; result: FsrsScheduleResult } {
+): { credited: false } | { credited: true; result: FsrsScheduleResult; nextPct: number } {
   if (item.status < 1 || item.status > 4) {
     return { credited: false };
   }
@@ -329,21 +492,46 @@ export function creditNaturalReadingEncounter(
     return { credited: false };
   }
 
-  const dueIso = existingCard?.due || item.next_review_at;
-  if (dueIso) {
-    const dueMs = Date.parse(dueIso);
-    // Only pay off cards already overdue or coming due within 24 hours
-    if (Number.isFinite(dueMs) && dueMs > nowMs + DAY_MS) {
-      return { credited: false };
-    }
-  } else {
-    // No explicit schedule yet: only credit if item is at least 12h old
+  if (!existingCard) {
     const createdMs = Date.parse(item.first_seen_at || item.updated_at || "");
-    if (!Number.isFinite(createdMs) || nowMs - createdMs < NATURAL_CREDIT_COOLDOWN_MS) {
+    if (Number.isFinite(createdMs) && nowMs - createdMs < NATURAL_CREDIT_COOLDOWN_MS) {
       return { credited: false };
     }
   }
 
-  const result = scheduleFsrs6(baseCard, 3, now);
-  return { credited: true, result };
+  const elapsedDays = Number.isFinite(lastReviewMs)
+    ? Math.max(0, (nowMs - lastReviewMs) / DAY_MS)
+    : 1;
+  const boostPct = elapsedDays >= 7 ? 18 : elapsedDays >= 3 ? 14 : 10;
+  const prevPct = getCardFamiliarity(existingCard, item.status);
+  const nextPct = clamp(prevPct + boostPct, 1, 100);
+  const nextS = Math.max(0.1, familiarityToStability(nextPct));
+  const nextD = clamp(Math.round((baseCard.difficulty - 0.15) * 100) / 100, 1.5, 10);
+  const intervalDays = nextIntervalFromStability(nextS);
+  const nowIso = now.toISOString();
+  const nextReviewAt = new Date(nowMs + Math.round(intervalDays * DAY_MS)).toISOString();
+  const suggestedStatus = Math.max(item.status, familiarityToStatus(nextPct)) as VocabStatus;
+
+  const nextCard: FsrsCard = {
+    ...baseCard,
+    term: item.term,
+    state: suggestedStatus >= 3 ? "review" : "learning",
+    stability: nextS,
+    difficulty: nextD,
+    reps: baseCard.reps + 1,
+    due: nextReviewAt,
+    lastReview: nowIso,
+  };
+
+  return {
+    credited: true,
+    nextPct,
+    result: {
+      card: nextCard,
+      intervalDays,
+      nextReviewAt,
+      retrievability: Math.round(computeRetrievability(elapsedDays, baseCard.stability) * 1000) / 1000,
+      suggestedStatus,
+    },
+  };
 }

@@ -112,12 +112,18 @@ import {
 import {
   applyManualStatusTransition,
   recordNaturalReadingExposure,
-  relapseGraduatedWord,
   shouldShowMicroHint,
   upsertVocabSense,
 } from "@/lib/reverseVocab";
 import { listFsrsCards, putFsrsCard } from "@/lib/localDb";
-import { creditNaturalReadingEncounter } from "@/lib/srs/fsrs6";
+import {
+  applyPassiveLookupFamiliarityNudge,
+  calibrateCardForManualStatus,
+  creditNaturalReadingEncounter,
+  getCardFamiliarity,
+  type FsrsCard,
+  type PassiveLookupIntensity,
+} from "@/lib/srs/fsrs6";
 import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
 import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
@@ -899,6 +905,22 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     vocabWriteSeqRef.current.set(norm, next);
     return next;
   }, []);
+  const fsrsCardsRef = useRef<Record<string, FsrsCard>>({});
+  const [fsrsCardsMap, setFsrsCardsMap] = useState<Record<string, FsrsCard>>({});
+  useEffect(() => {
+    let cancelled = false;
+    void listFsrsCards(profile.id, lesson.language_code)
+      .then((cards) => {
+        if (cancelled) return;
+        fsrsCardsRef.current = cards;
+        setFsrsCardsMap(cards);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id, lesson.language_code]);
+
   const activeLookupSessionRef = useRef<{
     normalized: string;
     prevItem: VocabItem | undefined;
@@ -906,6 +928,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     recordedFriction: number;
     alreadyInChunkSet: boolean;
     autoRelapsed: boolean;
+    appliedNudgeDelta: number;
     pronunciationReplays: number;
     resolvedByButton: boolean;
     openedAt: number;
@@ -928,68 +951,119 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     session.recordedFriction = clamped;
   }, []);
 
-  const applyGentleAutoRelapseIfNeeded = useCallback(() => {
-    const session = activeLookupSessionRef.current;
-    if (!session || session.autoRelapsed || session.resolvedByButton) return;
-    const prev = session.prevItem;
-    if (!prev || prev.status < 2) return;
-    const norm = session.normalized;
-    const COOLDOWN_MS = 12 * 60 * 60 * 1000;
-    const storageKey = `lektio_auto_relapse_ts_v1_${profile.id}_${lesson.language_code}`;
-    const nowMs = Date.now();
-    // Enforce 12h per-word cooldown so repeated taps never cascade 4 -> 3 -> 2 -> 1
-    if (typeof window !== "undefined") {
-      try {
-        const raw = window.localStorage.getItem(storageKey);
-        const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
-        const lastTs = Number(map[norm] || 0);
-        if (lastTs > 0 && nowMs - lastTs < COOLDOWN_MS) {
-          session.autoRelapsed = true;
-          return;
-        }
-        const nextMap: Record<string, number> = { [norm]: nowMs };
-        for (const [k, ts] of Object.entries(map)) {
-          if (k !== norm && typeof ts === "number" && nowMs - ts < COOLDOWN_MS) {
-            nextMap[k] = ts;
+  const applyGentleAutoRelapseIfNeeded = useCallback(
+    (intensity: PassiveLookupIntensity = "dwell") => {
+      const session = activeLookupSessionRef.current;
+      if (!session || session.resolvedByButton) return;
+      const prev = session.prevItem;
+      if (!prev || prev.status < 1) return;
+      const targetDelta =
+        intensity === "deep"
+          ? prev.status === 5
+            ? -14
+            : -10
+          : prev.status === 5
+            ? -10
+            : -6;
+      if (session.appliedNudgeDelta <= targetDelta) return;
+
+      const norm = session.normalized;
+      const COOLDOWN_MS = 12 * 60 * 60 * 1000;
+      const storageKey = `lektio_auto_relapse_ts_v1_${profile.id}_${lesson.language_code}`;
+      const nowMs = Date.now();
+      // Enforce 12h per-word cooldown across sessions (same-session dwell -> deep upgrade is allowed)
+      if (session.appliedNudgeDelta === 0 && typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem(storageKey);
+          const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+          const lastTs = Number(map[norm] || 0);
+          if (lastTs > 0 && nowMs - lastTs < COOLDOWN_MS) {
+            session.appliedNudgeDelta = -100;
+            return;
           }
+          const nextMap: Record<string, number> = { [norm]: nowMs };
+          for (const [k, ts] of Object.entries(map)) {
+            if (k !== norm && typeof ts === "number" && nowMs - ts < COOLDOWN_MS) {
+              nextMap[k] = ts;
+            }
+          }
+          window.localStorage.setItem(storageKey, JSON.stringify(nextMap));
+        } catch {
+          // ignore storage errors
         }
-        window.localStorage.setItem(storageKey, JSON.stringify(nextMap));
-      } catch {
-        // ignore storage errors
       }
-    }
-    session.autoRelapsed = true;
-    const writeSeq = nextVocabWriteSeq(norm);
-    const relapsed = relapseGraduatedWord(prev, undefined, new Date(nowMs).toISOString());
-    setVocabMap((map) => ({ ...map, [norm]: relapsed }));
-    void upsertVocabItem(profile.id, {
-      language_code: relapsed.language_code,
-      term: relapsed.term,
-      normalized_term: relapsed.normalized_term,
-      is_phrase: relapsed.is_phrase,
-      status: relapsed.status,
-      meaning: relapsed.meaning,
-      phonetic: relapsed.phonetic,
-      context_sentence: relapsed.context_sentence,
-      senses: relapsed.senses,
-      natural_exposure_articles: relapsed.natural_exposure_articles,
-      graduated_at: relapsed.graduated_at,
-      relapse_count: relapsed.relapse_count,
-      next_review_at: relapsed.next_review_at,
-    })
-      .then((saved) => {
-        if (vocabWriteSeqRef.current.get(norm) !== writeSeq) return;
-        setVocabMap((map) => ({ ...map, [saved.normalized_term]: saved }));
+
+      const nowDate = new Date(nowMs);
+      const nowIso = nowDate.toISOString();
+      const nudge = applyPassiveLookupFamiliarityNudge(
+        profile.id,
+        prev,
+        fsrsCardsRef.current[norm],
+        intensity,
+        nowDate,
+        session.appliedNudgeDelta
+      );
+      session.appliedNudgeDelta = targetDelta;
+      fsrsCardsRef.current = { ...fsrsCardsRef.current, [norm]: nudge.card };
+      setFsrsCardsMap((m) => ({ ...m, [norm]: nudge.card }));
+      void putFsrsCard(nudge.card).catch(() => undefined);
+
+      // Only change visual highlight status & sync to Supabase when continuous % crosses a tier boundary
+      if (!nudge.statusChanged) return;
+
+      session.autoRelapsed = true;
+      const writeSeq = nextVocabWriteSeq(norm);
+      const updatedItem: VocabItem = {
+        ...prev,
+        status: nudge.nextStatus,
+        graduated_at: nudge.nextStatus === 5 ? prev.graduated_at : null,
+        relapse_count: prev.status === 5 ? (prev.relapse_count ?? 0) + 1 : prev.relapse_count,
+        next_review_at: nudge.card.due,
+        updated_at: nowIso,
+      };
+      setVocabMap((map) => ({ ...map, [norm]: updatedItem }));
+      void upsertVocabItem(profile.id, {
+        language_code: updatedItem.language_code,
+        term: updatedItem.term,
+        normalized_term: updatedItem.normalized_term,
+        is_phrase: updatedItem.is_phrase,
+        status: updatedItem.status,
+        meaning: updatedItem.meaning,
+        phonetic: updatedItem.phonetic,
+        context_sentence: updatedItem.context_sentence,
+        senses: updatedItem.senses,
+        natural_exposure_articles: updatedItem.natural_exposure_articles,
+        graduated_at: updatedItem.graduated_at,
+        relapse_count: updatedItem.relapse_count,
+        next_review_at: updatedItem.next_review_at,
       })
-      .catch(() => undefined);
-  }, [lesson.language_code, nextVocabWriteSeq, profile.id]);
+        .then((saved) => {
+          if (vocabWriteSeqRef.current.get(norm) !== writeSeq) return;
+          setVocabMap((map) => ({ ...map, [saved.normalized_term]: saved }));
+        })
+        .catch(() => undefined);
+    },
+    [lesson.language_code, nextVocabWriteSeq, profile.id]
+  );
+
+  const handleExpandLayer2 = useCallback(() => {
+    const session = activeLookupSessionRef.current;
+    if (!session || session.resolvedByButton) return;
+    if (pendingLookupTimerRef.current) {
+      clearTimeout(pendingLookupTimerRef.current);
+      pendingLookupTimerRef.current = null;
+    }
+    lessonLookedUpSetRef.current.add(session.normalized);
+    setLookupSessionFriction(1.0);
+    applyGentleAutoRelapseIfNeeded("deep");
+  }, [applyGentleAutoRelapseIfNeeded, setLookupSessionFriction]);
 
   const recordPronunciationReplay = useCallback(() => {
     const session = activeLookupSessionRef.current;
     if (!session || session.resolvedByButton) return;
     session.pronunciationReplays += 1;
-    // Multiple listens (auto-play + >=1 manual replay after 0.8s, or >=2 rapid manual replays)
-    // indicate genuine recall friction -> full 1.0 lookup friction + gentle 1-step decay
+    // Multiple listens (auto-play + >=1 manual replay after 2s, or >=2 rapid manual replays)
+    // indicate genuine recall friction -> full 1.0 lookup friction + deep familiarity nudge
     if (session.recordedFriction > 0 || session.pronunciationReplays >= 2) {
       if (pendingLookupTimerRef.current) {
         clearTimeout(pendingLookupTimerRef.current);
@@ -997,7 +1071,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       }
       lessonLookedUpSetRef.current.add(session.normalized);
       setLookupSessionFriction(1.0);
-      applyGentleAutoRelapseIfNeeded();
+      applyGentleAutoRelapseIfNeeded("deep");
     }
   }, [applyGentleAutoRelapseIfNeeded, setLookupSessionFriction]);
 
@@ -2823,6 +2897,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       recordedFriction: 0,
       alreadyInChunkSet: chunkLookedUpSetRef.current.has(tappedNorm),
       autoRelapsed: false,
+      appliedNudgeDelta: 0,
       pronunciationReplays: 0,
       resolvedByButton: false,
       openedAt: Date.now(),
@@ -2834,7 +2909,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       lessonLookedUpSetRef.current.add(tappedNorm);
       const isGentleFamiliarSlip = session.prevStatus >= 2 && session.pronunciationReplays === 0;
       setLookupSessionFriction(isGentleFamiliarSlip ? 0.5 : 1.0);
-      applyGentleAutoRelapseIfNeeded();
+      applyGentleAutoRelapseIfNeeded("dwell");
     }, 2000);
 
     sendReadingEvent({
@@ -3060,6 +3135,20 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
       // Instant optimistic UI update (0ms perceived latency; sync to DB in background)
       setVocabMap((prev) => ({ ...prev, [token.normalized]: optimistic }));
+
+      // Calibrate continuous FSRS-6 familiarity to match manual status intent
+      if (status >= 1 && status <= 5) {
+        const calibrated = calibrateCardForManualStatus(
+          profile.id,
+          optimistic,
+          status,
+          fsrsCardsRef.current[token.normalized],
+          new Date(nowIso)
+        );
+        fsrsCardsRef.current = { ...fsrsCardsRef.current, [token.normalized]: calibrated };
+        setFsrsCardsMap((m) => ({ ...m, [token.normalized]: calibrated }));
+        void putFsrsCard(calibrated).catch(() => undefined);
+      }
 
       // Lektio 2.0 coins: 0 coins for blue-word click-to-known; GRADUATE_WORD for active 1..4 -> 5
       const prevStatus: VocabStatus = prevItem?.status ?? 0;
@@ -4072,17 +4161,32 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             nowDate
           );
           if (credit.credited) {
+            const fadedStatus = Math.max(updatedItem.status, credit.result.suggestedStatus) as VocabStatus;
+            const graduatedByFading = fadedStatus === 5 && updatedItem.status < 5;
             updatedItem = {
               ...updatedItem,
+              status: fadedStatus,
+              graduated_at: graduatedByFading ? nowIso : updatedItem.graduated_at,
               next_review_at: credit.result.nextReviewAt,
               updated_at: nowIso,
             };
+            fsrsCardsRef.current = { ...fsrsCardsRef.current, [norm]: credit.result.card };
             fsrsCreditedItems.push({ item: updatedItem, card: credit.result.card });
+            if (graduatedByFading) {
+              naturallyGraduated.push(updatedItem);
+            }
           } else if ((updatedItem.natural_exposure_articles?.length ?? 0) > prevExposureCount) {
             exposureOnlyItems.push(updatedItem);
           }
         }
         naturalUpdates.push(updatedItem);
+      }
+      if (fsrsCreditedItems.length > 0) {
+        setFsrsCardsMap((prev) => {
+          const next = { ...prev };
+          for (const { item, card } of fsrsCreditedItems) next[item.normalized_term] = card;
+          return next;
+        });
       }
       if (naturalUpdates.length > 0) {
         setVocabMap((prev) => {
@@ -5645,6 +5749,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             lookupMeta={lookupMeta}
             dictionaries={lookupDictionaries}
             status={selectedStatus}
+            familiarityPct={
+              selectedToken
+                ? getCardFamiliarity(fsrsCardsMap[selectedToken.token.normalized], selectedStatus)
+                : 0
+            }
+            onExpandLayer2={handleExpandLayer2}
             uiLocale={effectiveTranslationLocale}
             lookupLoading={lookupLoading}
             lookupPhase={lookupPhase}
