@@ -418,14 +418,16 @@ export function InlineWordPopup({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setExpanded(true)}
-            title={t.popupMoreDetails}
-            className="w-7 h-7 rounded-full hover:bg-[var(--reader-surface-2)] text-[var(--reader-muted)] hover:text-[var(--reader-ink)] flex items-center justify-center cursor-pointer shrink-0 transition"
-          >
-            <ChevronDown className="w-4 h-4" />
-          </button>
+          {showLayer2Body && (
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              title={t.popupMoreDetails}
+              className="w-7 h-7 rounded-full hover:bg-[var(--reader-surface-2)] text-[var(--reader-muted)] hover:text-[var(--reader-ink)] flex items-center justify-center cursor-pointer shrink-0 transition"
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Row 2: Optional Output Pocket bookmark + 1-4 / Known Familiarity Strip */}
