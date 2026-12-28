@@ -158,13 +158,17 @@ export default function LibraryView({
   const [guideOpen, setGuideOpen] = useState(false);
   const [importLangToast, setImportLangToast] = useState<string | null>(null);
   const [onboardV2Open, setOnboardV2Open] = useState(false);
+  const [showLevelNotice, setShowLevelNotice] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const key = `lektio_onboarding_v2_done_${profile.id}`;
-    if (profile.onboarding_done === false || window.localStorage.getItem(key) !== "1") {
+    if (profile.onboarding_done === false) {
       setOnboardV2Open(true);
+      setShowLevelNotice(false);
+      return;
     }
+    const dismissedKey = `lektio_notice_level_v2_dismissed_${profile.id}`;
+    setShowLevelNotice(window.localStorage.getItem(dismissedKey) !== "1");
   }, [profile.id, profile.onboarding_done]);
 
   const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
@@ -1447,6 +1451,51 @@ export default function LibraryView({
         />
 
         <main className="flex-1 px-4 md:px-6 lg:px-8 pb-24 md:pb-16 pt-4 w-full max-w-[1440px] mx-auto">
+          {showLevelNotice && (
+            <div className="mb-4 px-4 sm:px-5 py-3.5 rounded-2xl bg-slate-900 text-white shadow-lg border border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-bold tracking-wide shrink-0 mt-0.5">
+                  {isZh ? "新功能通知" : "Update"}
+                </span>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-sm font-bold leading-snug">
+                    {isZh
+                      ? "新增「语言等级起点校准」——你可以自己重新选择起点"
+                      : "New: Starting Level Calibration — choose your own baseline"}
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    {isZh
+                      ? "之前注册时还没有这个功能。如果你觉得现在的推荐难度偏易或偏难，可以手动重选一次（A1 / A2–B1 / B2+），之后读 1–2 页会自动微调。"
+                      : "Earlier accounts didn't have this option. If recommendations feel too easy or too hard, pick your starting level once (A1 / A2–B1 / B2+)."}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setOnboardV2Open(true)}
+                  className="px-4 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                >
+                  {isZh ? "重新选择语言等级" : "Choose level"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") {
+                      window.localStorage.setItem(`lektio_notice_level_v2_dismissed_${profile.id}`, "1");
+                    }
+                    setShowLevelNotice(false);
+                  }}
+                  className="px-2.5 py-2 rounded-full text-slate-300 hover:text-white hover:bg-white/10 text-xs font-semibold transition cursor-pointer"
+                  aria-label={isZh ? "关闭通知" : "Dismiss"}
+                  title={isZh ? "知道了，关闭通知" : "Dismiss"}
+                >
+                  {isZh ? "关闭" : "Dismiss"}
+                </button>
+              </div>
+            </div>
+          )}
+
           {isAutoImmersed && (
             <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
               <span>
@@ -2257,8 +2306,10 @@ export default function LibraryView({
           onComplete={async (choice) => {
             if (typeof window !== "undefined") {
               window.localStorage.setItem(`lektio_onboarding_v2_done_${profile.id}`, "1");
+              window.localStorage.setItem(`lektio_notice_level_v2_dismissed_${profile.id}`, "1");
             }
             setOnboardV2Open(false);
+            setShowLevelNotice(false);
             const calibrated = applyOnboardingFeelingToProficiency(
               profile.id,
               choice.active_target_lang,
