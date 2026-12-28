@@ -2649,7 +2649,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               ? existingItem.status
               : 1;
           const noteText = typeof data.grammarNote === "string" ? data.grammarNote.trim() : "";
-          if (noteText) writeSavedVocabNote(norm, noteText);
+          if (noteText || forceRefresh) writeSavedVocabNote(norm, noteText);
           upsertVocabItem(profile.id, {
             language_code: lang,
             term,
