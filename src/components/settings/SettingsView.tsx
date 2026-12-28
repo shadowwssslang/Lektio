@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  CloudUpload,
   Info,
   Languages,
+  Loader2,
   Settings,
   Shield,
   Sparkles,
@@ -52,8 +55,17 @@ import {
   PREFERRED_TOPICS,
   recommendTranslationLocale,
 } from "@/lib/preferences";
-import { ratingToScaleTier } from "@/lib/proficiencyShared";
-import { loadProficiencyRecord, subscribeProficiencyChanges } from "@/lib/proficiencyStore";
+import {
+  parseLingqExportText,
+  ratingToScaleTier,
+  type LingqWashResult,
+} from "@/lib/proficiencyShared";
+import {
+  applyLingqWashToProficiency,
+  loadProficiencyRecord,
+  subscribeProficiencyChanges,
+} from "@/lib/proficiencyStore";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { AdminPanel } from "@/components/settings/AdminPanel";
 import { UILocale, UserProfile } from "@/lib/types";
 
@@ -189,6 +201,10 @@ export function SettingsView({
   const [topicsOpen, setTopicsOpen] = useState(true);
   const [bridgeGuideOpen, setBridgeGuideOpen] = useState(false);
   const [profTick, setProfTick] = useState(0);
+  const [washLoading, setWashLoading] = useState(false);
+  const [washPreview, setWashPreview] = useState<LingqWashResult | null>(null);
+  const [washError, setWashError] = useState<string | null>(null);
+  const washFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     return subscribeProficiencyChanges(() => setProfTick((n) => n + 1));
@@ -211,6 +227,96 @@ export function SettingsView({
   );
   const s = getSettingsStrings(effectiveLocale);
   const useZhLabels = effectiveLocale.startsWith("zh");
+  const activeLangCfg = getLanguageConfig(profile.active_target_lang);
+
+  async function handleLingqWashFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setWashLoading(true);
+    setWashError(null);
+    setWashPreview(null);
+    try {
+      const text = await file.text();
+      let rawWords: string[] = [];
+      const trimmed = text.trim();
+      if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          rawWords = parsed
+            .map((item) =>
+              typeof item === "string"
+                ? item
+                : String(item?.term || item?.word || item?.normalized_term || "")
+            )
+            .filter(Boolean);
+        } else if (Array.isArray(parsed?.words)) {
+          rawWords = parsed.words.map((w: unknown) => String(w || "")).filter(Boolean);
+        }
+      }
+      if (rawWords.length === 0) {
+        rawWords = parseLingqExportText(text);
+      }
+      if (rawWords.length === 0) {
+        setWashError(useZhLabels ? "未在文件中识别到词条。" : "No vocabulary entries found.");
+        return;
+      }
+
+      const supabase = getSupabaseBrowserClient();
+      const { data: sessionData } = (await supabase?.auth.getSession()) ?? {
+        data: { session: null },
+      };
+      const token = sessionData?.session?.access_token;
+      if (!token) {
+        setWashError(
+          useZhLabels ? "请先登录后再进行云端洗词估分。" : "Please sign in to run calibration."
+        );
+        return;
+      }
+      const res = await fetch("/api/proficiency", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: "wash",
+          lang: profile.active_target_lang,
+          words: rawWords,
+        }),
+      });
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        wash?: LingqWashResult;
+        error?: string;
+      };
+      if (!res.ok || !payload?.ok || !payload.wash) {
+        setWashError(
+          useZhLabels
+            ? `暂无法评估 ${activeLangCfg.nativeName} 词库，请稍后重试。`
+            : `Unable to calibrate ${activeLangCfg.nativeName} vocabulary right now.`
+        );
+        return;
+      }
+      setWashPreview(payload.wash);
+    } catch {
+      setWashError(
+        useZhLabels
+          ? "文件解析失败，请确认是 LingQ 导出的 .txt / .csv / .json。"
+          : "Failed to parse LingQ export file."
+      );
+    } finally {
+      setWashLoading(false);
+    }
+  }
+
+  function confirmApplyWash() {
+    if (!washPreview) return;
+    applyLingqWashToProficiency(profile.id, profile.active_target_lang, washPreview);
+    setWashPreview(null);
+    setProfTick((n) => n + 1);
+  }
   const selectedTopics = getActivePreferredTopics(profile);
   const autoImmerseEnabled = profile.auto_immerse_ui ?? false;
   const rawThreshold = profile.auto_immerse_threshold ?? 1450;
@@ -1471,6 +1577,110 @@ export function SettingsView({
                   >
                     {s.settingsClearCacheBtn}
                   </button>
+                </div>
+
+                <div className="px-6 py-4 border-t border-slate-100 space-y-3">
+                  <input
+                    ref={washFileInputRef}
+                    type="file"
+                    accept=".txt,.csv,.json"
+                    onChange={handleLingqWashFile}
+                    className="hidden"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[13px] font-semibold text-slate-900">
+                        {useZhLabels
+                          ? "导入 LingQ 词库（一次性清洗估分）"
+                          : "Import LingQ Export (One-Time Calibration)"}
+                      </div>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        {useZhLabels
+                          ? `自动剔除脏词与重复项，校准 ${activeLangCfg.nativeName} 初始能力分基准（当前 ${activeProfState.readingRating} 分）。`
+                          : `Auto-removes noise & duplicates to calibrate your ${activeLangCfg.nativeName} baseline (${activeProfState.readingRating}).`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={washLoading}
+                      onClick={() => washFileInputRef.current?.click()}
+                      className="h-9 px-3.5 rounded-xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200/90 text-xs font-semibold text-amber-900 inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                    >
+                      {washLoading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CloudUpload className="w-3.5 h-3.5" />
+                      )}
+                      <span>{useZhLabels ? "选择 LingQ 导出文件" : "Choose LingQ File"}</span>
+                    </button>
+                  </div>
+
+                  {washError && (
+                    <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700 flex items-center justify-between">
+                      <span>{washError}</span>
+                      <button type="button" onClick={() => setWashError(null)} className="cursor-pointer">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {washPreview && (
+                    <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-800">
+                          {useZhLabels
+                            ? "清洗估分预览（洗完即弃，不保留旧计数）"
+                            : "One-Time Calibration Preview"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setWashPreview(null)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
+                        <div className="rounded-lg bg-white p-2 border border-slate-100">
+                          <div className="text-slate-400">{useZhLabels ? "有效词" : "Clean"}</div>
+                          <div className="font-bold text-slate-900">{washPreview.cleanCount.toLocaleString()}</div>
+                        </div>
+                        <div className="rounded-lg bg-white p-2 border border-slate-100">
+                          <div className="text-slate-400">{useZhLabels ? "剔除脏词" : "Dropped"}</div>
+                          <div className="font-bold text-slate-900">{washPreview.droppedCount.toLocaleString()}</div>
+                        </div>
+                        <div className="rounded-lg bg-white p-2 border border-slate-100">
+                          <div className="text-slate-400">{useZhLabels ? "估算分" : "Est. Rating"}</div>
+                          <div className="font-bold text-emerald-700">
+                            {washPreview.estimatedRating} ({washPreview.estimatedCefr})
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-white p-2 border border-slate-100">
+                          <div className="text-slate-400">{useZhLabels ? "Top 3k" : "Top 3k"}</div>
+                          <div className="font-bold text-slate-900">{Math.round(washPreview.bandCoverage.top3k * 100)}%</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setWashPreview(null)}
+                          className="h-8 px-3 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-600 cursor-pointer"
+                        >
+                          {useZhLabels ? "取消" : "Cancel"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={confirmApplyWash}
+                          className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {useZhLabels
+                            ? `应用初始能力分 ${washPreview.estimatedRating}`
+                            : `Apply ${washPreview.estimatedRating}`}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

@@ -40,23 +40,16 @@ import {
 } from "@/lib/gamification";
 import { UIStrings } from "@/lib/i18n";
 import { getSettingsStrings } from "@/lib/i18n-settings";
-import {
-  isCustomAiReady,
-  loadCustomAiConfig,
-  loadV2UpgradedSet,
-  markV2UpgradedTerms,
-  resolveActivePromptTemplate,
-} from "@/lib/aiLookupConfig";
 import { loadReaderBehavior } from "@/components/settings/SettingsView";
 import { LanguageConfig } from "@/lib/languages";
-import { bulkImportVocabItems, BulkVocabImportEntry, upsertVocabItem } from "@/lib/storage";
+import { bulkImportVocabItems, BulkVocabImportEntry } from "@/lib/storage";
 import {
   clearImplicitKnownLocal,
   getImplicitKnownMap,
   revertImplicitKnownStateInSupabase,
 } from "@/lib/readingLogic";
 import { useUiTheme } from "@/lib/uiTheme";
-import { Lesson, LookupResult, UILocale, VocabItem, VocabStatus } from "@/lib/types";
+import { Lesson, UILocale, VocabItem, VocabStatus } from "@/lib/types";
 
 type VocabSubTab = "all" | "phrases" | "srs" | "implicit";
 
@@ -180,14 +173,6 @@ export function VocabListView({
 
   const [reviewSessionDeck, setReviewSessionDeck] = useState<VocabItem[]>([]);
   const [reviewSessionId, setReviewSessionId] = useState(0);
-  const [v2BatchState, setV2BatchState] = useState<{
-    running: boolean;
-    done: number;
-    total: number;
-    currentTerm?: string;
-    message?: string;
-  }>({ running: false, done: 0, total: 0 });
-  const v2AbortRef = useRef<AbortController | null>(null);
   const speakAudioRef = useRef<HTMLAudioElement | null>(null);
   const speakUrlRef = useRef<string | null>(null);
   const [importingState, setImportingState] = useState<{
@@ -482,123 +467,6 @@ export function VocabListView({
     setReviewOpen(true);
   }
 
-  async function runVocabV2BatchUpgrade() {
-    if (!userId) return;
-    if (v2BatchState.running) {
-      v2AbortRef.current?.abort();
-      v2AbortRef.current = null;
-      setV2BatchState((s) => ({ ...s, running: false, currentTerm: undefined }));
-      return;
-    }
-
-    const cfg = loadCustomAiConfig();
-    if (!isCustomAiReady(cfg)) {
-      window.alert(s.vocabNeedAiKeyAlert);
-      return;
-    }
-
-    const upgradedSet = loadV2UpgradedSet(userId, activeLang.code);
-    const candidates =
-      selectedItems.length > 0
-        ? selectedItems
-        : learningList
-            .filter((v) => v.status >= 1 && v.status <= 3 && !upgradedSet.has(v.normalized_term))
-            .slice(0, 30);
-
-    if (candidates.length === 0) {
-      window.alert(s.vocabNoPendingUpgradeAlert);
-      return;
-    }
-
-    const ok = window.confirm(s.vocabConfirmUpgrade(candidates.length));
-    if (!ok) return;
-
-    const ctrl = new AbortController();
-    v2AbortRef.current = ctrl;
-    const promptTemplate = resolveActivePromptTemplate(cfg);
-    const notesKey = `lektio_vocab_notes_v1_${userId}_${activeLang.code}`;
-    setV2BatchState({
-      running: true,
-      done: 0,
-      total: candidates.length,
-      currentTerm: candidates[0]?.term,
-      message: "",
-    });
-
-    let done = 0;
-    try {
-      for (const item of candidates) {
-        if (ctrl.signal.aborted) break;
-        setV2BatchState((s) => ({ ...s, currentTerm: item.term }));
-        try {
-          const res = await fetch("/api/lookup", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: ctrl.signal,
-            body: JSON.stringify({
-              term: item.term,
-              sentence: item.context_sentence || item.term,
-              targetLang: activeLang.code,
-              uiLocale: uiLocale || "zh-CN",
-              mode: "ai",
-              customAi: {
-                baseUrl: cfg.baseUrl,
-                apiKey: cfg.apiKey,
-                model: cfg.model,
-                promptTemplate,
-              },
-            }),
-          });
-          if (ctrl.signal.aborted) break;
-          if (res.ok) {
-            const data: LookupResult = await res.json();
-            if (!data.skip && data.meaning) {
-              await upsertVocabItem(userId, {
-                language_code: activeLang.code,
-                term: item.term,
-                normalized_term: item.normalized_term,
-                is_phrase: item.is_phrase,
-                status: item.status,
-                meaning: data.meaning.trim(),
-                phonetic: (data.phonetic || item.phonetic || "").trim(),
-                context_sentence: item.context_sentence,
-              });
-              if (data.grammarNote && typeof window !== "undefined") {
-                try {
-                  const raw = window.localStorage.getItem(notesKey);
-                  const map: Record<string, string> = raw ? JSON.parse(raw) : {};
-                  map[item.normalized_term] = data.grammarNote.trim();
-                  window.localStorage.setItem(notesKey, JSON.stringify(map));
-                } catch {
-                  // ignore
-                }
-              }
-              markV2UpgradedTerms(userId, activeLang.code, [item.normalized_term]);
-            }
-          }
-        } catch (err) {
-          if (err instanceof DOMException && err.name === "AbortError") break;
-        }
-        done++;
-        setV2BatchState((s) => ({ ...s, done }));
-        if (done < candidates.length && !ctrl.signal.aborted) {
-          await new Promise((r) => setTimeout(r, 750));
-        }
-      }
-      await onVocabImported?.();
-      setV2BatchState({
-        running: false,
-        done,
-        total: candidates.length,
-        message: s.vocabUpgradeDone(done),
-      });
-    } finally {
-      if (v2AbortRef.current === ctrl) {
-        v2AbortRef.current = null;
-        setV2BatchState((s) => ({ ...s, running: false, currentTerm: undefined }));
-      }
-    }
-  }
 
   return (
     <section className="space-y-5 pt-1">
@@ -652,16 +520,7 @@ export function VocabListView({
               </button>
             </>
           )}
-          {v2BatchState.running && (
-            <button
-              type="button"
-              onClick={runVocabV2BatchUpgrade}
-              className="h-9 px-3.5 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              {s.vocabStopUpgrade(v2BatchState.done, v2BatchState.total)}
-            </button>
-          )}
+
           <button
             type="button"
             onClick={exportAnkiTsv}
@@ -1023,23 +882,6 @@ export function VocabListView({
                 {s.vocabBulkKnown(selectedItems.length)}
               </button>
               <div className="my-1 h-px bg-stone-100" />
-              <button
-                type="button"
-                onClick={() => {
-                  setActionsOpen(false);
-                  void runVocabV2BatchUpgrade();
-                }}
-                className="w-full text-left px-3 py-2 rounded-xl hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2 cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {v2BatchState.running
-                    ? s.vocabStopUpgrade(v2BatchState.done, v2BatchState.total)
-                    : selectedItems.length > 0
-                      ? s.vocabUpgradeSelected(selectedItems.length)
-                      : s.vocabUpgradeBatch}
-                </span>
-              </button>
               <button
                 type="button"
                 onClick={exportAnkiTsv}

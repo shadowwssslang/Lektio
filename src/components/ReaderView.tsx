@@ -106,6 +106,7 @@ import {
   hydrateProficiencyFromSupabase,
   loadProficiencyRecord,
   subscribeProficiencyChanges,
+  updateProficiencyPreferences,
   type StoredProficiencyRecord,
 } from "@/lib/proficiencyStore";
 import {
@@ -4301,7 +4302,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       data-highlight={appearance.highlightColor}
       data-dark-paper={theme.isDark ? "true" : "false"}
       data-pure-reading={pureReadingMode ? "true" : "false"}
-      data-show-blue="false"
+      data-show-blue={profRecord.microHintLevel > 0 ? "true" : "false"}
       data-show-lingq={appearance.showLingqHighlight ? "true" : "false"}
       style={{
         backgroundColor: "var(--reader-bg)",
@@ -4469,6 +4470,13 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             onChangeEnAccent={lesson.language_code.toLowerCase().startsWith("en") ? handleChangeEnAccent : undefined}
             wordVolume={wordVolume}
             onChangeWordVolume={handleChangeWordVolume}
+            microHintLevel={profRecord.microHintLevel}
+            onChangeMicroHintLevel={(level) => {
+              const next = updateProficiencyPreferences(profile.id, lesson.language_code, {
+                microHintLevel: level,
+              });
+              setProfRecord(next);
+            }}
             onChange={setAppearance}
           />
 

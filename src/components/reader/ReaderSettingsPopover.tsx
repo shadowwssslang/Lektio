@@ -183,6 +183,8 @@ interface ReaderSettingsPopoverProps {
   onChangeEnAccent?: (accent: "US" | "UK") => void;
   wordVolume?: number;
   onChangeWordVolume?: (next: number) => void;
+  microHintLevel?: 0 | 1 | 2 | 3;
+  onChangeMicroHintLevel?: (level: 0 | 1 | 2 | 3) => void;
   onChange: (next: ReaderAppearance) => void;
 }
 
@@ -199,6 +201,8 @@ export function ReaderSettingsPopover({
   onChangeEnAccent,
   wordVolume,
   onChangeWordVolume,
+  microHintLevel,
+  onChangeMicroHintLevel,
   onChange,
 }: ReaderSettingsPopoverProps) {
   if (!open) return null;
@@ -450,6 +454,47 @@ export function ReaderSettingsPopover({
             <span>{isZh ? "琥珀" : "Amber"}</span>
           </button>
         </div>
+
+        {typeof microHintLevel === "number" && onChangeMicroHintLevel && (
+          <div className="pt-1.5 space-y-1.5 border-t border-[var(--reader-border)]">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-[var(--reader-muted)]">
+                {isZh ? "生词高亮密度" : "New-Word Highlights"}
+              </span>
+              <span className="text-[11px] font-medium text-[var(--reader-muted)]">
+                {isZh
+                  ? (["纯白纸", "极简", "标准", "全部"] as const)[microHintLevel]
+                  : (["Off", "Light", "Standard", "All"] as const)[microHintLevel]}
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {(
+                [
+                  { level: 0 as const, zh: "关闭", en: "Off" },
+                  { level: 1 as const, zh: "极简", en: "Light" },
+                  { level: 2 as const, zh: "标准", en: "Std" },
+                  { level: 3 as const, zh: "全部", en: "All" },
+                ] as const
+              ).map((opt) => {
+                const active = microHintLevel === opt.level;
+                return (
+                  <button
+                    key={opt.level}
+                    type="button"
+                    onClick={() => onChangeMicroHintLevel(opt.level)}
+                    className={`py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${
+                      active
+                        ? "bg-[var(--reader-surface-2)] border-[var(--reader-border-strong)] font-semibold"
+                        : "border-[var(--reader-border)] text-[var(--reader-muted)] hover:text-[var(--reader-ink)]"
+                    }`}
+                  >
+                    {isZh ? opt.zh : opt.en}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="pt-1 space-y-2 text-xs">
           <label className="flex items-center justify-between cursor-pointer">

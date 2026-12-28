@@ -1,14 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
-  CheckCircle2,
-  CloudUpload,
   Headphones,
   Info,
-  Loader2,
   Search,
   Sparkles,
   Utensils,
@@ -17,14 +14,10 @@ import {
 } from "lucide-react";
 import { useUiTheme } from "@/lib/uiTheme";
 import {
-  parseLingqExportText,
   ratingToScaleTier,
   type ContentAgeMode,
-  type LingqWashResult,
 } from "@/lib/proficiencyShared";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
-  applyLingqWashToProficiency,
   hydrateProficiencyFromSupabase,
   loadProficiencyRecord,
   subscribeProficiencyChanges,
@@ -41,45 +34,6 @@ interface ProficiencyPanelProps {
   graduatedCount: number;
   onRecommendLifeLesson?: () => void;
 }
-
-const MICRO_HINT_OPTIONS = [
-  {
-    level: 0 as const,
-    zhShort: "关",
-    enShort: "Off",
-    zhName: "关闭微提示",
-    enName: "Off",
-    zhDesc: "完全关闭行内微提示，保持纯净原文阅读体验，仅在点击查词时弹窗。",
-    enDesc: "No inline hints—pure immersion. Definitions appear only when you tap a word.",
-  },
-  {
-    level: 1 as const,
-    zhShort: "轻",
-    enShort: "Light",
-    zhName: "轻量提示",
-    enName: "Light Hints",
-    zhDesc: "仅为在学词与极低频生词显示微提示，尽量不打断阅读节奏。",
-    enDesc: "Hints only for active learning words and rare vocabulary; keeps reading clean.",
-  },
-  {
-    level: 2 as const,
-    zhShort: "适中",
-    enShort: "Balanced",
-    zhName: "适中提示",
-    enName: "Balanced Hints",
-    zhDesc: "按你的阅读能力分与文本难度动态封顶提示密度，兼顾流畅与理解（推荐）。",
-    enDesc: "Dynamically matches hint density to your rating and text difficulty (recommended).",
-  },
-  {
-    level: 3 as const,
-    zhShort: "丰富",
-    enShort: "Rich",
-    zhName: "丰富提示",
-    enName: "Rich Hints",
-    zhDesc: "覆盖更广的中低频生词与在学词，适合精读或跨级挑战更高难度的材料。",
-    enDesc: "Broader coverage for mid-to-low frequency words—ideal for stretching into harder texts.",
-  },
-];
 
 const CORE_CONCRETE_DOMAINS = [
   { zh: "居家厨具", en: "Kitchen & Home" },
@@ -188,11 +142,7 @@ export default function ProficiencyPanel({
   const [record, setRecord] = useState<StoredProficiencyRecord>(() =>
     loadProficiencyRecord(userId, langCode)
   );
-  const [washLoading, setWashLoading] = useState(false);
-  const [washPreview, setWashPreview] = useState<LingqWashResult | null>(null);
-  const [washError, setWashError] = useState<string | null>(null);
   const [scaleGuideOpen, setScaleGuideOpen] = useState(false);
-  const washFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const sync = () => setRecord(loadProficiencyRecord(userId, langCode));
@@ -201,7 +151,7 @@ export default function ProficiencyPanel({
     return subscribeProficiencyChanges(sync);
   }, [userId, langCode]);
 
-  const { state, history, concreteBlindspots, microHintLevel, flowMode } = record;
+  const { state, history, concreteBlindspots, flowMode } = record;
   const readTier = ratingToScaleTier(state.readingRating);
   const listenTier = ratingToScaleTier(state.listeningRating);
   const confPct = Math.round(state.readingConfidence * 100);
@@ -210,8 +160,6 @@ export default function ProficiencyPanel({
     1,
     Math.ceil(((0.7 - Math.min(0.69, state.readingConfidence)) / 0.1) * 1.2)
   );
-  const activeHintOption =
-    MICRO_HINT_OPTIONS.find((o) => o.level === microHintLevel) ?? MICRO_HINT_OPTIONS[2];
 
   // Large 136px Hero Ring with outer dotted orbit + gradient arc
   const ringSize = 136;
@@ -221,92 +169,9 @@ export default function ProficiencyPanel({
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringDashOffset = ringCircumference * (1 - Math.max(0.08, state.readingConfidence));
 
-
-  function handleMicroHintChange(level: 0 | 1 | 2 | 3) {
-    const next = updateProficiencyPreferences(userId, langCode, { microHintLevel: level });
-    setRecord(next);
-  }
-
   function handleAgeModeChange(mode: ContentAgeMode) {
     const next = updateProficiencyPreferences(userId, langCode, { contentAgeMode: mode });
     setRecord(next);
-  }
-
-  async function handleLingqWashFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    setWashLoading(true);
-    setWashError(null);
-    setWashPreview(null);
-    try {
-      const text = await file.text();
-      let rawWords: string[] = [];
-      const trimmed = text.trim();
-      if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) {
-          rawWords = parsed
-            .map((item) =>
-              typeof item === "string"
-                ? item
-                : String(item?.term || item?.word || item?.normalized_term || "")
-            )
-            .filter(Boolean);
-        } else if (Array.isArray(parsed?.words)) {
-          rawWords = parsed.words.map((w: unknown) => String(w || "")).filter(Boolean);
-        }
-      }
-      if (rawWords.length === 0) {
-        rawWords = parseLingqExportText(text);
-      }
-      if (rawWords.length === 0) {
-        setWashError(useZhLabels ? "未在文件中识别到词条。" : "No vocabulary entries found.");
-        return;
-      }
-
-      const supabase = getSupabaseBrowserClient();
-      const { data: sessionData } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
-      const token = sessionData?.session?.access_token;
-      if (!token) {
-        setWashError(useZhLabels ? "请先登录后再进行云端洗词估分。" : "Please sign in to run calibration.");
-        return;
-      }
-      const res = await fetch("/api/proficiency", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ action: "wash", lang: langCode, words: rawWords }),
-      });
-      const payload = (await res.json()) as { ok?: boolean; wash?: LingqWashResult; error?: string };
-      if (!res.ok || !payload?.ok || !payload.wash) {
-        setWashError(
-          useZhLabels
-            ? `暂无法评估 ${langNativeName} 词库，请稍后重试。`
-            : `Unable to calibrate ${langNativeName} vocabulary right now.`
-        );
-        return;
-      }
-      setWashPreview(payload.wash);
-    } catch {
-      setWashError(
-        useZhLabels
-          ? "文件解析失败，请确认是 LingQ 导出的 .txt / .csv / .json。"
-          : "Failed to parse LingQ export file."
-      );
-    } finally {
-      setWashLoading(false);
-    }
-  }
-
-  function confirmApplyWash() {
-    if (!washPreview) return;
-    const next = applyLingqWashToProficiency(userId, langCode, washPreview);
-    setRecord(next);
-    setWashPreview(null);
   }
 
   // Dual-Track Smooth Trend Chart geometry
@@ -384,115 +249,9 @@ export default function ProficiencyPanel({
     return items;
   })();
 
-  const sliderPct = (microHintLevel / 3) * 100;
-
   return (
     <div data-tour="proficiency-panel" className="space-y-4">
-      {/* Hidden input for Phase 4 one-time LingQ wash-and-discard */}
-      <input
-        ref={washFileInputRef}
-        type="file"
-        accept=".txt,.csv,.json"
-        onChange={handleLingqWashFile}
-        className="hidden"
-      />
-
-      {/* Wash Error */}
-      {washError && (
-        <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700 flex items-center justify-between">
-          <span>{washError}</span>
-          <button type="button" onClick={() => setWashError(null)} className="cursor-pointer">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Phase 4 One-Time LingQ Wash Preview Banner */}
-      {washPreview && (
-        <div className={`rounded-2xl p-4 space-y-3 ${theme.card}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold">
-              <Sparkles className={`w-4 h-4 ${theme.accentText}`} />
-              <span className={theme.headingText}>
-                {useZhLabels
-                  ? "LingQ 词库一次性清洗预览（洗完即弃，不保留旧计数）"
-                  : "LingQ One-Time Wash Preview"}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setWashPreview(null)}
-              className={`p-1 rounded-lg cursor-pointer ${theme.mutedText}`}
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs tabular-nums">
-            <div className={`rounded-xl p-2.5 ${theme.subCard}`}>
-              <div className={theme.mutedText}>{useZhLabels ? "有效清洗词" : "Clean Words"}</div>
-              <div className={`text-sm font-bold ${theme.headingText}`}>
-                {washPreview.cleanCount.toLocaleString()}
-              </div>
-            </div>
-            <div className={`rounded-xl p-2.5 ${theme.subCard}`}>
-              <div className={theme.mutedText}>{useZhLabels ? "原始总词条" : "Raw Entries"}</div>
-              <div className={`text-sm font-bold ${theme.headingText}`}>
-                {washPreview.rawCount.toLocaleString()}
-              </div>
-            </div>
-            <div className={`rounded-xl p-2.5 ${theme.subCard}`}>
-              <div className={theme.mutedText}>{useZhLabels ? "剔除脏词" : "Dropped"}</div>
-              <div className={`text-sm font-bold ${theme.headingText}`}>
-                {washPreview.droppedCount.toLocaleString()}
-              </div>
-            </div>
-            <div className={`rounded-xl p-2.5 ${theme.subCard}`}>
-              <div className={theme.mutedText}>{useZhLabels ? "估算阅读分" : "Est. Rating"}</div>
-              <div className={`text-sm font-bold ${theme.accentText}`}>
-                {washPreview.estimatedRating} ({washPreview.estimatedCefr})
-              </div>
-            </div>
-            <div className={`rounded-xl p-2.5 col-span-2 sm:col-span-1 ${theme.subCard}`}>
-              <div className={theme.mutedText}>{useZhLabels ? "Top 3k 覆盖" : "Top 3k"}</div>
-              <div className={`text-sm font-bold ${theme.headingText}`}>
-                {Math.round(washPreview.bandCoverage.top3k * 100)}%
-              </div>
-            </div>
-          </div>
-
-          {washPreview.concreteBlindspots.length > 0 && (
-            <div className={`text-xs ${theme.mutedText}`}>
-              {useZhLabels ? "检出成人具体词盲区：" : "Detected blindspots: "}
-              <strong className={theme.headingText}>
-                {washPreview.concreteBlindspots.join("、")}
-              </strong>
-            </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setWashPreview(null)}
-              className={`h-8 px-3 rounded-xl text-xs font-semibold cursor-pointer ${theme.secondaryBtn}`}
-            >
-              {useZhLabels ? "取消" : "Cancel"}
-            </button>
-            <button
-              type="button"
-              onClick={confirmApplyWash}
-              className={`h-8 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${theme.primaryBtn}`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {useZhLabels
-                ? `应用初始能力分 ${washPreview.estimatedRating}`
-                : `Apply ${washPreview.estimatedRating}`}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 2x2 BENTO DASHBOARD GRID */}
+      {/* BENTO DASHBOARD GRID */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* CARD 1 (Top-Left): 阅读能力评估 — 136px Hero Ring + Calibration Hint + Flow Mode */}
         <div className={`rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors ${theme.heroCard}`}>
@@ -790,8 +549,8 @@ export default function ProficiencyPanel({
           </svg>
         </div>
 
-        {/* CARD 3 (Bottom-Left): 成人具体词盲区 + 推荐 1 篇生活短文 CTA */}
-        <div className={`rounded-2xl p-5 flex flex-col justify-between gap-4 ${theme.card}`}>
+        {/* CARD 3 (Full-Width Bottom): 成人具体词盲区 + 推荐 1 篇生活短文 CTA */}
+        <div className={`lg:col-span-2 rounded-2xl p-5 flex flex-col justify-between gap-4 ${theme.card}`}>
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className={`text-base font-bold tracking-tight ${theme.headingText}`}>
@@ -878,107 +637,7 @@ export default function ProficiencyPanel({
           </button>
         </div>
 
-        {/* CARD 4 (Bottom-Right): 阅读微提示设置（4 档交互滑轨）+ 导入 LingQ 词库一次性洗词 */}
-        <div className={`rounded-2xl p-5 flex flex-col justify-between gap-4 ${theme.card}`}>
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className={`text-base font-bold tracking-tight ${theme.headingText}`}>
-                {useZhLabels ? "阅读微提示设置" : "Micro-Hint Settings"}
-              </h3>
-              <p className={`text-xs mt-0.5 ${theme.mutedText}`}>
-                {useZhLabels ? "智能标注辅助 · 已毕业词自动隐藏" : "Adaptive inline hints · mastered words hidden"}
-              </p>
-            </div>
-            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${theme.accentPill}`}>
-              {useZhLabels ? activeHintOption.zhName : activeHintOption.enName}
-            </span>
-          </div>
 
-          {/* 4-Stop Interactive Slider Track */}
-          <div className="space-y-2.5">
-            <div className="relative pt-3 pb-1 px-2">
-              {/* Background Track */}
-              <div className={`h-1.5 w-full rounded-full ${theme.barTrack}`} />
-              {/* Active Filled Track */}
-              <div
-                className="h-1.5 rounded-full absolute top-3 left-2 transition-all duration-200"
-                style={{
-                  width: `calc(${sliderPct}% - ${sliderPct > 0 ? 16 * (sliderPct / 100) : 0}px)`,
-                  backgroundColor: theme.ringStroke,
-                }}
-              />
-              {/* 4 Clickable Stops */}
-              <div className="relative flex items-center justify-between -mt-[11px]">
-                {MICRO_HINT_OPTIONS.map((opt) => {
-                  const isActive = microHintLevel === opt.level;
-                  const isPassed = opt.level <= microHintLevel;
-                  return (
-                    <button
-                      key={opt.level}
-                      type="button"
-                      onClick={() => handleMicroHintChange(opt.level)}
-                      className="group flex flex-col items-center gap-1.5 cursor-pointer focus:outline-none"
-                    >
-                      <span
-                        className={`rounded-full transition-all flex items-center justify-center ${
-                          isActive ? "w-5 h-5 ring-4 ring-emerald-500/20 scale-110" : "w-3.5 h-3.5"
-                        }`}
-                        style={{
-                          backgroundColor: isPassed ? theme.ringStroke : undefined,
-                          border: isActive ? "2.5px solid white" : undefined,
-                        }}
-                      >
-                        {!isPassed && (
-                          <span className="w-3 h-3 rounded-full bg-slate-300 dark:bg-slate-600 group-hover:bg-slate-400 transition" />
-                        )}
-                      </span>
-                      <span
-                        className={`text-xs transition ${
-                          isActive ? `font-bold ${theme.accentText}` : `font-medium ${theme.mutedText}`
-                        }`}
-                      >
-                        {useZhLabels ? opt.zhShort : opt.enShort}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className={`rounded-xl px-3 py-2 text-[11px] leading-relaxed flex items-start gap-2 ${theme.subCard}`}>
-              <Info className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${theme.accentText}`} />
-              <span className={theme.bodyText}>
-                {useZhLabels ? activeHintOption.zhDesc : activeHintOption.enDesc}
-              </span>
-            </div>
-          </div>
-
-          {/* Full-Width LingQ One-Time Wash CTA */}
-          <div className="space-y-1.5">
-            <button
-              type="button"
-              disabled={washLoading}
-              onClick={() => washFileInputRef.current?.click()}
-              className="w-full h-11 px-4 rounded-xl bg-amber-300/90 hover:bg-amber-300 text-amber-950 border border-amber-400/70 text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer shadow-xs disabled:opacity-50"
-            >
-              {washLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              ) : (
-                <CloudUpload className="w-4 h-4 shrink-0" />
-              )}
-              <span>
-                {useZhLabels
-                  ? "导入 LingQ 词库（一次性清洗估分）"
-                  : "Wash LingQ Export (One-Time Calibration)"}
-              </span>
-            </button>
-            <p className={`text-[11px] text-center ${theme.mutedText}`}>
-              {useZhLabels
-                ? `自动剔除脏词与重复项，一键同步 ${state.readingRating} 分基准`
-                : `Auto-removes noise & duplicates to calibrate your ${state.readingRating} baseline`}
-            </p>
-          </div>
-        </div>
       </div>
 
       {/* Lektio 1000–2000 Scale & Methodology Explainer Modal */}
