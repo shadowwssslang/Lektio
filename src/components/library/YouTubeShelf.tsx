@@ -11,7 +11,7 @@ import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
-import { createLesson, listLessons } from "@/lib/storage";
+import { createLesson, listLessonHeadersForLibrary } from "@/lib/storage";
 import { UILocale, VocabItem } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
@@ -96,18 +96,18 @@ export function YouTubeShelf({
   }, [items, selectedChannel, levelRange]);
 
   async function handleImportVideo(video: YouTubeFeedItem) {
+    if (importingId !== null) return;
     setErrorMsg("");
     setBlockedVideo(null);
-    const existing = (await listLessons(userId, activeLang.code)).find(
-      (l) => l.source_url === video.videoUrl || l.title === video.title
-    );
-    if (existing) {
-      router.push(`/lessons/${existing.id}`);
-      return;
-    }
-
     setImportingId(video.videoId);
     try {
+      const existing = (await listLessonHeadersForLibrary(userId, activeLang.code)).find(
+        (l) => l.source_url === video.videoUrl || l.title === video.title
+      );
+      if (existing) {
+        router.push(`/lessons/${existing.id}`);
+        return;
+      }
       const res = await fetch("/api/import/youtube", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
