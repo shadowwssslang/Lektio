@@ -29,9 +29,11 @@
     if (!hasValidTimedTextContent(text)) return;
     try {
       const u = new URL(url, window.location.origin);
-      const vid = u.searchParams.get("v") || currentVideoId();
       const tlang = u.searchParams.get("tlang") || "";
-      const lang = tlang || u.searchParams.get("lang") || "";
+      // Never hijack primary learning subtitles with YouTube auto-translated caption payloads (e.g. tlang=zh-Hans)
+      if (tlang) return;
+      const vid = u.searchParams.get("v") || currentVideoId();
+      const lang = u.searchParams.get("lang") || "";
       const kind = u.searchParams.get("kind") || "";
       const payload = {
         source: "lektio-yt-bridge",
@@ -389,9 +391,9 @@
           else if (/[A-Za-z]/.test(titleStr)) originalLang = "en";
         }
 
-        // If player itself already has a valid CC track (e.g. English) and we're in Auto mode,
-        // trust it unless it's 'ar' on a non-Arabic video.
-        if (!want && activePlayerLang && !(activePlayerLang === "ar" && originalLang && originalLang !== "ar")) {
+        // Only fall back to player's active CC track when we couldn't detect the real spoken audio language.
+        // Never let a browser-default Chinese CC track override an English/foreign spoken video!
+        if (!want && !originalLang && activePlayerLang && activePlayerLang !== "ar") {
           originalLang = activePlayerLang;
         }
 

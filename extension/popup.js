@@ -271,14 +271,15 @@ syncNowBtn.addEventListener("click", async () => {
   }
 });
 
-chrome.storage.sync.get({ lang: "auto", translateLang: "", extUiLang: "auto", uiLocale: "zh-CN", serverUrl: DEFAULT_SERVER, webLookupEnabled: true }, (cfg) => {
+chrome.storage.sync.get({ lang: "auto", translateLang: "", extUiLang: "zh-CN", uiLocale: "zh-CN", serverUrl: DEFAULT_SERVER, webLookupEnabled: true }, (cfg) => {
   langEl.value = cfg.lang || "auto";
   translateLangEl.value = cfg.translateLang || cfg.uiLocale || "zh-CN";
-  if (extUiLangEl) extUiLangEl.value = cfg.extUiLang || "auto";
+  const resolvedUi = cfg.extUiLang && cfg.extUiLang !== "auto" ? cfg.extUiLang : "zh-CN";
+  if (extUiLangEl) extUiLangEl.value = resolvedUi;
   const server = cfg.serverUrl === "https://lektio-7218.netlify.app" ? DEFAULT_SERVER : cfg.serverUrl;
   serverEl.value = server;
   if (webLookupToggle) webLookupToggle.checked = cfg.webLookupEnabled !== false;
-  applyPopupLocale(cfg.extUiLang || "auto");
+  applyPopupLocale(resolvedUi);
 });
 
 langEl.addEventListener("change", () => {
