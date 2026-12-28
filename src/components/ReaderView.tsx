@@ -933,10 +933,34 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     if (!session || session.autoRelapsed || session.resolvedByButton) return;
     const prev = session.prevItem;
     if (!prev || prev.status < 2) return;
-    session.autoRelapsed = true;
     const norm = session.normalized;
+    const COOLDOWN_MS = 12 * 60 * 60 * 1000;
+    const storageKey = `lektio_auto_relapse_ts_v1_${profile.id}_${lesson.language_code}`;
+    const nowMs = Date.now();
+    // Enforce 12h per-word cooldown so repeated taps never cascade 4 -> 3 -> 2 -> 1
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+        const lastTs = Number(map[norm] || 0);
+        if (lastTs > 0 && nowMs - lastTs < COOLDOWN_MS) {
+          session.autoRelapsed = true;
+          return;
+        }
+        const nextMap: Record<string, number> = { [norm]: nowMs };
+        for (const [k, ts] of Object.entries(map)) {
+          if (k !== norm && typeof ts === "number" && nowMs - ts < COOLDOWN_MS) {
+            nextMap[k] = ts;
+          }
+        }
+        window.localStorage.setItem(storageKey, JSON.stringify(nextMap));
+      } catch {
+        // ignore storage errors
+      }
+    }
+    session.autoRelapsed = true;
     const writeSeq = nextVocabWriteSeq(norm);
-    const relapsed = relapseGraduatedWord(prev, undefined, new Date().toISOString());
+    const relapsed = relapseGraduatedWord(prev, undefined, new Date(nowMs).toISOString());
     setVocabMap((map) => ({ ...map, [norm]: relapsed }));
     void upsertVocabItem(profile.id, {
       language_code: relapsed.language_code,
@@ -958,7 +982,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         setVocabMap((map) => ({ ...map, [saved.normalized_term]: saved }));
       })
       .catch(() => undefined);
-  }, [nextVocabWriteSeq, profile.id]);
+  }, [lesson.language_code, nextVocabWriteSeq, profile.id]);
 
   const recordPronunciationReplay = useCallback(() => {
     const session = activeLookupSessionRef.current;
@@ -2783,10 +2807,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     });
     setActiveSentenceIdx(token.sentenceIndex);
 
-    // Lektio 2.0 atomic lookup session with 0.8s tap debounce:
-    // - Close < 0.8s (even after 1 auto-played audio): 0 friction, no status drop.
-    // - Dwell >= 0.8s without clicking a button: gentle 0.5 friction + 1-step decay for familiar words (5->4->3->2->1),
-    //   or 1.0 friction for unknown/learning-1 words or after multiple pronunciation replays.
+    // Lektio 2.0 atomic lookup session with 2.0s tap debounce (+ 12h per-word auto-relapse cooldown):
+    // - Close < 2.0s (e.g. checking pronunciation or a quick glance): 0 friction, no status drop.
+    // - Dwell >= 2.0s without clicking a button: gentle 0.5 friction + at most 1-step decay per 12h
+    //   for familiar words, or 1.0 friction for unknown/learning-1 words or repeated audio replays.
     if (pendingLookupTimerRef.current) {
       clearTimeout(pendingLookupTimerRef.current);
     }
@@ -2811,7 +2835,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       const isGentleFamiliarSlip = session.prevStatus >= 2 && session.pronunciationReplays === 0;
       setLookupSessionFriction(isGentleFamiliarSlip ? 0.5 : 1.0);
       applyGentleAutoRelapseIfNeeded();
-    }, 800);
+    }, 2000);
 
     sendReadingEvent({
       event_type: "lookup",
