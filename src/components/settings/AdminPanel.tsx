@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Copy, Plus, RefreshCw, UserPlus, Users } from "lucide-react";
 import { getSettingsStrings } from "@/lib/i18n-settings";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
@@ -13,6 +13,21 @@ interface MemberRow {
   role: string;
   invited_by_code: string;
   created_at: string;
+  plan_tier?: PlanTier;
+  in_shared?: boolean;
+  last_sign_in_at?: string | null;
+  languages?: string[];
+  vocab_count?: number;
+  words_read?: number;
+  streak_days?: number;
+  ai_lookups_7d?: number | null;
+}
+
+interface AdminMembersCache {
+  members: MemberRow[];
+  sharedMemberIds: string[];
+  memberPlans: Record<string, PlanTier>;
+  updatedAt: number;
 }
 
 interface CreatedMemberCredential {
@@ -30,16 +45,114 @@ interface AdminPanelProps {
 const CARD_CLASS =
   "bg-white rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.025)]";
 
+const memoryCacheByAdmin = new Map<string, AdminMembersCache>();
+
+function getCacheKey(adminId: string): string {
+  return `lektio_admin_members_cache_v1_${adminId}`;
+}
+
+function readAdminCache(adminId: string): AdminMembersCache | null {
+  const mem = memoryCacheByAdmin.get(adminId);
+  if (mem) return mem;
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(getCacheKey(adminId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AdminMembersCache>;
+    if (!Array.isArray(parsed.members)) return null;
+    const cache: AdminMembersCache = {
+      members: parsed.members,
+      sharedMemberIds: Array.isArray(parsed.sharedMemberIds) ? parsed.sharedMemberIds : [],
+      memberPlans:
+        parsed.memberPlans && typeof parsed.memberPlans === "object" ? parsed.memberPlans : {},
+      updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : Date.now(),
+    };
+    memoryCacheByAdmin.set(adminId, cache);
+    return cache;
+  } catch {
+    return null;
+  }
+}
+
+function writeAdminCache(adminId: string, cache: AdminMembersCache): void {
+  memoryCacheByAdmin.set(adminId, cache);
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(getCacheKey(adminId), JSON.stringify(cache));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function tierRank(role: string, plan: PlanTier): number {
+  if (role === "admin") return 0;
+  if (plan === "lifetime") return 1;
+  if (plan === "pro") return 2;
+  return 3;
+}
+
+function sortMembers(
+  list: MemberRow[],
+  ownerId: string,
+  memberPlans: Record<string, PlanTier>
+): MemberRow[] {
+  return [...list].sort((a, b) => {
+    const planA: PlanTier =
+      a.role === "admin" || a.id === ownerId ? "lifetime" : memberPlans[a.id] || a.plan_tier || "free";
+    const planB: PlanTier =
+      b.role === "admin" || b.id === ownerId ? "lifetime" : memberPlans[b.id] || b.plan_tier || "free";
+    const ra = tierRank(a.role, planA);
+    const rb = tierRank(b.role, planB);
+    if (ra !== rb) return ra - rb;
+    const ta = a.last_sign_in_at ? Date.parse(a.last_sign_in_at) : 0;
+    const tb = b.last_sign_in_at ? Date.parse(b.last_sign_in_at) : 0;
+    if (ta !== tb) return tb - ta;
+    const ca = a.created_at ? Date.parse(a.created_at) : 0;
+    const cb = b.created_at ? Date.parse(b.created_at) : 0;
+    return cb - ca;
+  });
+}
+
+function formatRelativeTime(iso: string | null | undefined, zh: boolean): string {
+  if (!iso) return zh ? "从未登录" : "Never signed in";
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return zh ? "从未登录" : "Never signed in";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return zh ? "刚刚" : "just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return zh ? `${diffMin}分钟前` : `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return zh ? `${diffHr}小时前` : `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 30) return zh ? `${diffDay}天前` : `${diffDay}d ago`;
+  const diffMonth = Math.floor(diffDay / 30);
+  if (diffMonth < 12) return zh ? `${diffMonth}个月前` : `${diffMonth}mo ago`;
+  const diffYear = Math.floor(diffDay / 365);
+  return zh ? `${diffYear}年前` : `${diffYear}y ago`;
+}
+
+function formatFullDateTime(iso: string | null | undefined, zh: boolean): string {
+  if (!iso) return zh ? "无" : "N/A";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return zh ? "无" : "N/A";
+  return d.toLocaleString(zh ? "zh-CN" : "en-US", { hour12: false });
+}
+
 export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
   const s = getSettingsStrings(uiLocale || profile.ui_locale, isZh);
   const zh = isZh !== false;
 
-  const [members, setMembers] = useState<MemberRow[]>([]);
-  const [sharedMemberIds, setSharedMemberIds] = useState<Set<string>>(new Set());
-  const [memberPlans, setMemberPlans] = useState<Record<string, PlanTier>>({});
+  const initialCache = readAdminCache(profile.id);
+  const [members, setMembers] = useState<MemberRow[]>(() => initialCache?.members ?? []);
+  const [sharedMemberIds, setSharedMemberIds] = useState<Set<string>>(
+    () => new Set(initialCache?.sharedMemberIds ?? [])
+  );
+  const [memberPlans, setMemberPlans] = useState<Record<string, PlanTier>>(
+    () => initialCache?.memberPlans ?? {}
+  );
   const [togglingMemberId, setTogglingMemberId] = useState<string | null>(null);
   const [updatingPlanId, setUpdatingPlanId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -52,46 +165,56 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
   const [syncingAll, setSyncingAll] = useState(false);
 
   const loadData = useCallback(async () => {
-    if (!isSupabaseConfigured()) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+    if (!isSupabaseConfigured()) return;
+    setRefreshing(true);
     setError("");
     try {
       const supabase = getSupabaseBrowserClient()!;
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
 
-      const [membersRes, sharedRes] = await Promise.all([
-        supabase
-          .from("user_profiles")
-          .select("id, email, display_name, role, invited_by_code, created_at")
-          .order("created_at", { ascending: true }),
-        fetch("/api/admin/members", {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
-      ]);
-      if (membersRes.error) throw membersRes.error;
-      setMembers((membersRes.data as MemberRow[]) || []);
-      if (sharedRes && Array.isArray(sharedRes.sharedMemberIds)) {
-        setSharedMemberIds(new Set<string>(sharedRes.sharedMemberIds));
+      const res = await fetch("/api/admin/members", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || json.message || s.adminLoadFailed);
       }
-      if (sharedRes && sharedRes.memberPlans && typeof sharedRes.memberPlans === "object") {
-        setMemberPlans(sharedRes.memberPlans as Record<string, PlanTier>);
-      }
+
+      const nextMembers = Array.isArray(json.members) ? (json.members as MemberRow[]) : [];
+      const nextSharedIds = Array.isArray(json.sharedMemberIds)
+        ? (json.sharedMemberIds as string[])
+        : [];
+      const nextPlans =
+        json.memberPlans && typeof json.memberPlans === "object"
+          ? (json.memberPlans as Record<string, PlanTier>)
+          : {};
+
+      setMembers(nextMembers);
+      setSharedMemberIds(new Set<string>(nextSharedIds));
+      setMemberPlans(nextPlans);
+      writeAdminCache(profile.id, {
+        members: nextMembers,
+        sharedMemberIds: nextSharedIds,
+        memberPlans: nextPlans,
+        updatedAt: Date.now(),
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : s.adminLoadFailed);
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
-  }, [s.adminLoadFailed]);
+  }, [profile.id, s.adminLoadFailed]);
 
   useEffect(() => {
+    const cached = readAdminCache(profile.id);
+    if (cached) {
+      setMembers(cached.members);
+      setSharedMemberIds(new Set(cached.sharedMemberIds));
+      setMemberPlans(cached.memberPlans);
+    }
     void loadData();
-  }, [loadData]);
+  }, [profile.id, loadData]);
 
   async function callAdminMembersApi(payload: Record<string, unknown>) {
     const supabase = getSupabaseBrowserClient();
@@ -216,15 +339,24 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
     setTimeout(() => setCopiedCred(false), 2000);
   }
 
+  const sortedMembers = useMemo(
+    () => sortMembers(members, profile.id, memberPlans),
+    [members, profile.id, memberPlans]
+  );
+
   if (profile.role !== "admin") {
     return null;
   }
 
-  const sharedCount = members.filter(
+  const hasLoaded = sortedMembers.length > 0;
+  const sharedCount = sortedMembers.filter(
     (m) => m.role === "admin" || sharedMemberIds.has(m.id)
   ).length;
-  const lifetimeCount = members.filter(
-    (m) => m.role === "admin" || m.id === profile.id || memberPlans[m.id] === "lifetime"
+  const lifetimeCount = sortedMembers.filter(
+    (m) =>
+      m.role === "admin" ||
+      m.id === profile.id ||
+      (memberPlans[m.id] || m.plan_tier) === "lifetime"
   ).length;
 
   return (
@@ -240,15 +372,21 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11.5px] text-slate-400">
-              <span>{zh ? `共 ${members.length} 位成员` : `${members.length} members`}</span>
-              <span>·</span>
-              <span>{zh ? `永久会员 ${lifetimeCount} 人` : `${lifetimeCount} lifetime`}</span>
-              <span>·</span>
-              <span>
-                {zh
-                  ? `共享书库 ${sharedCount}/${members.length}`
-                  : `Shared library ${sharedCount}/${members.length}`}
-              </span>
+              {hasLoaded ? (
+                <>
+                  <span>{zh ? `共 ${sortedMembers.length} 位成员` : `${sortedMembers.length} members`}</span>
+                  <span>·</span>
+                  <span>{zh ? `永久会员 ${lifetimeCount} 人` : `${lifetimeCount} lifetime`}</span>
+                  <span>·</span>
+                  <span>
+                    {zh
+                      ? `共享书库 ${sharedCount}/${sortedMembers.length}`
+                      : `Shared library ${sharedCount}/${sortedMembers.length}`}
+                  </span>
+                </>
+              ) : (
+                <span>{zh ? "正在加载成员列表…" : "Loading members…"}</span>
+              )}
             </div>
           </div>
 
@@ -256,10 +394,10 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
             <button
               type="button"
               onClick={() => void loadData()}
-              disabled={loading}
-              className="h-8.5 px-3 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+              disabled={refreshing}
+              className="h-8.5 px-3 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-70"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
               {s.adminRefresh}
             </button>
             <button
@@ -290,51 +428,110 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
         )}
 
         <div className="divide-y divide-slate-100">
-          {members.map((m) => {
+          {!hasLoaded && refreshing && (
+            <div className="px-6 py-8 text-center text-xs text-slate-400">
+              {zh ? "加载成员数据中…" : "Loading members…"}
+            </div>
+          )}
+
+          {sortedMembers.map((m) => {
             const isOwner = m.role === "admin" || m.id === profile.id;
             const inShared = isOwner || sharedMemberIds.has(m.id);
-            const plan: PlanTier = isOwner ? "lifetime" : memberPlans[m.id] || "free";
+            const plan: PlanTier = isOwner ? "lifetime" : memberPlans[m.id] || m.plan_tier || "free";
             const busy = togglingMemberId === m.id;
             const planBusy = updatingPlanId === m.id;
+
+            const langs = Array.isArray(m.languages) ? m.languages : [];
+            const wordsRead = m.words_read ?? 0;
+            const streakDays = m.streak_days ?? 0;
+            const vocabCount = m.vocab_count ?? 0;
+            const aiLookups7d = typeof m.ai_lookups_7d === "number" ? m.ai_lookups_7d : null;
+            const loginTitle = zh
+              ? `注册时间：${formatFullDateTime(m.created_at, true)}\n最近登录：${formatFullDateTime(m.last_sign_in_at, true)}`
+              : `Joined: ${formatFullDateTime(m.created_at, false)}\nLast sign-in: ${formatFullDateTime(m.last_sign_in_at, false)}`;
+            const loginText = m.last_sign_in_at
+              ? zh
+                ? `最近登录：${formatRelativeTime(m.last_sign_in_at, true)}`
+                : `Last login: ${formatRelativeTime(m.last_sign_in_at, false)}`
+              : zh
+              ? "从未登录"
+              : "Never signed in";
+            const readingText =
+              wordsRead > 0
+                ? zh
+                  ? `已读 ${wordsRead.toLocaleString()} 词 · 连续 ${streakDays} 天`
+                  : `${wordsRead.toLocaleString()} words read · ${streakDays}d streak`
+                : zh
+                ? "暂未阅读"
+                : "Not read yet";
+            const vocabText = zh ? `词库 ${vocabCount.toLocaleString()} 词` : `${vocabCount.toLocaleString()} vocab`;
 
             return (
               <div
                 key={m.id}
                 className="px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/50 transition"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13.5px] font-semibold text-slate-900 truncate">
-                        {m.display_name || m.email || "User"}
-                      </span>
-                      <span
-                        className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-                          plan === "lifetime"
-                            ? "bg-amber-50 text-amber-700 border border-amber-200/70"
-                            : plan === "pro"
-                            ? "bg-[#EBF6F1] text-emerald-700 border border-emerald-200/70"
-                            : "bg-slate-100 text-slate-500"
-                        }`}
-                      >
-                        {plan === "lifetime"
-                          ? zh
-                            ? "永久会员"
-                            : "Lifetime"
+                <div className="min-w-0 flex-1">
+                  {/* Line 1: Nickname + membership/admin badge + learning languages */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[13.5px] font-semibold text-slate-900 truncate">
+                      {m.display_name || m.email || "User"}
+                    </span>
+                    <span
+                      className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                        plan === "lifetime"
+                          ? "bg-amber-50 text-amber-700 border border-amber-200/70"
                           : plan === "pro"
-                          ? "Pro"
-                          : zh
-                          ? "免费版"
-                          : "Free"}
+                          ? "bg-[#EBF6F1] text-emerald-700 border border-emerald-200/70"
+                          : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {plan === "lifetime"
+                        ? zh
+                          ? "永久会员"
+                          : "Lifetime"
+                        : plan === "pro"
+                        ? "Pro"
+                        : zh
+                        ? "免费版"
+                        : "Free"}
+                    </span>
+                    {m.role === "admin" && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-900 text-white shrink-0">
+                        admin
                       </span>
-                      {m.role === "admin" && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-900 text-white shrink-0">
-                          admin
+                    )}
+                    {langs.map((langCode) => (
+                      <span
+                        key={langCode}
+                        className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0"
+                      >
+                        {langCode}
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Line 2: Email */}
+                  {m.email && (
+                    <div className="text-[11.5px] text-slate-500 truncate mt-0.5">{m.email}</div>
+                  )}
+
+                  {/* Line 3: Compact single-line meta bar */}
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-[11px] text-slate-400 leading-tight">
+                    <span title={loginTitle} className="cursor-help">
+                      {loginText}
+                    </span>
+                    <span>·</span>
+                    <span>{readingText}</span>
+                    <span>·</span>
+                    <span>{vocabText}</span>
+                    {aiLookups7d !== null && aiLookups7d > 0 && (
+                      <>
+                        <span>·</span>
+                        <span>
+                          {zh ? `近7天查词 ${aiLookups7d} 次` : `${aiLookups7d} AI lookups (7d)`}
                         </span>
-                      )}
-                    </div>
-                    {m.email && (
-                      <div className="text-[11.5px] text-slate-400 truncate mt-0.5">{m.email}</div>
+                      </>
                     )}
                   </div>
                 </div>

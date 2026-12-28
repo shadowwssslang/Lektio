@@ -108,73 +108,317 @@ async function syncUsersIntoSharedCircles(
   return { circleIds, syncedCount: rows.length };
 }
 
+export interface AdminMemberItem {
+  id: string;
+  email: string;
+  display_name: string;
+  role: string;
+  invited_by_code: string;
+  created_at: string;
+  plan_tier: "free" | "pro" | "lifetime";
+  in_shared: boolean;
+  last_sign_in_at: string | null;
+  languages: string[];
+  vocab_count: number;
+  words_read: number;
+  streak_days: number;
+  ai_lookups_7d: number | null;
+}
+
+const PAGE_SIZE = 1000;
+
+function formatUtcDate(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function computeStreakDays(activeDates: Set<string>, todayStr: string, yesterdayStr: string): number {
+  if (activeDates.size === 0) return 0;
+  let cursor: string;
+  if (activeDates.has(todayStr)) {
+    cursor = todayStr;
+  } else if (activeDates.has(yesterdayStr)) {
+    cursor = yesterdayStr;
+  } else {
+    return 0;
+  }
+  let streak = 0;
+  const dt = new Date(`${cursor}T00:00:00Z`);
+  while (true) {
+    const key = formatUtcDate(dt);
+    if (!activeDates.has(key)) break;
+    streak += 1;
+    dt.setUTCDate(dt.getUTCDate() - 1);
+  }
+  return streak;
+}
+
+function normalizeLangTag(raw?: string | null): string {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  return s.split("-")[0].toUpperCase();
+}
+
+function memberTierRank(m: Pick<AdminMemberItem, "role" | "plan_tier">): number {
+  if (m.role === "admin") return 0;
+  if (m.plan_tier === "lifetime") return 1;
+  if (m.plan_tier === "pro") return 2;
+  return 3;
+}
+
+function sortAdminMembers(list: AdminMemberItem[]): AdminMemberItem[] {
+  return [...list].sort((a, b) => {
+    const ra = memberTierRank(a);
+    const rb = memberTierRank(b);
+    if (ra !== rb) return ra - rb;
+    const ta = a.last_sign_in_at ? Date.parse(a.last_sign_in_at) : 0;
+    const tb = b.last_sign_in_at ? Date.parse(b.last_sign_in_at) : 0;
+    if (ta !== tb) return tb - ta;
+    const ca = a.created_at ? Date.parse(a.created_at) : 0;
+    const cb = b.created_at ? Date.parse(b.created_at) : 0;
+    return cb - ca;
+  });
+}
+
+async function fetchAllBatched<T>(
+  queryBuilder: (from: number, to: number) => PromiseLike<{
+    data: T[] | null;
+    count: number | null;
+    error: { message: string } | null;
+  }>
+): Promise<{ rows: T[]; ok: boolean }> {
+  const first = await queryBuilder(0, PAGE_SIZE - 1);
+  if (first.error || !Array.isArray(first.data)) {
+    return { rows: [], ok: false };
+  }
+  const rows: T[] = [...first.data];
+  const total = first.count ?? rows.length;
+  if (total > PAGE_SIZE && first.data.length === PAGE_SIZE) {
+    const maxPages = Math.min(Math.ceil(total / PAGE_SIZE), 20);
+    const extraPromises = [];
+    for (let page = 1; page < maxPages; page++) {
+      const from = page * PAGE_SIZE;
+      extraPromises.push(queryBuilder(from, from + PAGE_SIZE - 1));
+    }
+    const extraResults = await Promise.all(extraPromises);
+    for (const res of extraResults) {
+      if (!res.error && Array.isArray(res.data)) {
+        rows.push(...res.data);
+      }
+    }
+  }
+  return { rows, ok: true };
+}
+
 export async function GET(req: NextRequest) {
   const auth = await getRequestAuthContext(req);
   if (!auth) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data: callerProfile } = await auth.supabase
-    .from("user_profiles")
-    .select("role")
-    .eq("id", auth.userId)
-    .maybeSingle();
-
-  if (callerProfile?.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden: admin only" }, { status: 403 });
-  }
-
   const adminClient = getServiceClient();
   const db = adminClient ?? auth.supabase;
 
   try {
-    const [{ data: circles, error: circErr }, { data: planRows }] = await Promise.all([
+    // Round trip 1: verify caller admin role + fetch core member directory, circles, and auth sign-in timestamps in parallel.
+    const [profilesRes, circlesRes, memRowsRes, authUsersRes] = await Promise.all([
+      db
+        .from("user_profiles")
+        .select("id, email, display_name, role, invited_by_code, created_at, preferences_json")
+        .order("created_at", { ascending: true }),
       db.from("circles").select("id").order("created_at", { ascending: true }),
-      db.from("user_profiles").select("id, role, preferences_json"),
+      db.from("circle_members").select("circle_id, user_id"),
+      adminClient
+        ? adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 }).catch(() => null)
+        : Promise.resolve(null),
     ]);
-    if (circErr) {
-      return NextResponse.json({ error: circErr.message }, { status: 500 });
+
+    if (profilesRes.error) {
+      return NextResponse.json({ error: profilesRes.error.message }, { status: 500 });
+    }
+    if (circlesRes.error) {
+      return NextResponse.json({ error: circlesRes.error.message }, { status: 500 });
     }
 
-    const memberPlans: Record<string, "free" | "pro" | "lifetime"> = {};
-    for (const row of (planRows as Array<{ id: string; role?: string; preferences_json?: Record<string, unknown> | null }> | null) || []) {
-      const raw = row.preferences_json?.plan_tier;
-      memberPlans[row.id] =
-        row.role === "admin"
-          ? "lifetime"
-          : raw === "lifetime" || raw === "pro"
-          ? raw
-          : "free";
+    type ProfileRow = {
+      id: string;
+      email?: string | null;
+      display_name?: string | null;
+      role?: string | null;
+      invited_by_code?: string | null;
+      created_at?: string | null;
+      preferences_json?: Record<string, unknown> | null;
+    };
+
+    const profileRows = (profilesRes.data as ProfileRow[] | null) || [];
+    const callerProfile = profileRows.find((p) => p.id === auth.userId);
+    if (callerProfile?.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden: admin only" }, { status: 403 });
     }
 
-    const circleIds = ((circles as Array<{ id: string }> | null) || []).map((c) => c.id);
-    if (circleIds.length === 0) {
-      return NextResponse.json({
-        ok: true,
-        circleCount: 0,
-        sharedMemberIds: [auth.userId],
-        memberPlans,
+    const circleIds = ((circlesRes.data as Array<{ id: string }> | null) || []).map((c) => c.id);
+    const circleIdSet = new Set(circleIds);
+    const sharedSet = new Set<string>([auth.userId]);
+    if (!memRowsRes.error && Array.isArray(memRowsRes.data)) {
+      for (const r of memRowsRes.data as Array<{ circle_id: string; user_id: string }>) {
+        if (r.user_id && circleIdSet.has(r.circle_id)) {
+          sharedSet.add(r.user_id);
+        }
+      }
+    }
+
+    const authMetaMap = new Map<string, { last_sign_in_at: string | null; created_at: string | null; email: string | null }>();
+    const authUsers = authUsersRes?.data?.users || [];
+    for (const u of authUsers) {
+      authMetaMap.set(u.id, {
+        last_sign_in_at: u.last_sign_in_at || null,
+        created_at: u.created_at || null,
+        email: u.email || null,
       });
     }
 
-    const { data: memRows, error: memErr } = await db
-      .from("circle_members")
-      .select("user_id")
-      .in("circle_id", circleIds);
-    if (memErr) {
-      return NextResponse.json({ error: memErr.message }, { status: 500 });
+    const userIds = profileRows.map((p) => p.id);
+    const now = new Date();
+    const todayStr = formatUtcDate(now);
+    const yesterday = new Date(now);
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const yesterdayStr = formatUtcDate(yesterday);
+    const sevenDaysAgo = new Date(now);
+    sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
+    const sevenDaysAgoStr = formatUtcDate(sevenDaysAgo);
+
+    // Round trip 2: single batched .in('user_id', userIds) aggregation across vocab, daily stats, and 7d AI usage.
+    const [vocabRes, statsRes, aiUsageRes] =
+      userIds.length > 0
+        ? await Promise.all([
+            fetchAllBatched<{ user_id: string; language_code: string | null }>((from, to) =>
+              db
+                .from("user_vocab")
+                .select("user_id, language_code", { count: "exact" })
+                .in("user_id", userIds)
+                .range(from, to)
+            ),
+            fetchAllBatched<{
+              user_id: string;
+              lang: string | null;
+              stat_date: string | null;
+              words_read: number | null;
+            }>((from, to) =>
+              db
+                .from("user_daily_stats")
+                .select("user_id, lang, stat_date, words_read", { count: "exact" })
+                .in("user_id", userIds)
+                .range(from, to)
+            ),
+            fetchAllBatched<{ user_id: string; ai_lookups: number | null }>((from, to) =>
+              db
+                .from("ai_usage_daily")
+                .select("user_id, ai_lookups", { count: "exact" })
+                .in("user_id", userIds)
+                .gte("day", sevenDaysAgoStr)
+                .range(from, to)
+            ),
+          ])
+        : [
+            { rows: [], ok: true },
+            { rows: [], ok: true },
+            { rows: [], ok: false },
+          ];
+
+    const vocabCountMap = new Map<string, number>();
+    const langsMap = new Map<string, Set<string>>();
+    const ensureLangSet = (uid: string) => {
+      let s = langsMap.get(uid);
+      if (!s) {
+        s = new Set<string>();
+        langsMap.set(uid, s);
+      }
+      return s;
+    };
+
+    if (vocabRes.ok) {
+      for (const r of vocabRes.rows) {
+        if (!r.user_id) continue;
+        vocabCountMap.set(r.user_id, (vocabCountMap.get(r.user_id) || 0) + 1);
+        const tag = normalizeLangTag(r.language_code);
+        if (tag) ensureLangSet(r.user_id).add(tag);
+      }
     }
 
-    const idSet = new Set<string>([auth.userId]);
-    for (const r of (memRows as Array<{ user_id: string }> | null) || []) {
-      if (r.user_id) idSet.add(r.user_id);
+    const wordsReadMap = new Map<string, number>();
+    const activeDatesMap = new Map<string, Set<string>>();
+    if (statsRes.ok) {
+      for (const r of statsRes.rows) {
+        if (!r.user_id) continue;
+        const w = Number(r.words_read) || 0;
+        if (w > 0) {
+          wordsReadMap.set(r.user_id, (wordsReadMap.get(r.user_id) || 0) + w);
+          const dateStr = String(r.stat_date || "").slice(0, 10);
+          if (dateStr) {
+            let ds = activeDatesMap.get(r.user_id);
+            if (!ds) {
+              ds = new Set<string>();
+              activeDatesMap.set(r.user_id, ds);
+            }
+            ds.add(dateStr);
+          }
+        }
+        const tag = normalizeLangTag(r.lang);
+        if (tag) ensureLangSet(r.user_id).add(tag);
+      }
     }
+
+    const aiLookup7dMap = new Map<string, number>();
+    const hasAiUsageTable = aiUsageRes.ok;
+    if (aiUsageRes.ok) {
+      for (const r of aiUsageRes.rows) {
+        if (!r.user_id) continue;
+        const c = Number(r.ai_lookups) || 0;
+        aiLookup7dMap.set(r.user_id, (aiLookup7dMap.get(r.user_id) || 0) + c);
+      }
+    }
+
+    const memberPlans: Record<string, "free" | "pro" | "lifetime"> = {};
+    const members: AdminMemberItem[] = profileRows.map((row) => {
+      const rawPlan = row.preferences_json?.plan_tier;
+      const role = String(row.role || "user");
+      const planTier: "free" | "pro" | "lifetime" =
+        role === "admin"
+          ? "lifetime"
+          : rawPlan === "lifetime" || rawPlan === "pro"
+          ? rawPlan
+          : "free";
+      memberPlans[row.id] = planTier;
+
+      const authMeta = authMetaMap.get(row.id);
+      const activeDates = activeDatesMap.get(row.id);
+      const langs = Array.from(langsMap.get(row.id) || []).sort();
+
+      return {
+        id: row.id,
+        email: String(row.email || authMeta?.email || ""),
+        display_name: String(row.display_name || ""),
+        role,
+        invited_by_code: String(row.invited_by_code || ""),
+        created_at: String(row.created_at || authMeta?.created_at || ""),
+        plan_tier: planTier,
+        in_shared: role === "admin" || sharedSet.has(row.id),
+        last_sign_in_at: authMeta?.last_sign_in_at || null,
+        languages: langs,
+        vocab_count: vocabCountMap.get(row.id) || 0,
+        words_read: wordsReadMap.get(row.id) || 0,
+        streak_days: activeDates ? computeStreakDays(activeDates, todayStr, yesterdayStr) : 0,
+        ai_lookups_7d:
+          hasAiUsageTable && aiLookup7dMap.has(row.id) ? aiLookup7dMap.get(row.id) || 0 : null,
+      };
+    });
 
     return NextResponse.json({
       ok: true,
       circleCount: circleIds.length,
-      sharedMemberIds: Array.from(idSet),
+      sharedMemberIds: Array.from(sharedSet),
       memberPlans,
+      members: sortAdminMembers(members),
+      hasAiUsageTable,
     });
   } catch (err) {
     return NextResponse.json(

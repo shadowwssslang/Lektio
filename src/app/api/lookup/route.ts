@@ -1054,20 +1054,6 @@ export async function POST(req: NextRequest) {
           hardRules;
       }
 
-      if (noCache) {
-        console.log(
-          "[lookup:diag:req]",
-          JSON.stringify({
-            term,
-            branch: isCoreFrameworkRequest ? (allowV35 ? "core" : "downgraded") : "custom",
-            isHyphenHalf,
-            hasByok: Boolean(byokKey),
-            model: effectiveModel,
-            sentenceChars: Array.from(sentence).filter((ch) => /[\-\u2010-\u2014\u2212]/.test(ch)).map((ch) => ch.codePointAt(0)?.toString(16)),
-            userMessage,
-          })
-        );
-      }
       try {
         const aiFetch = await fetch(`${effectiveBaseUrl}/chat/completions`, {
           method: "POST",
@@ -1100,9 +1086,6 @@ export async function POST(req: NextRequest) {
         const raw = String(data?.choices?.[0]?.message?.content || "{}")
           .replace(/^```json\s*|\s*```$/g, "")
           .trim();
-        if (noCache) {
-          console.log("[lookup:diag:res]", JSON.stringify({ term, raw }));
-        }
         const parsed = JSON.parse(raw);
         const entryClass = normalizeEntryClass(parsed.entry_class);
         const isSkip = Boolean(parsed.skip) || entryClass === "L";
