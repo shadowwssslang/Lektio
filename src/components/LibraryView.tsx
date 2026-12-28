@@ -735,7 +735,7 @@ export default function LibraryView({
     ministories: { zh: "迷你故事", en: "Mini Stories" },
     podcasts: { zh: "播客 Podcasts", en: "Podcasts" },
     youtube: { zh: "YouTube 精听", en: "YouTube" },
-    books: { zh: "经典名著书架", en: "Classic Books" },
+    books: { zh: "主题阅读", en: "Topics" },
   };
 
   function toggleIcebreakerMode(dismiss: boolean) {
@@ -1813,21 +1813,16 @@ export default function LibraryView({
                       );
                     } else if (shelfId === "books") {
                       node = (
-                        <BooksCatalogShelf
-                          key={`books-${activeLang.code}`}
+                        <TopicsFeedShelf
+                          key={`topics-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
                           vocabMap={vocabMap}
                           t={t}
                           levelRange={levelRange}
-                          onSeeAll={() => setSourceChip("books")}
-                          onRemoveFromContinue={handleDismissContinueKey}
-                          onCourseImported={(course) =>
-                            setSavedCourses((prev) => [
-                              course,
-                              ...prev.filter((c) => c.slug !== course.slug),
-                            ])
-                          }
+                          initialCategory="all"
+                          title={isZh ? "主题阅读" : "Topics"}
+                          onSeeAll={() => setSourceChip("news")}
                         />
                       );
                     }
