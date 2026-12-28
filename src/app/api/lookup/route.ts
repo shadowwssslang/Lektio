@@ -180,13 +180,14 @@ async function writeLookupCacheRow(
     phonetic: string;
     meaning: string;
     grammarNote: string;
+    overwrite?: boolean;
   }
 ): Promise<void> {
   if (!ctx) return;
   if (params.meaning && V34_GRAMMAR_JARGON.test(params.meaning)) return;
   if (!params.meaning && !params.grammarNote) return;
   try {
-    const { error } = await ctx.supabase.from("lookup_cache").insert({
+    const row = {
       language_code: params.languageCode,
       ui_locale: params.uiLocale,
       normalized_term: params.normalizedTerm,
@@ -194,7 +195,12 @@ async function writeLookupCacheRow(
       phonetic: params.phonetic || "",
       meaning: params.meaning || "",
       grammar_note: params.grammarNote || "",
-    });
+    };
+    const { error } = params.overwrite
+      ? await ctx.supabase
+          .from("lookup_cache")
+          .upsert(row, { onConflict: "language_code,ui_locale,normalized_term,sentence_hash" })
+      : await ctx.supabase.from("lookup_cache").insert(row);
     // 23505 = duplicate key (another request cached the same row first) → already cached.
     if (error && error.code !== "23505") {
       console.warn("lookup_cache write skipped:", error.message);
@@ -1197,6 +1203,7 @@ export async function POST(req: NextRequest) {
               phonetic: phoneticOut,
               meaning: skippedMeaning,
               grammarNote: grammarNoteOut,
+              overwrite: noCache,
             }),
             undefined,
             CACHE_WRITE_BUDGET_MS
