@@ -2758,6 +2758,20 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   ) {
     if (!token.isWordLike) return;
     lastActivityAtRef.current = Date.now();
+    // Clicking the exact same already-open word keeps the popup anchored & skips re-mount flicker; just replay audio.
+    if (
+      !isPhrase &&
+      inlineAnchor &&
+      selectedToken &&
+      !selectedToken.isPhrase &&
+      selectedToken.token.normalized === token.normalized &&
+      selectedToken.token.sentenceIndex === token.sentenceIndex &&
+      selectedToken.tokenIdx === tokenIdx &&
+      selectedToken.endTokenIdx === (endTokenIdx ?? tokenIdx)
+    ) {
+      playNativeTTS(token.text, `word-${token.normalized}`);
+      return;
+    }
     lookupReqIdRef.current += 1;
     if (!isPhrase) setActivePhraseSpan(null);
     setSelectedToken({

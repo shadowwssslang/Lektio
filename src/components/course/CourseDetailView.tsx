@@ -11,6 +11,7 @@ import {
   Check,
   Headphones,
   Heart,
+  Home,
   Loader2,
   Play,
   Plus,
@@ -682,14 +683,26 @@ export function CourseDetailView({
       {/* Minimal Sticky Top Bar matching Reader & Library */}
       <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-stone-200/70">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-13 flex items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => router.push(backHref || "/")}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-600 hover:text-stone-950 transition cursor-pointer shrink-0"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{backLabel || t.backToLibrary}</span>
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => router.push(backHref || "/")}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-600 hover:text-stone-950 transition cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{backLabel || t.backToLibrary}</span>
+            </button>
+            {backHref && (
+              <button
+                type="button"
+                onClick={() => router.push("/")}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-900 transition cursor-pointer shrink-0"
+              >
+                <Home className="w-3.5 h-3.5" />
+                <span>{profile.ui_locale.startsWith("zh") ? "返回主页" : "Home"}</span>
+              </button>
+            )}
+          </div>
 
           <div className="font-serif text-sm font-bold text-stone-900 truncate hidden sm:block">
             {course.title}
