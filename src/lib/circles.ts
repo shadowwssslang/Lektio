@@ -306,6 +306,23 @@ export function invalidateCircleCoursesCache(circleId?: string) {
   }
 }
 
+function buildSummaryChapters(
+  chapterCount: number,
+  previewChapters: CourseChapter[]
+): CourseChapter[] {
+  const count = Math.max(0, Number(chapterCount) || 0);
+  if (count === 0) return previewChapters;
+  const out: CourseChapter[] = [];
+  for (let i = 0; i < count; i++) {
+    if (i < previewChapters.length) {
+      out.push(previewChapters[i]);
+    } else {
+      out.push({ num: String(i + 1), title: "", content: "" });
+    }
+  }
+  return out;
+}
+
 export async function listCircleCourses(
   circleId: string,
   languageCode: string,
@@ -321,34 +338,112 @@ export async function listCircleCourses(
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
-    const { data, error } = await supabase
-      .from("circle_courses")
-      .select(
-        "id,circle_id,uploader_id,uploader_name,created_at,slug,language_code,title,author,description,level,short_level,cover_image_url,tags,chapters"
-      )
-      .eq("circle_id", circleId)
-      .eq("language_code", languageCode)
-      .order("created_at", { ascending: false });
+    const PAGE = 500;
 
-    if (error || !data) return [];
-    const mapped = data.map((row) => ({
-      id: row.id,
-      circle_id: row.circle_id,
-      uploader_id: row.uploader_id,
-      uploader_name: row.uploader_name || "",
-      created_at: row.created_at,
-      slug: row.slug,
-      language_code: row.language_code,
-      title: row.title,
-      author: row.author || row.uploader_name || "Circle Member",
-      description: row.description || "",
-      level: (row.level || "Intermediate 1") as LevelName,
-      shortLevel: row.short_level || "Int 1",
-      coverImageUrl: row.cover_image_url || undefined,
-      sourceType: "original" as const,
-      tags: Array.isArray(row.tags) ? row.tags : ["circle-shared"],
-      chapters: (row.chapters || []) as CourseChapter[],
-    }));
+    type SummaryRpcRow = {
+      id: string;
+      circle_id: string;
+      uploader_id: string;
+      uploader_name?: string | null;
+      created_at: string;
+      slug: string;
+      language_code: string;
+      title: string;
+      author?: string | null;
+      description?: string | null;
+      level?: string | null;
+      short_level?: string | null;
+      cover_image_url?: string | null;
+      tags?: string[] | null;
+      chapter_count?: number | null;
+      preview_chapters?: CourseChapter[] | null;
+    };
+
+    const mapped: CircleCourseRecord[] = [];
+    let rpcMissing = false;
+
+    for (let offset = 0; offset < 20_000; offset += PAGE) {
+      const { data, error } = await supabase.rpc("list_circle_course_summaries", {
+        p_circle_id: circleId,
+        p_language_code: languageCode,
+        p_limit: PAGE,
+        p_offset: offset,
+      });
+      if (error) {
+        const msg = error.message || "";
+        if (
+          error.code === "PGRST202" ||
+          error.code === "42883" ||
+          (/list_circle_course_summaries/i.test(msg) && /not found|does not exist/i.test(msg))
+        ) {
+          rpcMissing = true;
+        }
+        break;
+      }
+      const rows = (data as SummaryRpcRow[] | null) || [];
+      for (const row of rows) {
+        const previews = Array.isArray(row.preview_chapters) ? row.preview_chapters : [];
+        const totalChapters = Math.max(Number(row.chapter_count) || 0, previews.length);
+        mapped.push({
+          id: row.id,
+          circle_id: row.circle_id,
+          uploader_id: row.uploader_id,
+          uploader_name: row.uploader_name || "",
+          created_at: row.created_at,
+          slug: row.slug,
+          language_code: row.language_code,
+          title: row.title,
+          author: row.author || row.uploader_name || "Circle Member",
+          description: row.description || "",
+          level: (row.level || "Intermediate 1") as LevelName,
+          shortLevel: row.short_level || "Int 1",
+          coverImageUrl: row.cover_image_url || undefined,
+          sourceType: "original" as const,
+          tags: Array.isArray(row.tags) ? row.tags : ["circle-shared"],
+          chapters: buildSummaryChapters(totalChapters, previews),
+        });
+      }
+      if (rows.length < PAGE) break;
+    }
+
+    if (rpcMissing) {
+      // Fallback when RPC migration has not been applied yet: paginated metadata ONLY (no chapters JSONB).
+      const FALLBACK_PAGE = 1000;
+      for (let from = 0; from < 20_000; from += FALLBACK_PAGE) {
+        const { data, error } = await supabase
+          .from("circle_courses")
+          .select(
+            "id,circle_id,uploader_id,uploader_name,created_at,slug,language_code,title,author,description,level,short_level,cover_image_url,tags"
+          )
+          .eq("circle_id", circleId)
+          .eq("language_code", languageCode)
+          .order("created_at", { ascending: false })
+          .range(from, from + FALLBACK_PAGE - 1);
+        if (error || !data || data.length === 0) break;
+        for (const row of data) {
+          mapped.push({
+            id: row.id,
+            circle_id: row.circle_id,
+            uploader_id: row.uploader_id,
+            uploader_name: row.uploader_name || "",
+            created_at: row.created_at,
+            slug: row.slug,
+            language_code: row.language_code,
+            title: row.title,
+            author: row.author || row.uploader_name || "Circle Member",
+            description: row.description || "",
+            level: (row.level || "Intermediate 1") as LevelName,
+            shortLevel: row.short_level || "Int 1",
+            coverImageUrl: row.cover_image_url || undefined,
+            sourceType: "original" as const,
+            tags: Array.isArray(row.tags) ? row.tags : ["circle-shared"],
+            chapters: [],
+          });
+        }
+        if (data.length < FALLBACK_PAGE) break;
+      }
+    }
+
     circleCoursesMemCache.set(cacheKey, { ts: Date.now(), data: mapped });
     return mapped;
   }
@@ -401,73 +496,89 @@ export async function countCircleBooks(
 ): Promise<number> {
   if (!circleId) return 0;
 
-  let rows: Array<{ id?: string | null; slug?: string | null; title?: string | null }> = [];
+  let curated: CuratedPackIndexItem[] = [];
+  const curatedPromise = (async () => {
+    try {
+      const url = languageCode
+        ? `/api/catalog/curated-packs?index=1&lang=${encodeURIComponent(languageCode)}`
+        : "/api/catalog/curated-packs?index=1";
+      const res = await fetch(url);
+      if (res.ok) {
+        const json = (await res.json()) as { items?: CuratedPackIndexItem[] };
+        if (Array.isArray(json?.items)) curated = json.items;
+      }
+    } catch {
+      // Curated packs optional (e.g. local repo without data/curated-courses)
+    }
+  })();
+
   let dbCount = 0;
+  let existingSlugs = new Set<string>();
+  let existingTitles = new Set<string>();
+
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()!;
     let countQuery = supabase
       .from("circle_courses")
       .select("id", { count: "exact", head: true })
       .eq("circle_id", circleId);
-    let rowsQuery = supabase
-      .from("circle_courses")
-      .select("id,slug,title")
-      .eq("circle_id", circleId);
     if (languageCode) {
       countQuery = countQuery.eq("language_code", languageCode);
-      rowsQuery = rowsQuery.eq("language_code", languageCode);
     }
-    const [countRes, rowsRes] = await Promise.all([countQuery, rowsQuery]);
-    if (!rowsRes.error && Array.isArray(rowsRes.data)) {
-      rows = rowsRes.data as typeof rows;
+    const [countRes] = await Promise.all([countQuery, curatedPromise]);
+    dbCount = typeof countRes.count === "number" ? countRes.count : 0;
+
+    // Targeted slug/title dedupe only against curated packs (never full-table scan).
+    const packSlugs = Array.from(
+      new Set(curated.map((c) => String(c.slug || "").trim()).filter(Boolean))
+    );
+    const packTitles = Array.from(
+      new Set(curated.map((c) => String(c.title || "").trim()).filter(Boolean))
+    );
+    if (packSlugs.length > 0 || packTitles.length > 0) {
+      const [slugRes, titleRes] = await Promise.all([
+        packSlugs.length > 0
+          ? supabase
+              .from("circle_courses")
+              .select("slug,title")
+              .eq("circle_id", circleId)
+              .in("slug", packSlugs)
+          : Promise.resolve({ data: [] as Array<{ slug?: string | null; title?: string | null }> }),
+        packTitles.length > 0
+          ? supabase
+              .from("circle_courses")
+              .select("slug,title")
+              .eq("circle_id", circleId)
+              .in("title", packTitles)
+          : Promise.resolve({ data: [] as Array<{ slug?: string | null; title?: string | null }> }),
+      ]);
+      for (const r of [...(slugRes.data || []), ...(titleRes.data || [])]) {
+        if (r.slug) existingSlugs.add(String(r.slug).trim().toLowerCase());
+        if (r.title) existingTitles.add(normalizeCountTitle(r.title));
+      }
     }
-    dbCount =
-      typeof countRes.count === "number" ? countRes.count : rows.length;
   } else {
-    const all = readLocal<CircleCourseRecord[]>(DEMO_CIRCLE_COURSES_KEY, []);
-    rows = all
-      .filter((c) => c.circle_id === circleId && (!languageCode || c.language_code === languageCode))
-      .map((c) => ({ id: c.id, slug: c.slug, title: c.title }));
-    dbCount = rows.length;
-  }
-
-  let curated: CuratedPackIndexItem[] = [];
-  try {
-    const url = languageCode
-      ? `/api/catalog/curated-packs?index=1&lang=${encodeURIComponent(languageCode)}`
-      : "/api/catalog/curated-packs?index=1";
-    const res = await fetch(url, { cache: "no-store" });
-    if (res.ok) {
-      const json = (await res.json()) as { items?: CuratedPackIndexItem[] };
-      if (Array.isArray(json?.items)) curated = json.items;
-    }
-  } catch {
-    // Curated packs optional (e.g. local repo without data/curated-courses)
-  }
-
-  const seen = new Set<string>();
-  const addKeys = (id?: string | null, slug?: string | null, title?: string | null): string[] => {
-    const keys: string[] = [];
-    const push = (prefix: string, val?: string | null) => {
-      const clean = String(val || "").trim().toLowerCase();
-      if (clean) keys.push(`${prefix}:${clean}`);
-    };
-    push("id", id);
-    push("slug", slug);
-    push("title", normalizeCountTitle(title));
-    return keys;
-  };
-
-  for (const row of rows) {
-    for (const k of addKeys(row.id, row.slug, row.title)) seen.add(k);
+    await curatedPromise;
+    const all = readLocal<CircleCourseRecord[]>(DEMO_CIRCLE_COURSES_KEY, []).filter(
+      (c) => c.circle_id === circleId && (!languageCode || c.language_code === languageCode)
+    );
+    dbCount = all.length;
+    existingSlugs = new Set(all.map((c) => String(c.slug || "").trim().toLowerCase()));
+    existingTitles = new Set(all.map((c) => normalizeCountTitle(c.title)));
   }
 
   let total = dbCount;
+  const seenCurated = new Set<string>();
   for (const item of curated) {
-    const keys = addKeys(item.id || item.slug, item.slug, item.title);
-    const duplicate = keys.some((k) => seen.has(k));
-    for (const k of keys) seen.add(k);
-    if (!duplicate) total++;
+    const slugKey = String(item.slug || "").trim().toLowerCase();
+    const titleKey = normalizeCountTitle(item.title);
+    const duplicateDb =
+      (slugKey && existingSlugs.has(slugKey)) || (titleKey && existingTitles.has(titleKey));
+    const duplicateLocal =
+      (slugKey && seenCurated.has(`s:${slugKey}`)) || (titleKey && seenCurated.has(`t:${titleKey}`));
+    if (slugKey) seenCurated.add(`s:${slugKey}`);
+    if (titleKey) seenCurated.add(`t:${titleKey}`);
+    if (!duplicateDb && !duplicateLocal) total++;
   }
   return total;
 }

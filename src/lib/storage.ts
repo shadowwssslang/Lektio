@@ -444,28 +444,51 @@ export async function listLessonHeadersForLibrary(
   const supabase = getSupabaseBrowserClient()!;
   const PAGE = 1000;
   const headerTask = (async () => {
+    // Count first so we can fetch pages with controlled concurrency instead of serial while(true).
+    const { count, error: countErr } = await supabase
+      .from("lessons")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("language_code", languageCode);
+
+    if (countErr) {
+      console.warn("[listLessonHeaders] count failed:", countErr.message);
+      return [] as Lesson[];
+    }
+    const total = count ?? 0;
+    if (total === 0) return [] as Lesson[];
+
+    const offsets: number[] = [];
+    for (let offset = 0; offset < total; offset += PAGE) {
+      offsets.push(offset);
+    }
+
     const all: Lesson[] = [];
-    let from = 0;
-    while (true) {
-      const { data, error } = await supabase
-        .from("lessons")
-        .select("id,user_id,language_code,title,source_url,audio_url,voice_id,word_count,created_at")
-        .eq("user_id", userId)
-        .eq("language_code", languageCode)
-        .order("created_at", { ascending: false })
-        .range(from, from + PAGE - 1);
-      if (error) {
-        if (from > 0) {
-          console.warn(`[listLessonHeaders] pagination stopped at offset ${from}:`, error.message);
+    const CONCURRENCY = 5;
+    for (let i = 0; i < offsets.length; i += CONCURRENCY) {
+      const batch = offsets.slice(i, i + CONCURRENCY);
+      const results = await Promise.all(
+        batch.map((from) =>
+          supabase
+            .from("lessons")
+            .select("id,user_id,language_code,title,source_url,audio_url,voice_id,word_count,created_at")
+            .eq("user_id", userId)
+            .eq("language_code", languageCode)
+            .order("created_at", { ascending: false })
+            .range(from, from + PAGE - 1)
+        )
+      );
+      for (const res of results) {
+        if (res.error) {
+          console.warn("[listLessonHeaders] batch page failed:", res.error.message);
+          continue;
         }
-        break;
+        if (res.data) {
+          for (const row of res.data) {
+            all.push({ ...(row as Omit<Lesson, "content">), content: "" });
+          }
+        }
       }
-      if (!data || data.length === 0) break;
-      for (const row of data) {
-        all.push({ ...(row as Omit<Lesson, "content">), content: "" });
-      }
-      if (data.length < PAGE) break;
-      from += PAGE;
     }
     return all;
   })();
@@ -1026,15 +1049,31 @@ export async function openOrCreateCourseChapter(params: {
 
 const seedingLocks = new Set<string>();
 
+const DEDUP_COOLDOWN_MS = 24 * 60 * 60_000;
+
 /**
  * Removes any duplicate lessons (same source_url or identical title in same language)
  * that may have been created by React StrictMode double-effect invocation.
+ * Throttled to run at most once per 24h per (userId, languageCode) to keep Library mounts fast.
  */
 export async function deduplicateUserLessons(
   userId: string,
-  languageCode: string
+  languageCode: string,
+  options?: { force?: boolean }
 ): Promise<Lesson[]> {
   const rows = await listLessonHeadersForLibrary(userId, languageCode);
+  const tsKey = `lektio_dedup_lessons_ts_v1_${userId}_${languageCode}`;
+  if (!options?.force && typeof window !== "undefined") {
+    try {
+      const lastRun = Number(window.localStorage.getItem(tsKey) || "0");
+      if (lastRun > 0 && Date.now() - lastRun < DEDUP_COOLDOWN_MS) {
+        return rows;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   const seenKeys = new Set<string>();
   const kept: Lesson[] = [];
   const toDelete: string[] = [];
@@ -1050,8 +1089,31 @@ export async function deduplicateUserLessons(
   }
 
   if (toDelete.length > 0) {
-    for (const id of toDelete) {
-      await deleteLesson(id);
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseBrowserClient()!;
+      const CHUNK = 200;
+      for (let i = 0; i < toDelete.length; i += CHUNK) {
+        const chunk = toDelete.slice(i, i + CHUNK);
+        const { error } = await supabase.from("lessons").delete().in("id", chunk);
+        if (error) {
+          console.warn("[deduplicateUserLessons] batch delete failed:", error.message);
+        }
+      }
+    } else {
+      const delSet = new Set(toDelete);
+      const all = readJson<Lesson[]>(DEMO_LESSONS_KEY, []);
+      writeJson(
+        DEMO_LESSONS_KEY,
+        all.filter((l) => !delSet.has(l.id))
+      );
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(tsKey, String(Date.now()));
+    } catch {
+      // ignore storage errors
     }
   }
   return kept;
@@ -1168,13 +1230,60 @@ export async function deleteLesson(lessonId: string): Promise<void> {
   );
 }
 
+const VOCAB_MAP_MEM_TTL_MS = 60_000;
+const vocabMapMemCache = new Map<
+  string,
+  { ts: number; lastSyncedAt: string; data: Record<string, VocabItem> }
+>();
+
 export async function getVocabMap(
   userId: string,
-  languageCode: string
+  languageCode: string,
+  options?: { forceRefresh?: boolean }
 ): Promise<Record<string, VocabItem>> {
   const map: Record<string, VocabItem> = {};
+  const cacheKey = `${userId}::${languageCode}`;
 
   if (isSupabaseConfigured()) {
+    const cached = vocabMapMemCache.get(cacheKey);
+    if (!options?.forceRefresh && cached) {
+      if (Date.now() - cached.ts < VOCAB_MAP_MEM_TTL_MS) {
+        return { ...cached.data };
+      }
+      // Incremental delta sync: fetch only rows updated since lastSyncedAt instead of re-downloading 14k+ rows.
+      const supabase = getSupabaseBrowserClient()!;
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) return { ...cached.data };
+
+      const deltaRes = await supabase
+        .from("user_vocab")
+        .select(
+          "id,user_id,language_code,term,normalized_term,is_phrase,status,meaning,phonetic,context_sentence,next_review_at,updated_at"
+        )
+        .eq("user_id", userId)
+        .eq("language_code", languageCode)
+        .gt("updated_at", cached.lastSyncedAt);
+
+      if (!deltaRes.error && Array.isArray(deltaRes.data)) {
+        const nextData = { ...cached.data };
+        let newestTs = cached.lastSyncedAt;
+        for (const row of deltaRes.data as VocabItem[]) {
+          nextData[row.normalized_term] = row;
+          if (row.updated_at && row.updated_at > newestTs) {
+            newestTs = row.updated_at;
+          }
+        }
+        vocabMapMemCache.set(cacheKey, {
+          ts: Date.now(),
+          lastSyncedAt: newestTs,
+          data: nextData,
+        });
+        return { ...nextData };
+      }
+    }
+
     const supabase = getSupabaseBrowserClient()!;
     const {
       data: { session },
@@ -1203,6 +1312,7 @@ export async function getVocabMap(
 
     // Fetch in concurrent batches of 6
     const CONCURRENCY = 6;
+    let newestTs = "";
     for (let i = 0; i < pageOffsets.length; i += CONCURRENCY) {
       const batch = pageOffsets.slice(i, i + CONCURRENCY);
       const results = await Promise.all(
@@ -1225,10 +1335,18 @@ export async function getVocabMap(
         if (res.data) {
           for (const row of res.data as VocabItem[]) {
             map[row.normalized_term] = row;
+            if (row.updated_at && row.updated_at > newestTs) {
+              newestTs = row.updated_at;
+            }
           }
         }
       }
     }
+    vocabMapMemCache.set(cacheKey, {
+      ts: Date.now(),
+      lastSyncedAt: newestTs || new Date().toISOString(),
+      data: { ...map },
+    });
     return map;
   }
 
