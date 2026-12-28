@@ -1023,10 +1023,17 @@ export async function POST(req: NextRequest) {
           !term.includes("-") &&
           Boolean(sentence) &&
           new RegExp(`(?:\\b${escapedTermRe}-|-${escapedTermRe}\\b)`, "i").test(sentence);
+        // Strip the glued partner half of a hyphenated compound in the prompt sentence
+        // so fast non-thinking models structurally cannot absorb it into context_meaning.
+        const promptSentence = isHyphenHalf
+          ? sentence
+              .replace(new RegExp(`\\b(${escapedTermRe})-[\\p{L}'’]+`, "giu"), "$1")
+              .replace(new RegExp(`[\\p{L}'’]+-(${escapedTermRe})\\b`, "giu"), "$1")
+          : sentence;
         userMessage = isMultiWordPhrase
           ? `短语/意群（共${termWordCount}词，必须完整直译整个选中短语，严禁只译首词或漏词；多词意群可放宽至24字内自然直译，普通子句可留空第二层）: "${term}"\n句: "${sentence}"`
           : isHyphenHalf
-            ? `词: "${term}"（注意：该词是连字符词的其中一半，context_meaning 只能翻译 "${term}" 本身独立词义，绝对不要把连字符另一半的意思写进 context_meaning）\n句: "${sentence}"`
+            ? `词: "${term}"（只翻译 "${term}" 本身独立词义）\n句: "${promptSentence}"`
             : `词: "${term}"\n句: "${sentence}"`;
       } else {
         userMessage = renderCustomPrompt(activeTemplate, {
