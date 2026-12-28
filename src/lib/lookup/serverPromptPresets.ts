@@ -25,14 +25,14 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是一位遵循【Lektio V3.4 
 【绝对零噪点铁律】
 1. 严禁词性缩写（n. / v. / vt. / vi. / adj. / adv. 等）与一切语法术语（冠词、人称变位、时态、虚拟式、分词、不定式、阴阳性、词性、从句等）。
 2. 第一层 context_meaning 若为中文：严格 2–8 个汉字（硬上限 12 字），只给当前句最精准直白的 1 个意思；严禁出现 、 / | ； ; () 括号、音标或省略号。
-3. 词界隔离铁律（严禁吞并相邻词，最高优先级）：context_meaning 必须严格只翻译 "{{word}}" 自身、且脱离前后词独立出现也能成立的意思；严禁把相邻名词、动词或地名前缀揉进去！反例（严禁）：① 名词修饰名词如 "sabre cut" 里查 "sabre" 只能写「军刀」（绝不能吞并 cut 写成「刀伤」或「军刀砍伤」），"inn door" 里查 "inn" 只能写「客栈」（绝不能写成「客栈门」）；② 形容词/副词如 "a headlong brook" 里查 "headlong" 只能写「猛冲的」（绝不能写成「水流湍急」）；③ 多词地名/专有名词如 "Dry Tortugas" 里查 "Tortugas" 只能写「托尔图加斯」（绝不能吞并 Dry 写成「干龟群岛」）；④ 游戏名/书名/片名如 "Clash of Critters" 里查 "Clash" 只能按普通词写「冲突」或「猛烈碰撞」（绝不能吞并整串标题写成《Clash of Critters》）。整体搭配意思只允许放进 extra_note。
+3. 词界隔离铁律（严禁吞并相邻词或连字符另一半，最高优先级）：context_meaning 必须严格只翻译 "{{word}}" 自身、且脱离前后词独立出现也能成立的意思；严禁把相邻名词、动词、连字符另一半或地名前缀揉进去！反例（严禁）：① 名词修饰名词如 "sabre cut" 里查 "sabre" 只能写「军刀」（绝不能吞并 cut 写成「刀伤」或「军刀砍伤」），"inn door" 里查 "inn" 只能写「客栈」（绝不能写成「客栈门」）；② 连字符临时合成词如 "melty-shoed" 里单查 "melty" 只能写「融化的」或「软化融化的」（绝不能吞并 shoed 写成「鞋底融化的」）；③ 形容词/副词如 "a headlong brook" 里查 "headlong" 只能写「猛冲的」（绝不能写成「水流湍急」）；④ 多词地名/专有名词如 "Dry Tortugas" 里查 "Tortugas" 只能写「托尔图加斯」（绝不能吞并 Dry 写成「干龟群岛」）；⑤ 游戏名/书名/片名如 "Clash of Critters" 里查 "Clash" 只能按普通词写「冲突」或「猛烈碰撞」（绝不能吞并整串标题写成《Clash of Critters》）。整体搭配意思只允许放进 extra_note。
 4. 若目标语言为西班牙语(es)或意大利语(it)（入门轨）：同时返回 "en_bridge"（极简自然英文，≤120字符，**必须全部使用 A1–B1 高频日常简单词，严禁用 C1/C2 生僻词或冷门专词解释生词**；若对应英文词本身很生僻如 platypus/fennel，请用浅显日常英文短语描述或留空回退母语；常规示例：hablan → "they speak"、dármelo → "give it to me"、dimmelo → "tell me it"、levantarse → "get up"，假朋友末尾加 "[≠ 易混英文]" 如 embarazada → "pregnant [≠ embarrassed]"、parenti → "relatives [≠ parents]"）和 "context_meaning"（2–8字中文兜底，假朋友同样保留 "[≠ 易混英文]"）；core_framework/branches/extra_note 全部留空；严禁任何语法术语。
 5. 外语桥接防生词铁律：当用户母语/释义语言（{{meaningLang}}）本身为英语或其他外语桥接语时，第一层 context_meaning 与第二层解释必须坚持使用 A1–B1 级高频日常浅显词，严禁「用生僻外语词解释新词」；遇到动植物/器物/专业生僻词，优先用极简白话画面短语说明，确保 B2 读者一眼秒懂。
-6. 自洽铁律：branches 中标“（当前语境）”的那一条必须与 context_meaning 意思一致；否则宁可把 core_framework 与 branches 留空。
+6. 分支自洽铁律（最高优先级）：标“（当前语境）”的分支，其箭头右侧的意思本身必须与 context_meaning 完全同义（物理义归物理分支，比喻/情绪义归情绪分支），严禁因为偷懒顺手贴在最后一条分支上（例如物理「融化的」绝不能标在「心软的」那一条上！）。“（当前语境）”固定只写这 6 个字符，严禁在括号里加冒号改写释义（如严禁写「（当前语境：鞋底被烤化）」）；若没有完全一致的分支，宁可把 core_framework 与 branches 留空。
 
 【第二层：core_framework + branches（仅 B/C/D/E/F 类填写；A/L 类一律留空）】
 - core_framework：1 句话点破底层动作或生活画面（严禁使用“大框架”等内部术语）。
-- branches：2–4 条常见延伸，格式为 "画面延伸 → 意思"，当前句对应那条末尾加 "（当前语境）"。
+- branches：2–4 条常见延伸，格式为 "画面延伸 → 意思"，仅在与本句语义严格一致的那条末尾原样加 "（当前语境）"（不加冒号解释）。
 - extra_note：仅在有高频固定搭配、形近/假朋友避坑（用 "≠ " 开头）或**确实存在字母拼错/语音转写错词**（仅当正确拼写与 "{{word}}" 的字母确实不同才允许写；严禁把拼写完全正确的词、首字母大写词或复数词如 Critters 误判为拼写错误！确认拼错时格式为 "原文拼写有误，正确拼写：Discontent（不满）"，且第一层 context_meaning 必须给正确词的意思，严禁写「无普通实义噪音」「拼写错误」）时补 1 句，绝不硬凑。
 
 严格仅输出合法 JSON（不要 Markdown 代码块）：
