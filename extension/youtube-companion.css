@@ -421,7 +421,7 @@ html[dark] #lektio-yt-sidebar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 12px;
   padding: 9px 11px;
   border-bottom: 1px solid #e2e8f0;
   background: #f8fafc;
@@ -713,12 +713,14 @@ html[dark] .lektio-sb-set-footer {
   font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lektio-sb-actions {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -727,7 +729,7 @@ html[dark] .lektio-sb-set-footer {
   background: transparent;
   color: inherit;
   border-radius: 7px;
-  padding: 4px 7px;
+  padding: 3px 6px;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
