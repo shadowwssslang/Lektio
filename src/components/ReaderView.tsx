@@ -907,6 +907,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     autoRelapsed: boolean;
     pronunciationReplays: number;
     resolvedByButton: boolean;
+    openedAt: number;
   } | null>(null);
 
   const setLookupSessionFriction = useCallback((targetWeight: number) => {
@@ -2747,6 +2748,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       autoRelapsed: false,
       pronunciationReplays: 0,
       resolvedByButton: false,
+      openedAt: Date.now(),
     };
     pendingLookupTimerRef.current = setTimeout(() => {
       pendingLookupTimerRef.current = null;
@@ -2932,8 +2934,11 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         ? applyManualStatusTransition(prevItem, status, nowIso)
         : null;
       let finalFriction = 0;
-      if (status === -1 || status === 5) {
+      if (status === -1) {
         finalFriction = 0;
+      } else if (status === 5) {
+        // Lingering >= 1.5s to read meanings before clicking K counts as light 0.5 confirmation friction
+        finalFriction = isSameSession && session && Date.now() - session.openedAt >= 1500 ? 0.5 : 0;
       } else if (!prevItem || prevItem.status === 0) {
         finalFriction = 1.0;
       } else if (transition) {

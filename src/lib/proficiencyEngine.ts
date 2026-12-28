@@ -888,10 +888,10 @@ function settleSingleTrack(params: {
     rawDelta = 0;
   }
 
-  // Silent-Skim Anomaly Guard: steady-state user consuming much harder material (D > R + 200)
+  // Silent-Skim Anomaly Guard: steady-state user consuming noticeably harder material (D > R + 120)
   // with near-zero lookups (< 0.5%) gets damped so lazy skimming never inflates rating
   const silentSkimDamped =
-    !isColdStart && params.difficultyD > params.rating + 200 && params.uEff < 0.005 && rawDelta > 0;
+    !isColdStart && params.difficultyD > params.rating + 120 && params.uEff < 0.005 && rawDelta > 0;
   if (silentSkimDamped) {
     rawDelta = Math.min(5, rawDelta * 0.2);
   }
