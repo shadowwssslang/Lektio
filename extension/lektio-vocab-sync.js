@@ -113,6 +113,14 @@
   const PENDING_SYNC_KEY = "lektio_pending_vocab_sync_v1";
   const RECENT_YT_EDITS_KEY = "lektio_recent_yt_edits_v1";
 
+  function hasExtensionContext() {
+    try {
+      return Boolean(typeof chrome !== "undefined" && chrome?.runtime?.id && chrome?.storage?.local);
+    } catch {
+      return false;
+    }
+  }
+
   async function flushPendingToCloud(pendingQueue) {
     const entries = Object.values(pendingQueue || {}).filter((e) => e && e.language_code && e.normalized_term);
     if (entries.length === 0) return false;
@@ -125,8 +133,12 @@
       });
       if (res.ok) {
         const data = await res.json().catch(() => null);
-        if (data?.ok) {
-          chrome.storage.local.set({ [PENDING_SYNC_KEY]: {} });
+        if (data?.ok && hasExtensionContext()) {
+          try {
+            chrome.storage.local.set({ [PENDING_SYNC_KEY]: {} });
+          } catch {
+            // extension reloaded; ignore
+          }
           return true;
         }
       }
@@ -137,63 +149,76 @@
   }
 
   function syncNow(showToastFlag = false) {
-    if (!chrome?.storage?.local) return;
+    if (!hasExtensionContext()) return;
     const { byLang, snapSavedAtByLang, activeLang, uiLocale, userId } = extractVocabFromLocalStorage();
     const langs = Object.keys(byLang);
 
-    chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {}, [PENDING_SYNC_KEY]: {}, [RECENT_YT_EDITS_KEY]: {} }, async (res) => {
-      const pendingQueue =
-        res[PENDING_SYNC_KEY] && typeof res[PENDING_SYNC_KEY] === "object" ? res[PENDING_SYNC_KEY] : {};
-      const recentEdits =
-        res[RECENT_YT_EDITS_KEY] && typeof res[RECENT_YT_EDITS_KEY] === "object" ? res[RECENT_YT_EDITS_KEY] : {};
-      await flushPendingToCloud(pendingQueue);
+    try {
+      chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {}, [PENDING_SYNC_KEY]: {}, [RECENT_YT_EDITS_KEY]: {} }, async (res) => {
+        if (!hasExtensionContext() || !res) return;
+        const pendingQueue =
+          res[PENDING_SYNC_KEY] && typeof res[PENDING_SYNC_KEY] === "object" ? res[PENDING_SYNC_KEY] : {};
+        const recentEdits =
+          res[RECENT_YT_EDITS_KEY] && typeof res[RECENT_YT_EDITS_KEY] === "object" ? res[RECENT_YT_EDITS_KEY] : {};
+        await flushPendingToCloud(pendingQueue);
 
-      if (langs.length === 0) return;
-      const prev = res[VOCAB_CACHE_KEY] && typeof res[VOCAB_CACHE_KEY] === "object" ? res[VOCAB_CACHE_KEY] : {};
-      const next = { ...prev };
-      const nowTs = Date.now();
+        if (!hasExtensionContext() || langs.length === 0) return;
+        const prev = res[VOCAB_CACHE_KEY] && typeof res[VOCAB_CACHE_KEY] === "object" ? res[VOCAB_CACHE_KEY] : {};
+        const next = { ...prev };
+        const nowTs = Date.now();
 
-      for (const lang of langs) {
-        const incoming = byLang[lang];
-        const snapTs = Number(snapSavedAtByLang[lang] || 0);
-        const existingWords = prev[lang]?.words || {};
-        const merged = { ...existingWords, ...incoming };
-        for (const item of Object.values(recentEdits)) {
-          if (item && item.language_code === lang && item.normalized_term && Number(item.ts || 0) >= snapTs) {
-            merged[item.normalized_term] = Number(item.status);
+        for (const lang of langs) {
+          const incoming = byLang[lang];
+          const snapTs = Number(snapSavedAtByLang[lang] || 0);
+          const existingWords = prev[lang]?.words || {};
+          const merged = { ...existingWords, ...incoming };
+          for (const item of Object.values(recentEdits)) {
+            if (item && item.language_code === lang && item.normalized_term && Number(item.ts || 0) >= snapTs) {
+              merged[item.normalized_term] = Number(item.status);
+            }
           }
-        }
-        for (const item of Object.values(pendingQueue)) {
-          if (item && item.language_code === lang && item.normalized_term) {
-            merged[item.normalized_term] = Number(item.status);
+          for (const item of Object.values(pendingQueue)) {
+            if (item && item.language_code === lang && item.normalized_term) {
+              merged[item.normalized_term] = Number(item.status);
+            }
           }
+          next[lang] = {
+            words: merged,
+            count: Object.keys(merged).length,
+            updatedAt: nowTs,
+          };
         }
-        next[lang] = {
-          words: merged,
-          count: Object.keys(merged).length,
-          updatedAt: nowTs,
+
+        next._meta = {
+          userId,
+          activeLang,
+          uiLocale,
+          syncedAt: Date.now(),
+          origin: window.location.origin,
         };
-      }
 
-      next._meta = {
-        userId,
-        activeLang,
-        uiLocale,
-        syncedAt: Date.now(),
-        origin: window.location.origin,
-      };
-
-      chrome.storage.local.set({ [VOCAB_CACHE_KEY]: next }, () => {
-        if (showToastFlag) {
-          const primaryLang = next[activeLang] ? activeLang : langs[0];
-          const cnt = next[primaryLang]?.count || 0;
-          showSyncToast(cnt, primaryLang);
+        try {
+          chrome.storage.local.set({ [VOCAB_CACHE_KEY]: next }, () => {
+            if (showToastFlag) {
+              const primaryLang = next[activeLang] ? activeLang : langs[0];
+              const cnt = next[primaryLang]?.count || 0;
+              showSyncToast(cnt, primaryLang);
+            }
+          });
+        } catch {
+          // extension reloaded; ignore
         }
       });
-    });
 
-    if (chrome?.storage?.sync && uiLocale) {
-      chrome.storage.sync.set({ uiLocale });
+      if (chrome?.storage?.sync && uiLocale) {
+        try {
+          chrome.storage.sync.set({ uiLocale });
+        } catch {
+          // extension reloaded; ignore
+        }
+      }
+    } catch {
+      // extension reloaded; ignore
     }
   }
 
