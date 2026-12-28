@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Bookmark,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -44,6 +45,7 @@ import {
   getCachedLessonAudio,
 } from "@/lib/audioGenerator";
 import { detectSmartChunk } from "@/lib/lookup/chunkSnap";
+import { isQuoteSaved, toggleSaveQuote } from "@/lib/quoteStore";
 import {
   AudioSyncCalibration,
   buildSpeechWeightedMap,
@@ -1089,6 +1091,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const [audioSyncCal, setAudioSyncCal] = useState<AudioSyncCalibration>(EMPTY_AUDIO_SYNC_CALIBRATION);
   const [sentenceTimestamps, setSentenceTimestamps] = useState<SentenceTimestamp[] | null>(null);
   const [aligningAudio, setAligningAudio] = useState(false);
+  const [warmupExpanded, setWarmupExpanded] = useState(false);
+  const [warmupDismissed, setWarmupDismissed] = useState(false);
+  const [quoteVersion, setQuoteVersion] = useState(0);
 
   useEffect(() => {
     setAudioSyncCal(loadAudioSyncCalibration(lesson.id));
@@ -1277,6 +1282,27 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   // Always-fresh vocab map for async lookup callbacks (avoids stale closures)
   const vocabMapRef = useRef(vocabMap);
   vocabMapRef.current = vocabMap;
+  const warmupTopWords = useMemo(() => {
+    const freq = new Map<string, { text: string; norm: string; count: number; sentence: string; sentenceIndex: number; status: number }>();
+    for (const s of sentences) {
+      for (const tok of s.tokens) {
+        if (!tok.isWordLike) continue;
+        const norm = tok.normalized;
+        if (!norm || norm.length < 4 || /^\d+$/.test(norm)) continue;
+        const st = vocabMap[norm]?.status ?? 0;
+        if (st === 5 || st === -1) continue;
+        const prev = freq.get(norm);
+        if (prev) {
+          prev.count += 1;
+        } else {
+          freq.set(norm, { text: tok.text, norm, count: 1, sentence: s.text, sentenceIndex: s.index, status: st });
+        }
+      }
+    }
+    return Array.from(freq.values())
+      .sort((a, b) => (b.count !== a.count ? b.count - a.count : b.norm.length - a.norm.length))
+      .slice(0, 5);
+  }, [sentences, vocabMap]);
   const userPhraseTrie = useMemo(() => buildUserPhraseTrie(vocabMap), [vocabMap]);
   const sentencePhrasesByIdx = useMemo(() => {
     const byIdx = new Map<number, ReturnType<typeof detectSentencePhrases>>();
@@ -4858,14 +4884,40 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                       {sentences.length > 0 ? activeSentenceIdx + 1 : 0} / {sentences.length}
                     </span>
                     {currentSentence && (
-                      <button
-                        type="button"
-                        onClick={() => playSingleSentence(currentSentence.index)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--reader-border)] bg-[var(--reader-surface)] hover:bg-[var(--reader-surface-2)] text-[var(--reader-ink)] transition cursor-pointer"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>{t.playSentence}</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => playSingleSentence(currentSentence.index)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--reader-border)] bg-[var(--reader-surface)] hover:bg-[var(--reader-surface-2)] text-[var(--reader-ink)] transition cursor-pointer"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>{t.playSentence}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            toggleSaveQuote({
+                              languageCode: lesson.language_code,
+                              text: currentSentence.text,
+                              lessonId: lesson.id,
+                              lessonTitle: lesson.title,
+                            });
+                            setQuoteVersion((v) => v + 1);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition cursor-pointer ${
+                            quoteVersion >= 0 && isQuoteSaved(lesson.language_code, currentSentence.text)
+                              ? "border-emerald-500/60 bg-emerald-500/12 text-emerald-700 font-semibold"
+                              : "border-[var(--reader-border)] bg-[var(--reader-surface)] hover:bg-[var(--reader-surface-2)] text-[var(--reader-ink)]"
+                          }`}
+                        >
+                          <Bookmark className="w-3.5 h-3.5" />
+                          <span>
+                            {quoteVersion >= 0 && isQuoteSaved(lesson.language_code, currentSentence.text)
+                              ? isZhUI ? "已收好句" : "Saved"
+                              : isZhUI ? "收好句" : "Save"}
+                          </span>
+                        </button>
+                      </>
                     )}
                   </div>
 
@@ -4963,13 +5015,77 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                 )}
 
                 {(mode !== "page" || pageIdx === 0) && (
-                  <h1
-                    dir={langConfig.rtl ? "rtl" : "ltr"}
-                    style={{ fontFamily: fontOpt.fontFamily }}
-                    className="text-[24px] sm:text-[28px] font-bold tracking-tight leading-snug mb-7"
-                  >
-                    {lesson.title}
-                  </h1>
+                  <div className="mb-6 space-y-3">
+                    <h1
+                      dir={langConfig.rtl ? "rtl" : "ltr"}
+                      style={{ fontFamily: fontOpt.fontFamily }}
+                      className="text-[24px] sm:text-[28px] font-bold tracking-tight leading-snug"
+                    >
+                      {lesson.title}
+                    </h1>
+                    {!warmupDismissed && warmupTopWords.length > 0 && (
+                      <div className="rounded-2xl border border-[var(--reader-border)] bg-[var(--reader-surface-2)]/55 px-3.5 py-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setWarmupExpanded((v) => !v)}
+                            className="inline-flex items-center gap-1.5 font-semibold text-[var(--reader-ink)] hover:opacity-80 transition cursor-pointer"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>
+                              {isZhUI
+                                ? `读前 ${warmupTopWords.length} 词速览 · 点词预热`
+                                : `Pre-read ${warmupTopWords.length}-word warmup`}
+                            </span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 text-[var(--reader-muted)] transition-transform ${
+                                warmupExpanded ? "rotate-180" : ""
+                              }`}
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setWarmupDismissed(true)}
+                            aria-label="Dismiss warmup"
+                            className="p-1 rounded-lg text-[var(--reader-muted)] hover:text-[var(--reader-ink)] transition cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        {warmupExpanded && (
+                          <div className="flex flex-wrap items-center gap-2 mt-2.5 pt-2 border-t border-[var(--reader-border)]">
+                            {warmupTopWords.map((w) => (
+                              <button
+                                key={w.norm}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const wordTok: WordToken = {
+                                    text: w.text,
+                                    normalized: w.norm,
+                                    isWordLike: true,
+                                    sentenceIndex: w.sentenceIndex,
+                                  };
+                                  void handleSelectWord(wordTok, w.sentence, false, {
+                                    x: rect.left + rect.width / 2,
+                                    y: rect.top,
+                                    bottom: rect.bottom,
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--reader-border)] bg-[var(--reader-surface)] hover:border-emerald-500/60 text-[13px] font-semibold text-[var(--reader-ink)] transition cursor-pointer"
+                              >
+                                <span>{w.text}</span>
+                                <span className="text-[10.5px] font-normal text-[var(--reader-muted)] tabular-nums">
+                                  ×{w.count}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 <div dir={langConfig.rtl ? "rtl" : "ltr"} style={typographyStyle}>
@@ -5158,12 +5274,12 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
 
                 {/* Mobile Page Mode Prev/Next Controls */}
                 {mode === "page" && totalPages > 1 && (
-                  <div className="sm:hidden mt-6 flex items-center justify-between gap-2 pt-3 border-t border-[var(--reader-border)]">
+                  <div className="sm:hidden mt-6 mb-4 flex items-center justify-between gap-2 pt-3 border-t border-[var(--reader-border)]">
                     <button
                       type="button"
                       disabled={pageIdx <= 0}
                       onClick={() => goToPage(pageIdx - 1)}
-                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-[var(--reader-border)] bg-[var(--reader-surface)] text-xs font-semibold disabled:opacity-35 cursor-pointer"
+                      className="inline-flex items-center gap-1 min-h-[42px] px-4 rounded-xl border border-[var(--reader-border)] bg-[var(--reader-surface)] text-xs font-semibold disabled:opacity-35 cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
                       {r.readerPrevShort}
@@ -5261,43 +5377,67 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           />
         </div>
 
-        {/* Non-hijacking Drag-to-Translate Mini Pill (native Ctrl+C / Cmd+C untouched) */}
+        {/* Non-hijacking Drag-to-Translate + Save Quote Mini Pill (native Ctrl+C / Cmd+C untouched) */}
         {selectionPill && !inlineAnchor && (
-          <button
-            type="button"
+          <div
             onMouseDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.stopPropagation();
-              const p = selectionPill;
-              setSelectionPill(null);
-              const phraseToken: WordToken = {
-                text: p.text,
-                normalized: normalizeTerm(p.text),
-                isWordLike: true,
-                sentenceIndex: p.sentenceIndex,
-              };
-              void handleSelectWord(
-                phraseToken,
-                p.sentenceText,
-                true,
-                { x: p.x, y: p.y, bottom: p.bottom }
-              );
-            }}
             style={{
               left: Math.min(
-                Math.max(16, selectionPill.x - 52),
-                typeof window !== "undefined" ? window.innerWidth - 120 : selectionPill.x
+                Math.max(16, selectionPill.x - 86),
+                typeof window !== "undefined" ? window.innerWidth - 190 : selectionPill.x
               ),
-              top: Math.max(56, selectionPill.y - 42),
+              top: Math.max(56, selectionPill.y - 44),
               backgroundColor: "var(--reader-ink)",
               color: "var(--reader-surface)",
               boxShadow: "var(--reader-shadow)",
             }}
-            className="fixed z-50 h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 hover:opacity-90 transition cursor-pointer"
+            className="fixed z-50 h-9 px-1.5 rounded-full text-[12px] font-medium inline-flex items-center gap-1"
           >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{effectiveTranslationLocale.startsWith("zh") ? "翻译所选" : "Translate"}</span>
-          </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const p = selectionPill;
+                setSelectionPill(null);
+                const phraseToken: WordToken = {
+                  text: p.text,
+                  normalized: normalizeTerm(p.text),
+                  isWordLike: true,
+                  sentenceIndex: p.sentenceIndex,
+                };
+                void handleSelectWord(
+                  phraseToken,
+                  p.sentenceText,
+                  true,
+                  { x: p.x, y: p.y, bottom: p.bottom }
+                );
+              }}
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 hover:opacity-85 transition cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>{effectiveTranslationLocale.startsWith("zh") ? "翻译所选" : "Translate"}</span>
+            </button>
+            <span className="w-px h-3.5 bg-current opacity-20" />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const p = selectionPill;
+                toggleSaveQuote({
+                  languageCode: lesson.language_code,
+                  text: p.sentenceText || p.text,
+                  lessonId: lesson.id,
+                  lessonTitle: lesson.title,
+                });
+                setQuoteVersion((v) => v + 1);
+                setSelectionPill(null);
+              }}
+              className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 hover:opacity-85 transition cursor-pointer"
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              <span>{effectiveTranslationLocale.startsWith("zh") ? "收好句" : "Save"}</span>
+            </button>
+          </div>
         )}
 
         {/* V3.5 Two-Tier Floating Word Capsule / Mobile One-Handed dvh Sheet */}

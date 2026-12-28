@@ -167,11 +167,11 @@ export function MicroStoryReviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/45 backdrop-blur-xs p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-xl max-h-[85vh] rounded-2xl shadow-xl flex flex-col overflow-hidden ${theme.card}`}
+        className={`w-full sm:max-w-xl max-h-[90vh] sm:max-h-[85vh] rounded-t-3xl sm:rounded-2xl shadow-xl flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] ${theme.card}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className={`px-5 py-4 border-b ${theme.divider} flex items-center justify-between gap-3`}>

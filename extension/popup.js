@@ -6,6 +6,7 @@ const statusEl = document.getElementById("status");
 const syncDot = document.getElementById("syncDot");
 const syncText = document.getElementById("syncText");
 const syncNowBtn = document.getElementById("syncNowBtn");
+const webLookupToggle = document.getElementById("webLookupToggle");
 const verBadge = document.getElementById("verBadge");
 if (verBadge && chrome?.runtime?.getManifest) {
   verBadge.textContent = `v${chrome.runtime.getManifest().version}`;
@@ -166,11 +167,12 @@ syncNowBtn.addEventListener("click", async () => {
   }
 });
 
-chrome.storage.sync.get({ lang: "auto", translateLang: "", uiLocale: "zh-CN", serverUrl: DEFAULT_SERVER }, (cfg) => {
+chrome.storage.sync.get({ lang: "auto", translateLang: "", uiLocale: "zh-CN", serverUrl: DEFAULT_SERVER, webLookupEnabled: true }, (cfg) => {
   langEl.value = cfg.lang || "auto";
   translateLangEl.value = cfg.translateLang || cfg.uiLocale || "zh-CN";
   const server = cfg.serverUrl === "https://lektio-7218.netlify.app" ? DEFAULT_SERVER : cfg.serverUrl;
   serverEl.value = server;
+  if (webLookupToggle) webLookupToggle.checked = cfg.webLookupEnabled !== false;
   refreshSyncBadge(langEl.value);
 });
 
@@ -185,6 +187,11 @@ serverEl.addEventListener("change", () => {
   const server = serverEl.value.trim() || DEFAULT_SERVER;
   chrome.storage.sync.set({ serverUrl: server });
 });
+if (webLookupToggle) {
+  webLookupToggle.addEventListener("change", () => {
+    chrome.storage.sync.set({ webLookupEnabled: webLookupToggle.checked });
+  });
+}
 
 function extractPageInTab(preferredLang) {
   function decodeEntities(str) {

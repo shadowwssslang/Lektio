@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lektio — YouTube Live Subtitles & Web Importer",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "description": "Language Reactor-style YouTube live subtitles & sidebar synced with your Lektio vocabulary, plus one-click import of YouTube videos and web articles.",
   "permissions": ["activeTab", "scripting", "storage", "tabs"],
   "host_permissions": [
@@ -49,6 +49,17 @@
         "http://localhost:3000/*"
       ],
       "js": ["lektio-vocab-sync.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://*/*", "http://*/*"],
+      "exclude_matches": [
+        "*://*.youtube.com/*",
+        "https://lektio.top/*",
+        "https://*.lektio.top/*",
+        "http://localhost:3000/*"
+      ],
+      "js": ["web-lookup.js"],
       "run_at": "document_idle"
     }
   ]

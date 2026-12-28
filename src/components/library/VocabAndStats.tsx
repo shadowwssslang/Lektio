@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  Bookmark,
   BookOpen,
   Check,
   ChevronDown,
@@ -23,7 +24,9 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { LearningTrendCharts, type TrendMetricId } from "@/components/library/LearningTrendCharts";
 import { MicroStoryReviewModal } from "@/components/library/MicroStoryReviewModal";
 import ProficiencyPanel from "@/components/library/ProficiencyPanel";
+import { QuoteLockerModal } from "@/components/library/QuoteLockerModal";
 import { SentenceStreamModal } from "@/components/library/SentenceStreamModal";
+import { listSavedQuotes } from "@/lib/quoteStore";
 
 import { SrsReviewModal } from "@/components/review/SrsReviewModal";
 import type { FsrsCard } from "@/lib/srs/fsrs6";
@@ -169,6 +172,11 @@ export function VocabListView({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [microStoryOpen, setMicroStoryOpen] = useState(false);
   const [sentenceStreamOpen, setSentenceStreamOpen] = useState(false);
+  const [quoteLockerOpen, setQuoteLockerOpen] = useState(false);
+  const savedQuoteCount = useMemo(
+    () => listSavedQuotes(activeLang.code).length,
+    [activeLang.code, quoteLockerOpen]
+  );
 
   const [reviewSessionDeck, setReviewSessionDeck] = useState<VocabItem[]>([]);
   const [reviewSessionId, setReviewSessionId] = useState(0);
@@ -683,9 +691,9 @@ export function VocabListView({
         </div>
       </div>
 
-      {/* Modern 3-Card Contextual Review Studio (Single Home for Story / Stream / Sentences) */}
+      {/* Modern 4-Card Contextual Review Studio (Single Home for Story / Stream / Sentences / Quotes) */}
       {vocabMap && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           <button
             type="button"
             onClick={() => setMicroStoryOpen(true)}
@@ -776,6 +784,37 @@ export function VocabListView({
             </div>
             <div className={`inline-flex items-center gap-1 text-xs font-semibold ${theme.accentText} group-hover:translate-x-0.5 transition`}>
               <span>{useZhLabels ? "去写一句" : "Write a line"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setQuoteLockerOpen(true)}
+            className={`group text-left rounded-2xl p-4.5 border transition hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between gap-3 ${theme.divider} ${theme.card}`}
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`w-9 h-9 rounded-xl inline-flex items-center justify-center ${theme.subCard} text-emerald-600`}>
+                  <Bookmark className="w-4.5 h-4.5" />
+                </span>
+                <span className={`text-[11px] font-semibold tabular-nums ${theme.mutedText}`}>
+                  {useZhLabels ? `${savedQuoteCount} 条收藏` : `${savedQuoteCount} saved`}
+                </span>
+              </div>
+              <div>
+                <div className={`text-[15px] font-bold tracking-tight ${theme.headingText}`}>
+                  {useZhLabels ? "好句收藏" : "Saved Quotes"}
+                </div>
+                <p className={`text-xs leading-relaxed mt-1 ${theme.mutedText}`}>
+                  {useZhLabels
+                    ? "阅读时顺手存下的地道原句，随时回听复读。"
+                    : "Natural sentences you bookmarked while reading, ready to replay."}
+                </p>
+              </div>
+            </div>
+            <div className={`inline-flex items-center gap-1 text-xs font-semibold ${theme.accentText} group-hover:translate-x-0.5 transition`}>
+              <span>{useZhLabels ? "打开语录库" : "Open quotes"}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </div>
           </button>
@@ -1222,6 +1261,14 @@ export function VocabListView({
             vocabMap={vocabMap}
             fsrsCards={fsrsCards}
             lessons={lessons}
+          />
+          <QuoteLockerModal
+            key={`vocab-quotes-${activeLang.code}-${quoteLockerOpen ? 1 : 0}`}
+            open={quoteLockerOpen}
+            onClose={() => setQuoteLockerOpen(false)}
+            langCode={activeLang.code}
+            uiLocale={uiLocale || "zh-CN"}
+            onSpeak={speakWord}
           />
         </>
       )}

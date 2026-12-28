@@ -150,23 +150,23 @@ export function SentenceStreamModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/45 backdrop-blur-xs p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-lg max-h-[85vh] rounded-2xl shadow-xl flex flex-col overflow-hidden ${theme.card}`}
+        className={`w-full sm:max-w-lg max-h-[90vh] sm:max-h-[85vh] rounded-t-3xl sm:rounded-2xl shadow-xl flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] ${theme.card}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className={`px-5 py-4 border-b ${theme.divider} flex items-center justify-between gap-3`}>
           <div>
             <h3 className={`text-base font-bold flex items-center gap-2 ${theme.headingText}`}>
               <Headphones className="w-4 h-4 text-emerald-500" />
-              <span>{isZh ? "原声刷句 · i+1 例句猎手" : "Sentence Stream · i+1 Finder"}</span>
+              <span>{isZh ? "原声刷句" : "Sentence Stream"}</span>
             </h3>
             <p className={`text-[11.5px] mt-0.5 ${theme.mutedText}`}>
               {isZh
-                ? "优先捞出「除目标词外全认识」的真实语境句子，边听边顺延复习。"
-                : "Surfaces real sentences where every surrounding word is already known."}
+                ? "只挑「只差这 1 个词就全懂」的真实原声句，边听边过。"
+                : "Real sentences where every surrounding word is already known."}
             </p>
           </div>
           <button
