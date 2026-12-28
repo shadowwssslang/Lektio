@@ -57,10 +57,10 @@
   let smartBlind = true;
   let showTranslation = false;
   let subBottomPx = 58;
-  let subFontSize = "md";
-  let subColor = "white";
-  let newWordColor = "none";
-  let subBg = "none";
+  let subFontSize = 35; // 0-100% slider (14px..44px)
+  let subColor = "#ffffff";
+  let newWordColor = "none"; // "none" or #rrggbb
+  let subBg = 0; // 0-100% background opacity slider
   let showHighlights = true;
   let preferredLearnLang = "auto";
   let translateLang = "zh-CN";
@@ -243,16 +243,32 @@
   }
 
   function normalizeSubFontSize(v) {
-    return v === "sm" || v === "lg" || v === "xl" ? v : "md";
+    if (typeof v === "number" && Number.isFinite(v)) return Math.max(0, Math.min(100, Math.round(v)));
+    if (v === "sm") return 15;
+    if (v === "md") return 35;
+    if (v === "lg") return 65;
+    if (v === "xl") return 90;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 35;
   }
   function normalizeSubColor(v) {
-    return v === "amber" || v === "mint" || v === "sky" ? v : "white";
+    const map = { white: "#ffffff", amber: "#fde68a", mint: "#a7f3d0", sky: "#bae6fd" };
+    if (typeof v === "string" && map[v]) return map[v];
+    return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : "#ffffff";
   }
   function normalizeNewWordColor(v) {
-    return v === "blue" || v === "emerald" || v === "amber" || v === "rose" ? v : "none";
+    if (!v || v === "none") return "none";
+    const map = { blue: "#60a5fa", emerald: "#34d399", amber: "#fbbf24", rose: "#fb7185" };
+    if (typeof v === "string" && map[v]) return map[v];
+    return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : "none";
   }
   function normalizeSubBg(v) {
-    return v === "soft" || v === "solid" ? v : "none";
+    if (typeof v === "number" && Number.isFinite(v)) return Math.max(0, Math.min(100, Math.round(v)));
+    if (v === "none") return 0;
+    if (v === "soft") return 55;
+    if (v === "solid") return 85;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
   }
 
   async function getConfig() {
@@ -265,10 +281,10 @@
       showTranslation: false,
       smartBlind: true,
       subBottomPx: 58,
-      subFontSize: "md",
-      subColor: "white",
+      subFontSize: 35,
+      subColor: "#ffffff",
       newWordColor: "none",
-      subBg: "none",
+      subBg: 0,
       showHighlights: true,
     };
     return new Promise((resolve) => {
@@ -284,10 +300,10 @@
             showTranslation: false,
             smartBlind: true,
             subBottomPx: 58,
-            subFontSize: "md",
-            subColor: "white",
+            subFontSize: 35,
+            subColor: "#ffffff",
             newWordColor: "none",
-            subBg: "none",
+            subBg: 0,
             showHighlights: true,
           },
           (cfg) => {
@@ -1945,18 +1961,27 @@
   }
 
   function applySubtitleAppearance(targetBar) {
+    const sizePct = normalizeSubFontSize(subFontSize);
+    const primaryPx = Math.round(14 + (sizePct / 100) * 30);
+    const transPx = Math.max(12, Math.round(primaryPx * 0.74));
+    const bgPct = normalizeSubBg(subBg);
+    const bgCss = bgPct <= 0 ? "transparent" : `rgba(10, 14, 22, ${((bgPct / 100) * 0.92).toFixed(2)})`;
+    const colorHex = normalizeSubColor(subColor);
+    const newHex = showHighlights && newWordColor && newWordColor !== "none" ? normalizeNewWordColor(newWordColor) : "inherit";
+
     const bar = targetBar || document.getElementById(BAR_ID);
     if (bar) {
       bar.style.bottom = `${subBottomPx}px`;
-      bar.dataset.fontSize = subFontSize;
-      bar.dataset.subColor = subColor;
-      bar.dataset.newColor = newWordColor;
-      bar.dataset.subBg = subBg;
+      bar.style.setProperty("--lektio-sub-size", `${primaryPx}px`);
+      bar.style.setProperty("--lektio-trans-size", `${transPx}px`);
+      bar.style.setProperty("--lektio-sub-color", colorHex);
+      bar.style.setProperty("--lektio-sub-bg", bgCss);
+      bar.style.setProperty("--lektio-new-color", newHex);
       bar.dataset.highlights = showHighlights ? "on" : "off";
     }
     const sb = document.getElementById(SIDEBAR_ID);
     if (sb) {
-      sb.dataset.newColor = showHighlights ? newWordColor : "none";
+      sb.style.setProperty("--lektio-new-color", newHex);
     }
   }
 
@@ -1980,14 +2005,25 @@
   let prefetchActive = 0;
   const prefetchQueue = [];
 
-  function safeSyncSet(patch) {
-    try {
-      if (chrome?.runtime?.id && chrome?.storage?.sync) {
-        chrome.storage.sync.set(patch);
+  let syncPatchTimer = null;
+  let pendingSyncPatch = {};
+  function safeSyncSet(patch, immediate = false) {
+    Object.assign(pendingSyncPatch, patch);
+    const flush = () => {
+      const toWrite = pendingSyncPatch;
+      pendingSyncPatch = {};
+      syncPatchTimer = null;
+      try {
+        if (chrome?.runtime?.id && chrome?.storage?.sync) {
+          chrome.storage.sync.set(toWrite);
+        }
+      } catch {
+        // ignore when extension context was reloaded on an open tab
       }
-    } catch {
-      // ignore when extension context was reloaded on an open tab
-    }
+    };
+    if (syncPatchTimer) clearTimeout(syncPatchTimer);
+    if (immediate) flush();
+    else syncPatchTimer = setTimeout(flush, 180);
   }
 
   function fetchCueTranslation(cueText, lang, rawTl) {
@@ -2440,23 +2476,55 @@
       rowSize.className = "lektio-sb-set-row";
       const lblSize = document.createElement("span");
       lblSize.textContent = "字幕字号";
-      const sizeGroup = document.createElement("div");
-      sizeGroup.className = "lektio-sb-size-group";
-      for (const sz of [{ v: "sm", t: "小" }, { v: "md", t: "中" }, { v: "lg", t: "大" }, { v: "xl", t: "超大" }]) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = `lektio-sb-size-btn${subFontSize === sz.v ? " is-active" : ""}`;
-        b.dataset.size = sz.v;
-        b.textContent = sz.t;
-        b.onclick = () => {
-          subFontSize = sz.v;
-          applySubtitleAppearance();
-          syncSettingsControls();
-          safeSyncSet({ subFontSize });
-        };
-        sizeGroup.appendChild(b);
-      }
-      rowSize.append(lblSize, sizeGroup);
+      const sizeWrap = document.createElement("div");
+      sizeWrap.className = "lektio-slider-wrap";
+      const sizeSlider = document.createElement("input");
+      sizeSlider.type = "range";
+      sizeSlider.min = "0";
+      sizeSlider.max = "100";
+      sizeSlider.step = "1";
+      sizeSlider.className = "lektio-range";
+      sizeSlider.dataset.role = "set-size-slider";
+      sizeSlider.value = String(normalizeSubFontSize(subFontSize));
+      const sizeVal = document.createElement("span");
+      sizeVal.className = "lektio-range-val";
+      sizeVal.dataset.role = "set-size-val";
+      sizeVal.textContent = `${normalizeSubFontSize(subFontSize)}%`;
+      sizeSlider.oninput = () => {
+        subFontSize = normalizeSubFontSize(Number(sizeSlider.value));
+        sizeVal.textContent = `${subFontSize}%`;
+        applySubtitleAppearance();
+        safeSyncSet({ subFontSize });
+      };
+      sizeWrap.append(sizeSlider, sizeVal);
+      rowSize.append(lblSize, sizeWrap);
+
+      const rowBg = document.createElement("div");
+      rowBg.className = "lektio-sb-set-row";
+      const lblBg = document.createElement("span");
+      lblBg.textContent = "底框透明度";
+      const bgWrap = document.createElement("div");
+      bgWrap.className = "lektio-slider-wrap";
+      const bgSlider = document.createElement("input");
+      bgSlider.type = "range";
+      bgSlider.min = "0";
+      bgSlider.max = "100";
+      bgSlider.step = "1";
+      bgSlider.className = "lektio-range";
+      bgSlider.dataset.role = "set-bg-slider";
+      bgSlider.value = String(normalizeSubBg(subBg));
+      const bgVal = document.createElement("span");
+      bgVal.className = "lektio-range-val";
+      bgVal.dataset.role = "set-bg-val";
+      bgVal.textContent = `${normalizeSubBg(subBg)}%`;
+      bgSlider.oninput = () => {
+        subBg = normalizeSubBg(Number(bgSlider.value));
+        bgVal.textContent = `${subBg}%`;
+        applySubtitleAppearance();
+        safeSyncSet({ subBg });
+      };
+      bgWrap.append(bgSlider, bgVal);
+      rowBg.append(lblBg, bgWrap);
 
       const rowColor = document.createElement("div");
       rowColor.className = "lektio-sb-set-row";
@@ -2465,25 +2533,38 @@
       const colorGroup = document.createElement("div");
       colorGroup.className = "lektio-color-group";
       for (const c of [
-        { v: "white", hex: "#ffffff", label: "纯白" },
-        { v: "amber", hex: "#fde68a", label: "暖黄" },
-        { v: "mint", hex: "#a7f3d0", label: "薄荷" },
-        { v: "sky", hex: "#bae6fd", label: "冰蓝" },
+        { hex: "#ffffff", label: "纯白" },
+        { hex: "#fde68a", label: "暖黄" },
+        { hex: "#a7f3d0", label: "薄荷" },
+        { hex: "#bae6fd", label: "冰蓝" },
       ]) {
         const dot = document.createElement("button");
         dot.type = "button";
-        dot.className = `lektio-color-dot${subColor === c.v ? " is-active" : ""}`;
-        dot.dataset.subColor = c.v;
+        dot.className = `lektio-color-dot${subColor === c.hex ? " is-active" : ""}`;
+        dot.dataset.subColor = c.hex;
         dot.title = c.label;
         dot.style.background = c.hex;
         dot.onclick = () => {
-          subColor = c.v;
+          subColor = c.hex;
           applySubtitleAppearance();
           syncSettingsControls();
           safeSyncSet({ subColor });
         };
         colorGroup.appendChild(dot);
       }
+      const subColorPicker = document.createElement("input");
+      subColorPicker.type = "color";
+      subColorPicker.className = "lektio-color-picker";
+      subColorPicker.dataset.role = "set-sub-color-picker";
+      subColorPicker.title = "自定义字幕颜色";
+      subColorPicker.value = normalizeSubColor(subColor);
+      subColorPicker.oninput = () => {
+        subColor = normalizeSubColor(subColorPicker.value);
+        applySubtitleAppearance();
+        syncSettingsControls();
+        safeSyncSet({ subColor });
+      };
+      colorGroup.appendChild(subColorPicker);
       rowColor.append(lblColor, colorGroup);
 
       const rowNewColor = document.createElement("div");
@@ -2494,10 +2575,9 @@
       newColorGroup.className = "lektio-color-group";
       for (const c of [
         { v: "none", bg: "linear-gradient(135deg, transparent 43%, #94a3b8 44%, #94a3b8 56%, transparent 57%)", label: "无色（极简）" },
-        { v: "blue", bg: "#60a5fa", label: "天空蓝" },
-        { v: "emerald", bg: "#34d399", label: "薄荷绿" },
-        { v: "amber", bg: "#fbbf24", label: "琥珀黄" },
-        { v: "rose", bg: "#fb7185", label: "珊瑚粉" },
+        { v: "#60a5fa", bg: "#60a5fa", label: "天空蓝" },
+        { v: "#34d399", bg: "#34d399", label: "薄荷绿" },
+        { v: "#fbbf24", bg: "#fbbf24", label: "琥珀黄" },
       ]) {
         const dot = document.createElement("button");
         dot.type = "button";
@@ -2513,29 +2593,20 @@
         };
         newColorGroup.appendChild(dot);
       }
+      const newColorPicker = document.createElement("input");
+      newColorPicker.type = "color";
+      newColorPicker.className = "lektio-color-picker";
+      newColorPicker.dataset.role = "set-new-color-picker";
+      newColorPicker.title = "自定义生词颜色";
+      newColorPicker.value = newWordColor === "none" ? "#60a5fa" : normalizeNewWordColor(newWordColor);
+      newColorPicker.oninput = () => {
+        newWordColor = normalizeNewWordColor(newColorPicker.value);
+        applySubtitleAppearance();
+        syncSettingsControls();
+        safeSyncSet({ newWordColor });
+      };
+      newColorGroup.appendChild(newColorPicker);
       rowNewColor.append(lblNewColor, newColorGroup);
-
-      const rowBg = document.createElement("div");
-      rowBg.className = "lektio-sb-set-row";
-      const lblBg = document.createElement("span");
-      lblBg.textContent = "字幕底框";
-      const bgGroup = document.createElement("div");
-      bgGroup.className = "lektio-sb-size-group";
-      for (const bg of [{ v: "none", t: "无底框" }, { v: "soft", t: "半透明" }, { v: "solid", t: "深色条" }]) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = `lektio-sb-size-btn${subBg === bg.v ? " is-active" : ""}`;
-        b.dataset.subBg = bg.v;
-        b.textContent = bg.t;
-        b.onclick = () => {
-          subBg = bg.v;
-          applySubtitleAppearance();
-          syncSettingsControls();
-          safeSyncSet({ subBg });
-        };
-        bgGroup.appendChild(b);
-      }
-      rowBg.append(lblBg, bgGroup);
 
       const secLang = document.createElement("div");
       secLang.className = "lektio-sb-set-sec";
@@ -2552,23 +2623,23 @@
       resetBtn.onclick = () => {
         smartBlind = true;
         showHighlights = true;
-        subFontSize = "md";
-        subColor = "white";
+        subFontSize = 35;
+        subColor = "#ffffff";
         newWordColor = "none";
-        subBg = "none";
+        subBg = 0;
         subBottomPx = 58;
         applySubtitleAppearance();
         syncSettingsControls();
         updateSidebarStats();
         renderActiveSubtitle(true);
-        safeSyncSet({ smartBlind, showHighlights, subFontSize, subColor, newWordColor, subBg, subBottomPx });
+        safeSyncSet({ smartBlind, showHighlights, subFontSize, subColor, newWordColor, subBg, subBottomPx }, true);
         showPlayerToast("已恢复默认字幕与盲听设置");
       };
       footerRow.append(shortcutSpan, resetBtn);
 
       settingsPanel.append(
         secBlind, rowSmartBlind, smartBlindSub, rowHl,
-        secLook, rowSize, rowColor, rowNewColor, rowBg,
+        secLook, rowSize, rowBg, rowColor, rowNewColor,
         secLang, rowLearn, rowTrans,
         footerRow
       );
@@ -2593,7 +2664,6 @@
 
     syncSettingsControls();
     sb.dataset.lang = currentLang && currentLang !== "auto" ? currentLang : "en";
-    sb.dataset.newColor = showHighlights ? newWordColor : "none";
     sb.style.display = enabled ? "block" : "none";
     return sb;
   }
@@ -2613,17 +2683,23 @@
         : "关闭：全部句子隐藏盲听，按住 S 或悬停字幕可偷看";
     }
     sb.querySelector('[data-role="set-highlights"]')?.classList.toggle("is-on", showHighlights);
-    sb.querySelectorAll(".lektio-sb-size-btn[data-size]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.size === subFontSize);
-    });
+    const sizeSlider = sb.querySelector('[data-role="set-size-slider"]');
+    const sizeVal = sb.querySelector('[data-role="set-size-val"]');
+    if (sizeSlider) sizeSlider.value = String(normalizeSubFontSize(subFontSize));
+    if (sizeVal) sizeVal.textContent = `${normalizeSubFontSize(subFontSize)}%`;
+    const bgSlider = sb.querySelector('[data-role="set-bg-slider"]');
+    const bgVal = sb.querySelector('[data-role="set-bg-val"]');
+    if (bgSlider) bgSlider.value = String(normalizeSubBg(subBg));
+    if (bgVal) bgVal.textContent = `${normalizeSubBg(subBg)}%`;
+    const subPicker = sb.querySelector('[data-role="set-sub-color-picker"]');
+    if (subPicker) subPicker.value = normalizeSubColor(subColor);
+    const newPicker = sb.querySelector('[data-role="set-new-color-picker"]');
+    if (newPicker && newWordColor !== "none") newPicker.value = normalizeNewWordColor(newWordColor);
     sb.querySelectorAll(".lektio-color-dot[data-sub-color]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.subColor === subColor);
+      b.classList.toggle("is-active", b.dataset.subColor === normalizeSubColor(subColor));
     });
     sb.querySelectorAll(".lektio-color-dot[data-new-color]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.newColor === newWordColor);
-    });
-    sb.querySelectorAll(".lektio-sb-size-btn[data-sub-bg]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.subBg === subBg);
+      b.classList.toggle("is-active", b.dataset.newColor === normalizeNewWordColor(newWordColor));
     });
   }
 
