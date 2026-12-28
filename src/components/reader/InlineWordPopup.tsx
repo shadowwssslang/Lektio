@@ -223,6 +223,9 @@ export function InlineWordPopup({
         autoAntonym ||
         falseFriendAlert)
   );
+  const showLayer2Body = Boolean(
+    hasLayer2Content || aiLoading || (canMergeNext && onMergeNextWord) || dictionaries.length > 0
+  );
 
   // When the user expands a saved word that has no V3.5 details yet, auto-fetch V3.5 once
   const autoAiFiredRef = useRef<string | null>(null);
@@ -556,14 +559,16 @@ export function InlineWordPopup({
             >
               <RefreshCw className={`w-3.5 h-3.5 ${aiLoading ? "animate-spin text-[var(--reader-accent)]" : ""}`} />
             </button>
-            <button
-              type="button"
-              onClick={() => setExpanded(false)}
-              className="w-7 h-7 rounded-full hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)] flex items-center justify-center cursor-pointer transition"
-              title={t.popupCollapse}
-            >
-              <ChevronUp className="w-4 h-4" />
-            </button>
+            {showLayer2Body && (
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                className="w-7 h-7 rounded-full hover:bg-[var(--reader-surface-2)] hover:text-[var(--reader-ink)] flex items-center justify-center cursor-pointer transition"
+                title={t.popupCollapse}
+              >
+                <ChevronUp className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -576,7 +581,7 @@ export function InlineWordPopup({
         </div>
 
         {/* Body: Class-specific V3.5 Layer 2 Content (omitted cleanly when Class A / no extra details) */}
-        {(hasLayer2Content || aiLoading || (canMergeNext && onMergeNextWord) || dictionaries.length > 0) && (
+        {showLayer2Body && (
         <div className="flex-1 overflow-y-auto ling-scroll px-3.5 py-2.5 space-y-2.5">
           {/* Quick Merge Next Word row if available */}
           {canMergeNext && onMergeNextWord && (
