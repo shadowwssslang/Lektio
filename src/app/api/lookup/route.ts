@@ -666,6 +666,51 @@ async function lookupFreeDictionary(
   };
 }
 
+function isSafeIpv4(ip: string): boolean {
+  const parts = ip.split(".").map((p) => Number(p));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return false;
+  }
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return false;
+  if (a === 169 && b === 254) return false;
+  if (a === 172 && b >= 16 && b <= 31) return false;
+  if (a === 192 && b === 168) return false;
+  if (a === 100 && b >= 64 && b <= 127) return false;
+  return true;
+}
+
+function isSafeCustomAiBaseUrl(rawUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:") return false;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return false;
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return false;
+  }
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
+    return isSafeIpv4(host);
+  }
+  if (host.includes(":")) {
+    if (host === "::1" || host === "::") return false;
+    if (/^(?:fc|fd)/i.test(host)) return false;
+    if (/^fe[89ab]/i.test(host)) return false;
+    const mapped = host.match(/::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i);
+    if (mapped) return isSafeIpv4(mapped[1]);
+  }
+  return true;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -924,13 +969,20 @@ export async function POST(req: NextRequest) {
     }
 
     // User BYOK customAi takes top priority, then server env AI_API_KEY
+    const rawByokBaseUrl = byokKey ? (customAi?.baseUrl || "").trim() : "";
+    if (rawByokBaseUrl && !isSafeCustomAiBaseUrl(rawByokBaseUrl)) {
+      return NextResponse.json(
+        { error: "Invalid customAi.baseUrl: only public https URLs are allowed" },
+        { status: 400 }
+      );
+    }
     const serverKey =
       process.env.AI_API_KEY && !process.env.AI_API_KEY.includes("your-ai-api-key")
         ? process.env.AI_API_KEY
         : "";
     const effectiveApiKey = byokKey || serverKey;
     const effectiveBaseUrl = (
-      (byokKey ? (customAi?.baseUrl || "").trim() : "") ||
+      rawByokBaseUrl ||
       process.env.AI_BASE_URL ||
       "https://api.deepseek.com/v1"
     ).replace(/\/+$/, "");
@@ -938,6 +990,27 @@ export async function POST(req: NextRequest) {
       (byokKey ? (customAi?.model || "").trim() : "") ||
       process.env.AI_MODEL ||
       "deepseek-chat";
+
+    const rawCustomTemplateOuter = (
+      customAi?.promptTemplate?.trim() ||
+      bodyPromptTemplate ||
+      ""
+    ).trim();
+    const requestedPresetIdOuter = (customAi?.presetId?.trim() || bodyPresetId || "").trim();
+    const isNonCoreOfficialPresetOuter =
+      !rawCustomTemplateOuter &&
+      Boolean(requestedPresetIdOuter) &&
+      requestedPresetIdOuter !== "core_framework" &&
+      requestedPresetIdOuter !== "custom";
+    const isCoreFrameworkRequestOuter =
+      !isNonCoreOfficialPresetOuter &&
+      (!rawCustomTemplateOuter ||
+        rawCustomTemplateOuter === CORE_FRAMEWORK_PROMPT_TEMPLATE.trim() ||
+        /V3\.[45]/.test(rawCustomTemplateOuter) ||
+        (rawCustomTemplateOuter.includes("core_framework") &&
+          rawCustomTemplateOuter.includes("branches")));
+    const hasCustomTemplateOuter = Boolean(rawCustomTemplateOuter) && !isCoreFrameworkRequestOuter;
+    const blockSharedCacheWrite = Boolean(byokKey) || hasCustomTemplateOuter;
 
     let isDowngradedFreeLookup = false;
     const aiRes: Partial<LookupResult> | null = await (async (): Promise<
@@ -1226,7 +1299,7 @@ export async function POST(req: NextRequest) {
         mode: "ai",
         cached: false,
       };
-      if (!isDowngradedFreeLookup && !isGenericSkipFallback && !isDynamicBridgeTrack && !NOISE_MEANING_RE.test(skippedMeaning) && (skippedMeaning || grammarNoteOut)) {
+      if (!isDowngradedFreeLookup && !blockSharedCacheWrite && !isGenericSkipFallback && !isDynamicBridgeTrack && !NOISE_MEANING_RE.test(skippedMeaning) && (skippedMeaning || grammarNoteOut)) {
         setHotLookupCache(hotCacheKey, finalResult);
         after(() =>
           withBudget(

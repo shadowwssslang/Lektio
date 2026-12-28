@@ -277,55 +277,13 @@ export async function GET(req: NextRequest) {
     }
 
     const userIds = profileRows.map((p) => p.id);
-    const now = new Date();
-    const todayStr = formatUtcDate(now);
-    const yesterday = new Date(now);
-    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-    const yesterdayStr = formatUtcDate(yesterday);
-    const sevenDaysAgo = new Date(now);
-    sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
-    const sevenDaysAgoStr = formatUtcDate(sevenDaysAgo);
-
-    // Round trip 2: single batched .in('user_id', userIds) aggregation across vocab, daily stats, and 7d AI usage.
-    const [vocabRes, statsRes, aiUsageRes] =
-      userIds.length > 0
-        ? await Promise.all([
-            fetchAllBatched<{ user_id: string; language_code: string | null }>((from, to) =>
-              db
-                .from("user_vocab")
-                .select("user_id, language_code", { count: "exact" })
-                .in("user_id", userIds)
-                .range(from, to)
-            ),
-            fetchAllBatched<{
-              user_id: string;
-              lang: string | null;
-              stat_date: string | null;
-              words_read: number | null;
-            }>((from, to) =>
-              db
-                .from("user_daily_stats")
-                .select("user_id, lang, stat_date, words_read", { count: "exact" })
-                .in("user_id", userIds)
-                .range(from, to)
-            ),
-            fetchAllBatched<{ user_id: string; ai_lookups: number | null }>((from, to) =>
-              db
-                .from("ai_usage_daily")
-                .select("user_id, ai_lookups", { count: "exact" })
-                .in("user_id", userIds)
-                .gte("day", sevenDaysAgoStr)
-                .range(from, to)
-            ),
-          ])
-        : [
-            { rows: [], ok: true },
-            { rows: [], ok: true },
-            { rows: [], ok: false },
-          ];
-
     const vocabCountMap = new Map<string, number>();
+    const wordsReadMap = new Map<string, number>();
+    const streakDaysMap = new Map<string, number>();
     const langsMap = new Map<string, Set<string>>();
+    const aiLookup7dMap = new Map<string, number>();
+    let hasAiUsageTable = false;
+
     const ensureLangSet = (uid: string) => {
       let s = langsMap.get(uid);
       if (!s) {
@@ -335,45 +293,136 @@ export async function GET(req: NextRequest) {
       return s;
     };
 
-    if (vocabRes.ok) {
-      for (const r of vocabRes.rows) {
-        if (!r.user_id) continue;
-        vocabCountMap.set(r.user_id, (vocabCountMap.get(r.user_id) || 0) + 1);
-        const tag = normalizeLangTag(r.language_code);
-        if (tag) ensureLangSet(r.user_id).add(tag);
-      }
-    }
+    type RpcMemberStatRow = {
+      user_id: string;
+      vocab_count: number | string | null;
+      vocab_langs: string[] | null;
+      words_read: number | string | null;
+      streak_days: number | null;
+      stat_langs: string[] | null;
+      ai_lookups_7d: number | string | null;
+    };
 
-    const wordsReadMap = new Map<string, number>();
-    const activeDatesMap = new Map<string, Set<string>>();
-    if (statsRes.ok) {
-      for (const r of statsRes.rows) {
-        if (!r.user_id) continue;
-        const w = Number(r.words_read) || 0;
-        if (w > 0) {
-          wordsReadMap.set(r.user_id, (wordsReadMap.get(r.user_id) || 0) + w);
-          const dateStr = String(r.stat_date || "").slice(0, 10);
-          if (dateStr) {
-            let ds = activeDatesMap.get(r.user_id);
-            if (!ds) {
-              ds = new Set<string>();
-              activeDatesMap.set(r.user_id, ds);
-            }
-            ds.add(dateStr);
+    let usedRpc = false;
+    if (userIds.length > 0 && adminClient) {
+      const rpcRes = await adminClient.rpc("get_admin_member_stats");
+      const rpcErrMsg = rpcRes.error?.message || "";
+      const rpcMissing =
+        rpcRes.error?.code === "PGRST202" ||
+        rpcRes.error?.code === "42883" ||
+        /get_admin_member_stats/i.test(rpcErrMsg) && /not found|does not exist/i.test(rpcErrMsg);
+
+      if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+        usedRpc = true;
+        hasAiUsageTable = true;
+        for (const r of rpcRes.data as RpcMemberStatRow[]) {
+          if (!r.user_id) continue;
+          vocabCountMap.set(r.user_id, Number(r.vocab_count) || 0);
+          wordsReadMap.set(r.user_id, Number(r.words_read) || 0);
+          streakDaysMap.set(r.user_id, Number(r.streak_days) || 0);
+          const aiCount = Number(r.ai_lookups_7d) || 0;
+          if (aiCount > 0) aiLookup7dMap.set(r.user_id, aiCount);
+          const ls = ensureLangSet(r.user_id);
+          for (const l of r.vocab_langs || []) {
+            const tag = normalizeLangTag(l);
+            if (tag) ls.add(tag);
+          }
+          for (const l of r.stat_langs || []) {
+            const tag = normalizeLangTag(l);
+            if (tag) ls.add(tag);
           }
         }
-        const tag = normalizeLangTag(r.lang);
-        if (tag) ensureLangSet(r.user_id).add(tag);
+      } else if (rpcMissing) {
+        console.warn(
+          "[admin/members] RPC get_admin_member_stats not found; falling back to batched query until migration 20261228_security_and_admin_rpc.sql is applied."
+        );
+      } else if (rpcRes.error) {
+        console.warn("[admin/members] RPC get_admin_member_stats failed, falling back:", rpcErrMsg);
       }
     }
 
-    const aiLookup7dMap = new Map<string, number>();
-    const hasAiUsageTable = aiUsageRes.ok;
-    if (aiUsageRes.ok) {
-      for (const r of aiUsageRes.rows) {
-        if (!r.user_id) continue;
-        const c = Number(r.ai_lookups) || 0;
-        aiLookup7dMap.set(r.user_id, (aiLookup7dMap.get(r.user_id) || 0) + c);
+    if (userIds.length > 0 && !usedRpc) {
+      const now = new Date();
+      const todayStr = formatUtcDate(now);
+      const yesterday = new Date(now);
+      yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+      const yesterdayStr = formatUtcDate(yesterday);
+      const sevenDaysAgo = new Date(now);
+      sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
+      const sevenDaysAgoStr = formatUtcDate(sevenDaysAgo);
+
+      // Fallback when RPC migration has not been applied yet.
+      const [vocabRes, statsRes, aiUsageRes] = await Promise.all([
+        fetchAllBatched<{ user_id: string; language_code: string | null }>((from, to) =>
+          db
+            .from("user_vocab")
+            .select("user_id, language_code", { count: "exact" })
+            .in("user_id", userIds)
+            .range(from, to)
+        ),
+        fetchAllBatched<{
+          user_id: string;
+          lang: string | null;
+          stat_date: string | null;
+          words_read: number | null;
+        }>((from, to) =>
+          db
+            .from("user_daily_stats")
+            .select("user_id, lang, stat_date, words_read", { count: "exact" })
+            .in("user_id", userIds)
+            .range(from, to)
+        ),
+        fetchAllBatched<{ user_id: string; ai_lookups: number | null }>((from, to) =>
+          db
+            .from("ai_usage_daily")
+            .select("user_id, ai_lookups", { count: "exact" })
+            .in("user_id", userIds)
+            .gte("day", sevenDaysAgoStr)
+            .range(from, to)
+        ),
+      ]);
+
+      if (vocabRes.ok) {
+        for (const r of vocabRes.rows) {
+          if (!r.user_id) continue;
+          vocabCountMap.set(r.user_id, (vocabCountMap.get(r.user_id) || 0) + 1);
+          const tag = normalizeLangTag(r.language_code);
+          if (tag) ensureLangSet(r.user_id).add(tag);
+        }
+      }
+
+      const activeDatesMap = new Map<string, Set<string>>();
+      if (statsRes.ok) {
+        for (const r of statsRes.rows) {
+          if (!r.user_id) continue;
+          const w = Number(r.words_read) || 0;
+          if (w > 0) {
+            wordsReadMap.set(r.user_id, (wordsReadMap.get(r.user_id) || 0) + w);
+            const dateStr = String(r.stat_date || "").slice(0, 10);
+            if (dateStr) {
+              let ds = activeDatesMap.get(r.user_id);
+              if (!ds) {
+                ds = new Set<string>();
+                activeDatesMap.set(r.user_id, ds);
+              }
+              ds.add(dateStr);
+            }
+          }
+          const tag = normalizeLangTag(r.lang);
+          if (tag) ensureLangSet(r.user_id).add(tag);
+        }
+      }
+      for (const [uid, dates] of activeDatesMap.entries()) {
+        streakDaysMap.set(uid, computeStreakDays(dates, todayStr, yesterdayStr));
+      }
+
+      hasAiUsageTable = aiUsageRes.ok;
+      if (aiUsageRes.ok) {
+        for (const r of aiUsageRes.rows) {
+          if (!r.user_id) continue;
+          const c = Number(r.ai_lookups) || 0;
+          aiLookup7dMap.set(r.user_id, (aiLookup7dMap.get(r.user_id) || 0) + c);
+        }
       }
     }
 
@@ -390,7 +439,6 @@ export async function GET(req: NextRequest) {
       memberPlans[row.id] = planTier;
 
       const authMeta = authMetaMap.get(row.id);
-      const activeDates = activeDatesMap.get(row.id);
       const langs = Array.from(langsMap.get(row.id) || []).sort();
 
       return {
@@ -406,7 +454,7 @@ export async function GET(req: NextRequest) {
         languages: langs,
         vocab_count: vocabCountMap.get(row.id) || 0,
         words_read: wordsReadMap.get(row.id) || 0,
-        streak_days: activeDates ? computeStreakDays(activeDates, todayStr, yesterdayStr) : 0,
+        streak_days: streakDaysMap.get(row.id) || 0,
         ai_lookups_7d:
           hasAiUsageTable && aiLookup7dMap.has(row.id) ? aiLookup7dMap.get(row.id) || 0 : null,
       };
