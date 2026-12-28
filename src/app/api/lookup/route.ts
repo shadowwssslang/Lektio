@@ -997,6 +997,22 @@ export async function POST(req: NextRequest) {
 
       // Prefix-cache optimization: for default template, keep static rules in `system` (100% KV-cacheable
       // across lookups on DeepSeek/OpenAI/Gemini) and send only a tiny 2-line `user` payload.
+      // Hoist hyphen-half detection & partner stripping above ALL prompt branches so Unicode hyphens
+      // (‐ / ‑ / ‒ / – / — / −) and downgraded/custom branches cannot leak the partner half.
+      const HYPHEN_CLASS = "[-\\u2010\\u2011\\u2012\\u2013\\u2014\\u2212]";
+      const escapedTermRe = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const isHyphenHalf =
+        !isMultiWordPhrase &&
+        !new RegExp(HYPHEN_CLASS).test(term) &&
+        Boolean(sentence) &&
+        new RegExp(`(?:\\b${escapedTermRe}${HYPHEN_CLASS}|${HYPHEN_CLASS}${escapedTermRe}\\b)`, "iu").test(sentence);
+      // Strip the glued partner half of a hyphenated compound in the prompt sentence
+      // so fast non-thinking models structurally cannot absorb it into context_meaning.
+      const promptSentence = isHyphenHalf
+        ? sentence
+            .replace(new RegExp(`\\b(${escapedTermRe})${HYPHEN_CLASS}[\\p{L}'’]+`, "giu"), "$1")
+            .replace(new RegExp(`[\\p{L}'’]+${HYPHEN_CLASS}(${escapedTermRe})\\b`, "giu"), "$1")
+        : sentence;
       let systemRule: string;
       let userMessage: string;
       if (isCoreFrameworkRequest && !allowV35) {
@@ -1006,8 +1022,8 @@ export async function POST(req: NextRequest) {
             isBeginnerTrack ? ` "en_bridge" (short natural English gloss),` : ""
           } "core_framework" (empty string ""), "branches" (empty array []), "extra_note" (empty string ""). Do not add grammar jargon or extended explanations.`;
         userMessage = isMultiWordPhrase
-          ? `Target language: ${langConfig.name} (${targetLang})\nSelected phrase (${termWordCount} words — translate the ENTIRE phrase as a whole, never just the first word): "${term}"\nSentence: "${sentence}"`
-          : `Target language: ${langConfig.name} (${targetLang})\nWord: "${term}"\nSentence: "${sentence}"`;
+          ? `Target language: ${langConfig.name} (${targetLang})\nSelected phrase (${termWordCount} words — translate the ENTIRE phrase as a whole, never just the first word): "${term}"\nSentence: "${promptSentence}"`
+          : `Target language: ${langConfig.name} (${targetLang})\nWord: "${term}"\nSentence: "${promptSentence}"`;
       } else if (isCoreFrameworkRequest) {
         const staticSpec = CORE_FRAMEWORK_PROMPT_TEMPLATE
           .replace(/\{\{targetLang\}\}/g, `${langConfig.name} (${targetLang})`)
@@ -1017,28 +1033,15 @@ export async function POST(req: NextRequest) {
           `Precise language-learning dictionary. Output strictly valid JSON in ${uiLangName} (${uiLocale}).\n` +
           staticSpec +
           hardRules;
-        const escapedTermRe = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const isHyphenHalf =
-          !isMultiWordPhrase &&
-          !term.includes("-") &&
-          Boolean(sentence) &&
-          new RegExp(`(?:\\b${escapedTermRe}-|-${escapedTermRe}\\b)`, "i").test(sentence);
-        // Strip the glued partner half of a hyphenated compound in the prompt sentence
-        // so fast non-thinking models structurally cannot absorb it into context_meaning.
-        const promptSentence = isHyphenHalf
-          ? sentence
-              .replace(new RegExp(`\\b(${escapedTermRe})-[\\p{L}'’]+`, "giu"), "$1")
-              .replace(new RegExp(`[\\p{L}'’]+-(${escapedTermRe})\\b`, "giu"), "$1")
-          : sentence;
         userMessage = isMultiWordPhrase
-          ? `短语/意群（共${termWordCount}词，必须完整直译整个选中短语，严禁只译首词或漏词；多词意群可放宽至24字内自然直译，普通子句可留空第二层）: "${term}"\n句: "${sentence}"`
+          ? `短语/意群（共${termWordCount}词，必须完整直译整个选中短语，严禁只译首词或漏词；多词意群可放宽至24字内自然直译，普通子句可留空第二层）: "${term}"\n句: "${promptSentence}"`
           : isHyphenHalf
             ? `词: "${term}"（只翻译 "${term}" 本身独立词义）\n句: "${promptSentence}"`
-            : `词: "${term}"\n句: "${sentence}"`;
+            : `词: "${term}"\n句: "${promptSentence}"`;
       } else {
         userMessage = renderCustomPrompt(activeTemplate, {
           word: term,
-          sentence,
+          sentence: promptSentence,
           targetLang: `${langConfig.name} (${targetLang})`,
           meaningLang: `${uiLangName} (${uiLocale})`,
         });
@@ -1051,6 +1054,20 @@ export async function POST(req: NextRequest) {
           hardRules;
       }
 
+      if (noCache) {
+        console.log(
+          "[lookup:diag:req]",
+          JSON.stringify({
+            term,
+            branch: isCoreFrameworkRequest ? (allowV35 ? "core" : "downgraded") : "custom",
+            isHyphenHalf,
+            hasByok: Boolean(byokKey),
+            model: effectiveModel,
+            sentenceChars: Array.from(sentence).filter((ch) => /[\-\u2010-\u2014\u2212]/.test(ch)).map((ch) => ch.codePointAt(0)?.toString(16)),
+            userMessage,
+          })
+        );
+      }
       try {
         const aiFetch = await fetch(`${effectiveBaseUrl}/chat/completions`, {
           method: "POST",
@@ -1083,6 +1100,9 @@ export async function POST(req: NextRequest) {
         const raw = String(data?.choices?.[0]?.message?.content || "{}")
           .replace(/^```json\s*|\s*```$/g, "")
           .trim();
+        if (noCache) {
+          console.log("[lookup:diag:res]", JSON.stringify({ term, raw }));
+        }
         const parsed = JSON.parse(raw);
         const entryClass = normalizeEntryClass(parsed.entry_class);
         const isSkip = Boolean(parsed.skip) || entryClass === "L";
