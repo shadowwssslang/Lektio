@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import {
   formatFrameworkNote,
   parseFrameworkNote,
@@ -170,6 +171,15 @@ async function readLookupCacheRow(
   }
 }
 
+function getServiceRoleClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return null;
+  return createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
 async function writeLookupCacheRow(
   ctx: RequestAuthContext | null,
   params: {
@@ -196,8 +206,11 @@ async function writeLookupCacheRow(
       meaning: params.meaning || "",
       grammar_note: params.grammarNote || "",
     };
+    // lookup_cache only grants SELECT/INSERT to authenticated users under RLS,
+    // so forced-refresh overwrites must use the service-role client to UPDATE.
+    const writer = (params.overwrite ? getServiceRoleClient() : null) ?? ctx.supabase;
     const { error } = params.overwrite
-      ? await ctx.supabase
+      ? await writer
           .from("lookup_cache")
           .upsert(row, { onConflict: "language_code,ui_locale,normalized_term,sentence_hash" })
       : await ctx.supabase.from("lookup_cache").insert(row);
@@ -1034,7 +1047,7 @@ export async function POST(req: NextRequest) {
           body: JSON.stringify({
             model: effectiveModel,
             temperature: 0.2,
-            max_tokens: 210,
+            max_tokens: 280,
             ...(process.env.AI_THINKING_DISABLED !== "false" &&
             (/deepseek/i.test(effectiveModel) || /deepseek/i.test(effectiveBaseUrl))
               ? { thinking: { type: "disabled" } }
@@ -1071,7 +1084,11 @@ export async function POST(req: NextRequest) {
           ? []
           : Array.isArray(parsed.branches)
             ? (parsed.branches as unknown[])
-                .map((b) => scrubInternalTerms(String(b || "").trim()))
+                .map((b) =>
+                  scrubInternalTerms(String(b || "").trim())
+                    .replace(/[（(]\s*当前语境\s*[：:][^）)]*[）)]/g, "（当前语境）")
+                    .replace(/[（(]\s*current\s+context\s*[：:][^）)]*[）)]/gi, "(current context)")
+                )
                 .filter((b) => Boolean(b) && !LAYER2_FORBIDDEN_JARGON.test(b))
                 .slice(0, 4)
             : [];
