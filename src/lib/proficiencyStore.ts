@@ -227,6 +227,49 @@ export function saveProficiencyRecord(
   syncProficiencyToSupabase(userId, lang, record);
 }
 
+/**
+ * Seed initial starting proficiency from Onboarding feeling without polluting vocab_items.
+ * Uses moderate low confidence (0.28) so the first 1-2 real reading sessions rapidly auto-calibrate.
+ */
+export function applyOnboardingFeelingToProficiency(
+  userId: string | undefined,
+  langCode: string,
+  feeling: string
+): StoredProficiencyRecord {
+  const ratingByFeeling: Record<string, number> = {
+    fresh: 1075, // A1
+    warm: 1320,  // A2-B1
+    ready: 1600, // B2
+  };
+  const targetRating = ratingByFeeling[feeling] ?? 1320;
+  const current = loadProficiencyRecord(userId, langCode, targetRating);
+  const nowIso = new Date().toISOString();
+  const today = todayDateStr();
+  const nextState: ProficiencyState = {
+    ...current.state,
+    readingRating: targetRating,
+    listeningRating: Math.max(1000, targetRating - 50),
+    readingConfidence: 0.28,
+    listeningConfidence: 0.22,
+    lastActiveIso: nowIso,
+  };
+  const history = [
+    ...current.history.filter((p) => p.date !== today),
+    {
+      date: today,
+      readingRating: nextState.readingRating,
+      listeningRating: nextState.listeningRating,
+    },
+  ].slice(-24);
+  const next: StoredProficiencyRecord = {
+    ...current,
+    state: nextState,
+    history,
+  };
+  saveProficiencyRecord(userId, langCode, next);
+  return next;
+}
+
 export function applyLingqWashToProficiency(
   userId: string | undefined,
   langCode: string,

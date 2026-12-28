@@ -97,7 +97,11 @@ import {
   getEffectiveUILocale,
 } from "@/lib/preferences";
 import { ratingToScaleTier } from "@/lib/proficiencyShared";
-import { loadProficiencyRecord, subscribeProficiencyChanges } from "@/lib/proficiencyStore";
+import {
+  applyOnboardingFeelingToProficiency,
+  loadProficiencyRecord,
+  subscribeProficiencyChanges,
+} from "@/lib/proficiencyStore";
 import {
   bulkImportPrivateCourses,
   completeOnboarding,
@@ -153,6 +157,15 @@ export default function LibraryView({
   const [pocketModalOpen, setPocketModalOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [importLangToast, setImportLangToast] = useState<string | null>(null);
+  const [onboardV2Open, setOnboardV2Open] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const key = `lektio_onboarding_v2_done_${profile.id}`;
+    if (profile.onboarding_done === false || window.localStorage.getItem(key) !== "1") {
+      setOnboardV2Open(true);
+    }
+  }, [profile.id, profile.onboarding_done]);
 
   const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
   const icebreakerDismissKey = `lektio_icebreaker_off_${profile.id}_${profile.active_target_lang}`;
@@ -2238,10 +2251,19 @@ export default function LibraryView({
         onClose={() => setPocketModalOpen(false)}
       />
 
-      {profile.onboarding_done === false && (
+      {onboardV2Open && (
         <OnboardingCard
           profile={profile}
           onComplete={async (choice) => {
+            if (typeof window !== "undefined") {
+              window.localStorage.setItem(`lektio_onboarding_v2_done_${profile.id}`, "1");
+            }
+            setOnboardV2Open(false);
+            const calibrated = applyOnboardingFeelingToProficiency(
+              profile.id,
+              choice.active_target_lang,
+              choice.feeling
+            );
             await completeOnboarding(profile.id, choice);
             onProfileChange({
               ...profile,
@@ -2249,14 +2271,18 @@ export default function LibraryView({
               target_languages: choice.target_languages,
               onboarding_done: true,
             });
-            if (
-              typeof window !== "undefined" &&
-              window.localStorage.getItem("lektio_immersive_tour_lib_v2") !== "1"
-            ) {
-              setGuideOpen(true);
-            }
+            setWashNotice(
+              isZh
+                ? `起点已校准至 ~${calibrated.state.readingRating} 分，阅读 1–2 页后会自动微调至甜点区。`
+                : `Starting level calibrated to ~${calibrated.state.readingRating}. Reading 1–2 pages will auto-tune your sweet spot.`
+            );
+            setTimeout(() => setWashNotice(null), 5000);
           }}
           onSkip={async () => {
+            if (typeof window !== "undefined") {
+              window.localStorage.setItem(`lektio_onboarding_v2_done_${profile.id}`, "1");
+            }
+            setOnboardV2Open(false);
             await completeOnboarding(profile.id);
             onProfileChange({
               ...profile,

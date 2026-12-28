@@ -19,9 +19,9 @@ interface OnboardingCardProps {
 }
 
 const FEELING_DEFS = [
-  { id: "fresh", icon: Feather, key: "onboardFeelFresh" },
-  { id: "warm", icon: BookOpen, key: "onboardFeelWarm" },
-  { id: "ready", icon: Sparkles, key: "onboardFeelReady" },
+  { id: "fresh", icon: Feather, key: "onboardFeelFresh", badge: "A1 · ~1075" },
+  { id: "warm", icon: BookOpen, key: "onboardFeelWarm", badge: "A2–B1 · ~1320" },
+  { id: "ready", icon: Sparkles, key: "onboardFeelReady", badge: "B2+ · ~1600" },
 ] as const;
 
 /**
@@ -124,7 +124,12 @@ export function OnboardingCard({ profile, isZh, onComplete, onSkip }: Onboarding
                         : "border-stone-200 bg-white text-slate-700 hover:border-slate-400"
                     }`}
                   >
-                    <Icon className="w-4 h-4 mb-1.5" />
+                    <div className="flex items-center justify-between gap-1 mb-1.5">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="text-[10px] font-mono font-semibold text-slate-500">
+                        {f.badge}
+                      </span>
+                    </div>
                     <div className="text-xs font-semibold leading-snug">
                       {s[f.key]}
                     </div>
