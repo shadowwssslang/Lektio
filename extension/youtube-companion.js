@@ -295,6 +295,7 @@
       learningWordColor: "#fde047",
       subBg: 0,
       showHighlights: true,
+      lookupMode: "ai",
     };
     return new Promise((resolve) => {
       try {
@@ -313,6 +314,7 @@
             subColor: "#ffffff",
             newWordColor: "none",
             learningWordColor: "#fde047",
+            lookupMode: "ai",
             subBg: 0,
             showHighlights: true,
           },
@@ -613,11 +615,13 @@
               settled = true;
               reject(new Error("lookup timeout"));
             }, 9000);
+            const useDictOnly = cfg.lookupMode === "dictionary";
             const body = {
               term,
               sentence,
               targetLang: currentLang,
               uiLocale: translateLang || cfg.translateLang,
+              ...(useDictOnly ? { mode: "dictionary", lookupMode: "dictionary" } : { lookupMode: "ai" }),
               ...(forceRefresh ? { noCache: true } : {}),
             };
             try {
@@ -634,7 +638,7 @@
                   if (chrome.runtime.lastError || !resp?.ok) {
                     return reject(new Error(resp?.error || `lookup failed (${resp?.status || 0})`));
                   }
-                  if (resp.data && !isStaleNoiseLookup(resp.data)) {
+                  if (resp.data && !useDictOnly && !isStaleNoiseLookup(resp.data)) {
                     lookupCache.set(key, resp.data);
                     schedulePersistLookupCache();
                   }
@@ -1484,6 +1488,64 @@
           }
           detailsBox.appendChild(d);
         });
+      }
+
+      // Render restrained 1-line quota-reached bar with 3 one-click actions for free users
+      const existingQuotaBar = popup.querySelector(".lektio-pop-quota-bar");
+      if (existingQuotaBar) existingQuotaBar.remove();
+      if (data.quotaReached && cachedServerCfg?.lookupMode !== "dictionary") {
+        const qBar = document.createElement("div");
+        qBar.className = "lektio-pop-quota-bar";
+        const qText = document.createElement("span");
+        qText.className = "lektio-pop-quota-text";
+        qText.textContent = "今日免费 AI 额度已用完";
+        const qActions = document.createElement("div");
+        qActions.className = "lektio-pop-quota-actions";
+
+        const proBtn = document.createElement("button");
+        proBtn.type = "button";
+        proBtn.className = "lektio-pop-quota-btn is-primary";
+        proBtn.textContent = "开通 Pro";
+        proBtn.onclick = () => {
+          getCachedConfig().then((cfg) => {
+            window.open(`${cfg.serverUrl}/?settings=account`, "_blank");
+          });
+        };
+
+        const apiBtn = document.createElement("button");
+        apiBtn.type = "button";
+        apiBtn.className = "lektio-pop-quota-btn";
+        apiBtn.textContent = "填 API";
+        apiBtn.onclick = () => {
+          getCachedConfig().then((cfg) => {
+            window.open(`${cfg.serverUrl}/?settings=ai`, "_blank");
+          });
+        };
+
+        const dictBtn = document.createElement("button");
+        dictBtn.type = "button";
+        dictBtn.className = "lektio-pop-quota-btn is-outline";
+        dictBtn.textContent = "切词典";
+        dictBtn.onclick = () => {
+          try {
+            chrome?.storage?.sync?.set?.({ lookupMode: "dictionary" });
+          } catch {
+            // ignore
+          }
+          if (cachedServerCfg) cachedServerCfg.lookupMode = "dictionary";
+          lookupCache.clear();
+          qBar.remove();
+          showPlayerToast("已切换为纯词典模式，不占 AI 额度");
+        };
+
+        qActions.append(proBtn, apiBtn, dictBtn);
+        qBar.append(qText, qActions);
+        const stripEl = popup.querySelector(".lektio-pop-strip");
+        if (stripEl) {
+          popup.insertBefore(qBar, stripEl);
+        } else {
+          popup.appendChild(qBar);
+        }
       }
     };
 

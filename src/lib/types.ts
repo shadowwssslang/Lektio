@@ -242,5 +242,7 @@ export interface LookupResult {
   cached?: boolean;
   /** Which lookup path produced this result (fast = free dictionary/cache, ai = contextual AI) */
   mode?: "fast" | "ai";
+  /** True when a signed-in free user has reached today's contextual AI quota limit */
+  quotaReached?: boolean;
   source: "ai" | "dictionary" | "fallback";
 }

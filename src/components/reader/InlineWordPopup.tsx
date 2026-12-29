@@ -51,6 +51,10 @@ interface InlineWordPopupProps {
   onAddToPocket?: () => void;
   inPocket?: boolean;
   showCapsuleStatusStrip?: boolean;
+  quotaReached?: boolean;
+  onUpgradePro?: () => void;
+  onConfigureApi?: () => void;
+  onSwitchDictionaryMode?: () => void;
   onClose: () => void;
 }
 
@@ -106,6 +110,10 @@ export function InlineWordPopup({
   onAddToPocket,
   inPocket = false,
   showCapsuleStatusStrip = true,
+  quotaReached = false,
+  onUpgradePro,
+  onConfigureApi,
+  onSwitchDictionaryMode,
   onClose,
 }: InlineWordPopupProps) {
   const [expanded, setExpanded] = useState(false);
@@ -460,6 +468,43 @@ export function InlineWordPopup({
             </button>
           )}
         </div>
+
+        {quotaReached && (
+          <div className="pt-1.5 border-t border-[var(--reader-border)] flex items-center justify-between gap-2 flex-wrap text-[11px]">
+            <span className="text-[var(--reader-muted)]">
+              {isZh ? "今日免费 AI 额度已用完" : "Daily AI limit reached"}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onUpgradePro && (
+                <button
+                  type="button"
+                  onClick={onUpgradePro}
+                  className="px-2 py-0.5 rounded-full bg-[var(--reader-accent)] text-white font-medium cursor-pointer hover:opacity-90 transition"
+                >
+                  {isZh ? "开通 Pro" : "Pro"}
+                </button>
+              )}
+              {onConfigureApi && (
+                <button
+                  type="button"
+                  onClick={onConfigureApi}
+                  className="px-2 py-0.5 rounded-full bg-[var(--reader-surface-2)] text-[var(--reader-ink)] font-medium cursor-pointer hover:opacity-85 transition"
+                >
+                  {isZh ? "填 API" : "API Key"}
+                </button>
+              )}
+              {onSwitchDictionaryMode && (
+                <button
+                  type="button"
+                  onClick={onSwitchDictionaryMode}
+                  className="px-2 py-0.5 rounded-full border border-[var(--reader-border-strong)] text-[var(--reader-muted)] hover:text-[var(--reader-ink)] font-medium cursor-pointer transition"
+                >
+                  {isZh ? "切词典" : "Dict"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Row 2: Optional Output Pocket bookmark + 1-4 / Known Familiarity Strip */}
         {showCapsuleStatusStrip && (
@@ -938,6 +983,42 @@ export function InlineWordPopup({
         )}
 
         {/* Footer: 1 / 2 / 3 / 4 / ✓ Familiarity Grading */}
+        {quotaReached && (
+          <div className="px-3.5 py-1.5 border-t border-[var(--reader-border)] flex items-center justify-between gap-2 flex-wrap text-[11px] shrink-0">
+            <span className="text-[var(--reader-muted)]">
+              {isZh ? "今日免费 AI 额度已用完" : "Daily AI limit reached"}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onUpgradePro && (
+                <button
+                  type="button"
+                  onClick={onUpgradePro}
+                  className="px-2 py-0.5 rounded-full bg-[var(--reader-accent)] text-white font-medium cursor-pointer hover:opacity-90 transition"
+                >
+                  {isZh ? "开通 Pro" : "Pro"}
+                </button>
+              )}
+              {onConfigureApi && (
+                <button
+                  type="button"
+                  onClick={onConfigureApi}
+                  className="px-2 py-0.5 rounded-full bg-[var(--reader-surface-2)] text-[var(--reader-ink)] font-medium cursor-pointer hover:opacity-85 transition"
+                >
+                  {isZh ? "填 API" : "API Key"}
+                </button>
+              )}
+              {onSwitchDictionaryMode && (
+                <button
+                  type="button"
+                  onClick={onSwitchDictionaryMode}
+                  className="px-2 py-0.5 rounded-full border border-[var(--reader-border-strong)] text-[var(--reader-muted)] hover:text-[var(--reader-ink)] font-medium cursor-pointer transition"
+                >
+                  {isZh ? "切词典" : "Dict"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         <div className="px-3.5 py-2 border-t border-[var(--reader-border)] bg-[var(--reader-surface-2)]/40 shrink-0">
           {statusButtons(false)}
         </div>

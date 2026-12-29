@@ -91,6 +91,7 @@ interface LookupCacheRow {
   phonetic: string;
   meaning: string;
   grammar_note: string;
+  meta?: Record<string, unknown> | null;
 }
 
 function withBudget<T>(p: Promise<T>, fallback: T, ms: number): Promise<T> {
@@ -145,7 +146,7 @@ async function readLookupCacheRow(
   try {
     const { data, error } = await ctx.supabase
       .from("lookup_cache")
-      .select("phonetic,meaning,grammar_note")
+      .select("phonetic,meaning,grammar_note,meta")
       .eq("language_code", languageCode)
       .eq("ui_locale", uiLocale)
       .eq("normalized_term", normalizedTerm)
@@ -156,6 +157,7 @@ async function readLookupCacheRow(
       phonetic?: string | null;
       meaning?: string | null;
       grammar_note?: string | null;
+      meta?: Record<string, unknown> | null;
     };
     const meaning = String(row.meaning || "").trim();
     const grammarNote = String(row.grammar_note || "").trim();
@@ -165,6 +167,7 @@ async function readLookupCacheRow(
       phonetic: String(row.phonetic || ""),
       meaning,
       grammar_note: grammarNote,
+      meta: row.meta && typeof row.meta === "object" ? row.meta : null,
     };
   } catch {
     return null;
@@ -190,6 +193,7 @@ async function writeLookupCacheRow(
     phonetic: string;
     meaning: string;
     grammarNote: string;
+    meta?: Record<string, unknown> | null;
     overwrite?: boolean;
   }
 ): Promise<void> {
@@ -205,6 +209,7 @@ async function writeLookupCacheRow(
       phonetic: params.phonetic || "",
       meaning: params.meaning || "",
       grammar_note: params.grammarNote || "",
+      ...(params.meta ? { meta: params.meta } : {}),
     };
     // lookup_cache only grants SELECT/INSERT to authenticated users under RLS,
     // so forced-refresh overwrites must use the service-role client to UPDATE.
@@ -242,7 +247,7 @@ function cachedRowToAiResult(
     core_framework: hasFramework ? parsed.coreFramework : undefined,
     branches: hasFramework ? parsed.branches : undefined,
     extra_note: hasFramework ? parsed.extraNote : undefined,
-    skip: false,
+    skip: Boolean(row.meta?.skip),
     dictionaries: [],
     source: "ai",
     mode: "ai",
@@ -659,6 +664,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Explicit pure dictionary mode: instant zero-cost dictionary lookup,
+    // never touches AI, never reads/writes shared lookup_cache or hotLookupCache.
+    if (body.lookupMode === "dictionary" || body.mode === "dictionary") {
+      const freeDictResult = await lookupFreeDictionary(term, targetLang, uiLocale);
+      return NextResponse.json({
+        ...freeDictResult,
+        source: "dictionary",
+        mode: "fast",
+        cached: false,
+      } satisfies LookupResult);
+    }
+
     const langConfig = getLanguageConfig(targetLang);
     const uiLangName = getLocaleName(uiLocale);
     const shortLang = targetLang.split("-")[0].toLowerCase();
@@ -716,13 +733,14 @@ export async function POST(req: NextRequest) {
       }
     }
     const byokKey = (customAi?.apiKey || "").trim();
-    // Cache hits & curated function words stay 0 AI quota cost for smooth reading UX
-    const applyFreeTierCacheGate = (res: LookupResult): LookupResult => {
+    // Free-tier gate applies to shared cache hits as well (atomic server quota so cold starts cannot bypass it).
+    const applyFreeTierCacheGate = async (res: LookupResult): Promise<LookupResult> => {
       const hasV35Payload = Boolean(res.core_framework || (res.branches && res.branches.length > 0));
       if (isPaidUser || Boolean(byokKey) || !hasV35Payload) return res;
       const uid = ctx?.userId ?? null;
-      if (uid && rateLimit(`lookup-v35-free:${uid}`, FREE_V35_DAILY_LIMIT, 24 * 60 * 60_000)) {
-        return res;
+      if (uid) {
+        const quota = await consumeServerQuota(ctx, "v35", FREE_V35_DAILY_LIMIT);
+        if (quota.allowed || quota.isPaid) return res;
       }
       return {
         ...res,
@@ -730,6 +748,7 @@ export async function POST(req: NextRequest) {
         branches: [],
         extra_note: "",
         grammarNote: "",
+        quotaReached: true,
       };
     };
 
@@ -752,7 +771,7 @@ export async function POST(req: NextRequest) {
           source: "ai",
           cached: true,
         };
-        return NextResponse.json(applyFreeTierCacheGate(curatedRes) satisfies LookupResult);
+        return NextResponse.json((await applyFreeTierCacheGate(curatedRes)) satisfies LookupResult);
       }
     }
 
@@ -760,7 +779,9 @@ export async function POST(req: NextRequest) {
     if (!noCache) {
       const hotHit = hotLookupCache.get(hotCacheKey);
       if (hotHit) {
-        return NextResponse.json(applyFreeTierCacheGate({ ...hotHit, term, cached: true }) satisfies LookupResult);
+        return NextResponse.json(
+          (await applyFreeTierCacheGate({ ...hotHit, term, cached: true })) satisfies LookupResult
+        );
       }
     }
 
@@ -791,10 +812,12 @@ export async function POST(req: NextRequest) {
       ) {
         const resObj = cachedRowToAiResult(term, cachedRow);
         setHotLookupCache(hotCacheKey, resObj);
-        return NextResponse.json(applyFreeTierCacheGate(resObj));
+        return NextResponse.json(await applyFreeTierCacheGate(resObj));
       }
 
       if (fastProper?.meaning) {
+        // Fast proper-noun dictionary shortcut is returned directly without writing to lookup_cache
+        // or hotLookupCache so shared cache stays 100% pure official AI explanations.
         const resObj: LookupResult = {
           term,
           phonetic: "",
@@ -807,22 +830,6 @@ export async function POST(req: NextRequest) {
           mode: "fast",
           cached: false,
         };
-        setHotLookupCache(hotCacheKey, resObj);
-        after(() =>
-          withBudget(
-            writeLookupCacheRow(ctx, {
-              languageCode: targetLang,
-              uiLocale,
-              normalizedTerm,
-              sentenceHash,
-              phonetic: "",
-              meaning: fastProper.meaning,
-              grammarNote: "",
-            }),
-            undefined,
-            CACHE_WRITE_BUDGET_MS
-          )
-        );
         return NextResponse.json(resObj);
       }
     }
@@ -1171,6 +1178,7 @@ export async function POST(req: NextRequest) {
               phonetic: phoneticOut,
               meaning: skippedMeaning,
               grammarNote: grammarNoteOut,
+              meta: aiRes.skip ? { skip: true } : undefined,
               overwrite: noCache,
             }),
             undefined,
@@ -1183,9 +1191,13 @@ export async function POST(req: NextRequest) {
     }
 
     // Free-tier quota exhausted (or unauthenticated) -> zero-cost free dictionary lookup.
+    // Never written to lookup_cache or hotLookupCache.
     if (isDowngradedFreeLookup || (!isPaidUser && !byokKey)) {
       const freeDictResult = await lookupFreeDictionary(term, targetLang, uiLocale);
-      return NextResponse.json(freeDictResult);
+      return NextResponse.json({
+        ...freeDictResult,
+        ...(isDowngradedFreeLookup ? { quotaReached: true } : {}),
+      });
     }
 
     // Paid AI unavailable / failed / rate-limited → return empty fallback.

@@ -1227,7 +1227,12 @@ export function SettingsView({
               const hasByokKey = Boolean(aiCfg.apiKey.trim());
               const isPaidMember = profile.role === "admin" || profile.plan_tier === "lifetime" || profile.plan_tier === "pro";
               const showByokForm = byokOpen;
-              const lookupMode: "free" | "auto" = aiCfg.enabled && aiCfg.autoLookupNewWord ? "auto" : "free";
+              const lookupMode: "free" | "auto" =
+                aiCfg.lookupMode === "dictionary"
+                  ? "free"
+                  : aiCfg.lookupMode === "ai" || (aiCfg.enabled && aiCfg.autoLookupNewWord)
+                    ? "auto"
+                    : "free";
               return (
                 <div className={`${CARD_CLASS} p-6 space-y-5`}>
                   <div className="flex items-start justify-between gap-3">
@@ -1284,7 +1289,7 @@ export function SettingsView({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <button
                         type="button"
-                        onClick={() => patchAiCfg({ enabled: false, autoLookupNewWord: false })}
+                        onClick={() => patchAiCfg({ lookupMode: "dictionary", enabled: false, autoLookupNewWord: false })}
                         className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
                           lookupMode === "free" ? selectedCardCls : unselectedCardCls
                         }`}
@@ -1308,7 +1313,7 @@ export function SettingsView({
 
                       <button
                         type="button"
-                        onClick={() => patchAiCfg({ enabled: true, autoLookupNewWord: true })}
+                        onClick={() => patchAiCfg({ lookupMode: "ai", enabled: true, autoLookupNewWord: true })}
                         className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
                           lookupMode === "auto" ? selectedCardCls : unselectedCardCls
                         }`}

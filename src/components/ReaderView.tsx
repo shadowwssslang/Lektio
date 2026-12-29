@@ -1579,7 +1579,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     getTodayDailyStat(profile.id, lesson.language_code)
   );
   const [sessionLingqsCreated, setSessionLingqsCreated] = useState(0);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<"general" | "ai">("general");
+  const [settingsInitialTab, setSettingsInitialTab] = useState<"general" | "ai" | "account">("general");
   const preprocessAbortRef = useRef<AbortController | null>(null);
   const autoPreprocessTriggeredRef = useRef(false);
   const [preprocessUi, setPreprocessUi] = useState<{
@@ -2740,7 +2740,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       const isMultiWordPhrase = term.trim().includes(" ");
       void mode;
 
-      const aiReady = sendAi && isCustomAiReady(customAiCfg);
+      const useDictOnly = customAiCfg.lookupMode === "dictionary";
+      const aiReady = sendAi && !useDictOnly && isCustomAiReady(customAiCfg);
       const res = await fetch("/api/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2749,9 +2750,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           sentence: sentenceText,
           targetLang: lang,
           uiLocale: targetLookupLocale,
-          mode: effectiveMode,
+          mode: useDictOnly ? "dictionary" : effectiveMode,
+          lookupMode: useDictOnly ? "dictionary" : "ai",
           noCache: forceRefresh || undefined,
-          promptTemplate: sendAi ? resolveActivePromptTemplate(customAiCfg) : undefined,
+          promptTemplate: sendAi && !useDictOnly ? resolveActivePromptTemplate(customAiCfg) : undefined,
           customAi: aiReady
             ? {
                 baseUrl: customAiCfg.baseUrl,
@@ -5796,6 +5798,32 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               );
             }}
             showCapsuleStatusStrip={appearance.showCapsuleStatusStrip ?? true}
+            quotaReached={Boolean(lookupMeta?.quotaReached) && customAiCfg.lookupMode !== "dictionary"}
+            onUpgradePro={() => {
+              setInlineAnchor(null);
+              setSelectedToken(null);
+              setActivePhraseSpan(null);
+              setSettingsInitialTab("account");
+              setOverlayModal("settings");
+            }}
+            onConfigureApi={() => {
+              setInlineAnchor(null);
+              setSelectedToken(null);
+              setActivePhraseSpan(null);
+              setSettingsInitialTab("ai");
+              setOverlayModal("settings");
+            }}
+            onSwitchDictionaryMode={() => {
+              const next = { ...customAiCfg, lookupMode: "dictionary" as const };
+              setCustomAiCfg(next);
+              saveCustomAiConfig(next);
+              setLookupMeta((prev) => (prev ? { ...prev, quotaReached: false } : prev));
+              showToast(
+                effectiveTranslationLocale.startsWith("zh")
+                  ? "已切换为纯词典模式，可在设置 → AI 中随时切回"
+                  : "Switched to dictionary mode — switch back anytime in Settings → AI"
+              );
+            }}
             onClose={() => {
               setInlineAnchor(null);
               setSelectedToken(null);

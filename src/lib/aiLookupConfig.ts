@@ -15,6 +15,8 @@ export interface CustomAiLookupConfig {
   autoPreprocessLesson: boolean;
   /** Max words per lesson to auto-run without manual click confirmation */
   autoPreprocessLimit: number;
+  /** Global lookup mode: "ai" (default contextual AI) or "dictionary" (zero-quota free dictionary) */
+  lookupMode?: "ai" | "dictionary";
 }
 
 export interface AiModelOption {
@@ -178,6 +180,7 @@ export const DEFAULT_CUSTOM_AI_CONFIG: CustomAiLookupConfig = {
   autoLookupNewWord: false,
   autoPreprocessLesson: true,
   autoPreprocessLimit: 40,
+  lookupMode: "ai",
 };
 
 export interface ParsedFrameworkNote {
