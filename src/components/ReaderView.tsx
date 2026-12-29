@@ -1596,6 +1596,34 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const [lookupPhase, setLookupPhase] = useState<"idle" | "fast" | "ai">("idle");
   const [lookupSource, setLookupSource] = useState<LookupResult["source"] | null>(null);
   const [lookupLocaleOverride, setLookupLocaleOverride] = useState<UILocale | null>(null);
+  const [batchRelookupProgress, setBatchRelookupProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const batchRelookupAbortRef = useRef<AbortController | null>(null);
+  const selectedTokenNormRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedTokenNormRef.current = selectedToken?.token.normalized ?? null;
+  }, [selectedToken]);
+
+  useEffect(() => {
+    return () => {
+      if (batchRelookupAbortRef.current) {
+        batchRelookupAbortRef.current.abort();
+        batchRelookupAbortRef.current = null;
+      }
+      setBatchRelookupProgress(null);
+    };
+  }, [lesson.id]);
+
+  const handleCancelBatchRelookup = useCallback(() => {
+    if (batchRelookupAbortRef.current) {
+      batchRelookupAbortRef.current.abort();
+      batchRelookupAbortRef.current = null;
+    }
+    setBatchRelookupProgress(null);
+    showToast(profile.ui_locale.startsWith("zh") ? "已取消本课重查" : "Batch re-lookup cancelled");
+  }, [profile.ui_locale]);
 
   const handlePatchProfile = useCallback(
     async (
@@ -1640,6 +1668,155 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     });
   }
   const [customAiCfg, setCustomAiCfg] = useState(() => loadCustomAiConfig());
+  const handleBatchRelookupLesson = useCallback(async () => {
+    const zh = profile.ui_locale.startsWith("zh");
+    const seen = new Set<string>();
+    const queue: { term: string; norm: string; sentenceText: string }[] = [];
+    for (const s of sentences) {
+      for (const tok of s.tokens) {
+        if (!tok.isWordLike) continue;
+        const norm = tok.normalized;
+        if (!norm || seen.has(norm)) continue;
+        seen.add(norm);
+        if (autoIgnoredNames.has(norm)) continue;
+        const st = vocabMapRef.current[norm]?.status ?? 0;
+        if (st === 5 || st === -1) continue;
+        queue.push({ term: tok.text.trim(), norm, sentenceText: s.text });
+      }
+    }
+    if (queue.length === 0) {
+      showToast(zh ? "本课暂无需要重查的生词" : "No lesson words to re-lookup");
+      return;
+    }
+
+    if (batchRelookupAbortRef.current) {
+      batchRelookupAbortRef.current.abort();
+    }
+    const ctrl = new AbortController();
+    batchRelookupAbortRef.current = ctrl;
+
+    const lang = lesson.language_code;
+    const targetLookupLocale =
+      lookupLocaleOverride || getEffectiveTranslationLocale(profile, lang);
+    const aiReady = isCustomAiReady(customAiCfg);
+    const promptTemplate = resolveActivePromptTemplate(customAiCfg);
+
+    let cursor = 0;
+    let done = 0;
+    let succeeded = 0;
+    let stoppedByLimit = false;
+    setBatchRelookupProgress({ done: 0, total: queue.length });
+
+    const runWorker = async () => {
+      while (!ctrl.signal.aborted && cursor < queue.length) {
+        const item = queue[cursor++];
+        if (!item) break;
+        try {
+          const res = await fetch("/api/lookup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              term: item.term,
+              sentence: item.sentenceText,
+              targetLang: lang,
+              uiLocale: targetLookupLocale,
+              mode: "ai",
+              noCache: true,
+              promptTemplate,
+              customAi: aiReady
+                ? {
+                    baseUrl: customAiCfg.baseUrl,
+                    apiKey: customAiCfg.apiKey,
+                    model: customAiCfg.model,
+                    promptTemplate,
+                  }
+                : undefined,
+            }),
+          });
+          if (res.status === 429) {
+            stoppedByLimit = true;
+            ctrl.abort();
+            break;
+          }
+          if (res.ok && !ctrl.signal.aborted) {
+            const data: LookupResult = await res.json();
+            if (data.quotaReached) {
+              stoppedByLimit = true;
+              ctrl.abort();
+              break;
+            }
+            const cleanMeaning = (data.meaning || "").trim();
+            if (cleanMeaning) {
+              setCachedLookup(lang, item.norm, item.sentenceText, targetLookupLocale, data);
+              const noteText =
+                typeof data.grammarNote === "string" ? data.grammarNote.trim() : "";
+              if (noteText) {
+                writeSavedVocabNote(item.norm, noteText);
+              }
+              const existingItem = vocabMapRef.current[item.norm];
+              if (existingItem && existingItem.status >= 1 && existingItem.status <= 4) {
+                const updated: VocabItem = {
+                  ...existingItem,
+                  meaning: cleanMeaning,
+                  phonetic: (data.phonetic || existingItem.phonetic || "").trim(),
+                  context_sentence: item.sentenceText,
+                };
+                setVocabMap((prev) => {
+                  const cur = prev[item.norm];
+                  if (!cur || cur.status < 1 || cur.status > 4) return prev;
+                  return { ...prev, [item.norm]: { ...cur, ...updated, status: cur.status } };
+                });
+                void upsertVocabItem(profile.id, updated).catch(() => {});
+              }
+              if (selectedTokenNormRef.current === item.norm) {
+                setMeaningInput(cleanMeaning);
+                if (data.phonetic) setPhoneticInput(data.phonetic.trim());
+                setGrammarNote(noteText);
+                setLookupMeta(data);
+              }
+              succeeded += 1;
+            }
+          }
+        } catch {
+          // Aborted or transient network error
+        } finally {
+          done += 1;
+          if (!ctrl.signal.aborted) {
+            setBatchRelookupProgress({ done, total: queue.length });
+          }
+        }
+      }
+    };
+
+    await Promise.all([runWorker(), runWorker(), runWorker()]);
+
+    if (batchRelookupAbortRef.current === ctrl) {
+      batchRelookupAbortRef.current = null;
+      setBatchRelookupProgress(null);
+      if (stoppedByLimit) {
+        showToast(
+          zh
+            ? `已达今日额度上限或限流，已重查 ${succeeded}/${queue.length} 个词`
+            : `Daily limit or rate limit hit after ${succeeded}/${queue.length} words`
+        );
+      } else if (!ctrl.signal.aborted) {
+        showToast(
+          zh
+            ? `已完成本课 ${succeeded} 个生词重查，点击任意词即可秒开`
+            : `Re-looked up ${succeeded} lesson words — click any word for instant view`
+        );
+      }
+    }
+  }, [
+    autoIgnoredNames,
+    customAiCfg,
+    lesson.language_code,
+    lookupLocaleOverride,
+    profile,
+    sentences,
+    writeSavedVocabNote,
+  ]);
   const [legacyPresetDismissed, setLegacyPresetDismissed] = useState(false);
   const [todayStats, setTodayStats] = useState(() =>
     getTodayDailyStat(profile.id, lesson.language_code)
@@ -4853,6 +5030,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
               onToggleTranslation={() => {}}
               onSimplifyAI={() => handleAiLessonTransform("simplify")}
               onRegenerateAI={() => handleAiLessonTransform("regenerate")}
+              onBatchRelookupLesson={() => void handleBatchRelookupLesson()}
+              batchRelookupProgress={batchRelookupProgress}
+              onCancelBatchRelookup={handleCancelBatchRelookup}
               onDownloadTxt={() => {
                 const blob = new Blob([`${lesson.title}\n\n${lesson.content}`], {
                   type: "text/plain;charset=utf-8",
@@ -6256,6 +6436,32 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         onMarkAllKnown={handleMarkRemainingKnown}
         onOpenShortcuts={() => setShortcutsOpen((v) => !v)}
       />
+
+      {batchRelookupProgress && (
+        <div
+          style={{
+            backgroundColor: "var(--reader-surface)",
+            color: "var(--reader-ink)",
+            borderColor: "var(--reader-border-strong)",
+            boxShadow: "var(--reader-shadow)",
+          }}
+          className="fixed bottom-[78px] left-1/2 -translate-x-1/2 z-40 rounded-full border px-3.5 py-1.5 flex items-center gap-2.5 text-xs font-medium whitespace-nowrap"
+        >
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--reader-accent)] shrink-0" />
+          <span className="tabular-nums">
+            {isZhUI
+              ? `正在重查本课生词 ${batchRelookupProgress.done} / ${batchRelookupProgress.total}`
+              : `Re-looking up words ${batchRelookupProgress.done} / ${batchRelookupProgress.total}`}
+          </span>
+          <button
+            type="button"
+            onClick={handleCancelBatchRelookup}
+            className="px-2 py-0.5 rounded-full bg-[var(--reader-surface-2)] hover:opacity-80 text-[11px] font-semibold cursor-pointer transition"
+          >
+            {isZhUI ? "取消" : "Cancel"}
+          </button>
+        </div>
+      )}
 
       <ImmersiveTour
         open={readerTourOpen}

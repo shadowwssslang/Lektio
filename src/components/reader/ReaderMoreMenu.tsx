@@ -39,6 +39,9 @@ interface ReaderMoreMenuProps {
   onToggleTranslation: () => void;
   onSimplifyAI: () => void;
   onRegenerateAI?: () => void;
+  onBatchRelookupLesson?: () => void;
+  batchRelookupProgress?: { done: number; total: number } | null;
+  onCancelBatchRelookup?: () => void;
   onDownloadTxt: () => void;
   onPrintLesson: () => void;
   onOpenSettings: () => void;
@@ -65,6 +68,9 @@ export function ReaderMoreMenu({
   onToggleTranslation,
   onSimplifyAI,
   onRegenerateAI,
+  onBatchRelookupLesson,
+  batchRelookupProgress = null,
+  onCancelBatchRelookup,
   onDownloadTxt,
   onPrintLesson,
   onOpenSettings,
@@ -169,6 +175,42 @@ export function ReaderMoreMenu({
           <RefreshCw className="w-4 h-4" />
           <span>{s.menuRegenerateAi}</span>
         </button>
+
+        {batchRelookupProgress ? (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onCancelBatchRelookup?.();
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition text-amber-600 font-medium cursor-pointer"
+          >
+            <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
+            <span>
+              {(uiLocale ? uiLocale.startsWith("zh") : isZh)
+                ? `停止重查（${batchRelookupProgress.done}/${batchRelookupProgress.total}）`
+                : `Stop Re-lookup (${batchRelookupProgress.done}/${batchRelookupProgress.total})`}
+            </span>
+          </button>
+        ) : (
+          onBatchRelookupLesson && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onBatchRelookupLesson();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--reader-surface-2)]/70 transition font-medium cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4 text-[var(--reader-accent)] shrink-0" />
+              <span>
+                {(uiLocale ? uiLocale.startsWith("zh") : isZh)
+                  ? "一键重查本课生词"
+                  : "Re-lookup Lesson Words"}
+              </span>
+            </button>
+          )
+        )}
       </div>
 
       {/* Group 2: Course, Playlist, Download & Print */}
