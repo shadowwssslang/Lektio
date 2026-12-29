@@ -68,6 +68,7 @@ import {
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { AdminPanel } from "@/components/settings/AdminPanel";
 import { UILocale, UserProfile } from "@/lib/types";
+import { useUiTheme } from "@/lib/uiTheme";
 
 type SettingsTab =
   | "general"
@@ -117,17 +118,18 @@ export function saveReaderBehavior(next: ReaderBehaviorPrefs) {
   window.localStorage.setItem(BEHAVIOR_KEY, JSON.stringify(next));
 }
 
-const CARD_CLASS =
-  "bg-white rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04),0_4px_16px_rgba(15,23,42,0.03)]";
-
 function ToggleSwitch({
   checked,
   onChange,
   ariaLabel,
+  onClass = "bg-emerald-600",
+  offClass = "bg-slate-200",
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
   ariaLabel?: string;
+  onClass?: string;
+  offClass?: string;
 }) {
   return (
     <button
@@ -137,7 +139,7 @@ function ToggleSwitch({
       aria-label={ariaLabel}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors duration-200 focus:outline-none ${
-        checked ? "bg-emerald-600" : "bg-slate-200"
+        checked ? onClass : offClass
       }`}
     >
       <span
@@ -192,6 +194,82 @@ export function SettingsView({
   onRemoveLanguage,
   onAddLanguage,
 }: SettingsViewProps) {
+  const { theme } = useUiTheme();
+  const isDark = theme.isDark;
+  const shellBg =
+    isDark
+      ? "bg-[#0B121C] border border-[#1E2E42]"
+      : theme.id === "coral"
+        ? "bg-[#FFF8F2] border border-orange-100/80"
+        : theme.id === "indigo"
+          ? "bg-[#F7F8FE] border border-indigo-100/70"
+          : "bg-[#F6F7F9]";
+  const CARD_CLASS = `${theme.card} rounded-2xl`;
+  const divideCls = isDark
+    ? "divide-[#1E2E42]"
+    : theme.id === "coral"
+      ? "divide-orange-100/70"
+      : theme.id === "indigo"
+        ? "divide-indigo-100/70"
+        : "divide-slate-100";
+  const borderCls = isDark
+    ? "border-[#1E2E42]"
+    : theme.id === "coral"
+      ? "border-orange-100/80"
+      : theme.id === "indigo"
+        ? "border-indigo-100/80"
+        : "border-slate-100";
+  const selectCls = `${theme.inputBg} focus:outline-none`;
+  const toggleOnCls = theme.barFill;
+  const toggleOffCls = isDark ? "bg-[#223247]" : "bg-slate-200";
+  const pillTrackCls = isDark
+    ? "bg-[#0F1926] border border-[#223247]"
+    : theme.id === "coral"
+      ? "bg-orange-50/80"
+      : theme.id === "indigo"
+        ? "bg-indigo-50/70"
+        : "bg-slate-100/80";
+  const pillActiveCls = isDark
+    ? "bg-[#19283B] text-[#2DD4BF] font-semibold shadow-xs"
+    : `bg-white ${theme.accentText} font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]`;
+  const pillInactiveCls = isDark
+    ? "text-slate-400 font-medium hover:text-slate-200"
+    : "text-slate-500 font-medium hover:text-slate-800";
+  const selectedCardCls = isDark
+    ? "border-[#2DD4BF]/50 bg-[#132C36]/60"
+    : theme.id === "coral"
+      ? "border-orange-300/90 bg-[#FFF5EE]"
+      : theme.id === "indigo"
+        ? "border-indigo-300/90 bg-indigo-50/60"
+        : "border-emerald-300/80 bg-[#F1F9F5]";
+  const unselectedCardCls = isDark
+    ? "border-[#223247] bg-[#0F1926]/70 hover:bg-[#192638]"
+    : "border-slate-200/80 bg-white hover:bg-slate-50/70";
+  const checkBadgeCls = `${theme.barFill} ${isDark ? "text-[#071A1D]" : "text-white"}`;
+  const swatchSelectedCls = isDark
+    ? "border-[#2DD4BF] ring-2 ring-[#2DD4BF]/30"
+    : theme.id === "coral"
+      ? "border-[#F96332] ring-2 ring-orange-500/25"
+      : theme.id === "indigo"
+        ? "border-[#5B4DF5] ring-2 ring-indigo-500/25"
+        : "border-emerald-600 ring-2 ring-emerald-500/25";
+  const statusBoxCls = isDark
+    ? "border-[#2DD4BF]/30 bg-[#132C36]/60 text-slate-300"
+    : theme.id === "coral"
+      ? "border-orange-200/80 bg-[#FFF6F0] text-slate-600"
+      : theme.id === "indigo"
+        ? "border-indigo-200/80 bg-indigo-50/60 text-slate-600"
+        : "border-emerald-200/70 bg-[#F5FBF8] text-slate-600";
+  const rowHoverCls = isDark
+    ? "hover:bg-[#192638]/70"
+    : theme.id === "coral"
+      ? "hover:bg-orange-50/40"
+      : theme.id === "indigo"
+        ? "hover:bg-indigo-50/40"
+        : "hover:bg-slate-50/60";
+  const stepperBtnCls = isDark
+    ? "hover:bg-[#19283B] text-slate-300"
+    : "hover:bg-white text-slate-600";
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [appearance, setAppearance] = useState<ReaderAppearance>(DEFAULT_READER_APPEARANCE);
   const [behavior, setBehavior] = useState<ReaderBehaviorPrefs>(DEFAULT_BEHAVIOR_PREFS);
@@ -400,19 +478,19 @@ export function SettingsView({
   ];
 
   return (
-    <div className="bg-[#F6F7F9] -mx-3 sm:-mx-4 px-3 sm:px-6 pt-5 pb-12 rounded-3xl">
+    <div className={`${shellBg} -mx-3 sm:-mx-4 px-3 sm:px-6 pt-5 pb-12 rounded-3xl transition-colors`}>
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Header */}
         <div className="space-y-1.5">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-800 transition cursor-pointer"
+            className={`inline-flex items-center gap-1.5 text-xs font-medium ${theme.mutedText} ${theme.hoverAccentText} transition cursor-pointer`}
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             {t.backToLibrary}
           </button>
-          <h1 className="text-[24px] font-bold text-slate-900 tracking-tight">
+          <h1 className={`text-[24px] font-bold ${theme.headingText} tracking-tight`}>
             {t.navSettings}
           </h1>
         </div>
@@ -421,7 +499,7 @@ export function SettingsView({
           {/* Left Vertical Sidebar */}
           <nav className="md:col-span-3 space-y-5">
             <div className="space-y-1">
-              <div className="px-3 pb-1 text-[11px] font-medium text-slate-400">
+              <div className={`px-3 pb-1 text-[11px] font-medium ${theme.mutedText}`}>
                 {s.settingsAppSection}
               </div>
               {appNavItems.map((item) => {
@@ -434,13 +512,13 @@ export function SettingsView({
                     onClick={() => setTab(item.id)}
                     className={`w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-[13.5px] transition cursor-pointer ${
                       active
-                        ? "bg-[#EBF6F1] text-emerald-700 font-semibold"
-                        : "text-slate-600 font-medium hover:bg-slate-200/50 hover:text-slate-900"
+                        ? `${theme.navActive} font-semibold`
+                        : `${theme.navInactive} font-medium`
                     }`}
                   >
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        active ? "text-emerald-600" : "text-slate-400"
+                        active ? theme.accentText : theme.mutedText
                       }`}
                     />
                     <span>{item.label}</span>
@@ -449,10 +527,10 @@ export function SettingsView({
               })}
             </div>
 
-            <div className="h-px bg-slate-200/70 mx-2" />
+            <div className={`h-px ${isDark ? "bg-[#1E2E42]" : "bg-slate-200/70"} mx-2`} />
 
             <div className="space-y-1">
-              <div className="px-3 pb-1 text-[11px] font-medium text-slate-400">
+              <div className={`px-3 pb-1 text-[11px] font-medium ${theme.mutedText}`}>
                 {s.settingsAccountSection}
               </div>
               {accountNavItems.map((item) => {
@@ -465,13 +543,13 @@ export function SettingsView({
                     onClick={() => setTab(item.id)}
                     className={`w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-[13.5px] transition cursor-pointer ${
                       active
-                        ? "bg-[#EBF6F1] text-emerald-700 font-semibold"
-                        : "text-slate-600 font-medium hover:bg-slate-200/50 hover:text-slate-900"
+                        ? `${theme.navActive} font-semibold`
+                        : `${theme.navInactive} font-medium`
                     }`}
                   >
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        active ? "text-emerald-600" : "text-slate-400"
+                        active ? theme.accentText : theme.mutedText
                       }`}
                     />
                     <span>{item.label}</span>
@@ -487,19 +565,19 @@ export function SettingsView({
               <div className="space-y-5">
                 {/* Base Language & Auto-Immersion */}
                 <div className={`${CARD_CLASS} p-6`}>
-                  <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight mb-4">
+                  <h2 className={`text-[16px] font-semibold ${theme.headingText} tracking-tight mb-4`}>
                     {s.settingsGeneralHeading}
                   </h2>
 
-                  <div className="divide-y divide-slate-100">
+                  <div className={`divide-y ${divideCls}`}>
                     <div className="py-4 first:pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <label className="text-[13.5px] font-medium text-slate-800">
+                      <label className={`text-[13.5px] font-medium ${theme.bodyText}`}>
                         {s.settingsBaseUiLang}
                       </label>
                       <select
                         value={profile.ui_locale}
                         onChange={(e) => onChangeUILocale(e.target.value as UILocale)}
-                        className="h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-[13px] font-medium text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer min-w-[200px]"
+                        className={`h-9 px-3 rounded-xl text-[13px] font-medium cursor-pointer min-w-[200px] ${selectCls}`}
                       >
                         {UI_LOCALES.map((loc) => (
                           <option key={loc.code} value={loc.code}>
@@ -512,16 +590,18 @@ export function SettingsView({
                     <div className="py-4 last:pb-1 space-y-3">
                       <div className="flex items-start justify-between gap-4">
                         <div className="space-y-0.5">
-                          <div className="text-[13.5px] font-medium text-slate-800">
+                          <div className={`text-[13.5px] font-medium ${theme.bodyText}`}>
                             {s.settingsAutoImmerseTitle}
                           </div>
-                          <p className="text-xs text-slate-400 leading-relaxed max-w-lg">
+                          <p className={`text-xs ${theme.mutedText} leading-relaxed max-w-lg`}>
                             {s.settingsAutoImmerseDesc}
                           </p>
                         </div>
                         <ToggleSwitch
                           checked={autoImmerseEnabled}
                           ariaLabel={s.settingsAutoImmerseTitle}
+                          onClass={toggleOnCls}
+                          offClass={toggleOffCls}
                           onChange={(checked) => {
                             onPatchProfile?.({
                               auto_immerse_ui: checked,
@@ -543,7 +623,7 @@ export function SettingsView({
                                 ),
                               })
                             }
-                            className="h-8.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                            className={`h-8.5 px-3 rounded-xl text-xs font-medium cursor-pointer ${selectCls}`}
                           >
                             {AUTO_IMMERSE_THRESHOLDS.map((item) => (
                               <option key={item.words} value={item.words}>
@@ -556,7 +636,7 @@ export function SettingsView({
                             <button
                               type="button"
                               onClick={() => onPatchProfile?.({ immerse_opted_out_langs: [] })}
-                              className="text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                              className={`text-xs font-medium ${theme.accentText} hover:opacity-80 cursor-pointer`}
                             >
                               {s.settingsResetOptedOut(optedOutLangs.length)}
                             </button>
@@ -573,16 +653,16 @@ export function SettingsView({
                     <button
                       type="button"
                       onClick={() => setTopicsOpen((v) => !v)}
-                      className="inline-flex items-center gap-2 text-[16px] font-semibold text-slate-900 tracking-tight cursor-pointer"
+                      className={`inline-flex items-center gap-2 text-[16px] font-semibold ${theme.headingText} tracking-tight cursor-pointer`}
                     >
                       <span>{s.settingsPreferredTopics}</span>
-                      <span className="text-xs font-normal text-slate-400 tabular-nums">
+                      <span className={`text-xs font-normal ${theme.mutedText} tabular-nums`}>
                         {selectedTopics.size} / {PREFERRED_TOPICS.length}
                       </span>
                       {topicsOpen ? (
-                        <ChevronUp className="w-4 h-4 text-slate-400" />
+                        <ChevronUp className={`w-4 h-4 ${theme.mutedText}`} />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-slate-400" />
+                        <ChevronDown className={`w-4 h-4 ${theme.mutedText}`} />
                       )}
                     </button>
 
@@ -596,7 +676,7 @@ export function SettingsView({
                               : DEFAULT_PREFERRED_TOPICS,
                         })
                       }
-                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                      className={`text-xs font-semibold ${theme.accentText} hover:opacity-80 cursor-pointer`}
                     >
                       {selectedTopics.size === PREFERRED_TOPICS.length
                         ? s.settingsClearAll
@@ -605,7 +685,7 @@ export function SettingsView({
                   </div>
 
                   {topicsOpen && (
-                    <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+                    <div className={`flex flex-wrap gap-2 pt-3 border-t ${borderCls}`}>
                       {PREFERRED_TOPICS.map((topic) => {
                         const checked = selectedTopics.has(topic.id);
                         return (
@@ -615,8 +695,10 @@ export function SettingsView({
                             onClick={() => toggleTopic(topic.id)}
                             className={`px-3.5 py-1.5 rounded-full text-[13px] transition cursor-pointer select-none ${
                               checked
-                                ? "bg-[#EBF6F1] text-emerald-700 font-medium"
-                                : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/60"
+                                ? `${theme.navActive} font-medium`
+                                : isDark
+                                  ? "bg-[#192638] text-slate-300 hover:bg-[#1E3046]"
+                                  : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/60"
                             }`}
                           >
                             {useZhLabels ? topic.labelZh : topic.label}
@@ -633,26 +715,26 @@ export function SettingsView({
               <div className={`${CARD_CLASS} p-6 space-y-6`}>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                    <h2 className={`text-[16px] font-semibold ${theme.headingText} tracking-tight`}>
                       {s.settingsLanguagesHeading}
                     </h2>
                     <button
                       type="button"
                       onClick={() => setBridgeGuideOpen(true)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition cursor-pointer"
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${theme.mutedText} ${theme.hoverAccentText} ${rowHoverCls} transition cursor-pointer`}
                     >
                       <Info className="w-3 h-3" />
                       <span>{useZhLabels ? "智能桥接规则" : "How auto-bridge works"}</span>
                     </button>
                   </div>
-                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  <p className={`text-xs ${theme.mutedText} mt-1 leading-relaxed`}>
                     {useZhLabels
                       ? "添加新语言时默认开启「智能推荐」：结合你各门语言的能力分与语系亲缘自动匹配最佳翻译语言，并随你的进步自动升级；也可随时手动锁定。"
                       : "Newly added languages default to Smart Auto: we match the best translation language from your B2+ ratings and language family, auto-updating as you progress."}
                   </p>
                 </div>
 
-                <div className="divide-y divide-slate-100" data-prof-tick={profTick}>
+                <div className={`divide-y ${divideCls}`} data-prof-tick={profTick}>
                   {profile.target_languages.map((code) => {
                     const cfg = getLanguageConfig(code);
                     const customTransLocale = profile.translation_locales?.[code] || "";
@@ -670,13 +752,13 @@ export function SettingsView({
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[14px] font-medium text-slate-900">
+                              <span className={`text-[14px] font-medium ${theme.headingText}`}>
                                 {cfg.nativeName}
                               </span>
-                              <span className="text-[11px] text-slate-400">{cfg.name}</span>
+                              <span className={`text-[11px] ${theme.mutedText}`}>{cfg.name}</span>
                             </div>
-                            <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[11px] text-slate-500">
-                              <Sparkles className="w-3 h-3 text-emerald-600 shrink-0" />
+                            <div className={`mt-0.5 flex items-center gap-1.5 flex-wrap text-[11px] ${theme.mutedText}`}>
+                              <Sparkles className={`w-3 h-3 ${theme.accentText} shrink-0`} />
                               <span>
                                 {isAuto
                                   ? useZhLabels
@@ -694,7 +776,7 @@ export function SettingsView({
                                 <button
                                   type="button"
                                   onClick={() => handleTranslationLocaleChange(code, "")}
-                                  className="text-emerald-700 hover:underline font-medium cursor-pointer"
+                                  className={`${theme.accentText} hover:underline font-medium cursor-pointer`}
                                 >
                                   {useZhLabels ? "切回智能推荐" : "Use Smart Auto"}
                                 </button>
@@ -704,13 +786,13 @@ export function SettingsView({
                         </div>
 
                         <div className="flex items-center gap-2.5 flex-wrap shrink-0">
-                          <span className="text-[11.5px] text-slate-400">
+                          <span className={`text-[11.5px] ${theme.mutedText}`}>
                             {s.settingsTranslateTo}
                           </span>
                           <select
                             value={customTransLocale}
                             onChange={(e) => handleTranslationLocaleChange(code, e.target.value)}
-                            className="h-8.5 px-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                            className={`h-8.5 px-2.5 rounded-xl text-xs font-medium cursor-pointer ${selectCls}`}
                           >
                             <option value="">
                               {useZhLabels
@@ -730,7 +812,7 @@ export function SettingsView({
                               onClick={() => onRemoveLanguage(code)}
                               title={t.delete}
                               aria-label={t.delete}
-                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer transition"
+                              className={`w-8 h-8 rounded-lg inline-flex items-center justify-center ${theme.mutedText} hover:text-red-500 ${isDark ? "hover:bg-red-950/50" : "hover:bg-red-50"} cursor-pointer transition`}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -750,15 +832,15 @@ export function SettingsView({
                     aria-label={useZhLabels ? "智能翻译桥接规则与示例" : "Smart Bridge Language Rules"}
                   >
                     <div
-                      className="w-full max-w-xl max-h-[85vh] rounded-2xl bg-white shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
+                      className={`w-full max-w-xl max-h-[85vh] rounded-2xl ${theme.popover} flex flex-col overflow-hidden`}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                      <div className={`px-5 py-4 border-b ${borderCls} flex items-center justify-between gap-3`}>
                         <div>
-                          <h3 className="text-base font-bold text-slate-900">
+                          <h3 className={`text-base font-bold ${theme.headingText}`}>
                             {useZhLabels ? "智能翻译语言是怎么推荐与调整的？" : "How Smart Translation Bridging Works"}
                           </h3>
-                          <p className="text-xs text-slate-500 mt-0.5">
+                          <p className={`text-xs ${theme.mutedText} mt-0.5`}>
                             {useZhLabels
                               ? `结合「语系亲缘」与「${BRIDGE_PROFICIENCY_THRESHOLD} 分（B2）能力阈值」自动决策`
                               : `Combines language family proximity with a ${BRIDGE_PROFICIENCY_THRESHOLD} (B2) proficiency threshold`}
@@ -768,15 +850,15 @@ export function SettingsView({
                           type="button"
                           onClick={() => setBridgeGuideOpen(false)}
                           aria-label={useZhLabels ? "关闭" : "Close"}
-                          className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer transition"
+                          className={`w-8 h-8 rounded-full ${isDark ? "bg-[#192638] hover:bg-[#1E3046] text-slate-300" : "bg-slate-100 hover:bg-slate-200 text-slate-500"} flex items-center justify-center cursor-pointer transition`}
                         >
                           <X className="w-4 h-4" />
                         </button>
                       </div>
 
-                      <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs leading-relaxed text-slate-700">
+                      <div className={`flex-1 overflow-y-auto p-5 space-y-4 text-xs leading-relaxed ${theme.bodyText}`}>
                         <div className="space-y-1.5">
-                          <h4 className="text-sm font-bold text-slate-900">
+                          <h4 className={`text-sm font-bold ${theme.headingText}`}>
                             {useZhLabels ? "1. 什么时候用母语？" : "1. When do we use your native language?"}
                           </h4>
                           <p>
@@ -787,7 +869,7 @@ export function SettingsView({
                         </div>
 
                         <div className="space-y-1.5">
-                          <h4 className="text-sm font-bold text-slate-900">
+                          <h4 className={`text-sm font-bold ${theme.headingText}`}>
                             {useZhLabels ? "2. 什么时候自动桥接外语（Laddering）？会用生词解释生词吗？" : "2. When do we auto-bridge, and will it use obscure words?"}
                           </h4>
                           <p>
@@ -795,7 +877,7 @@ export function SettingsView({
                               ? `当你已有一门同语系或高同源度的外语达到 B2（≥ ${BRIDGE_PROFICIENCY_THRESHOLD} 分）时，你在该语言中通常已能直觉理解 4,000–6,000 个高频日常词，系统会推荐用它做桥接——同源词一目了然、语法对应更贴切，还能顺带巩固 B2 外语。`
                               : `Once a same-family or high-cognate language reaches B2 (${BRIDGE_PROFICIENCY_THRESHOLD}+), your core 4,000–6,000 everyday words are automatic—making it an ideal bridge for tighter cognates while reinforcing your B2 language.`}
                           </p>
-                          <p className="text-slate-600">
+                          <p className={theme.mutedText}>
                             {useZhLabels
                               ? "但达到 B2 也绝不意味着「用生词解释生词」：查词引擎受浅显高频词护栏约束，只用 A1–B1 级高频熟词做外语桥接；如果目标词对应的是生僻动植物或专业冷门词（例如西语 ornitorrinco 对应的英文 platypus），会自动改用浅显白话描述或回退母语，避免把你卡在桥接词上。"
                               : "Reaching B2 never means explaining unknown words with rare ones: our lookup guard restricts bridge glosses to everyday A1–B1 vocabulary, and automatically simplifies or falls back when the direct equivalent is rare or specialized."}
@@ -803,7 +885,7 @@ export function SettingsView({
                         </div>
 
                         <div className="space-y-1.5">
-                          <h4 className="text-sm font-bold text-slate-900">
+                          <h4 className={`text-sm font-bold ${theme.headingText}`}>
                             {useZhLabels ? "3. 随你的进步自动调整" : "3. Automatic updates as you progress"}
                           </h4>
                           <p>
@@ -813,11 +895,11 @@ export function SettingsView({
                           </p>
                         </div>
 
-                        <div className="rounded-xl bg-emerald-50/60 border border-emerald-200/70 p-3.5 space-y-2">
-                          <h4 className="text-xs font-bold text-emerald-900">
+                        <div className={`rounded-xl border p-3.5 space-y-2 ${statusBoxCls}`}>
+                          <h4 className={`text-xs font-bold ${theme.accentText}`}>
                             {useZhLabels ? "举几个具体例子" : "Concrete Examples"}
                           </h4>
-                          <ul className="space-y-1.5 list-disc pl-4 text-slate-700">
+                          <ul className={`space-y-1.5 list-disc pl-4 ${theme.bodyText}`}>
                             <li>
                               {useZhLabels
                                 ? "母语中文、英语 1491（B1）：新加西班牙语时先自动用「简体中文」；等你英语跨过 1500（B2）后，西语与德语会自动升级为「English」桥接。"
@@ -841,8 +923,8 @@ export function SettingsView({
                 )}
 
                 {onAddLanguage && (
-                  <div className="pt-5 border-t border-slate-100 space-y-3">
-                    <div className="text-xs font-semibold text-slate-800">{t.addLanguage}</div>
+                  <div className={`pt-5 border-t ${borderCls} space-y-3`}>
+                    <div className={`text-xs font-semibold ${theme.headingText}`}>{t.addLanguage}</div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                       {TARGET_LANGUAGES.filter(
                         (l) => !profile.target_languages.includes(l.code)
@@ -851,14 +933,14 @@ export function SettingsView({
                           key={lang.code}
                           type="button"
                           onClick={() => onAddLanguage(lang.code)}
-                          className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-slate-50/70 hover:bg-white border border-slate-100 hover:border-slate-200 hover:shadow-[0_1px_4px_rgba(15,23,42,0.05)] text-left transition cursor-pointer"
+                          className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl ${theme.subCard} text-left transition cursor-pointer`}
                         >
                           <CountryFlag langCode={lang.code} size={20} />
                           <div className="min-w-0">
-                            <div className="text-[13px] font-medium text-slate-800 truncate">
+                            <div className={`text-[13px] font-medium ${theme.headingText} truncate`}>
                               {lang.nativeName}
                             </div>
-                            <div className="text-[10.5px] text-slate-400 truncate">{lang.name}</div>
+                            <div className={`text-[10.5px] ${theme.mutedText} truncate`}>{lang.name}</div>
                           </div>
                         </button>
                       ))}
@@ -871,13 +953,13 @@ export function SettingsView({
             {tab === "reader" && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between px-1">
-                  <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                  <h2 className={`text-[16px] font-semibold ${theme.headingText} tracking-tight`}>
                     {s.settingsReaderHeading}
                   </h2>
                   <button
                     type="button"
                     onClick={toggleAllSections}
-                    className="text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                    className={`text-xs font-medium ${theme.accentText} hover:opacity-80 cursor-pointer`}
                   >
                     {allExpanded ? s.settingsCollapseAll : s.settingsExpandAll}
                   </button>
@@ -890,18 +972,18 @@ export function SettingsView({
                     onClick={() =>
                       setOpenSections((prev) => ({ ...prev, appearance: !prev.appearance }))
                     }
-                    className="w-full px-6 py-4 flex items-center justify-between text-[14px] font-semibold text-slate-900 hover:bg-slate-50/60 transition cursor-pointer"
+                    className={`w-full px-6 py-4 flex items-center justify-between text-[14px] font-semibold ${theme.headingText} ${rowHoverCls} transition cursor-pointer`}
                   >
                     <span>{s.settingsTextAndAppearance}</span>
                     {openSections.appearance ? (
-                      <ChevronUp className="w-4 h-4 text-slate-400" />
+                      <ChevronUp className={`w-4 h-4 ${theme.mutedText}`} />
                     ) : (
-                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                      <ChevronDown className={`w-4 h-4 ${theme.mutedText}`} />
                     )}
                   </button>
 
                   {openSections.appearance && (
-                    <div className="px-6 pb-6 border-t border-slate-100 pt-5 space-y-5">
+                    <div className={`px-6 pb-6 border-t ${borderCls} pt-5 space-y-5`}>
                       <div
                         data-highlight={appearance.highlightColor}
                         data-dark-paper={previewTheme.isDark ? "true" : "false"}
@@ -915,7 +997,7 @@ export function SettingsView({
                           fontFamily: previewFont.fontFamily,
                           fontWeight: previewFont.fontWeight ?? 400,
                         }}
-                        className={`rounded-xl border border-slate-200/60 p-5 ${previewTheme.bg} ${previewTheme.text}`}
+                        className={`rounded-xl border ${borderCls} p-5 ${previewTheme.bg} ${previewTheme.text}`}
                       >
                         Every morning I read a{" "}
                         <span className="ling-word ling-status-0">compelling</span> story and listen
@@ -924,9 +1006,9 @@ export function SettingsView({
                         with <span className="ling-word ling-status-4">natural</span> rhythm.
                       </div>
 
-                      <div className="divide-y divide-slate-100">
+                      <div className={`divide-y ${divideCls}`}>
                         <div className="py-3.5 flex items-center justify-between gap-3">
-                          <span className="text-[13px] font-medium text-slate-700">
+                          <span className={`text-[13px] font-medium ${theme.bodyText}`}>
                             {s.settingsBgColor}
                           </span>
                           <div className="flex items-center gap-2.5">
@@ -940,14 +1022,16 @@ export function SettingsView({
                                   onClick={() => patchAppearance({ paperTheme: themeId })}
                                   className={`w-8 h-8 rounded-full ${meta.swatch} border flex items-center justify-center transition cursor-pointer ${
                                     selected
-                                      ? "border-emerald-600 ring-2 ring-emerald-500/25"
-                                      : "border-slate-200 hover:border-slate-300"
+                                      ? swatchSelectedCls
+                                      : isDark
+                                        ? "border-slate-600 hover:border-slate-400"
+                                        : "border-slate-200 hover:border-slate-300"
                                   }`}
                                 >
                                   {selected ? (
                                     <Check
                                       className={`w-3.5 h-3.5 ${
-                                        meta.isDark ? "text-[#E2DDD3]" : "text-emerald-700"
+                                        meta.isDark ? "text-[#E2DDD3]" : theme.accentText
                                       }`}
                                     />
                                   ) : null}
@@ -958,13 +1042,13 @@ export function SettingsView({
                         </div>
 
                         <div className="py-3.5 flex items-center justify-between gap-3">
-                          <span className="text-[13px] font-medium text-slate-700">
+                          <span className={`text-[13px] font-medium ${theme.bodyText}`}>
                             {s.settingsFontStyle}
                           </span>
                           <select
                             value={appearance.fontId}
                             onChange={(e) => patchAppearance({ fontId: e.target.value })}
-                            className="h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                            className={`h-9 px-3 rounded-xl text-xs font-medium cursor-pointer ${selectCls}`}
                           >
                             {READER_FONT_OPTIONS.map((f) => (
                               <option key={f.id} value={f.id}>
@@ -975,20 +1059,20 @@ export function SettingsView({
                         </div>
 
                         <div className="py-3.5 flex items-center justify-between gap-3">
-                          <span className="text-[13px] font-medium text-slate-700">
+                          <span className={`text-[13px] font-medium ${theme.bodyText}`}>
                             {s.settingsTextSize}
                           </span>
-                          <div className="flex items-center gap-1.5 bg-slate-100/80 p-0.5 rounded-lg">
+                          <div className={`flex items-center gap-1.5 ${pillTrackCls} p-0.5 rounded-lg`}>
                             <button
                               type="button"
                               onClick={() =>
                                 patchAppearance({ fontSize: Math.max(15, appearance.fontSize - 1) })
                               }
-                              className="w-7 h-7 rounded-md hover:bg-white text-slate-600 font-medium text-sm cursor-pointer transition"
+                              className={`w-7 h-7 rounded-md ${stepperBtnCls} font-medium text-sm cursor-pointer transition`}
                             >
                               -
                             </button>
-                            <span className="text-xs font-medium text-slate-800 tabular-nums w-11 text-center">
+                            <span className={`text-xs font-medium ${theme.headingText} tabular-nums w-11 text-center`}>
                               {appearance.fontSize}px
                             </span>
                             <button
@@ -996,7 +1080,7 @@ export function SettingsView({
                               onClick={() =>
                                 patchAppearance({ fontSize: Math.min(32, appearance.fontSize + 1) })
                               }
-                              className="w-7 h-7 rounded-md hover:bg-white text-slate-600 font-medium text-sm cursor-pointer transition"
+                              className={`w-7 h-7 rounded-md ${stepperBtnCls} font-medium text-sm cursor-pointer transition`}
                             >
                               +
                             </button>
@@ -1004,10 +1088,10 @@ export function SettingsView({
                         </div>
 
                         <div className="py-3.5 flex items-center justify-between gap-3">
-                          <span className="text-[13px] font-medium text-slate-700">
+                          <span className={`text-[13px] font-medium ${theme.bodyText}`}>
                             {s.settingsLineSpacing}
                           </span>
-                          <div className="flex items-center gap-1.5 bg-slate-100/80 p-0.5 rounded-lg">
+                          <div className={`flex items-center gap-1.5 ${pillTrackCls} p-0.5 rounded-lg`}>
                             <button
                               type="button"
                               onClick={() =>
@@ -1018,11 +1102,11 @@ export function SettingsView({
                                   ),
                                 })
                               }
-                              className="w-7 h-7 rounded-md hover:bg-white text-slate-600 font-medium text-sm cursor-pointer transition"
+                              className={`w-7 h-7 rounded-md ${stepperBtnCls} font-medium text-sm cursor-pointer transition`}
                             >
                               -
                             </button>
-                            <span className="text-xs font-medium text-slate-800 tabular-nums w-11 text-center">
+                            <span className={`text-xs font-medium ${theme.headingText} tabular-nums w-11 text-center`}>
                               {appearance.lineHeight.toFixed(1)}×
                             </span>
                             <button
@@ -1035,7 +1119,7 @@ export function SettingsView({
                                   ),
                                 })
                               }
-                              className="w-7 h-7 rounded-md hover:bg-white text-slate-600 font-medium text-sm cursor-pointer transition"
+                              className={`w-7 h-7 rounded-md ${stepperBtnCls} font-medium text-sm cursor-pointer transition`}
                             >
                               +
                             </button>
@@ -1043,10 +1127,10 @@ export function SettingsView({
                         </div>
 
                         <div className="py-3.5 pb-0 flex items-center justify-between gap-3">
-                          <span className="text-[13px] font-medium text-slate-700">
+                          <span className={`text-[13px] font-medium ${theme.bodyText}`}>
                             {s.settingsHighlightColor}
                           </span>
-                          <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/80 text-xs">
+                          <div className={`flex items-center gap-0.5 p-0.5 rounded-xl ${pillTrackCls} text-xs`}>
                             {(["yellow", "green"] as const).map((c) => {
                               const active = appearance.highlightColor === c;
                               return (
@@ -1055,9 +1139,7 @@ export function SettingsView({
                                   type="button"
                                   onClick={() => patchAppearance({ highlightColor: c })}
                                   className={`px-3.5 py-1.5 rounded-lg transition cursor-pointer ${
-                                    active
-                                      ? "bg-white text-emerald-700 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                                      : "text-slate-500 font-medium hover:text-slate-800"
+                                    active ? pillActiveCls : pillInactiveCls
                                   }`}
                                 >
                                   {c === "yellow"
@@ -1078,17 +1160,17 @@ export function SettingsView({
                   <button
                     type="button"
                     onClick={() => setOpenSections((prev) => ({ ...prev, audio: !prev.audio }))}
-                    className="w-full px-6 py-4 flex items-center justify-between text-[14px] font-semibold text-slate-900 hover:bg-slate-50/60 transition cursor-pointer"
+                    className={`w-full px-6 py-4 flex items-center justify-between text-[14px] font-semibold ${theme.headingText} ${rowHoverCls} transition cursor-pointer`}
                   >
                     <span>{s.settingsAudioSentenceMode}</span>
                     {openSections.audio ? (
-                      <ChevronUp className="w-4 h-4 text-slate-400" />
+                      <ChevronUp className={`w-4 h-4 ${theme.mutedText}`} />
                     ) : (
-                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                      <ChevronDown className={`w-4 h-4 ${theme.mutedText}`} />
                     )}
                   </button>
                   {openSections.audio && (
-                    <div className="px-6 pb-5 border-t border-slate-100 divide-y divide-slate-100 text-[13.5px] text-slate-700">
+                    <div className={`px-6 pb-5 border-t ${borderCls} divide-y ${divideCls} text-[13.5px] ${theme.bodyText}`}>
                       {(
                         [
                           { key: "autoPlayWordOnClick", label: s.settingsAutoPlayWord },
@@ -1105,6 +1187,8 @@ export function SettingsView({
                           <ToggleSwitch
                             checked={behavior[row.key]}
                             ariaLabel={row.label}
+                            onClass={toggleOnCls}
+                            offClass={toggleOffCls}
                             onChange={(checked) => patchBehavior({ [row.key]: checked })}
                           />
                         </div>
@@ -1118,17 +1202,17 @@ export function SettingsView({
 
             {tab === "review" && (
               <div className={`${CARD_CLASS} p-6 space-y-4`}>
-                <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                <h2 className={`text-[16px] font-semibold ${theme.headingText} tracking-tight`}>
                   {s.settingsReviewHeading}
                 </h2>
-                <div className="flex items-center justify-between py-2 border-t border-slate-100 pt-4">
-                  <span className="text-[13.5px] font-medium text-slate-700">
+                <div className={`flex items-center justify-between py-2 border-t ${borderCls} pt-4`}>
+                  <span className={`text-[13.5px] font-medium ${theme.bodyText}`}>
                     {s.settingsCardsPerSession}
                   </span>
                   <select
                     value={behavior.cardsPerSession}
                     onChange={(e) => patchBehavior({ cardsPerSession: Number(e.target.value) })}
-                    className="h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 text-xs font-medium text-slate-800 cursor-pointer"
+                    className={`h-9 px-3 rounded-xl text-xs font-medium cursor-pointer ${selectCls}`}
                   >
                     <option value={5}>5</option>
                     <option value={10}>10</option>
@@ -1149,16 +1233,16 @@ export function SettingsView({
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2.5">
-                        <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                        <h2 className={`text-[16px] font-semibold ${theme.headingText} tracking-tight`}>
                           {useZhLabels ? "查词引擎与偏好" : "Lookup Engine & Preferences"}
                         </h2>
                         {aiSavedHint && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#EBF6F1] text-emerald-700 text-[11px] font-medium shrink-0">
+                          <span className={`px-2 py-0.5 rounded-full ${theme.knownBadge} text-[11px] font-medium shrink-0`}>
                             {s.settingsSavedHint}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                      <p className={`text-xs ${theme.mutedText} mt-1 leading-relaxed`}>
                         {useZhLabels
                           ? "所有登录用户默认可用云端语境查词与免费多词典；如需无限额使用，可在下方高级选项中填入自己的 API Key（仅存本机浏览器，他人不可见）。"
                           : "Signed-in accounts use cloud contextual lookup and free dictionaries by default. Add your own API key below for unlimited personal lookups (stored locally in your browser only)."}
@@ -1167,8 +1251,8 @@ export function SettingsView({
                   </div>
 
                   {/* Current Cloud Engine Status */}
-                  <div className="rounded-xl border border-emerald-200/70 bg-[#F5FBF8] px-4 py-3 text-xs text-slate-600 leading-relaxed">
-                    <div className="font-semibold text-emerald-800">
+                  <div className={`rounded-xl border px-4 py-3 text-xs leading-relaxed ${statusBoxCls}`}>
+                    <div className={`font-semibold ${theme.accentText}`}>
                       {hasByokKey && aiCfg.enabled
                         ? useZhLabels
                           ? `当前引擎：我的自带 Key（${aiCfg.provider === "gemini" ? "Gemini" : aiCfg.provider === "deepseek" ? "DeepSeek" : aiCfg.provider === "openai" ? "OpenAI" : "自定义"}）`
@@ -1177,7 +1261,7 @@ export function SettingsView({
                           ? "当前引擎：Lektio 云端语境引擎（托管，无需配置）"
                           : "Active engine: Lektio Cloud Contextual Engine (Managed)"}
                     </div>
-                    <p className="mt-1 text-[11.5px] text-slate-500">
+                    <p className={`mt-1 text-[11.5px] ${theme.mutedText}`}>
                       {hasByokKey && aiCfg.enabled
                         ? useZhLabels
                           ? "已启用你的 API Key，同时默认套用 Lektio 自研的语境词义总结提示词（含核心画面与多义延伸），服务端持续托管调优，无需自己写 Prompt。"
@@ -1194,7 +1278,7 @@ export function SettingsView({
 
                   {/* Single Unified Lookup Mode Selector (replaces 2 duplicate toggles) */}
                   <div className="space-y-2">
-                    <label className="block text-xs font-medium text-slate-600">
+                    <label className={`block text-xs font-medium ${theme.mutedText}`}>
                       {useZhLabels ? "新词查词策略" : "New Word Lookup Strategy"}
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1202,22 +1286,20 @@ export function SettingsView({
                         type="button"
                         onClick={() => patchAiCfg({ enabled: false, autoLookupNewWord: false })}
                         className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
-                          lookupMode === "free"
-                            ? "border-emerald-300/80 bg-[#F1F9F5]"
-                            : "border-slate-200/80 bg-white hover:bg-slate-50/70"
+                          lookupMode === "free" ? selectedCardCls : unselectedCardCls
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-semibold text-slate-900">
+                          <span className={`text-[13px] font-semibold ${theme.headingText}`}>
                             {useZhLabels ? "免费词典优先（省额度）" : "Free Dictionary First"}
                           </span>
                           {lookupMode === "free" && (
-                            <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+                            <span className={`w-4 h-4 rounded-full ${checkBadgeCls} inline-flex items-center justify-center shrink-0`}>
                               <Check className="w-2.5 h-2.5" />
                             </span>
                           )}
                         </div>
-                        <div className="text-[11.5px] text-slate-500 mt-1">
+                        <div className={`text-[11.5px] ${theme.mutedText} mt-1`}>
                           {useZhLabels
                             ? "点新词秒出免费词典释义，需要深度语境解析时再点 ✨ AI。"
                             : "Instant free dictionary meanings; tap ✨ AI on demand for deep context."}
@@ -1228,22 +1310,20 @@ export function SettingsView({
                         type="button"
                         onClick={() => patchAiCfg({ enabled: true, autoLookupNewWord: true })}
                         className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
-                          lookupMode === "auto"
-                            ? "border-emerald-300/80 bg-[#F1F9F5]"
-                            : "border-slate-200/80 bg-white hover:bg-slate-50/70"
+                          lookupMode === "auto" ? selectedCardCls : unselectedCardCls
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-semibold text-slate-900">
+                          <span className={`text-[13px] font-semibold ${theme.headingText}`}>
                             {useZhLabels ? "新词自动语境解析" : "Auto Contextual AI"}
                           </span>
                           {lookupMode === "auto" && (
-                            <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+                            <span className={`w-4 h-4 rounded-full ${checkBadgeCls} inline-flex items-center justify-center shrink-0`}>
                               <Check className="w-2.5 h-2.5" />
                             </span>
                           )}
                         </div>
-                        <div className="text-[11.5px] text-slate-500 mt-1">
+                        <div className={`text-[11.5px] ${theme.mutedText} mt-1`}>
                           {useZhLabels
                             ? "点击无释义新词时自动调用 AI（优先用你的 Key，未填则走云端额度）。"
                             : "Automatically calls AI for new words (uses your Key first, then cloud quota)."}
@@ -1253,17 +1333,17 @@ export function SettingsView({
                   </div>
 
                   {/* Collapsible Advanced BYOK Section */}
-                  <div className="pt-4 border-t border-slate-100 space-y-4">
+                  <div className={`pt-4 border-t ${borderCls} space-y-4`}>
                     <button
                       type="button"
                       onClick={() => setByokOpen((v) => !v)}
                       className="w-full flex items-center justify-between gap-3 text-left cursor-pointer group"
                     >
                       <div>
-                        <div className="text-[13.5px] font-semibold text-slate-800 group-hover:text-emerald-700 transition">
+                        <div className={`text-[13.5px] font-semibold ${theme.headingText} ${theme.hoverAccentText} transition`}>
                           {useZhLabels ? "高级：自带 API Key（仅存本机）" : "Advanced: Bring Your Own API Key (Local Only)"}
                         </div>
-                        <div className="text-[11.5px] text-slate-400 mt-0.5">
+                        <div className={`text-[11.5px] ${theme.mutedText} mt-0.5`}>
                           {hasByokKey
                             ? useZhLabels
                               ? "当前浏览器已保存个人 Key，默认套用 Lektio 自研词义总结提示词，不会上传至他人账号。"
@@ -1273,12 +1353,12 @@ export function SettingsView({
                               : "Optional Gemini / DeepSeek / OpenAI-compatible key — no daily cap, and still powered by Lektio's built-in word-summary prompt."}
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200/80 bg-slate-50 group-hover:bg-slate-100 text-xs font-medium text-slate-600 shrink-0 transition">
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg ${theme.secondaryBtn} text-xs font-medium shrink-0 transition`}>
                         {showByokForm ? (useZhLabels ? "收起" : "Hide") : (useZhLabels ? "展开配置" : "Configure")}
                         {showByokForm ? (
-                          <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                          <ChevronUp className={`w-3.5 h-3.5 ${theme.mutedText}`} />
                         ) : (
-                          <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                          <ChevronDown className={`w-3.5 h-3.5 ${theme.mutedText}`} />
                         )}
                       </span>
                     </button>
@@ -1287,10 +1367,10 @@ export function SettingsView({
                       <div className="space-y-4 pt-1">
                         {/* Provider Presets */}
                         <div className="space-y-2">
-                          <label className="block text-xs font-medium text-slate-600">
+                          <label className={`block text-xs font-medium ${theme.mutedText}`}>
                             {s.settingsProviderPreset}
                           </label>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100/80">
+                          <div className={`grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl ${pillTrackCls}`}>
                             {(["gemini", "deepseek", "openai", "custom"] as CustomAiProvider[]).map(
                               (prov) => {
                                 const active = aiCfg.provider === prov;
@@ -1308,9 +1388,7 @@ export function SettingsView({
                                       });
                                     }}
                                     className={`px-3 py-2 rounded-lg text-xs transition cursor-pointer ${
-                                      active
-                                        ? "bg-white text-emerald-700 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-                                        : "text-slate-500 font-medium hover:text-slate-800"
+                                      active ? pillActiveCls : pillInactiveCls
                                     }`}
                                   >
                                     {prov === "gemini"
@@ -1325,7 +1403,7 @@ export function SettingsView({
                               }
                             )}
                           </div>
-                          <p className="text-[11px] text-slate-400">
+                          <p className={`text-[11px] ${theme.mutedText}`}>
                             {useZhLabels
                               ? AI_PROVIDER_PRESETS[aiCfg.provider].hintZh
                               : AI_PROVIDER_PRESETS[aiCfg.provider].hintEn}
@@ -1335,7 +1413,7 @@ export function SettingsView({
                         {/* Endpoint / Key / Model */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                            <label className={`block text-xs font-medium ${theme.mutedText} mb-1.5`}>
                               API Key
                             </label>
                             <input
@@ -1348,11 +1426,11 @@ export function SettingsView({
                                 })
                               }
                               placeholder="sk-... / AIza..."
-                              className="w-full h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono text-slate-800 focus:outline-none focus:border-emerald-500"
+                              className={`w-full h-9.5 px-3 rounded-xl text-xs font-mono ${selectCls}`}
                             />
                           </div>
                           <div>
-                            <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                            <label className={`block text-xs font-medium ${theme.mutedText} mb-1.5`}>
                               Base URL
                             </label>
                             <input
@@ -1360,11 +1438,11 @@ export function SettingsView({
                               value={aiCfg.baseUrl}
                               onChange={(e) => patchAiCfg({ baseUrl: e.target.value })}
                               placeholder="https://generativelanguage.googleapis.com/v1beta/openai"
-                              className="w-full h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono text-slate-800 focus:outline-none focus:border-emerald-500"
+                              className={`w-full h-9.5 px-3 rounded-xl text-xs font-mono ${selectCls}`}
                             />
                           </div>
                           <div className="sm:col-span-2">
-                            <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                            <label className={`block text-xs font-medium ${theme.mutedText} mb-1.5`}>
                               {s.settingsModelLabel}
                             </label>
                             {AI_MODEL_OPTIONS[aiCfg.provider].length > 0 ? (
@@ -1380,7 +1458,7 @@ export function SettingsView({
                                       patchAiCfg({ model: e.target.value });
                                     }
                                   }}
-                                  className="w-full sm:max-w-sm h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                                  className={`w-full sm:max-w-sm h-9.5 px-3 rounded-xl text-xs font-medium cursor-pointer ${selectCls}`}
                                 >
                                   {AI_MODEL_OPTIONS[aiCfg.provider].map((m) => (
                                     <option key={m.id} value={m.id}>
@@ -1395,7 +1473,7 @@ export function SettingsView({
                                     value={aiCfg.model}
                                     onChange={(e) => patchAiCfg({ model: e.target.value })}
                                     placeholder="model-id"
-                                    className="w-full sm:max-w-sm h-9 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                                    className={`w-full sm:max-w-sm h-9 px-3 rounded-xl text-xs font-mono ${selectCls}`}
                                   />
                                 )}
                                 {(() => {
@@ -1403,7 +1481,7 @@ export function SettingsView({
                                     (m) => m.id === aiCfg.model
                                   );
                                   return sel ? (
-                                    <p className="text-[11px] text-emerald-700/80">
+                                    <p className={`text-[11px] ${theme.accentText} opacity-85`}>
                                       {sel.stars} {useZhLabels ? sel.noteZh : sel.noteEn}
                                     </p>
                                   ) : null;
@@ -1415,15 +1493,15 @@ export function SettingsView({
                                 value={aiCfg.model}
                                 onChange={(e) => patchAiCfg({ model: e.target.value })}
                                 placeholder="deepseek-chat / gemini-2.5-flash"
-                                className="w-full sm:max-w-sm h-9.5 px-3 rounded-xl border border-slate-200/80 bg-slate-50/70 focus:bg-white text-xs font-mono focus:outline-none focus:border-emerald-500"
+                                className={`w-full sm:max-w-sm h-9.5 px-3 rounded-xl text-xs font-mono ${selectCls}`}
                               />
                             )}
                           </div>
                         </div>
 
                         {/* Optional Prompt Override */}
-                        <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                          <label className="block text-xs font-medium text-slate-600">
+                        <div className={`space-y-2.5 pt-2 border-t ${borderCls}`}>
+                          <label className={`block text-xs font-medium ${theme.mutedText}`}>
                             {useZhLabels ? "自定义提示词（可选覆盖）" : "Custom Prompt Override (Optional)"}
                           </label>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1441,13 +1519,11 @@ export function SettingsView({
                                     })
                                   }
                                   className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
-                                    active
-                                      ? "border-emerald-300/80 bg-[#F1F9F5]"
-                                      : "border-slate-200/80 bg-white hover:bg-slate-50/70"
+                                    active ? selectedCardCls : unselectedCardCls
                                   }`}
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[13px] font-semibold text-slate-900">
+                                    <span className={`text-[13px] font-semibold ${theme.headingText}`}>
                                       {meta
                                         ? useZhLabels
                                           ? meta.labelZh
@@ -1455,12 +1531,12 @@ export function SettingsView({
                                         : s.settingsCustomPromptTitle}
                                     </span>
                                     {active && (
-                                      <span className="w-4 h-4 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+                                      <span className={`w-4 h-4 rounded-full ${checkBadgeCls} inline-flex items-center justify-center shrink-0`}>
                                         <Check className="w-2.5 h-2.5" />
                                       </span>
                                     )}
                                   </div>
-                                  <div className="text-[11.5px] text-slate-500 mt-1 line-clamp-2">
+                                  <div className={`text-[11.5px] ${theme.mutedText} mt-1 line-clamp-2`}>
                                     {meta
                                       ? useZhLabels
                                         ? meta.descZh
@@ -1483,7 +1559,7 @@ export function SettingsView({
                                   ? "输入你的自定义查词 Prompt，支持 {{word}}、{{sentence}}、{{targetLang}}、{{meaningLang}} 变量..."
                                   : "Write your custom lookup prompt using {{word}}, {{sentence}}, {{targetLang}}, {{meaningLang}}..."
                               }
-                              className="w-full rounded-xl border border-slate-200/70 bg-slate-50/70 focus:bg-white p-3.5 text-xs font-mono text-slate-700 leading-relaxed focus:outline-none focus:border-emerald-500"
+                              className={`w-full rounded-xl p-3.5 text-xs font-mono leading-relaxed ${selectCls}`}
                             />
                           )}
                         </div>
@@ -1496,17 +1572,19 @@ export function SettingsView({
 
             {tab === "account" && (
               <div className={`${CARD_CLASS} overflow-hidden`}>
-                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
-                  <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                <div className={`px-6 py-4 border-b ${borderCls} flex items-center justify-between gap-3`}>
+                  <h2 className={`text-[16px] font-semibold ${theme.headingText} tracking-tight`}>
                     {s.settingsAccountHeading}
                   </h2>
                   <span
                     className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                       profile.role === "admin" || profile.plan_tier === "lifetime"
-                        ? "bg-amber-50 text-amber-700 border border-amber-200/80"
+                        ? theme.coinPill
                         : profile.plan_tier === "pro"
-                        ? "bg-[#EBF6F1] text-emerald-700 border border-emerald-200/80"
-                        : "bg-slate-100 text-slate-600"
+                        ? theme.accentPill
+                        : isDark
+                          ? "bg-[#192638] text-slate-300"
+                          : "bg-slate-100 text-slate-600"
                     }`}
                   >
                     {profile.role === "admin" || profile.plan_tier === "lifetime"
@@ -1522,41 +1600,41 @@ export function SettingsView({
                 </div>
 
                 {/* Top 2-col Info */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 border-b border-slate-100">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x ${divideCls} border-b ${borderCls}`}>
                   <div className="px-6 py-4">
-                    <div className="text-[11.5px] text-slate-400">{t.displayName}</div>
-                    <div className="text-[14px] font-semibold text-slate-900 mt-1">
+                    <div className={`text-[11.5px] ${theme.mutedText}`}>{t.displayName}</div>
+                    <div className={`text-[14px] font-semibold ${theme.headingText} mt-1`}>
                       {profile.display_name}
                     </div>
                   </div>
                   <div className="px-6 py-4">
-                    <div className="text-[11.5px] text-slate-400">{t.email}</div>
-                    <div className="text-[14px] font-semibold text-slate-900 mt-1">
+                    <div className={`text-[11.5px] ${theme.mutedText}`}>{t.email}</div>
+                    <div className={`text-[14px] font-semibold ${theme.headingText} mt-1`}>
                       {profile.email}
                     </div>
                   </div>
                 </div>
 
                 {/* Middle Unified 3-col KPI Strip */}
-                <div className="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100">
+                <div className={`grid grid-cols-3 divide-x ${divideCls} border-b ${borderCls}`}>
                   <div className="px-6 py-5">
-                    <div className="text-[11.5px] text-slate-400">
+                    <div className={`text-[11.5px] ${theme.mutedText}`}>
                       {profile.ui_locale.startsWith("zh") ? "阅读能力分" : "Reading Rating"}
                     </div>
-                    <div className="text-[24px] leading-none font-bold text-slate-900 mt-2 tabular-nums">
+                    <div className={`text-[24px] leading-none font-bold ${theme.headingText} mt-2 tabular-nums`}>
                       {activeProfState.readingRating}{" "}
-                      <span className="text-xs font-bold text-emerald-600">{activeProfTier.cefr}</span>
+                      <span className={`text-xs font-bold ${theme.accentText}`}>{activeProfTier.cefr}</span>
                     </div>
                   </div>
                   <div className="px-6 py-5">
-                    <div className="text-[11.5px] text-slate-400">{t.learningWords}</div>
-                    <div className="text-[24px] leading-none font-bold text-slate-900 mt-2 tabular-nums">
+                    <div className={`text-[11.5px] ${theme.mutedText}`}>{t.learningWords}</div>
+                    <div className={`text-[24px] leading-none font-bold ${theme.headingText} mt-2 tabular-nums`}>
                       {learningCount.toLocaleString()}
                     </div>
                   </div>
                   <div className="px-6 py-5">
-                    <div className="text-[11.5px] text-slate-400">{t.lessonsCount}</div>
-                    <div className="text-[24px] leading-none font-bold text-slate-900 mt-2 tabular-nums">
+                    <div className={`text-[11.5px] ${theme.mutedText}`}>{t.lessonsCount}</div>
+                    <div className={`text-[24px] leading-none font-bold ${theme.headingText} mt-2 tabular-nums`}>
                       {lessonsCount.toLocaleString()}
                     </div>
                   </div>
@@ -1564,7 +1642,7 @@ export function SettingsView({
 
                 {/* Bottom Cache Action Row */}
                 <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-slate-400">
+                  <div className={`text-xs ${theme.mutedText}`}>
                     {useZhLabels
                       ? "清理已缓存的课程音频与列表快照，之后将重新从云端加载。"
                       : "Clear cached lesson audio and local snapshots."}
@@ -1582,13 +1660,13 @@ export function SettingsView({
                       }
                       window.alert(s.settingsClearedCacheAlert);
                     }}
-                    className="h-9 px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] text-xs font-medium text-slate-700 transition cursor-pointer"
+                    className={`h-9 px-3.5 rounded-xl ${theme.secondaryBtn} text-xs font-medium transition cursor-pointer`}
                   >
                     {s.settingsClearCacheBtn}
                   </button>
                 </div>
 
-                <div className="px-6 py-4 border-t border-slate-100 space-y-3">
+                <div className={`px-6 py-4 border-t ${borderCls} space-y-3`}>
                   <input
                     ref={washFileInputRef}
                     type="file"
@@ -1598,12 +1676,12 @@ export function SettingsView({
                   />
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="text-[13px] font-semibold text-slate-900">
+                      <div className={`text-[13px] font-semibold ${theme.headingText}`}>
                         {useZhLabels
                           ? "导入 LingQ 词库（一次性清洗估分）"
                           : "Import LingQ Export (One-Time Calibration)"}
                       </div>
-                      <p className="text-xs text-slate-400 mt-0.5">
+                      <p className={`text-xs ${theme.mutedText} mt-0.5`}>
                         {useZhLabels
                           ? `自动剔除脏词与重复项，校准 ${activeLangCfg.nativeName} 初始能力分基准（当前 ${activeProfState.readingRating} 分）。`
                           : `Auto-removes noise & duplicates to calibrate your ${activeLangCfg.nativeName} baseline (${activeProfState.readingRating}).`}
@@ -1613,7 +1691,7 @@ export function SettingsView({
                       type="button"
                       disabled={washLoading}
                       onClick={() => washFileInputRef.current?.click()}
-                      className="h-9 px-3.5 rounded-xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200/90 text-xs font-semibold text-amber-900 inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                      className={`h-9 px-3.5 rounded-xl ${theme.accentPill} text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50`}
                     >
                       {washLoading ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1625,7 +1703,7 @@ export function SettingsView({
                   </div>
 
                   {washError && (
-                    <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700 flex items-center justify-between">
+                    <div className={`rounded-xl border px-3.5 py-2.5 text-xs flex items-center justify-between ${isDark ? "bg-red-950/50 border-red-800/60 text-red-300" : "bg-red-50 border-red-200 text-red-700"}`}>
                       <span>{washError}</span>
                       <button type="button" onClick={() => setWashError(null)} className="cursor-pointer">
                         <X className="w-3.5 h-3.5" />
@@ -1634,9 +1712,9 @@ export function SettingsView({
                   )}
 
                   {washPreview && (
-                    <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-3">
+                    <div className={`rounded-xl border p-3.5 space-y-3 ${isDark ? "bg-[#0F1926] border-[#223247]" : "bg-slate-50 border-slate-200/80"}`}>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-800">
+                        <span className={`text-xs font-semibold ${theme.headingText}`}>
                           {useZhLabels
                             ? "清洗估分预览（洗完即弃，不保留旧计数）"
                             : "One-Time Calibration Preview"}
@@ -1644,43 +1722,43 @@ export function SettingsView({
                         <button
                           type="button"
                           onClick={() => setWashPreview(null)}
-                          className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+                          className={`p-1 rounded-lg ${theme.mutedText} hover:opacity-80 cursor-pointer`}
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
-                        <div className="rounded-lg bg-white p-2 border border-slate-100">
-                          <div className="text-slate-400">{useZhLabels ? "有效词" : "Clean"}</div>
-                          <div className="font-bold text-slate-900">{washPreview.cleanCount.toLocaleString()}</div>
+                        <div className={`rounded-lg p-2 border ${borderCls} ${isDark ? "bg-[#141F2E]" : "bg-white"}`}>
+                          <div className={theme.mutedText}>{useZhLabels ? "有效词" : "Clean"}</div>
+                          <div className={`font-bold ${theme.headingText}`}>{washPreview.cleanCount.toLocaleString()}</div>
                         </div>
-                        <div className="rounded-lg bg-white p-2 border border-slate-100">
-                          <div className="text-slate-400">{useZhLabels ? "剔除脏词" : "Dropped"}</div>
-                          <div className="font-bold text-slate-900">{washPreview.droppedCount.toLocaleString()}</div>
+                        <div className={`rounded-lg p-2 border ${borderCls} ${isDark ? "bg-[#141F2E]" : "bg-white"}`}>
+                          <div className={theme.mutedText}>{useZhLabels ? "剔除脏词" : "Dropped"}</div>
+                          <div className={`font-bold ${theme.headingText}`}>{washPreview.droppedCount.toLocaleString()}</div>
                         </div>
-                        <div className="rounded-lg bg-white p-2 border border-slate-100">
-                          <div className="text-slate-400">{useZhLabels ? "估算分" : "Est. Rating"}</div>
-                          <div className="font-bold text-emerald-700">
+                        <div className={`rounded-lg p-2 border ${borderCls} ${isDark ? "bg-[#141F2E]" : "bg-white"}`}>
+                          <div className={theme.mutedText}>{useZhLabels ? "估算分" : "Est. Rating"}</div>
+                          <div className={`font-bold ${theme.accentText}`}>
                             {washPreview.estimatedRating} ({washPreview.estimatedCefr})
                           </div>
                         </div>
-                        <div className="rounded-lg bg-white p-2 border border-slate-100">
-                          <div className="text-slate-400">{useZhLabels ? "Top 3k" : "Top 3k"}</div>
-                          <div className="font-bold text-slate-900">{Math.round(washPreview.bandCoverage.top3k * 100)}%</div>
+                        <div className={`rounded-lg p-2 border ${borderCls} ${isDark ? "bg-[#141F2E]" : "bg-white"}`}>
+                          <div className={theme.mutedText}>{useZhLabels ? "Top 3k" : "Top 3k"}</div>
+                          <div className={`font-bold ${theme.headingText}`}>{Math.round(washPreview.bandCoverage.top3k * 100)}%</div>
                         </div>
                       </div>
                       <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => setWashPreview(null)}
-                          className="h-8 px-3 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-600 cursor-pointer"
+                          className={`h-8 px-3 rounded-lg ${theme.secondaryBtn} text-xs font-medium cursor-pointer`}
                         >
                           {useZhLabels ? "取消" : "Cancel"}
                         </button>
                         <button
                           type="button"
                           onClick={confirmApplyWash}
-                          className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          className={`h-8 px-3.5 rounded-lg ${theme.primaryBtn} text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer`}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           {useZhLabels
@@ -1696,21 +1774,21 @@ export function SettingsView({
 
             {tab === "points" && (
               <div className={`${CARD_CLASS} p-6 space-y-3`}>
-                <h2 className="text-[16px] font-semibold text-slate-900 tracking-tight">
+                <h2 className={`text-[16px] font-semibold ${theme.headingText} tracking-tight`}>
                   {s.settingsCoinsHeading}
                 </h2>
-                <div className="divide-y divide-slate-100 text-[13px] text-slate-600 leading-relaxed">
+                <div className={`divide-y ${divideCls} text-[13px] ${theme.bodyText} leading-relaxed`}>
                   <p className="py-2.5">
                     {s.settingsCoinsRuleCreate}
-                    <strong className="text-slate-900 font-semibold">+10 Coins</strong>
+                    <strong className={`${theme.headingText} font-semibold`}>+10 Coins</strong>
                   </p>
                   <p className="py-2.5">
                     {s.settingsCoinsRuleLevelUp}
-                    <strong className="text-slate-900 font-semibold">+5 Coins</strong>
+                    <strong className={`${theme.headingText} font-semibold`}>+5 Coins</strong>
                   </p>
                   <p className="py-2.5">
                     {s.settingsCoinsRuleKnown}
-                    <strong className="text-slate-900 font-semibold">+5 Coins / word</strong>
+                    <strong className={`${theme.headingText} font-semibold`}>+5 Coins / word</strong>
                   </p>
                   <p className="py-2.5 pb-0">{s.settingsCoinsRuleWeights}</p>
                 </div>
