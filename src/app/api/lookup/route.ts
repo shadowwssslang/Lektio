@@ -164,6 +164,7 @@ async function readLookupCacheRow(
     const grammarNote = String(row.grammar_note || "").trim();
     if (!meaning && !grammarNote) return null;
     if (meaning && V34_GRAMMAR_JARGON.test(meaning)) return null;
+    if (/\[object\s+Object\]/i.test(grammarNote)) return null;
     return {
       phonetic: String(row.phonetic || ""),
       meaning,
@@ -200,6 +201,7 @@ async function writeLookupCacheRow(
 ): Promise<void> {
   if (!ctx) return;
   if (params.meaning && V34_GRAMMAR_JARGON.test(params.meaning)) return;
+  if (params.grammarNote && /\[object\s+Object\]/i.test(params.grammarNote)) return;
   if (!params.meaning && !params.grammarNote) return;
   try {
     const row = {
@@ -227,6 +229,36 @@ async function writeLookupCacheRow(
   } catch {
     // Best-effort cache write; never fail the lookup response.
   }
+}
+
+function normalizeBranchItem(b: unknown): string {
+  if (typeof b === "string") return b.trim();
+  if (b && typeof b === "object" && !Array.isArray(b)) {
+    const obj = b as Record<string, unknown>;
+    const image = String(
+      obj.image ?? obj.logic ?? obj.scene ?? obj.label ?? obj.title ?? obj.metaphor ?? obj.from ?? ""
+    ).trim();
+    const gloss = String(
+      obj.meaning ?? obj.gloss ?? obj.definition ?? obj.translation ?? obj.sense ?? obj.text ?? obj.to ?? ""
+    ).trim();
+    const isCurrent = Boolean(obj.current ?? obj.is_current ?? obj.isCurrent);
+    let combined = "";
+    if (image && gloss) {
+      combined = `${image} → ${gloss}`;
+    } else if (gloss || image) {
+      combined = gloss || image;
+    } else {
+      const strVals = Object.values(obj)
+        .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+        .map((v) => v.trim());
+      combined = strVals.slice(0, 2).join(" → ");
+    }
+    if (combined && isCurrent && !/当前语境|current\s*context/i.test(combined)) {
+      combined += "（当前语境）";
+    }
+    return combined;
+  }
+  return "";
 }
 
 function cachedRowToAiResult(
@@ -1050,11 +1082,16 @@ export async function POST(req: NextRequest) {
           : Array.isArray(parsed.branches)
             ? (parsed.branches as unknown[])
                 .map((b) =>
-                  scrubInternalTerms(String(b || "").trim())
+                  scrubInternalTerms(normalizeBranchItem(b))
                     .replace(/[（(]\s*当前语境\s*[：:][^）)]*[）)]/g, "（当前语境）")
                     .replace(/[（(]\s*current\s+context\s*[：:][^）)]*[）)]/gi, "(current context)")
                 )
-                .filter((b) => Boolean(b) && !LAYER2_FORBIDDEN_JARGON.test(b))
+                .filter(
+                  (b) =>
+                    Boolean(b) &&
+                    !/\[object\s+Object\]/i.test(b) &&
+                    !LAYER2_FORBIDDEN_JARGON.test(b)
+                )
                 .slice(0, 4)
             : [];
         let rawExtraText = scrubInternalTerms(String(parsed.extra_note || "").trim());

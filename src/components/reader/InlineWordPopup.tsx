@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { SchemaDiagram, isValidSchemaIcon } from "@/components/reader/SchemaDiagram";
-import { parseFrameworkNote } from "@/lib/aiLookupConfig";
+import { loadCustomAiConfig, parseFrameworkNote } from "@/lib/aiLookupConfig";
 import { UIStrings } from "@/lib/i18n";
 import { getExtraStrings } from "@/lib/i18n-extra";
 import { cleanFreeDictMeaning, scrubInternalTerms } from "@/lib/lookup/v34Spec";
@@ -257,15 +257,22 @@ export function InlineWordPopup({
     onExpandLayer2?.();
   }, [expanded, onExpandLayer2, term]);
 
-  // When the user expands a saved word that has no V3.5 details yet, auto-fetch V3.5 once
+  // Silently backfill V3.5 Layer 2 when opening a saved word with empty grammarNote
   const autoAiFiredRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!expanded) return;
-    if (hasLayer2Content || lookupLoading || isClassA || isAiResult) return;
+    if (quotaReached) return;
+    if (loadCustomAiConfig().lookupMode === "dictionary") return;
+    if (!cleanMeaning) return;
+    if (hasVisibleLayer2Content || lookupLoading || isClassA || isAiResult) return;
     if (autoAiFiredRef.current === term) return;
     autoAiFiredRef.current = term;
     onRunAiLookup();
-  }, [expanded, hasLayer2Content, isAiResult, isClassA, lookupLoading, onRunAiLookup, term]);
+  }, [cleanMeaning, hasVisibleLayer2Content, isAiResult, isClassA, lookupLoading, onRunAiLookup, quotaReached, term]);
+
+  // Render-level hard lock: never allow expanding or rendering an empty Layer 2 card
+  const canRenderLayer2 = Boolean(
+    hasVisibleLayer2Content || (!fastLoading && !aiLoading && !cleanMeaning) || editing
+  );
 
   // Desktop smart positioning (tight YouTube-like proportions, never covers current sentence line)
   const desktopStyle: React.CSSProperties = useMemo(() => {
@@ -370,7 +377,7 @@ export function InlineWordPopup({
   // ============================================================================
   // LAYER 1: Single-line capsule (zero sentence occlusion, MWE "+ 合并下词", no POS)
   // ============================================================================
-  if (!expanded) {
+  if (!expanded || !canRenderLayer2) {
     const mobileSheetClass = isMobile
       ? "ling-sheet-enter fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 rounded-2xl border px-3.5 py-3 space-y-2.5"
       : "ling-popup-enter fixed z-50 rounded-2xl border px-3 py-2 space-y-2";
@@ -400,16 +407,14 @@ export function InlineWordPopup({
 
           <button
             type="button"
-            disabled={!hasVisibleLayer2Content && Boolean(cleanMeaning)}
+            disabled={!canRenderLayer2}
             onClick={() => {
-              if (hasVisibleLayer2Content || (!fastLoading && !aiLoading && !cleanMeaning)) {
+              if (canRenderLayer2) {
                 setExpanded(true);
               }
             }}
             className={`min-w-0 flex-1 text-left ${
-              hasVisibleLayer2Content || (!fastLoading && !aiLoading && !cleanMeaning)
-                ? "cursor-pointer group"
-                : "cursor-default"
+              canRenderLayer2 ? "cursor-pointer group" : "cursor-default"
             }`}
             title={hasVisibleLayer2Content ? x.popupExpandHint : undefined}
           >
