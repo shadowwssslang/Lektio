@@ -24,6 +24,8 @@ export interface UserProfile {
   id: string;
   email: string;
   display_name: string;
+  /** Optional square compressed avatar data URL or image URL */
+  avatar_url?: string;
   ui_locale: UILocale;
   active_target_lang: string;
   target_languages: string[];

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -12,6 +13,7 @@ import {
   Info,
   Languages,
   Loader2,
+  Pencil,
   Settings,
   Shield,
   Sparkles,
@@ -167,6 +169,8 @@ interface SettingsViewProps {
     patch: Partial<
       Pick<
         UserProfile,
+        | "display_name"
+        | "avatar_url"
         | "ui_locale"
         | "active_target_lang"
         | "target_languages"
@@ -278,6 +282,125 @@ export function SettingsView({
   const [appearance, setAppearance] = useState<ReaderAppearance>(DEFAULT_READER_APPEARANCE);
   const [behavior, setBehavior] = useState<ReaderBehaviorPrefs>(DEFAULT_BEHAVIOR_PREFS);
   const [aiCfg, setAiCfg] = useState<CustomAiLookupConfig>(DEFAULT_CUSTOM_AI_CONFIG);
+  const [editingNickname, setEditingNickname] = useState(false);
+  const [nicknameDraft, setNicknameDraft] = useState(profile.display_name || "");
+  const [savingNickname, setSavingNickname] = useState(false);
+  const [nicknameError, setNicknameError] = useState<string | null>(null);
+  const [nicknameSavedTip, setNicknameSavedTip] = useState(false);
+  const [savingAvatar, setSavingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleSaveNickname() {
+    const trimmed = nicknameDraft.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
+    if (trimmed.length < 2 || trimmed.length > 24) {
+      setNicknameError(useZhLabels ? "昵称长度需在 2–24 个字符之间" : "Nickname must be 2–24 characters");
+      return;
+    }
+    if (trimmed === profile.display_name) {
+      setEditingNickname(false);
+      setNicknameError(null);
+      return;
+    }
+    setSavingNickname(true);
+    setNicknameError(null);
+    try {
+      const res = await fetch("/api/profile/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ display_name: trimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNicknameError(data?.error || (useZhLabels ? "保存失败，请重试" : "Save failed"));
+        return;
+      }
+      onPatchProfile?.({ display_name: data.display_name ?? trimmed });
+      setEditingNickname(false);
+      setNicknameSavedTip(true);
+      setTimeout(() => setNicknameSavedTip(false), 2200);
+    } catch {
+      setNicknameError(useZhLabels ? "网络错误，请重试" : "Network error");
+    } finally {
+      setSavingNickname(false);
+    }
+  }
+
+  async function compressAvatarToDataUrl(file: File): Promise<string> {
+    const bitmapUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("invalid image"));
+        el.src = bitmapUrl;
+      });
+      const size = 160;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("canvas unavailable");
+      const minSide = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+      const sx = Math.max(0, ((img.naturalWidth || img.width) - minSide) / 2);
+      const sy = Math.max(0, ((img.naturalHeight || img.height) - minSide) / 2);
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+      return canvas.toDataURL("image/jpeg", 0.85);
+    } finally {
+      URL.revokeObjectURL(bitmapUrl);
+    }
+  }
+
+  async function handleAvatarFileSelected(file: File | null) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setAvatarError(useZhLabels ? "请选择图片文件" : "Please select an image file");
+      return;
+    }
+    setSavingAvatar(true);
+    setAvatarError(null);
+    try {
+      const dataUrl = await compressAvatarToDataUrl(file);
+      const res = await fetch("/api/profile/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatar_url: dataUrl }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAvatarError(data?.error || (useZhLabels ? "头像保存失败" : "Failed to save avatar"));
+        return;
+      }
+      onPatchProfile?.({ avatar_url: data.avatar_url ?? dataUrl });
+    } catch {
+      setAvatarError(useZhLabels ? "图片处理或上传失败，请换一张重试" : "Failed to process image");
+    } finally {
+      setSavingAvatar(false);
+      if (avatarFileInputRef.current) avatarFileInputRef.current.value = "";
+    }
+  }
+
+  async function handleResetAvatar() {
+    setSavingAvatar(true);
+    setAvatarError(null);
+    try {
+      const res = await fetch("/api/profile/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatar_url: "" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAvatarError(data?.error || (useZhLabels ? "重置失败" : "Reset failed"));
+        return;
+      }
+      onPatchProfile?.({ avatar_url: "" });
+    } catch {
+      setAvatarError(useZhLabels ? "网络错误，请重试" : "Network error");
+    } finally {
+      setSavingAvatar(false);
+    }
+  }
   const [aiSavedHint, setAiSavedHint] = useState(false);
   const [byokOpen, setByokOpen] = useState(false);
   const [topicsOpen, setTopicsOpen] = useState(true);
@@ -1623,13 +1746,176 @@ export function SettingsView({
                   </span>
                 </div>
 
+                {/* Avatar Row */}
+                <div className={`px-6 py-4 flex items-center justify-between gap-4 flex-wrap border-b ${borderCls}`}>
+                  <div className="flex items-center gap-4 min-w-0">
+                    <button
+                      type="button"
+                      disabled={savingAvatar}
+                      onClick={() => avatarFileInputRef.current?.click()}
+                      title={useZhLabels ? "点击更换头像" : "Click to change avatar"}
+                      className={`group relative w-14 h-14 rounded-full text-lg font-bold flex items-center justify-center shrink-0 overflow-hidden cursor-pointer ring-2 ring-offset-2 ${isDark ? "ring-offset-[#0F1926] ring-white/15" : "ring-offset-white ring-slate-200"} ${theme.chipActive}`}
+                    >
+                      {profile.avatar_url ? (
+                        <img
+                          src={profile.avatar_url}
+                          alt={profile.display_name || "Avatar"}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        (profile.display_name || "U").slice(0, 1).toUpperCase()
+                      )}
+                      <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white">
+                        {savingAvatar ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Camera className="w-4 h-4" />
+                        )}
+                      </span>
+                    </button>
+                    <div className="min-w-0">
+                      <div className={`text-[13.5px] font-semibold ${theme.headingText}`}>
+                        {useZhLabels ? "头像" : "Avatar"}
+                      </div>
+                      <div className={`text-[11.5px] ${theme.mutedText} mt-0.5`}>
+                        {useZhLabels
+                          ? "支持 JPG / PNG / WebP，自动居中裁切为正方形"
+                          : "JPG / PNG / WebP, automatically cropped to square"}
+                      </div>
+                      {avatarError && (
+                        <div className="text-[11.5px] text-red-500 font-medium mt-1">
+                          {avatarError}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <input
+                      ref={avatarFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/*"
+                      className="hidden"
+                      onChange={(e) => void handleAvatarFileSelected(e.target.files?.[0] ?? null)}
+                    />
+                    <button
+                      type="button"
+                      disabled={savingAvatar}
+                      onClick={() => avatarFileInputRef.current?.click()}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${theme.secondaryBtn}`}
+                    >
+                      {savingAvatar
+                        ? useZhLabels
+                          ? "上传中..."
+                          : "Saving..."
+                        : useZhLabels
+                          ? "更换头像"
+                          : "Change Avatar"}
+                    </button>
+                    {profile.avatar_url && (
+                      <button
+                        type="button"
+                        disabled={savingAvatar}
+                        onClick={() => void handleResetAvatar()}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-medium ${theme.mutedText} hover:text-red-500 transition cursor-pointer disabled:opacity-50`}
+                      >
+                        {useZhLabels ? "恢复默认" : "Reset"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 {/* Top 2-col Info */}
                 <div className={`grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x ${divideCls} border-b ${borderCls}`}>
                   <div className="px-6 py-4">
-                    <div className={`text-[11.5px] ${theme.mutedText}`}>{t.displayName}</div>
-                    <div className={`text-[14px] font-semibold ${theme.headingText} mt-1`}>
-                      {profile.display_name}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className={`text-[11.5px] ${theme.mutedText}`}>
+                        {t.displayName}
+                        <span className="ml-1.5 opacity-70">
+                          {useZhLabels ? "（全站唯一）" : "(unique)"}
+                        </span>
+                      </div>
+                      {!editingNickname && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNicknameDraft(profile.display_name || "");
+                            setNicknameError(null);
+                            setEditingNickname(true);
+                          }}
+                          className={`inline-flex items-center gap-1 text-[11.5px] font-semibold ${theme.accentText} hover:underline cursor-pointer`}
+                        >
+                          <Pencil className="w-3 h-3" />
+                          {useZhLabels ? "修改" : "Edit"}
+                        </button>
+                      )}
                     </div>
+
+                    {editingNickname ? (
+                      <div className="mt-2 space-y-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={nicknameDraft}
+                            maxLength={24}
+                            autoFocus
+                            onChange={(e) => {
+                              setNicknameDraft(e.target.value);
+                              if (nicknameError) setNicknameError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") void handleSaveNickname();
+                              if (e.key === "Escape") {
+                                setEditingNickname(false);
+                                setNicknameError(null);
+                              }
+                            }}
+                            placeholder={useZhLabels ? "输入 2–24 位新昵称" : "2–24 characters"}
+                            className={`flex-1 min-w-0 h-8.5 px-2.5 rounded-xl text-[13px] font-medium border ${selectCls}`}
+                          />
+                          <button
+                            type="button"
+                            disabled={savingNickname}
+                            onClick={() => void handleSaveNickname()}
+                            className={`h-8.5 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${theme.primaryBtn}`}
+                          >
+                            {savingNickname ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Check className="w-3.5 h-3.5" />
+                            )}
+                            {useZhLabels ? "保存" : "Save"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingNickname}
+                            onClick={() => {
+                              setEditingNickname(false);
+                              setNicknameError(null);
+                            }}
+                            className={`h-8.5 px-2 rounded-xl text-xs ${theme.mutedText} hover:opacity-80 cursor-pointer`}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        {nicknameError && (
+                          <div className="text-[11.5px] text-red-500 font-medium">
+                            {nicknameError}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 mt-1">
+                        <div className={`text-[14px] font-semibold ${theme.headingText} truncate`}>
+                          {profile.display_name}
+                        </div>
+                        {nicknameSavedTip && (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {useZhLabels ? "已更新" : "Saved"}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="px-6 py-4">
                     <div className={`text-[11.5px] ${theme.mutedText}`}>{t.email}</div>

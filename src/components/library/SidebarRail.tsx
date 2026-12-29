@@ -322,9 +322,17 @@ export function SidebarRail({
             >
               <span
                 style={avatarRingStyle}
-                className={`relative w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${theme.chipActive}`}
+                className={`relative w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center shrink-0 overflow-visible ${theme.chipActive}`}
               >
-                {(profile.display_name || "U").slice(0, 1).toUpperCase()}
+                {profile.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt={profile.display_name || "Avatar"}
+                    className="w-full h-full rounded-full object-cover"
+                  />
+                ) : (
+                  (profile.display_name || "U").slice(0, 1).toUpperCase()
+                )}
                 {profile.role === "admin" && adminPendingCount > 0 && (
                   <span
                     className="absolute -top-1 -end-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9.5px] font-bold leading-none flex items-center justify-center tabular-nums shadow-sm"

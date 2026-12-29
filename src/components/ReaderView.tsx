@@ -1630,6 +1630,8 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       patch: Partial<
         Pick<
           UserProfile,
+          | "display_name"
+          | "avatar_url"
           | "ui_locale"
           | "active_target_lang"
           | "target_languages"
@@ -1645,7 +1647,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       if (patch.translation_locales !== undefined) {
         setLookupLocaleOverride(null);
       }
-      await updateUserPreferences(profile.id, patch);
+      const { display_name: _dn, avatar_url: _av, ...prefPatch } = patch;
+      if (Object.keys(prefPatch).length > 0) {
+        await updateUserPreferences(profile.id, prefPatch);
+      }
     },
     [profile.id]
   );

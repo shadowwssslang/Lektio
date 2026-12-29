@@ -892,6 +892,8 @@ export default function LibraryView({
     patch: Partial<
       Pick<
         UserProfile,
+        | "display_name"
+        | "avatar_url"
         | "ui_locale"
         | "active_target_lang"
         | "target_languages"
@@ -904,7 +906,10 @@ export default function LibraryView({
     >
   ) {
     onProfileChange({ ...profile, ...patch });
-    await updateUserPreferences(profile.id, patch);
+    const { display_name: _dn, avatar_url: _av, ...prefPatch } = patch;
+    if (Object.keys(prefPatch).length > 0) {
+      await updateUserPreferences(profile.id, prefPatch);
+    }
   }
 
   async function handleUILocaleChange(nextLocale: UILocale) {
