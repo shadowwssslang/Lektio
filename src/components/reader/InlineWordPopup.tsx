@@ -392,14 +392,23 @@ export function InlineWordPopup({
 
           <button
             type="button"
-            onClick={() => setExpanded(true)}
-            className="min-w-0 flex-1 text-left cursor-pointer group"
-            title={x.popupExpandHint}
+            disabled={!hasVisibleLayer2Content && Boolean(cleanMeaning)}
+            onClick={() => {
+              if (hasVisibleLayer2Content || (!fastLoading && !aiLoading && !cleanMeaning)) {
+                setExpanded(true);
+              }
+            }}
+            className={`min-w-0 flex-1 text-left ${
+              hasVisibleLayer2Content || (!fastLoading && !aiLoading && !cleanMeaning)
+                ? "cursor-pointer group"
+                : "cursor-default"
+            }`}
+            title={hasVisibleLayer2Content ? x.popupExpandHint : undefined}
           >
             <div
-              className={`text-[14px] font-semibold leading-snug group-hover:text-[var(--reader-accent)] transition ${
-                isPhrase ? "line-clamp-2 whitespace-normal" : "truncate"
-              }`}
+              className={`text-[14px] font-semibold leading-snug transition ${
+                hasVisibleLayer2Content ? "group-hover:text-[var(--reader-accent)]" : ""
+              } ${isPhrase ? "line-clamp-2 whitespace-normal" : "truncate"}`}
             >
               {fastLoading && !cleanMeaning ? (
                 <span className="inline-flex items-center gap-1.5 text-[var(--reader-muted)] font-normal text-xs">
