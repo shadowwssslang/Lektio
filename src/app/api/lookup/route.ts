@@ -76,6 +76,34 @@ const CACHE_READ_BUDGET_MS = 380;
 const CACHE_WRITE_BUDGET_MS = 900;
 const FAST_GATE_BUDGET_MS = 350;
 const NOISE_MEANING_RE = /^(无普通实义噪音|无实义噪音|噪音词?|拼写错误|无意义|noise|typo)$/i;
+const HAN_CHAR_RE = /[\u4e00-\u9fff]/;
+
+function isEnglishUiLocale(uiLocale: string): boolean {
+  return String(uiLocale || "").toLowerCase().startsWith("en");
+}
+
+function hasUnexpectedChinese(uiLocale: string, meaning: string, grammarNote: string): boolean {
+  return isEnglishUiLocale(uiLocale) && (HAN_CHAR_RE.test(meaning) || HAN_CHAR_RE.test(grammarNote));
+}
+
+function countWords(text: string): number {
+  return String(text || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+}
+
+function enforceShortEnglishGloss(
+  raw: string,
+  isMultiWordPhrase: boolean
+): { text: string; tooLong: boolean } {
+  const cleaned = String(raw || "").trim();
+  if (!cleaned || isMultiWordPhrase) return { text: cleaned, tooLong: false };
+  const wordCap = 6;
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length <= wordCap) return { text: cleaned, tooLong: false };
+  return { text: words.slice(0, wordCap).join(" ").replace(/[,;:.!?]+$/g, "").trim(), tooLong: true };
+}
 
 // Warm-instance hot LRU cache (<1ms hit for repeated lookups inside the same serverless instance)
 const hotLookupCache = new Map<string, LookupResult>();
@@ -165,6 +193,7 @@ async function readLookupCacheRow(
     if (!meaning && !grammarNote) return null;
     if (meaning && V34_GRAMMAR_JARGON.test(meaning)) return null;
     if (/\[object\s+Object\]/i.test(grammarNote)) return null;
+    if (hasUnexpectedChinese(uiLocale, meaning, grammarNote)) return null;
     return {
       phonetic: String(row.phonetic || ""),
       meaning,
@@ -202,6 +231,7 @@ async function writeLookupCacheRow(
   if (!ctx) return;
   if (params.meaning && V34_GRAMMAR_JARGON.test(params.meaning)) return;
   if (params.grammarNote && /\[object\s+Object\]/i.test(params.grammarNote)) return;
+  if (hasUnexpectedChinese(params.uiLocale, params.meaning, params.grammarNote)) return;
   if (!params.meaning && !params.grammarNote) return;
   try {
     const row = {
@@ -817,7 +847,7 @@ export async function POST(req: NextRequest) {
     const hotCacheKey = `${targetLang}|${uiLocale}|${normalizedTerm}|${sentenceHash}`;
     if (!noCache) {
       const hotHit = hotLookupCache.get(hotCacheKey);
-      if (hotHit) {
+      if (hotHit && !hasUnexpectedChinese(uiLocale, hotHit.meaning || "", hotHit.grammarNote || "")) {
         return NextResponse.json(
           (await applyFreeTierCacheGate({ ...hotHit, term, cached: true })) satisfies LookupResult
         );
@@ -963,13 +993,19 @@ export async function POST(req: NextRequest) {
       const isBeginnerTrack = shortLang === "es" || shortLang === "it";
       const hardRules = isExplicitEnEn
         ? ""
-        : ` HARD RULES (override template if conflicting): (1) Zero grammar jargon in context_meaning (no 冠词/人称变位/时态/虚拟式/分词/词性/article/conjugation/subjunctive/reflexive pronoun); in core_framework/branches/extra_note keep language natural and plain (everyday anchors like 定冠词/不定冠词/比较级/最高级/序数词/复数 are fine when helpful, but ban stiff linguistics jargon like 虚拟式/人称变位/不定式/及物/分词). (2) BRANCH CONSISTENCY: Append the exact tag "（当前语境）" (NO colon or extra explanation inside the parentheses) ONLY to the branch whose right-hand meaning directly matches context_meaning (physical -> physical branch, emotional/figurative -> emotional branch; NEVER stick it onto the last branch by default). If no branch matches, leave core_framework and branches empty. (3) WORD BOUNDARY: Translate ONLY the selected term itself without absorbing neighboring words or the other half of a hyphenated compound, EXCEPT idioms/figurative uses must give the figurative meaning in context_meaning and mark the figurative branch （当前语境）. (4) Proper nouns/brands/names/places must give their standard ${uiLangName} name/transliteration (never empty, never generic category only); common words used as surnames/names must still give their normal common meaning with a brief extra_note. (5) TYPOS & ASR MISSPELLINGS: If the word is a non-word typo/ASR error (e.g. "Disintent" for "Discontent", "Chizik" for "Chiswick"), context_meaning MUST give the corrected word's concise ${uiLangName} meaning (e.g. "不满", "奇西克") — NEVER output "无普通实义噪音", "噪音", or "拼写错误" — AND put "原文拼写有误，正确拼写：<correct>（<meaning>）" in extra_note (even for Class A/L). If it is a real word misheard by ASR (e.g. "footies" in "sushi made footies"), context_meaning MUST be the word's OWN real meaning ("短袜") or the clear intended word's meaning — NEVER invent a meaning from adjacent words (never "寿司饭团") — and stay 100% consistent with extra_note.${
+        : ` HARD RULES (override template if conflicting): (1) Zero grammar jargon in context_meaning (no 冠词/人称变位/时态/虚拟式/分词/词性/article/conjugation/subjunctive/reflexive pronoun); in core_framework/branches/extra_note keep language natural and plain (everyday anchors like 定冠词/不定冠词/比较级/最高级/序数词/复数 are fine when helpful, but ban stiff linguistics jargon like 虚拟式/人称变位/不定式/及物/分词). (2) BRANCH CONSISTENCY: Append the exact tag "${
+            isChineseLocale(uiLocale) ? "（当前语境）" : "(current context)"
+          }" (NO colon or extra explanation inside the parentheses) ONLY to the branch whose right-hand meaning directly matches context_meaning (physical -> physical branch, emotional/figurative -> emotional branch; NEVER stick it onto the last branch by default). If no branch matches, leave core_framework and branches empty. (3) WORD BOUNDARY: Translate ONLY the selected term itself without absorbing neighboring words or the other half of a hyphenated compound, EXCEPT idioms/figurative uses must give the figurative meaning in context_meaning and mark the figurative branch ${
+            isChineseLocale(uiLocale) ? "（当前语境）" : "(current context)"
+          }. (4) Proper nouns/brands/names/places must give their standard ${uiLangName} name/transliteration (never empty, never generic category only); common words used as surnames/names must still give their normal common meaning with a brief extra_note. (5) TYPOS & ASR MISSPELLINGS: If the word is a non-word typo/ASR error (e.g. "Disintent" for "Discontent", "Chizik" for "Chiswick"), context_meaning MUST give the corrected word's concise ${uiLangName} meaning — NEVER output "无普通实义噪音", "噪音", or "拼写错误" — AND put the correction note in extra_note (even for Class A/L). If it is a real word misheard by ASR, context_meaning MUST be the word's OWN real meaning or the clear intended word's meaning — NEVER invent a meaning from adjacent words — and stay 100% consistent with extra_note.${
             isBeginnerTrack
-              ? ` (6) Beginner track (es/it): context_meaning MUST be a crisp 2-8 char plain ${uiLangName} gloss (e.g. seis->"六", se->"自己", never English prose or grammar explanations like "reflexive pronoun" or "the number six, here telling the time"). For function words, reflexive pronouns, or common collocations in the sentence (e.g. "se levanta"), include the concrete phrase chunk in core_framework/branches or extra_note in ${uiLangName} (e.g. "常见搭配：se levanta → 起床"). Only include short plain "en_bridge" (strictly A1-B1 everyday words, never obscure C1/C2 words) when UI is English.`
+              ? isChineseLocale(uiLocale)
+                ? ` (6) Beginner track (es/it): context_meaning MUST be a crisp 2-8 char plain ${uiLangName} gloss (e.g. seis->"六", se->"自己", never English prose or grammar explanations like "reflexive pronoun" or "the number six, here telling the time"). For function words, reflexive pronouns, or common collocations in the sentence (e.g. "se levanta"), include the concrete phrase chunk in core_framework/branches or extra_note in ${uiLangName} (e.g. "常见搭配：se levanta → 起床").`
+                : ` (6) Beginner track (es/it): context_meaning MUST be a crisp 1-4 word (<= 28 chars) plain ${uiLangName} gloss for ONLY the clicked word itself (e.g. levanto -> "get up" or "I get up", NEVER the whole sentence like "I get up at six every morning"). Write ALL fields strictly in ${uiLangName} with ZERO Chinese characters.`
               : ""
           }${
             !isChineseLocale(uiLocale)
-              ? ` (7) PLAIN BRIDGE VOCABULARY GUARD: Never explain an unknown word using a rare, literary, or specialized C1/C2 word in ${uiLangName}. Always use high-frequency A1-B1 everyday ${uiLangName} words; if the direct equivalent is rare (e.g. "platypus", "fennel", obscure flora/fauna/tools), give a short plain everyday description in ${uiLangName} so a B2 reader understands instantly.`
+              ? ` (7) PLAIN BRIDGE VOCABULARY GUARD: Never explain an unknown word using a rare, literary, or specialized C1/C2 word in ${uiLangName}. Always use high-frequency A1-B1 everyday ${uiLangName} words. ALL output fields MUST be 100% in ${uiLangName} with ZERO Chinese characters.`
               : ""
           }`;
 
@@ -996,7 +1032,11 @@ export async function POST(req: NextRequest) {
       if (isCoreFrameworkRequest && !allowV35) {
         isDowngradedFreeLookup = true;
         systemRule =
-          `Concise learner's dictionary. Return ONLY valid JSON with keys: "phonetic" (string), "context_meaning" (2-10 chars natural ${uiLangName} meaning in the sentence),${
+          `Concise learner's dictionary. Return ONLY valid JSON with keys: "phonetic" (string), "context_meaning" (${
+            isChineseLocale(uiLocale)
+              ? `2-10 chars natural ${uiLangName} meaning in the sentence`
+              : `1-4 words (<= 28 chars) natural ${uiLangName} meaning of ONLY this word, never the whole sentence`
+          }),${
             isBeginnerTrack ? ` "en_bridge" (short natural English gloss),` : ""
           } "core_framework" (empty string ""), "branches" (empty array []), "extra_note" (empty string ""). Do not add grammar jargon or extended explanations.`;
         userMessage = isMultiWordPhrase
@@ -1083,8 +1123,15 @@ export async function POST(req: NextRequest) {
             ? (parsed.branches as unknown[])
                 .map((b) =>
                   scrubInternalTerms(normalizeBranchItem(b))
-                    .replace(/[（(]\s*当前语境\s*[：:][^）)]*[）)]/g, "（当前语境）")
+                    .replace(
+                      /[（(]\s*当前语境\s*[：:][^）)]*[）)]/g,
+                      isChineseLocale(uiLocale) ? "（当前语境）" : "(current context)"
+                    )
                     .replace(/[（(]\s*current\s+context\s*[：:][^）)]*[）)]/gi, "(current context)")
+                    .replace(
+                      /（当前语境）/g,
+                      isChineseLocale(uiLocale) ? "（当前语境）" : "(current context)"
+                    )
                 )
                 .filter(
                   (b) =>
@@ -1200,6 +1247,18 @@ export async function POST(req: NextRequest) {
       const isDynamicBridgeTrack =
         (shortLang === "es" || shortLang === "it") && !uiLocale.toLowerCase().startsWith("en");
       const isGenericSkipFallback = skippedMeaning.includes("专有名词 / 品牌") || skippedMeaning.includes("Proper noun / brand");
+      let overlongEnMeaning = false;
+      if (isEnglishUiLocale(uiLocale) && !isMultiWordPhrase && skippedMeaning) {
+        if (countWords(skippedMeaning) > 6) {
+          console.warn(
+            `[lookup] Overlong EN context_meaning for "${term}" (${countWords(skippedMeaning)} words): "${skippedMeaning}"`
+          );
+          const guarded = enforceShortEnglishGloss(skippedMeaning, false);
+          skippedMeaning = guarded.text;
+          overlongEnMeaning = guarded.tooLong;
+        }
+      }
+      const hasDirtyLocaleContent = hasUnexpectedChinese(uiLocale, skippedMeaning, grammarNoteOut);
       const finalResult: LookupResult = {
         term,
         phonetic: phoneticOut,
@@ -1215,7 +1274,16 @@ export async function POST(req: NextRequest) {
         mode: "ai",
         cached: false,
       };
-      if (!isDowngradedFreeLookup && !blockSharedCacheWrite && !isGenericSkipFallback && !isDynamicBridgeTrack && !NOISE_MEANING_RE.test(skippedMeaning) && (skippedMeaning || grammarNoteOut)) {
+      if (
+        !isDowngradedFreeLookup &&
+        !blockSharedCacheWrite &&
+        !isGenericSkipFallback &&
+        !isDynamicBridgeTrack &&
+        !overlongEnMeaning &&
+        !hasDirtyLocaleContent &&
+        !NOISE_MEANING_RE.test(skippedMeaning) &&
+        (skippedMeaning || grammarNoteOut)
+      ) {
         setHotLookupCache(hotCacheKey, finalResult);
         after(() =>
           withBudget(

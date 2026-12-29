@@ -1443,34 +1443,45 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   }, [readerPosKey, totalPages, sentences.length]);
 
   const readSavedVocabNote = useCallback(
-    (normalizedTerm: string): string => {
+    (normalizedTerm: string, locale?: string): string => {
       if (typeof window === "undefined") return "";
       try {
         const raw = window.localStorage.getItem(vocabNotesKey);
         if (!raw) return "";
         const map = JSON.parse(raw) as Record<string, string>;
-        return map[normalizedTerm] || "";
+        const loc = (
+          locale || getEffectiveTranslationLocale(profile, lesson.language_code)
+        ).toLowerCase();
+        const scopedKey = `${loc}::${normalizedTerm}`;
+        if (scopedKey in map) return map[scopedKey] || "";
+        // Backward compatibility: only fall back to legacy unprefixed key for Chinese locales
+        if (loc.startsWith("zh")) return map[normalizedTerm] || "";
+        return "";
       } catch {
         return "";
       }
     },
-    [vocabNotesKey]
+    [lesson.language_code, profile, vocabNotesKey]
   );
 
   const writeSavedVocabNote = useCallback(
-    (normalizedTerm: string, note: string) => {
+    (normalizedTerm: string, note: string, locale?: string) => {
       if (typeof window === "undefined") return;
       try {
         const raw = window.localStorage.getItem(vocabNotesKey);
         const map: Record<string, string> = raw ? JSON.parse(raw) : {};
-        if (note.trim()) map[normalizedTerm] = note.trim();
-        else delete map[normalizedTerm];
+        const loc = (
+          locale || getEffectiveTranslationLocale(profile, lesson.language_code)
+        ).toLowerCase();
+        const scopedKey = `${loc}::${normalizedTerm}`;
+        if (note.trim()) map[scopedKey] = note.trim();
+        else delete map[scopedKey];
         window.localStorage.setItem(vocabNotesKey, JSON.stringify(map));
       } catch {
         // ignore
       }
     },
-    [vocabNotesKey]
+    [lesson.language_code, profile, vocabNotesKey]
   );
 
   const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>(() => {
@@ -1757,7 +1768,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
               const noteText =
                 typeof data.grammarNote === "string" ? data.grammarNote.trim() : "";
               if (noteText) {
-                writeSavedVocabNote(item.norm, noteText);
+                writeSavedVocabNote(item.norm, noteText, targetLookupLocale);
               }
               const existingItem = vocabMapRef.current[item.norm];
               if (existingItem && existingItem.status >= 1 && existingItem.status <= 4) {
@@ -2424,7 +2435,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                   updated_at: new Date().toISOString(),
                 };
                 if (data.grammarNote) {
-                  writeSavedVocabNote(item.normalized, data.grammarNote);
+                  writeSavedVocabNote(item.normalized, data.grammarNote, targetLookupLocale);
                 }
                 markV2UpgradedTerms(profile.id, lesson.language_code, [item.normalized]);
                 setVocabMap((prev) => {
@@ -3117,7 +3128,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
               ? existingItem.status
               : 1;
           const noteText = typeof data.grammarNote === "string" ? data.grammarNote.trim() : "";
-          if (noteText || forceRefresh) writeSavedVocabNote(norm, noteText);
+          if (noteText || forceRefresh) writeSavedVocabNote(norm, noteText, targetLookupLocale);
           upsertVocabItem(profile.id, {
             language_code: lang,
             term,
@@ -3266,13 +3277,18 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     const existing = vocabMap[token.normalized];
     const targetLocale =
       lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
+    const isTargetZh = targetLocale.toLowerCase().startsWith("zh");
+    const hasChineseChars = (s?: string | null) => /[\u4e00-\u9fff]/.test(s || "");
+    const isMeaningLangMismatch =
+      Boolean(existing?.meaning) &&
+      ((isTargetZh && !hasChineseChars(existing!.meaning)) ||
+        (!isTargetZh && hasChineseChars(existing!.meaning)));
     const hasLegacyEnglishDict =
       Boolean(existing?.meaning) &&
       (/^(?:proper noun|noun|verb|adj|adv|pron|prep)\s*:/i.test(existing!.meaning.trim()) ||
         /核心义|[|｜]\s*█/.test(existing!.meaning) ||
         V34_GRAMMAR_JARGON.test(existing!.meaning) ||
-        (targetLocale.startsWith("zh") &&
-          !/[\u4e00-\u9fff]/.test(existing!.meaning)));
+        isMeaningLangMismatch);
 
     const savedMeaning = existing?.meaning && !hasLegacyEnglishDict ? existing.meaning : "";
     const rawCached = getCachedLookup(
@@ -3281,16 +3297,27 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       sentenceText,
       targetLocale
     );
+    const isCachedLangMismatch =
+      Boolean(rawCached) &&
+      ((!isTargetZh &&
+        (hasChineseChars(rawCached?.meaning) || hasChineseChars(rawCached?.grammarNote))) ||
+        (isTargetZh && Boolean(rawCached?.meaning) && !hasChineseChars(rawCached?.meaning)));
     const cachedResult =
-      rawCached?.source === "ai" && !V34_GRAMMAR_JARGON.test(rawCached.meaning || "")
+      rawCached?.source === "ai" &&
+      !V34_GRAMMAR_JARGON.test(rawCached.meaning || "") &&
+      !isCachedLangMismatch
         ? rawCached
         : null;
 
-    const savedNote = readSavedVocabNote(token.normalized);
+    const rawSavedNote = isMeaningLangMismatch
+      ? ""
+      : readSavedVocabNote(token.normalized, targetLocale);
+    const savedNote =
+      !isTargetZh && hasChineseChars(rawSavedNote) ? "" : rawSavedNote;
     setLookupMeta(cachedResult ?? null);
     setMeaningInput(savedMeaning || cachedResult?.meaning || "");
     setPhoneticInput(existing?.phonetic || cachedResult?.phonetic || "");
-    setGrammarNote(savedNote || cachedResult?.grammarNote || "");
+    setGrammarNote(cachedResult?.grammarNote || savedNote || "");
     setLookupDictionaries([]);
     setLookupSource(cachedResult?.source ?? null);
     setLookupPhase("idle");
@@ -3509,7 +3536,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         setActivePhraseSpan(null);
         showToast(r.readerToastIgnored);
       } else {
-        writeSavedVocabNote(token.normalized, grammarNote);
+        const saveLocale =
+          lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
+        writeSavedVocabNote(token.normalized, grammarNote, saveLocale);
         if (status === 5) {
           setInlineAnchor(null);
           setActivePhraseSpan(null);

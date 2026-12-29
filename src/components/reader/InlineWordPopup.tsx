@@ -277,7 +277,7 @@ export function InlineWordPopup({
     hasVisibleLayer2Content || (!fastLoading && !aiLoading && !cleanMeaning) || editing
   );
 
-  // Desktop smart positioning (tight YouTube-like proportions, never covers current sentence line)
+  // Desktop smart positioning (tight YouTube-like proportions, never covers current sentence line or bottom audio bar)
   const desktopStyle: React.CSSProperties = useMemo(() => {
     if (typeof window === "undefined" || isMobile) return {};
     const width = expanded
@@ -285,23 +285,34 @@ export function InlineWordPopup({
       : Math.min(Math.max(296, cleanMeaning.length * 14 + 132), Math.min(348, window.innerWidth - 28));
     const left = Math.min(Math.max(16, anchor.x - width / 2), window.innerWidth - width - 16);
     const wordBottom = anchor.bottom ?? anchor.y + 26;
-    const neededBelow = expanded ? 320 : 104;
-    const spaceBelow = window.innerHeight - wordBottom - 84;
-    const placeAbove = spaceBelow < neededBelow && anchor.y > neededBelow + 48;
+    const bottomReserve = 88;
+    const topSafe = 56;
+    const maxCardHeight = Math.max(240, window.innerHeight - topSafe - bottomReserve);
+    const estimatedHeight = expanded ? Math.min(maxCardHeight, 440) : 104;
+    const spaceBelow = window.innerHeight - wordBottom - bottomReserve;
+    const spaceAbove = anchor.y - topSafe - 10;
+    const placeAbove =
+      spaceBelow < estimatedHeight && (spaceAbove >= estimatedHeight || spaceAbove > spaceBelow);
 
     if (placeAbove) {
       return {
         left,
         width: expanded ? width : undefined,
         maxWidth: width,
-        bottom: Math.max(84, window.innerHeight - anchor.y + 10),
+        bottom: Math.max(bottomReserve, window.innerHeight - anchor.y + 10),
+        maxHeight: expanded ? Math.max(220, Math.min(maxCardHeight, spaceAbove)) : undefined,
       };
     }
+    const clampedTop = Math.max(
+      topSafe,
+      Math.min(wordBottom + 10, window.innerHeight - bottomReserve - estimatedHeight)
+    );
     return {
       left,
       width: expanded ? width : undefined,
       maxWidth: width,
-      top: Math.min(Math.max(64, wordBottom + 10), window.innerHeight - (expanded ? 360 : 124)),
+      top: clampedTop,
+      maxHeight: expanded ? Math.max(220, Math.min(maxCardHeight, window.innerHeight - bottomReserve - clampedTop)) : undefined,
     };
   }, [anchor.bottom, anchor.x, anchor.y, cleanMeaning.length, expanded, isMobile]);
 
@@ -552,7 +563,7 @@ export function InlineWordPopup({
   // ============================================================================
   const layer2ContainerClass = isMobile
     ? "ling-sheet-enter fixed inset-x-0 bottom-0 z-50 max-h-[76dvh] rounded-t-3xl border-t pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden"
-    : "ling-popup-enter fixed z-50 max-h-[68dvh] rounded-2xl border flex flex-col overflow-hidden";
+    : "ling-popup-enter fixed z-50 max-h-[calc(100dvh-144px)] rounded-2xl border flex flex-col overflow-hidden";
 
   return (
     <>
@@ -670,7 +681,7 @@ export function InlineWordPopup({
 
         {/* Body: Class-specific V3.5 Layer 2 Content (omitted cleanly when Class A / no extra details) */}
         {showLayer2Body && (
-        <div className="flex-1 overflow-y-auto ling-scroll px-3.5 py-2.5 space-y-2.5">
+        <div className="flex-1 min-h-0 max-h-[min(42vh,320px)] overflow-y-auto ling-scroll px-3.5 py-2.5 space-y-2.5">
           {/* Quick Merge Next Word row if available */}
           {canMergeNext && onMergeNextWord && (
             <button
