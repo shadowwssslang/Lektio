@@ -882,56 +882,68 @@ export function ImportLessonModal({
 
               {/* Free Browser Extension Download Card (Chrome / Edge, zero store fee) */}
               <div className="rounded-2xl border border-stone-200/90 bg-stone-50/80 p-4 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="text-xs font-extrabold text-stone-900 flex items-center gap-2 flex-wrap">
-                      <span>Lektio 浏览器扩展（Chrome / Edge 免费版 v2.7.2）</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                        YouTube 多语言字幕侧栏 & 双向词库同步 · 一键导入精读
-                      </span>
+                <div className="text-xs font-extrabold text-stone-900 flex items-center gap-2 flex-wrap">
+                  <span>Lektio 浏览器扩展（Chrome / Edge 免费版 v2.7.2）</span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                    YouTube 多语言字幕侧栏 & 双向词库同步 · 一键导入精读
+                  </span>
+                </div>
+
+                {/* Separated 2-column download cards: pure extension zip vs. Windows one-click updater script */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Card 1: Pure Extension Files (.zip) */}
+                  <div className="rounded-xl bg-white border border-stone-200/80 p-3.5 flex flex-col justify-between gap-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-stone-900">
+                          插件文件包（.zip）
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 text-[10px] font-semibold">
+                          Win / Mac 通用
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-500 leading-relaxed">
+                        纯扩展程序文件，不含脚本。解压到任意固定目录 → 浏览器扩展页开{" "}
+                        <strong className="text-stone-700">开发者模式</strong> →{" "}
+                        <strong className="text-stone-700">加载已解压的扩展程序</strong>。
+                      </p>
                     </div>
-                    <p className="text-[11px] text-stone-500 leading-relaxed">
-                      Windows 推荐直接用一键脚本，自动下载解压到 <code className="px-1 py-0.5 rounded bg-white border border-stone-200 text-stone-700">C:\LektioExt</code> 并打开浏览器扩展页。
-                    </p>
-                  </div>
-                  <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
-                    <a
-                      href="/downloads/Lektio-OneClick-Install.bat"
-                      download="Lektio-Install.bat"
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-bold transition whitespace-nowrap"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      Windows 一键安装 / 更新 (.bat)
-                    </a>
                     <a
                       href="/downloads/Lektio-Companion-latest.zip"
                       download="Lektio-Companion-v2.7.2.zip"
-                      className="inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-stone-500 hover:text-stone-900 transition whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-bold transition whitespace-nowrap"
                     >
-                      Mac / 手动安装：下载 v2.7.2 (.zip)
+                      <Download className="w-3.5 h-3.5" />
+                      下载插件文件包 v2.7.2 (.zip)
                     </a>
                   </div>
-                </div>
 
-                {/* 3-step inline usage guide so users never get stuck */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2.5 border-t border-stone-200/70">
-                  <div className="rounded-xl bg-white/90 border border-stone-200/70 px-3 py-2 space-y-0.5">
-                    <div className="text-[11px] font-extrabold text-stone-800">1. 下载并双击运行</div>
-                    <p className="text-[11px] text-stone-500 leading-relaxed">
-                      浏览器若提示风险点 <strong className="text-stone-700">保留</strong>；Windows 若弹蓝框点 <strong className="text-stone-700">更多信息 → 仍要运行</strong>。
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-white/90 border border-stone-200/70 px-3 py-2 space-y-0.5">
-                    <div className="text-[11px] font-extrabold text-stone-800">2. 首次加载（仅一次）</div>
-                    <p className="text-[11px] text-stone-500 leading-relaxed">
-                      在自动打开的扩展页右上角开 <strong className="text-stone-700">开发者模式</strong>，点 <strong className="text-stone-700">加载已解压的扩展程序</strong> 并选 <code className="px-1 rounded bg-stone-100 text-stone-700">C:\LektioExt</code>。
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-white/90 border border-stone-200/70 px-3 py-2 space-y-0.5">
-                    <div className="text-[11px] font-extrabold text-stone-800">3. 以后一键更新</div>
-                    <p className="text-[11px] text-stone-500 leading-relaxed">
-                      无需删旧插件，再双击该脚本，在扩展页点 Lektio 卡片的刷新 <strong className="text-stone-700">↻</strong>，并按 <strong className="text-stone-700">F5</strong> 刷新网页即可。
-                    </p>
+                  {/* Card 2: Windows One-Click Update / Install Script (.bat) */}
+                  <div className="rounded-xl bg-white border border-stone-200/80 p-3.5 flex flex-col justify-between gap-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-stone-900">
+                          Windows 一键更新脚本（.bat）
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold">
+                          自动拉取最新版
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-500 leading-relaxed">
+                        双击自动下载并覆盖解压到{" "}
+                        <code className="px-1 rounded bg-stone-100 text-stone-700">C:\LektioExt</code>{" "}
+                        并打开扩展页（若提示拦截点 <strong className="text-stone-700">保留 / 仍要运行</strong>；更新后点{" "}
+                        <strong className="text-stone-700">↻</strong> + <strong className="text-stone-700">F5</strong>）。
+                      </p>
+                    </div>
+                    <a
+                      href="/downloads/Lektio-OneClick-Install.bat"
+                      download="Lektio-Update.bat"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-900 text-xs font-bold transition whitespace-nowrap"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      下载一键更新脚本 (.bat)
+                    </a>
                   </div>
                 </div>
               </div>
