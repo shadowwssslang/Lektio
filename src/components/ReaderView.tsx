@@ -807,11 +807,48 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const aaRef = useRef<HTMLDivElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
 
+  const READER_LAST_MODE_KEY = "lektio_reader_last_mode_v1";
   const [mode, setMode] = useState<ReaderMode>("scroll");
   const modeRef = useRef<ReaderMode>(mode);
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(READER_LAST_MODE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { lessonId?: unknown; mode?: unknown };
+        const validMode =
+          parsed?.mode === "scroll" ||
+          parsed?.mode === "page" ||
+          parsed?.mode === "sentence";
+        if (parsed?.lessonId === lesson.id && validMode) {
+          setMode(parsed.mode as ReaderMode);
+          return;
+        }
+      }
+      setMode("scroll");
+      window.localStorage.removeItem(READER_LAST_MODE_KEY);
+    } catch {
+      setMode("scroll");
+    }
+  }, [lesson.id]);
+  const handleModeChange = useCallback(
+    (nextMode: ReaderMode) => {
+      setMode(nextMode);
+      if (typeof window === "undefined") return;
+      try {
+        window.localStorage.setItem(
+          READER_LAST_MODE_KEY,
+          JSON.stringify({ lessonId: lesson.id, mode: nextMode })
+        );
+      } catch {
+        // ignore
+      }
+    },
+    [lesson.id]
+  );
   const [textLayout, setTextLayout] = useState<TextLayoutMode>("paragraphs");
   const [pureReadingMode, setPureReadingMode] = useState(false);
   const [listeningLens, setListeningLens] = useState(false);
@@ -6447,7 +6484,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         uiLocale={profile.ui_locale}
         t={t}
         onRateChange={(nextRate) => setPlaybackRate(Math.max(0.75, nextRate))}
-        onModeChange={setMode}
+        onModeChange={handleModeChange}
         onToggleLoop={() => setLoopSentence((v) => !v)}
         onToggleListeningLens={() => setListeningLens((v) => !v)}
         onReplaySentenceSlow={handleReplaySentenceSlow}
