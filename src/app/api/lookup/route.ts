@@ -6,19 +6,23 @@ import {
   parseFrameworkNote,
 } from "@/lib/aiLookupConfig";
 import {
+  buildCoreFrameworkUserMessage,
   CORE_FRAMEWORK_PROMPT_TEMPLATE,
+  getCoreFrameworkSystemPrompt,
+  getDowngradedSystemPrompt,
   resolveServerPromptTemplate,
 } from "@/lib/lookup/serverPromptPresets";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import {
   buildCuratedFunctionWordLookup,
   countHanChars,
-  extractBridgeContentWords,
   isChineseLocale,
+  isDefinitionStyleEnGloss,
   LAYER2_FORBIDDEN_JARGON,
   normalizeEntryClass,
   sanitizeLayer1Meaning,
   scrubInternalTerms,
+  stripEnNumberPrefix,
   V34_GRAMMAR_JARGON,
 } from "@/lib/lookup/v34Spec";
 import { normalizeTerm } from "@/lib/tokenizer";
@@ -34,43 +38,12 @@ import {
 
 export const maxDuration = 30;
 
-/**
- * ES/IT -> EN Dynamic Bridge guard (Lektio 2.0 Reverse Tracking):
- * Under Reverse Tracking, known English words are NOT stored as `status = 5`.
- * Returns true when NONE of the bridge's core English content words are currently
- * active unknown/learning entries (`status` in 1..4) in the user's English `user_vocab`.
- */
-async function isEnglishBridgeKnown(
-  ctx: RequestAuthContext | null,
-  enBridge: string
-): Promise<boolean> {
-  if (!ctx?.userId || !enBridge.trim()) return false;
-  const groups = extractBridgeContentWords(enBridge);
-  if (groups.length === 0) return true;
-  const candidates = Array.from(new Set(groups.flat()));
-  try {
-    const { data, error } = await ctx.supabase
-      .from("user_vocab")
-      .select("normalized_term, status")
-      .eq("user_id", ctx.userId)
-      .eq("language_code", "en")
-      .in("status", [1, 2, 3, 4])
-      .in("normalized_term", candidates);
-    if (error || !Array.isArray(data)) return false;
-    const activeUnknownSet = new Set(
-      data.map((r: { normalized_term?: string }) => String(r.normalized_term || "").toLowerCase())
-    );
-    // Safe to show English bridge iff no core content word is currently an active unknown word
-    return groups.every((variants) => variants.every((v) => !activeUnknownSet.has(v)));
-  } catch {
-    return false;
-  }
-}
+const LOOKUP_CACHE_VERSION = 2;
 
 /**
  * All-AI lookup path with shared lookup_cache.
- * Checks lookup_cache first for instant reuse, otherwise runs the V3.0/V3.5 AI prompt
- * and persists successful explanations into lookup_cache.
+ * Checks lookup_cache first for instant reuse, otherwise runs the single-language
+ * minimal prompt and persists clean explanations into lookup_cache.
  */
 const CACHE_READ_BUDGET_MS = 380;
 const CACHE_WRITE_BUDGET_MS = 900;
@@ -86,26 +59,22 @@ function hasUnexpectedChinese(uiLocale: string, meaning: string, grammarNote: st
   return isEnglishUiLocale(uiLocale) && (HAN_CHAR_RE.test(meaning) || HAN_CHAR_RE.test(grammarNote));
 }
 
-function countWords(text: string): number {
-  return String(text || "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
-}
-
 function enforceShortEnglishGloss(
   raw: string,
   isMultiWordPhrase: boolean
 ): { text: string; tooLong: boolean } {
-  const cleaned = String(raw || "").trim();
+  const cleaned = stripEnNumberPrefix(String(raw || "").trim());
   if (!cleaned || isMultiWordPhrase) return { text: cleaned, tooLong: false };
-  const wordCap = 4;
+  const wordCap = 3;
   const words = cleaned.split(/\s+/).filter(Boolean);
-  if (words.length <= wordCap && cleaned.length <= 24) {
+  if (words.length <= wordCap && cleaned.length <= 20 && !cleaned.includes(",")) {
     return { text: cleaned, tooLong: false };
   }
-  const truncated = words.slice(0, wordCap).join(" ").replace(/[,;:.!?]+$/g, "").trim();
-  return { text: truncated, tooLong: true };
+  const firstPart = cleaned.includes(",") ? cleaned.split(",")[0].trim() : cleaned;
+  const partWords = firstPart.split(/\s+/).filter(Boolean);
+  const truncated = partWords.slice(0, wordCap).join(" ").replace(/[,;:.!?]+$/g, "").trim();
+  const stillTooLong = partWords.length > wordCap || firstPart.length > 20;
+  return { text: truncated, tooLong: stillTooLong };
 }
 
 // Warm-instance hot LRU cache (<1ms hit for repeated lookups inside the same serverless instance)
@@ -151,9 +120,6 @@ function hashSentence(sentence: string): string {
   return createHash("sha256").update(norm).digest("hex").slice(0, 32);
 }
 
-const GRAMMAR_JARGON =
-  /冠词|人称变位|变位|时态|虚拟式|虚拟语气|分词|不定式|阴性|阳性|词性|名词|动词|形容词|副词|及物|不及物|从句|\b(article|conjugat\w*|subjunctive|infinitive|participle|gerund|transitive)\b/i;
-
 function renderCustomPrompt(
   template: string,
   vars: { word: string; sentence: string; targetLang: string; meaningLang: string }
@@ -172,7 +138,8 @@ async function readLookupCacheRow(
   languageCode: string,
   uiLocale: string,
   normalizedTerm: string,
-  sentenceHash: string
+  sentenceHash: string,
+  isMultiWordPhrase: boolean
 ): Promise<LookupCacheRow | null> {
   if (!ctx) return null;
   try {
@@ -191,17 +158,27 @@ async function readLookupCacheRow(
       grammar_note?: string | null;
       meta?: Record<string, unknown> | null;
     };
+    const meta = row.meta && typeof row.meta === "object" ? row.meta : null;
     const meaning = String(row.meaning || "").trim();
     const grammarNote = String(row.grammar_note || "").trim();
     if (!meaning && !grammarNote) return null;
     if (meaning && V34_GRAMMAR_JARGON.test(meaning)) return null;
     if (/\[object\s+Object\]/i.test(grammarNote)) return null;
     if (hasUnexpectedChinese(uiLocale, meaning, grammarNote)) return null;
+    const shortLang = languageCode.split("-")[0].toLowerCase();
+    const needsFreshVersion =
+      isEnglishUiLocale(uiLocale) || shortLang === "es" || shortLang === "it";
+    if (needsFreshVersion && Number(meta?.v || 0) < LOOKUP_CACHE_VERSION) {
+      return null;
+    }
+    if (isEnglishUiLocale(uiLocale) && isDefinitionStyleEnGloss(meaning, isMultiWordPhrase)) {
+      return null;
+    }
     return {
       phonetic: String(row.phonetic || ""),
       meaning,
       grammar_note: grammarNote,
-      meta: row.meta && typeof row.meta === "object" ? row.meta : null,
+      meta,
     };
   } catch {
     return null;
@@ -227,6 +204,7 @@ async function writeLookupCacheRow(
     phonetic: string;
     meaning: string;
     grammarNote: string;
+    isMultiWordPhrase?: boolean;
     meta?: Record<string, unknown> | null;
     overwrite?: boolean;
   }
@@ -235,8 +213,19 @@ async function writeLookupCacheRow(
   if (params.meaning && V34_GRAMMAR_JARGON.test(params.meaning)) return;
   if (params.grammarNote && /\[object\s+Object\]/i.test(params.grammarNote)) return;
   if (hasUnexpectedChinese(params.uiLocale, params.meaning, params.grammarNote)) return;
+  if (
+    isEnglishUiLocale(params.uiLocale) &&
+    params.meaning &&
+    isDefinitionStyleEnGloss(params.meaning, Boolean(params.isMultiWordPhrase))
+  ) {
+    return;
+  }
   if (!params.meaning && !params.grammarNote) return;
   try {
+    const mergedMeta: Record<string, unknown> = {
+      ...(params.meta && typeof params.meta === "object" ? params.meta : {}),
+      v: LOOKUP_CACHE_VERSION,
+    };
     const row = {
       language_code: params.languageCode,
       ui_locale: params.uiLocale,
@@ -245,7 +234,7 @@ async function writeLookupCacheRow(
       phonetic: params.phonetic || "",
       meaning: params.meaning || "",
       grammar_note: params.grammarNote || "",
-      ...(params.meta ? { meta: params.meta } : {}),
+      meta: mergedMeta,
     };
     // lookup_cache only grants SELECT/INSERT to authenticated users under RLS,
     // so forced-refresh overwrites must use the service-role client to UPDATE.
@@ -759,7 +748,14 @@ export async function POST(req: NextRequest) {
     const readCache = (): Promise<LookupCacheRow | null> =>
       withBudget(
         getAuthCtx().then((ctx) =>
-          readLookupCacheRow(ctx, targetLang, uiLocale, normalizedTerm, sentenceHash)
+          readLookupCacheRow(
+            ctx,
+            targetLang,
+            uiLocale,
+            normalizedTerm,
+            sentenceHash,
+            isMultiWordPhrase
+          )
         ),
         null,
         CACHE_READ_BUDGET_MS
@@ -847,10 +843,18 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const hotCacheKey = `${targetLang}|${uiLocale}|${normalizedTerm}|${sentenceHash}`;
+    const hotCacheKey = `${LOOKUP_CACHE_VERSION}|${targetLang}|${uiLocale}|${normalizedTerm}|${sentenceHash}`;
     if (!noCache) {
       const hotHit = hotLookupCache.get(hotCacheKey);
-      if (hotHit && !hasUnexpectedChinese(uiLocale, hotHit.meaning || "", hotHit.grammarNote || "")) {
+      const hotDirtyEn =
+        Boolean(hotHit) &&
+        isEnglishUiLocale(uiLocale) &&
+        isDefinitionStyleEnGloss(hotHit!.meaning || "", isMultiWordPhrase);
+      if (
+        hotHit &&
+        !hotDirtyEn &&
+        !hasUnexpectedChinese(uiLocale, hotHit.meaning || "", hotHit.grammarNote || "")
+      ) {
         return NextResponse.json(
           (await applyFreeTierCacheGate({ ...hotHit, term, cached: true })) satisfies LookupResult
         );
@@ -993,27 +997,7 @@ export async function POST(req: NextRequest) {
         ? rawCustomTemplate
         : resolveServerPromptTemplate(requestedPresetId);
       const isExplicitEnEn = /english-to-english|everyday english/i.test(activeTemplate);
-      const isBeginnerTrack = shortLang === "es" || shortLang === "it";
-      const hardRules = isExplicitEnEn
-        ? ""
-        : ` HARD RULES (override template if conflicting): (1) Zero grammar jargon in context_meaning (no 冠词/人称变位/时态/虚拟式/分词/词性/article/conjugation/subjunctive/reflexive pronoun); in core_framework/branches/extra_note keep language natural and plain (everyday anchors like 定冠词/不定冠词/比较级/最高级/序数词/复数 are fine when helpful, but ban stiff linguistics jargon like 虚拟式/人称变位/不定式/及物/分词). (2) BRANCH CONSISTENCY: Append the exact tag "${
-            isChineseLocale(uiLocale) ? "（当前语境）" : "(current context)"
-          }" (NO colon or extra explanation inside the parentheses) ONLY to the branch whose right-hand meaning directly matches context_meaning (physical -> physical branch, emotional/figurative -> emotional branch; NEVER stick it onto the last branch by default). If no branch matches, leave core_framework and branches empty. (3) WORD BOUNDARY: Translate ONLY the selected term itself without absorbing neighboring words or the other half of a hyphenated compound, EXCEPT idioms/figurative uses must give the figurative meaning in context_meaning and mark the figurative branch ${
-            isChineseLocale(uiLocale) ? "（当前语境）" : "(current context)"
-          }. (4) Proper nouns/brands/names/places must give their standard ${uiLangName} name/transliteration (never empty, never generic category only); common words used as surnames/names must still give their normal common meaning with a brief extra_note. (5) TYPOS & ASR MISSPELLINGS: If the word is a non-word typo/ASR error (e.g. "Disintent" for "Discontent", "Chizik" for "Chiswick"), context_meaning MUST give the corrected word's concise ${uiLangName} meaning — NEVER output "无普通实义噪音", "噪音", or "拼写错误" — AND put the correction note in extra_note (even for Class A/L). If it is a real word misheard by ASR, context_meaning MUST be the word's OWN real meaning or the clear intended word's meaning — NEVER invent a meaning from adjacent words — and stay 100% consistent with extra_note.${
-            isBeginnerTrack
-              ? isChineseLocale(uiLocale)
-                ? ` (6) Beginner track (es/it): context_meaning MUST be a crisp 2-8 char plain ${uiLangName} gloss (e.g. seis->"六", se->"自己", never English prose or grammar explanations like "reflexive pronoun" or "the number six, here telling the time"). For function words, reflexive pronouns, or common collocations in the sentence (e.g. "se levanta"), include the concrete phrase chunk in core_framework/branches or extra_note in ${uiLangName} (e.g. "常见搭配：se levanta → 起床").`
-                : ` (6) Beginner track (es/it): context_meaning MUST be a crisp 1-3 word (hard cap <= 4 words, <= 24 chars) plain ${uiLangName} gloss for ONLY the clicked word itself (e.g. levanto -> "get up" or "I get up", NEVER add unmentioned scene words like "from bed" and NEVER output the whole sentence like "I get up at six every morning"). Write ALL fields strictly in ${uiLangName} with ZERO Chinese characters.`
-              : ""
-          }${
-            !isChineseLocale(uiLocale)
-              ? ` (7) PLAIN BRIDGE VOCABULARY GUARD: Never explain an unknown word using a rare, literary, or specialized C1/C2 word in ${uiLangName}. Always use high-frequency A1-B1 everyday ${uiLangName} words. ALL output fields MUST be 100% in ${uiLangName} with ZERO Chinese characters.`
-              : ""
-          }`;
 
-      // Prefix-cache optimization: for default template, keep static rules in `system` (100% KV-cacheable
-      // across lookups on DeepSeek/OpenAI/Gemini) and send only a tiny 2-line `user` payload.
       // Hoist hyphen-half detection & partner stripping above ALL prompt branches so Unicode hyphens
       // (‐ / ‑ / ‒ / – / — / −) and downgraded/custom branches cannot leak the partner half.
       const HYPHEN_CLASS = "[-\\u2010\\u2011\\u2012\\u2013\\u2014\\u2212]";
@@ -1023,43 +1007,40 @@ export async function POST(req: NextRequest) {
         !new RegExp(HYPHEN_CLASS).test(term) &&
         Boolean(sentence) &&
         new RegExp(`(?:\\b${escapedTermRe}${HYPHEN_CLASS}|${HYPHEN_CLASS}${escapedTermRe}\\b)`, "iu").test(sentence);
-      // Strip the glued partner half of a hyphenated compound in the prompt sentence
-      // so fast non-thinking models structurally cannot absorb it into context_meaning.
       const promptSentence = isHyphenHalf
         ? sentence
             .replace(new RegExp(`\\b(${escapedTermRe})${HYPHEN_CLASS}[\\p{L}'’]+`, "giu"), "$1")
             .replace(new RegExp(`[\\p{L}'’]+${HYPHEN_CLASS}(${escapedTermRe})\\b`, "giu"), "$1")
         : sentence;
+
       let systemRule: string;
       let userMessage: string;
       if (isCoreFrameworkRequest && !allowV35) {
         isDowngradedFreeLookup = true;
-        systemRule =
-          `Concise learner's dictionary. Return ONLY valid JSON with keys: "phonetic" (string), "context_meaning" (${
-            isChineseLocale(uiLocale)
-              ? `2-10 chars natural ${uiLangName} meaning in the sentence`
-              : `1-3 words (hard cap <= 4 words, <= 24 chars) natural ${uiLangName} meaning of ONLY this word, never add extra scene words or translate the whole sentence`
-          }),${
-            isBeginnerTrack ? ` "en_bridge" (short natural English gloss),` : ""
-          } "core_framework" (empty string ""), "branches" (empty array []), "extra_note" (empty string ""). Do not add grammar jargon or extended explanations.`;
-        userMessage = isMultiWordPhrase
-          ? `Target language: ${langConfig.name} (${targetLang})\nSelected phrase (${termWordCount} words — translate the ENTIRE phrase as a whole, never just the first word): "${term}"\nSentence: "${promptSentence}"`
-          : `Target language: ${langConfig.name} (${targetLang})\nWord: "${term}"\nSentence: "${promptSentence}"`;
+        systemRule = getDowngradedSystemPrompt({ uiLangName, uiLocale });
+        userMessage = buildCoreFrameworkUserMessage({
+          term,
+          sentence: promptSentence,
+          uiLocale,
+          isMultiWordPhrase,
+          termWordCount,
+          isHyphenHalf,
+        });
       } else if (isCoreFrameworkRequest) {
-        const staticSpec = CORE_FRAMEWORK_PROMPT_TEMPLATE
-          .replace(/\{\{targetLang\}\}/g, `${langConfig.name} (${targetLang})`)
-          .replace(/\{\{meaningLang\}\}/g, `${uiLangName} (${uiLocale})`)
-          .replace(/查词："\{\{word\}\}"\s*\|\s*原句："\{\{sentence\}\}"\r?\n?/, "")
-          .replace(/当前词\/短语："\{\{word\}\}"\r?\n所在原句："\{\{sentence\}\}"\r?\n?/, "");
-        systemRule =
-          `Precise language-learning dictionary. Output strictly valid JSON in ${uiLangName} (${uiLocale}).\n` +
-          staticSpec +
-          hardRules;
-        userMessage = isMultiWordPhrase
-          ? `短语/意群（共${termWordCount}词，必须完整直译整个选中短语，严禁只译首词或漏词；多词意群可放宽至24字内自然直译，普通子句可留空第二层）: "${term}"\n句: "${promptSentence}"`
-          : isHyphenHalf
-            ? `词: "${term}"（只翻译 "${term}" 本身独立词义）\n句: "${promptSentence}"`
-            : `词: "${term}"\n句: "${promptSentence}"`;
+        systemRule = getCoreFrameworkSystemPrompt({
+          targetLangName: langConfig.name,
+          targetLang,
+          uiLangName,
+          uiLocale,
+        });
+        userMessage = buildCoreFrameworkUserMessage({
+          term,
+          sentence: promptSentence,
+          uiLocale,
+          isMultiWordPhrase,
+          termWordCount,
+          isHyphenHalf,
+        });
       } else {
         userMessage = renderCustomPrompt(activeTemplate, {
           word: term,
@@ -1067,13 +1048,9 @@ export async function POST(req: NextRequest) {
           targetLang: `${langConfig.name} (${targetLang})`,
           meaningLang: `${uiLangName} (${uiLocale})`,
         });
-        systemRule =
-          (isExplicitEnEn
-            ? "You are a precise learner's dictionary. Always return strictly valid JSON matching the requested schema."
-            : isBeginnerTrack
-            ? "You are a precise language learning dictionary for beginners. Always return strictly valid JSON."
-            : `You are a precise language learning dictionary. CRITICAL RULE: Unless the user template explicitly asks for another language, ALL output text MUST be written strictly in ${uiLangName} (${uiLocale}). Always return strictly valid JSON.`) +
-          hardRules;
+        systemRule = isExplicitEnEn
+          ? "You are a precise learner's dictionary. Return strictly valid JSON matching the requested schema."
+          : `You are a precise language learning dictionary. Return strictly valid JSON in ${uiLangName} (${uiLocale}).`;
       }
 
       try {
@@ -1112,10 +1089,13 @@ export async function POST(req: NextRequest) {
         const entryClass = normalizeEntryClass(parsed.entry_class);
         const isSkip = Boolean(parsed.skip) || entryClass === "L";
         const rawContextMeaning = String(parsed.context_meaning || parsed.meaning || "").trim();
-        const rawEnBridge = scrubInternalTerms(String(parsed.en_bridge || "").trim()).slice(0, 150);
         const sanitizedNativeMeaning =
-          sanitizeLayer1Meaning(rawContextMeaning, uiLocale, isMultiWordPhrase ? 28 : 12) ||
-          scrubInternalTerms(rawContextMeaning);
+          sanitizeLayer1Meaning(
+            rawContextMeaning,
+            uiLocale,
+            isMultiWordPhrase ? 24 : 12,
+            isMultiWordPhrase
+          ) || scrubInternalTerms(rawContextMeaning);
         const isSimpleClass = entryClass === "A";
         const coreFramework = isSimpleClass
           ? ""
@@ -1176,34 +1156,6 @@ export async function POST(req: NextRequest) {
         const extraNote = LAYER2_FORBIDDEN_JARGON.test(extraNoteRaw)
           ? ""
           : extraNoteRaw;
-        if (isBeginnerTrack) {
-          // Only use en_bridge when the UI itself is English (or as a last-resort fallback if native meaning is empty),
-          // and always sanitize it so verbose English grammar jargon never overwrites concise Chinese Layer 1.
-          const sanitizedEnBridge =
-            rawEnBridge && !GRAMMAR_JARGON.test(rawEnBridge) && !V34_GRAMMAR_JARGON.test(rawEnBridge)
-              ? sanitizeLayer1Meaning(rawEnBridge, "en", isMultiWordPhrase ? 28 : 16)
-              : "";
-          const beginnerMeaning =
-            uiLocale.toLowerCase().startsWith("en") && sanitizedEnBridge
-              ? sanitizedEnBridge
-              : sanitizedNativeMeaning || sanitizedEnBridge;
-          const beginnerStructuredNote =
-            coreFramework || branches.length > 0
-              ? formatFrameworkNote(coreFramework, branches, extraNote)
-              : scrubInternalTerms(String(parsed.grammarNote || extraNote || "").trim());
-          return {
-            entry_class: entryClass ?? undefined,
-            skip: isSkip,
-            phonetic: String(parsed.phonetic || ""),
-            meaning: beginnerMeaning,
-            grammarNote: beginnerStructuredNote,
-            context_meaning: beginnerMeaning,
-            core_framework: coreFramework,
-            branches,
-            extra_note: extraNote,
-            source: "ai",
-          };
-        }
         let contextMeaning = sanitizedNativeMeaning;
         if (NOISE_MEANING_RE.test(contextMeaning)) {
           const m = extraNote.match(/正确拼写[：:]\s*[^（(]+[（(]([^）)]+)[）)]/);
@@ -1244,21 +1196,21 @@ export async function POST(req: NextRequest) {
       const grammarNoteOut = aiRes.skip && !isTypoNoteOut ? "" : aiRes.grammarNote || aiRes.extra_note || "";
       const phoneticOut = aiRes.phonetic || "";
 
-      // Persist successful AI explanations (including translated proper nouns/brands) into shared lookup_cache.
-      // Skip shared cache for ES/IT dynamic-bridge lookups on non-EN UI locales so a user's
-      // personal Known (status = 5) EN bridge never leaks to users who don't know those EN words.
-      const isDynamicBridgeTrack =
-        (shortLang === "es" || shortLang === "it") && !uiLocale.toLowerCase().startsWith("en");
+      // Persist clean AI explanations (including translated proper nouns/brands) into shared lookup_cache.
       const isGenericSkipFallback = skippedMeaning.includes("专有名词 / 品牌") || skippedMeaning.includes("Proper noun / brand");
-      let overlongEnMeaning = false;
-      if (isEnglishUiLocale(uiLocale) && !isMultiWordPhrase && skippedMeaning) {
-        if (countWords(skippedMeaning) > 4 || skippedMeaning.length > 24) {
+      let dirtyEnMeaning = false;
+      if (isEnglishUiLocale(uiLocale) && skippedMeaning) {
+        const stripped = isMultiWordPhrase ? skippedMeaning : stripEnNumberPrefix(skippedMeaning);
+        if (stripped !== skippedMeaning) skippedMeaning = stripped;
+        if (isDefinitionStyleEnGloss(skippedMeaning, isMultiWordPhrase)) {
           console.warn(
-            `[lookup] Overlong EN context_meaning for "${term}" (${countWords(skippedMeaning)} words, ${skippedMeaning.length} chars): "${skippedMeaning}"`
+            `[lookup] Dirty EN context_meaning blocked for "${term}": "${skippedMeaning}"`
           );
-          const guarded = enforceShortEnglishGloss(skippedMeaning, false);
-          skippedMeaning = guarded.text;
-          overlongEnMeaning = guarded.tooLong;
+          if (!isMultiWordPhrase) {
+            const guarded = enforceShortEnglishGloss(skippedMeaning, false);
+            skippedMeaning = guarded.text;
+          }
+          dirtyEnMeaning = true;
         }
       }
       const hasDirtyLocaleContent = hasUnexpectedChinese(uiLocale, skippedMeaning, grammarNoteOut);
@@ -1281,8 +1233,7 @@ export async function POST(req: NextRequest) {
         !isDowngradedFreeLookup &&
         !blockSharedCacheWrite &&
         !isGenericSkipFallback &&
-        !isDynamicBridgeTrack &&
-        !overlongEnMeaning &&
+        !dirtyEnMeaning &&
         !hasDirtyLocaleContent &&
         !NOISE_MEANING_RE.test(skippedMeaning) &&
         (skippedMeaning || grammarNoteOut)
@@ -1298,6 +1249,7 @@ export async function POST(req: NextRequest) {
               phonetic: phoneticOut,
               meaning: skippedMeaning,
               grammarNote: grammarNoteOut,
+              isMultiWordPhrase,
               meta: aiRes.skip ? { skip: true } : undefined,
               overwrite: noCache,
             }),

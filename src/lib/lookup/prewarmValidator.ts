@@ -215,9 +215,10 @@ export function validatePrewarmItem(
     };
   }
 
-  // Rule 2 — Layer 1 cleanliness (V3.4): strict 2–8 Han chars, hard cap 12; no
-  // 、 / | ； ; brackets, POS abbreviations, IPA marks, grammar jargon, or internal terms.
-  const l1Issue = layer1Issue(contextMeaning, uiLocale);
+  // Rule 2 — Layer 1 cleanliness: strict direct gloss, no definition boilerplate,
+  // no 、 / | ； ; brackets, POS abbreviations, IPA marks, grammar jargon, or internal terms.
+  const isMultiWord = /\s/.test(requested.w.trim());
+  const l1Issue = layer1Issue(contextMeaning, uiLocale, isMultiWord);
   if (l1Issue) return { ok: false, reason: l1Issue };
   if (POS_ABBR.test(contextMeaning)) return { ok: false, reason: "l1_pos_abbr" };
   if (V34_GRAMMAR_JARGON.test(contextMeaning)) return { ok: false, reason: "l1_grammar_jargon" };

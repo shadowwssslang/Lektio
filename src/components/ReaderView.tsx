@@ -86,7 +86,7 @@ import {
   saveCustomAiConfig,
 } from "@/lib/aiLookupConfig";
 import { getCachedLookup, setCachedLookup } from "@/lib/lookupCache";
-import { V34_GRAMMAR_JARGON } from "@/lib/lookup/v34Spec";
+import { isDefinitionStyleEnGloss, V34_GRAMMAR_JARGON } from "@/lib/lookup/v34Spec";
 import {
   awardCoins,
   getActivityStats,
@@ -3102,7 +3102,23 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     // 0ms path: client memory / sessionStorage AI cache hit → instant paint, zero network.
     if (!forceRefresh && norm) {
       const cached = getCachedLookup(lang, norm, sentenceText, targetLookupLocale);
-      if (cached && cached.source === "ai") {
+      const isTargetZh = targetLookupLocale.toLowerCase().startsWith("zh");
+      const hasHan = (s?: string | null) => /[\u4e00-\u9fff]/.test(s || "");
+      const isCachedDirtyEn =
+        !isTargetZh &&
+        isDefinitionStyleEnGloss(cached?.meaning || "", term.trim().includes(" "));
+      const isCachedLangMismatch =
+        Boolean(cached) &&
+        ((!isTargetZh &&
+          (hasHan(cached?.meaning) || hasHan(cached?.grammarNote))) ||
+          (isTargetZh && Boolean(cached?.meaning) && !hasHan(cached?.meaning)));
+      if (
+        cached &&
+        cached.source === "ai" &&
+        !V34_GRAMMAR_JARGON.test(cached.meaning || "") &&
+        !isCachedDirtyEn &&
+        !isCachedLangMismatch
+      ) {
         lookupReqIdRef.current += 1; // cancel any older in-flight request
         setLookupLoading(false);
         setLookupPhase("idle");
@@ -3342,6 +3358,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     const cachedResult =
       rawCached?.source === "ai" &&
       !V34_GRAMMAR_JARGON.test(rawCached.meaning || "") &&
+      !(!isTargetZh && isDefinitionStyleEnGloss(rawCached.meaning || "", token.text.trim().includes(" "))) &&
       !isCachedLangMismatch
         ? rawCached
         : null;

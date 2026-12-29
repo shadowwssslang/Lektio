@@ -17,6 +17,12 @@ export const V34_GRAMMAR_JARGON =
 export const LAYER2_FORBIDDEN_JARGON =
   /(?:限定词|人称变位|时态名称|虚拟式|虚拟语气|不定式|阴阳性|词性|及物|不及物|系动词|determiner|conjugat\w*|subjunctive|infinitive|participle|gerund|transitive|intransitive|part of speech)/i;
 
+/** Definition-style boilerplate prefixes strictly banned from English Layer-1 glosses. */
+export const EN_DEFINITION_STYLE_RE =
+  /^(?:the\s+(?:number|person|act|state|process|color|colour|day|month|early\s+part)\s+|a\s+(?:type|kind|form|way|unit|person)\s+of\s+|used\s+(?:to|for)\s+|refers?\s+to\s+)/i;
+
+const EN_NUMBER_PREFIX_RE = /^the\s+number\s+([a-z0-9-]+)$/i;
+
 const POS_ABBR =
   /(^|[\s(（])(?:abbr|n|v|vt|vi|adj|adv|pron|prep|conj|art|num|aux|interj|pl)\.\s*/i;
 
@@ -50,7 +56,6 @@ function stripBracketNotes(text: string): string {
     if (next === s) break;
     s = next;
   }
-  // Drop an unclosed trailing bracket patch such as "...（书、戏剧、".
   s = s.replace(/[（(【\[][^）)】\]]*$/, " ");
   return s.replace(/\s+/g, " ").trim();
 }
@@ -75,13 +80,43 @@ export function normalizeEntryClass(raw: unknown): EntryClass | null {
   return null;
 }
 
+/** Strips `"the number six"` -> `"six"` so trivial number boilerplate can be salvaged cleanly. */
+export function stripEnNumberPrefix(text: string): string {
+  const s = String(text || "").trim();
+  const m = s.match(EN_NUMBER_PREFIX_RE);
+  return m ? m[1].trim() : s;
+}
+
 /**
- * Layer-1 deterministic validator (V3.4):
- * - Chinese explanation: 2–8 Han characters, hard cap 12 Han characters.
- * - Forbids 、 / | ； ; brackets, POS abbreviations, IPA marks, grammar jargon.
- * - Non-Chinese explanation: short single phrase (<= 8 words ideally, hard cap 12).
+ * Detects definition-style or bloated English Layer-1 glosses (dirty cache / prompt slip).
+ * Single-word English glosses must be <= 3 words, <= 20 chars, with no comma or boilerplate prefix.
  */
-export function layer1Issue(raw: string, uiLocale: string): string | null {
+export function isDefinitionStyleEnGloss(
+  text: string,
+  isMultiWordPhrase = false
+): boolean {
+  const s = String(text || "").trim();
+  if (!s) return false;
+  if (EN_DEFINITION_STYLE_RE.test(s)) return true;
+  if (!isMultiWordPhrase) {
+    if (s.includes(",")) return true;
+    const words = s.split(/\s+/).filter(Boolean);
+    if (words.length > 3 || s.length > 20) return true;
+  }
+  return false;
+}
+
+/**
+ * Layer-1 deterministic validator:
+ * - Chinese explanation: 2–8 Han characters, hard cap 12 Han characters (unless multi-word phrase).
+ * - Forbids 、 / | ； ; brackets, POS abbreviations, IPA marks, grammar jargon.
+ * - Non-Chinese single-word explanation: <= 3 words, <= 20 chars, no commas, no definition boilerplate.
+ */
+export function layer1Issue(
+  raw: string,
+  uiLocale: string,
+  isMultiWordPhrase = false
+): string | null {
   const text = String(raw ?? "")
     .replace(/[\r\n]+/g, " ")
     .replace(/\s+/g, " ")
@@ -95,13 +130,16 @@ export function layer1Issue(raw: string, uiLocale: string): string | null {
   if (/…|\.{3,}/.test(text)) return "l1_ellipsis";
   if (isChineseLocale(uiLocale)) {
     const han = countHanChars(text);
-    if (han < 2) return "l1_too_short";
-    if (han > 12) return "l1_too_long";
-    if (Array.from(text).length > 16) return "l1_too_long";
+    if (han < 1) return "l1_too_short";
+    if (!isMultiWordPhrase && han > 12) return "l1_too_long";
+    if (!isMultiWordPhrase && Array.from(text).length > 16) return "l1_too_long";
+    if (isMultiWordPhrase && han > 24) return "l1_too_long";
   } else {
-    const words = text.split(/\s+/).filter(Boolean);
-    if (words.length > 12) return "l1_too_long";
-    if (text.length > 80) return "l1_too_long";
+    if (isDefinitionStyleEnGloss(text, isMultiWordPhrase)) return "l1_definition_style";
+    if (isMultiWordPhrase) {
+      const words = text.split(/\s+/).filter(Boolean);
+      if (words.length > 12 || text.length > 80) return "l1_too_long";
+    }
   }
   return null;
 }
@@ -123,12 +161,18 @@ function splitFalseFriendTail(text: string): { main: string; alert: string } {
 }
 
 /**
- * One-shot cleanup for Layer 1 (AI output is not retried in /api/lookup):
+ * One-shot cleanup for Layer 1:
  * strips POS/brackets, takes the first segment before stacking punctuation,
- * removes ellipsis tails, preserves `[≠ ...]` false-friend alerts,
- * and hard-caps Han characters at 12.
+ * truncates non-Chinese single-word glosses at the first English comma `,`,
+ * strips `"the number <X>"` boilerplate, preserves `[≠ ...]` false-friend alerts,
+ * and hard-caps Han characters at 12 (or maxHanChars for phrases).
  */
-export function sanitizeLayer1Meaning(raw: string, uiLocale: string, maxHanChars = 12): string {
+export function sanitizeLayer1Meaning(
+  raw: string,
+  uiLocale: string,
+  maxHanChars = 12,
+  isMultiWordPhrase = false
+): string {
   let s = String(raw ?? "")
     .replace(/[\r\n]+/g, " ")
     .replace(/\s+/g, " ")
@@ -140,6 +184,12 @@ export function sanitizeLayer1Meaning(raw: string, uiLocale: string, maxHanChars
   s = stripBracketNotes(s);
   const firstSegment = s.split(/[、/|｜；;]/)[0] || s;
   s = firstSegment.trim();
+  if (!isChineseLocale(uiLocale) && !isMultiWordPhrase) {
+    if (s.includes(",")) {
+      s = s.split(",")[0].trim();
+    }
+    s = stripEnNumberPrefix(s);
+  }
   s = s.replace(/(?:\s*(?:…|\.{3,}).*)$/, "").trim();
   s = s.replace(/[\s,，、;；:：。.!！?？]+$/g, "").trim();
   s = scrubInternalTerms(s);
@@ -147,7 +197,6 @@ export function sanitizeLayer1Meaning(raw: string, uiLocale: string, maxHanChars
     const chars = Array.from(s);
     const cap = Math.max(12, maxHanChars);
     if (countHanChars(s) > cap) {
-      // Cut at the Han character boundary, keeping short non-Han tokens intact.
       let han = 0;
       let cut = chars.length;
       for (let i = 0; i < chars.length; i++) {
@@ -163,55 +212,6 @@ export function sanitizeLayer1Meaning(raw: string, uiLocale: string, maxHanChars
   return alert ? `${s} ${alert}`.trim() : s;
 }
 
-const EN_BRIDGE_STOPWORDS = new Set([
-  "i", "you", "he", "she", "it", "we", "they",
-  "me", "him", "her", "us", "them",
-  "my", "your", "his", "its", "our", "their",
-  "a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "by", "from",
-  "up", "out", "off", "into", "onto", "over", "under", "about", "as",
-  "is", "am", "are", "was", "were", "be", "been", "being",
-  "do", "does", "did", "have", "has", "had",
-  "will", "would", "can", "could", "may", "might", "must", "shall", "should",
-  "not", "no", "or", "and", "but", "if", "so", "that", "this", "these", "those",
-  "there", "here", "very", "more", "most", "some", "any", "all", "one", "two",
-  "self", "myself", "yourself", "himself", "herself", "itself", "ourselves", "themselves", "oneself",
-]);
-
-/**
- * Extracts core English content words (and simple lemma candidates) from an ES/IT -> EN
- * bridge gloss so `/api/lookup` can verify whether the user strictly KNOWS (`status = 5`)
- * every content word in their English `user_vocab`.
- */
-export function extractBridgeContentWords(enGloss: string): string[][] {
-  const { main } = splitFalseFriendTail(String(enGloss || "").trim());
-  const cleaned = stripBracketNotes(main)
-    .toLowerCase()
-    .replace(/[^a-z\s'-]/g, " ");
-  const words = cleaned
-    .split(/\s+/)
-    .map((w) => w.replace(/^['-]+|['-]+$/g, ""))
-    .filter((w) => w.length >= 2 && !EN_BRIDGE_STOPWORDS.has(w));
-
-  const groups: string[][] = [];
-  for (const w of words) {
-    const variants = new Set<string>([w]);
-    if (w.endsWith("ies") && w.length > 4) variants.add(`${w.slice(0, -3)}y`);
-    if (w.endsWith("es") && w.length > 3) variants.add(w.slice(0, -2));
-    if (w.endsWith("s") && !w.endsWith("ss") && w.length > 3) variants.add(w.slice(0, -1));
-    if (w.endsWith("ied") && w.length > 4) variants.add(`${w.slice(0, -3)}y`);
-    if (w.endsWith("ed") && w.length > 3) {
-      variants.add(w.slice(0, -2));
-      variants.add(w.slice(0, -1));
-    }
-    if (w.endsWith("ing") && w.length > 4) {
-      variants.add(w.slice(0, -3));
-      variants.add(`${w.slice(0, -3)}e`);
-    }
-    groups.push(Array.from(variants));
-  }
-  return groups;
-}
-
 /**
  * Free dictionary fallback cleaner for the single-line capsule:
  * strips POS prefixes + bracket notes, takes the first `;` / `；` core sense,
@@ -225,7 +225,6 @@ export function cleanFreeDictMeaning(raw: string): string {
   if (!original) return "";
   let s = stripPosPrefix(original);
   s = stripBracketNotes(s);
-  // Keep only the first core sense before any semicolon / ellipsis tail.
   s = s.split(/[;；]/)[0] || s;
   s = s.replace(/(?:…|\.{3,}).*$/g, "").trim();
   s = s.replace(/[\s,，、;；:：。.!！?？]+$/g, "").trim();
@@ -259,16 +258,70 @@ export function normalizeAlertMarkers(text: string): string | null {
 export interface CuratedFunctionWordPayload {
   phonetic: string;
   meaning: string;
-  entry_class: "F";
+  entry_class: "A" | "F";
   core_framework: string;
   branches: string[];
   pronunciation_note: string;
   extra_note: string;
 }
 
+interface StaticClosedWordEntry {
+  ipa: string;
+  en: string;
+  zh: string;
+}
+
+const ES_CLOSED_WORDS: Record<string, StaticClosedWordEntry> = {
+  // Definite / indefinite articles (unambiguous single-word glosses)
+  el: { ipa: "/el/", en: "the", zh: "这" },
+  la: { ipa: "/la/", en: "the", zh: "这" },
+  los: { ipa: "/los/", en: "the", zh: "这些" },
+  las: { ipa: "/las/", en: "the", zh: "这些" },
+  un: { ipa: "/un/", en: "a", zh: "一个" },
+  una: { ipa: "/ˈu.na/", en: "a", zh: "一个" },
+  // Basic cardinal numbers
+  uno: { ipa: "/ˈu.no/", en: "one", zh: "一" },
+  dos: { ipa: "/dos/", en: "two", zh: "二" },
+  tres: { ipa: "/tɾes/", en: "three", zh: "三" },
+  cuatro: { ipa: "/ˈkwa.tɾo/", en: "four", zh: "四" },
+  cinco: { ipa: "/ˈsiŋ.ko/", en: "five", zh: "五" },
+  seis: { ipa: "/sejs/", en: "six", zh: "六" },
+  siete: { ipa: "/ˈsje.te/", en: "seven", zh: "七" },
+  ocho: { ipa: "/ˈo.tʃo/", en: "eight", zh: "八" },
+  nueve: { ipa: "/ˈnwe.βe/", en: "nine", zh: "九" },
+  diez: { ipa: "/djes/", en: "ten", zh: "十" },
+  veinte: { ipa: "/ˈbejn.te/", en: "twenty", zh: "二十" },
+};
+
+const IT_CLOSED_WORDS: Record<string, StaticClosedWordEntry> = {
+  // Definite / indefinite articles
+  il: { ipa: "/il/", en: "the", zh: "这" },
+  lo: { ipa: "/lo/", en: "the", zh: "这" },
+  la: { ipa: "/la/", en: "the", zh: "这" },
+  i: { ipa: "/i/", en: "the", zh: "这些" },
+  gli: { ipa: "/ʎi/", en: "the", zh: "这些" },
+  le: { ipa: "/le/", en: "the", zh: "这些" },
+  un: { ipa: "/un/", en: "a", zh: "一个" },
+  una: { ipa: "/ˈu.na/", en: "a", zh: "一个" },
+  // Basic cardinal numbers
+  uno: { ipa: "/ˈu.no/", en: "one", zh: "一" },
+  due: { ipa: "/ˈdu.e/", en: "two", zh: "二" },
+  tre: { ipa: "/tre/", en: "three", zh: "三" },
+  quattro: { ipa: "/ˈkwat.tro/", en: "four", zh: "四" },
+  cinque: { ipa: "/ˈtʃiŋ.kwe/", en: "five", zh: "五" },
+  sei: { ipa: "/ˈsɛi/", en: "six", zh: "六" },
+  sette: { ipa: "/ˈsɛt.te/", en: "seven", zh: "七" },
+  otto: { ipa: "/ˈɔt.to/", en: "eight", zh: "八" },
+  nove: { ipa: "/ˈnɔ.ve/", en: "nine", zh: "九" },
+  dieci: { ipa: "/ˈdjɛ.tʃi/", en: "ten", zh: "十" },
+  venti: { ipa: "/ˈven.ti/", en: "twenty", zh: "二十" },
+};
+
 /**
- * Curated zero-latency dual-layer entries for high-frequency English articles (`the`, `a`, `an`)
- * in Chinese UI locales (Lektio 2.0 — Youdao-grade naturalness fitted to 348px popup).
+ * Curated zero-latency entries for unambiguous high-frequency closed-class words:
+ * - EN articles (`the`, `a`, `an`) in Chinese UI locales (dual-layer curated cards)
+ * - ES / IT core articles and basic numbers (`uno`–`diez`, `veinte` / `due`–`venti`)
+ *   in both `en*` and `zh*` UI locales (Class A instant direct translations).
  */
 export function buildCuratedFunctionWordLookup(
   term: string,
@@ -276,8 +329,27 @@ export function buildCuratedFunctionWordLookup(
   shortLang: string,
   uiLocale: string
 ): CuratedFunctionWordPayload | null {
-  if (shortLang !== "en" || !isChineseLocale(uiLocale)) return null;
   const low = String(term || "").trim().toLowerCase();
+  const isZh = isChineseLocale(uiLocale);
+  const isEn = String(uiLocale || "").toLowerCase().startsWith("en");
+
+  if ((shortLang === "es" || shortLang === "it") && (isZh || isEn)) {
+    const table = shortLang === "es" ? ES_CLOSED_WORDS : IT_CLOSED_WORDS;
+    const hit = table[low];
+    if (hit) {
+      return {
+        phonetic: hit.ipa,
+        meaning: isZh ? hit.zh : hit.en,
+        entry_class: "A",
+        core_framework: "",
+        branches: [],
+        pronunciation_note: "",
+        extra_note: "",
+      };
+    }
+  }
+
+  if (shortLang !== "en" || !isZh) return null;
   const s = String(sentence || "");
 
   if (low === "the") {
