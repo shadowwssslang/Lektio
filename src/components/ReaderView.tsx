@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowDown,
+  ArrowUp,
+  AudioLines,
   Bookmark,
   BookOpen,
   CheckCircle2,
@@ -1678,15 +1681,8 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     };
   }, [readerPosKey]);
 
-  // Gently keep active sentence visible while original audio plays
-  useEffect(() => {
-    if (!chapterPlaying) return;
-    if ((appearance.audioFollowMode ?? "sentence") === "none") return;
-    const el = sentenceRefs.current[activeSentenceIdx];
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  }, [activeSentenceIdx, chapterPlaying, appearance.audioFollowMode]);
+  // Manual-only audio sync: never force-scroll the viewport while audio plays;
+  // users jump to the active sentence on demand via the floating Sync pill.
 
   // Auto-restore cached Neural Audiobook MP3 from IndexedDB (0ms on revisit!)
   useEffect(() => {
@@ -1768,6 +1764,91 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   const autoAdvanceRef = useRef(autoAdvance);
   autoAdvanceRef.current = autoAdvance;
   const sentenceRefs = useRef<Record<number, HTMLParagraphElement | null>>({});
+
+  // Floating "Sync" pill direction when the active audio sentence is out of view (manual jump only)
+  const [syncPillDir, setSyncPillDir] = useState<"up" | "down" | null>(null);
+  const hasActiveAudioPosition =
+    chapterPlaying ||
+    Boolean(playingKey?.startsWith("sent-")) ||
+    (Boolean(effectiveAudioUrl) && chapterCurrentTime > 0);
+
+  const computeSyncPillDir = useCallback(() => {
+    if (mode === "sentence" || !hasActiveAudioPosition) {
+      setSyncPillDir(null);
+      return;
+    }
+    if (mode === "page") {
+      const targetPage = pages.findIndex((pg) =>
+        pg.some((s) => s.index === activeSentenceIdx)
+      );
+      if (targetPage >= 0 && targetPage !== pageIdx) {
+        setSyncPillDir(targetPage < pageIdx ? "up" : "down");
+        return;
+      }
+    }
+    const container = textScrollRef.current;
+    const el = sentenceRefs.current[activeSentenceIdx];
+    if (!container || !el) {
+      setSyncPillDir(null);
+      return;
+    }
+    const cRect = container.getBoundingClientRect();
+    const eRect = el.getBoundingClientRect();
+    if (eRect.bottom < cRect.top + 16) {
+      setSyncPillDir("up");
+    } else if (eRect.top > cRect.bottom - 16) {
+      setSyncPillDir("down");
+    } else {
+      setSyncPillDir(null);
+    }
+  }, [mode, hasActiveAudioPosition, pages, activeSentenceIdx, pageIdx]);
+
+  useEffect(() => {
+    computeSyncPillDir();
+    const container = textScrollRef.current;
+    if (!container) return;
+    let rafId: number | null = null;
+    const onScrollOrResize = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        computeSyncPillDir();
+      });
+    };
+    container.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
+    return () => {
+      container.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [computeSyncPillDir]);
+
+  const handleJumpToActiveSentence = useCallback(() => {
+    if (mode === "page") {
+      const targetPage = pages.findIndex((pg) =>
+        pg.some((s) => s.index === activeSentenceIdx)
+      );
+      if (targetPage >= 0 && targetPage !== pageIdx) {
+        setPageIdx(targetPage);
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            sentenceRefs.current[activeSentenceIdx]?.scrollIntoView({
+              behavior: "smooth",
+              block: "center",
+            });
+          });
+        });
+        setSyncPillDir(null);
+        return;
+      }
+    }
+    sentenceRefs.current[activeSentenceIdx]?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+    setSyncPillDir(null);
+  }, [mode, pages, activeSentenceIdx, pageIdx]);
 
   // Sync playbackRate + pitch-preservation live to any currently playing audio element
   useEffect(() => {
@@ -2658,10 +2739,6 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
             const nextIdx = options.sentenceIndex + 1;
             const nextSentence = sentences[nextIdx];
             setActiveSentenceIdx(nextIdx);
-            sentenceRefs.current[nextIdx]?.scrollIntoView({
-              behavior: "smooth",
-              block: "center",
-            });
             playNativeTTS(nextSentence.text, `sent-${nextIdx}`, {
               allowLoop: true,
               sentenceIndex: nextIdx,
@@ -5665,6 +5742,30 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
               </article>
             )}
           </div>
+
+          {/* Floating manual Sync pill: jump to currently playing sentence on demand */}
+          {syncPillDir && (
+            <button
+              type="button"
+              onClick={handleJumpToActiveSentence}
+              title={isZhUI ? "跳转到正在朗读的句子" : "Jump to currently playing sentence"}
+              style={{
+                backgroundColor: "var(--reader-surface)",
+                borderColor: "var(--reader-border)",
+                color: "var(--reader-accent)",
+                boxShadow: "var(--reader-shadow)",
+              }}
+              className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 h-9 px-3.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 hover:brightness-95 active:scale-95 transition cursor-pointer"
+            >
+              <AudioLines className="w-3.5 h-3.5 shrink-0" />
+              <span>{isZhUI ? "回到朗读" : "Sync"}</span>
+              {syncPillDir === "up" ? (
+                <ArrowUp className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ArrowDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
+          )}
 
           {/* Bottom soft paper fade curtain */}
           <div
