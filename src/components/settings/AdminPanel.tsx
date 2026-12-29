@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Copy, Plus, RefreshCw, UserPlus, Users } from "lucide-react";
 import { getSettingsStrings } from "@/lib/i18n-settings";
+import { RedemptionCodesSection } from "@/components/settings/RedemptionCodesSection";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { PlanTier, UILocale, UserProfile } from "@/lib/types";
 
@@ -681,6 +682,9 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
           </div>
         )}
       </div>
+
+      {/* Card 3: Redemption Codes Generator & Log */}
+      <RedemptionCodesSection zh={zh} />
     </div>
   );
 }

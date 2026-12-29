@@ -22,6 +22,7 @@ import {
   V34_GRAMMAR_JARGON,
 } from "@/lib/lookup/v34Spec";
 import { normalizeTerm } from "@/lib/tokenizer";
+import { isEffectivePaidPlan } from "@/lib/plan";
 import { LookupResult } from "@/lib/types";
 import {
   consumeServerQuota,
@@ -711,8 +712,15 @@ export async function POST(req: NextRequest) {
 
     let isPaidUser = false;
     if (ctx?.userId) {
-      const appPlan = ctx.appMetadata?.plan_tier;
-      if (appPlan === "pro" || appPlan === "lifetime") {
+      const appPlan =
+        typeof ctx.appMetadata?.plan_tier === "string"
+          ? ctx.appMetadata.plan_tier
+          : null;
+      const appExpiresAt =
+        typeof ctx.appMetadata?.plan_expires_at === "string"
+          ? ctx.appMetadata.plan_expires_at
+          : null;
+      if (isEffectivePaidPlan(appPlan, appExpiresAt, null)) {
         isPaidUser = true;
       } else {
         const profileRow = await withBudget(
@@ -728,8 +736,7 @@ export async function POST(req: NextRequest) {
         );
         isPaidUser =
           profileRow?.role === "admin" ||
-          profileRow?.plan_tier === "pro" ||
-          profileRow?.plan_tier === "lifetime";
+          isEffectivePaidPlan(profileRow?.plan_tier, appExpiresAt, profileRow?.role);
       }
     }
     const byokKey = (customAi?.apiKey || "").trim();

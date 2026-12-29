@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
+import { isEffectivePaidPlan } from "@/lib/plan";
 import { alignWordsToSentences, type TimedWord } from "@/lib/audioAligner";
 import type { SentenceTimestamp } from "@/lib/audioSync";
 import { getRequestAuthContext, rateLimit } from "@/lib/supabase/server";
@@ -438,8 +439,15 @@ export async function POST(request: NextRequest) {
   const ctx = await getRequestAuthContext(request);
   let isPaidMember = false;
   if (ctx?.userId) {
-    const appPlan = ctx.appMetadata?.plan_tier;
-    if (appPlan === "pro" || appPlan === "lifetime") {
+    const appPlan =
+      typeof ctx.appMetadata?.plan_tier === "string"
+        ? ctx.appMetadata.plan_tier
+        : null;
+    const appExpiresAt =
+      typeof ctx.appMetadata?.plan_expires_at === "string"
+        ? ctx.appMetadata.plan_expires_at
+        : null;
+    if (isEffectivePaidPlan(appPlan, appExpiresAt, null)) {
       isPaidMember = true;
     } else {
       const { data: adminRow } = await ctx.supabase

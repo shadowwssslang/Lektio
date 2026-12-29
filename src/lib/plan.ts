@@ -1,0 +1,135 @@
+import type { PlanTier } from "./types";
+
+export type CodePlanKey = "M1" | "Q1" | "H1" | "Y1" | "LT";
+
+export interface CodePlanSpec {
+  key: CodePlanKey;
+  tier: "pro" | "lifetime";
+  durationDays: 30 | 90 | 180 | 365 | null;
+  priceCny: number;
+  labelZh: string;
+  labelEn: string;
+}
+
+export const CODE_PLANS: Record<CodePlanKey, CodePlanSpec> = {
+  M1: {
+    key: "M1",
+    tier: "pro",
+    durationDays: 30,
+    priceCny: 19,
+    labelZh: "月卡（30 天）",
+    labelEn: "Monthly (30d)",
+  },
+  Q1: {
+    key: "Q1",
+    tier: "pro",
+    durationDays: 90,
+    priceCny: 49,
+    labelZh: "季卡（90 天）",
+    labelEn: "Quarterly (90d)",
+  },
+  H1: {
+    key: "H1",
+    tier: "pro",
+    durationDays: 180,
+    priceCny: 89,
+    labelZh: "半年卡（180 天）",
+    labelEn: "Half-Year (180d)",
+  },
+  Y1: {
+    key: "Y1",
+    tier: "pro",
+    durationDays: 365,
+    priceCny: 149,
+    labelZh: "年卡（365 天）",
+    labelEn: "Annual (365d)",
+  },
+  LT: {
+    key: "LT",
+    tier: "lifetime",
+    durationDays: null,
+    priceCny: 299,
+    labelZh: "永久会员",
+    labelEn: "Lifetime",
+  },
+};
+
+export const CODE_PLAN_LIST: CodePlanSpec[] = [
+  CODE_PLANS.M1,
+  CODE_PLANS.Q1,
+  CODE_PLANS.H1,
+  CODE_PLANS.Y1,
+  CODE_PLANS.LT,
+];
+
+/** Pro-only UI themes (Mint, Coral, Indigo remain free for everyone) */
+export const PRO_ONLY_THEMES = new Set<string>(["midnight"]);
+
+export function isProOnlyTheme(themeId: string): boolean {
+  return PRO_ONLY_THEMES.has(themeId);
+}
+
+/**
+ * Single source of truth for effective membership plan (client + server).
+ * Automatically falls back to "free" the moment planExpiresAt passes, with zero manual downgrade.
+ */
+export function resolveEffectivePlan(
+  planTier?: string | null,
+  planExpiresAt?: string | null,
+  role?: string | null,
+  nowMs: number = Date.now()
+): PlanTier {
+  if (role === "admin" || planTier === "lifetime") return "lifetime";
+  if (planTier === "pro") {
+    if (planExpiresAt) {
+      const expMs = Date.parse(planExpiresAt);
+      if (Number.isFinite(expMs) && expMs <= nowMs) {
+        return "free";
+      }
+    }
+    return "pro";
+  }
+  return "free";
+}
+
+export function isEffectivePaidPlan(
+  planTier?: string | null,
+  planExpiresAt?: string | null,
+  role?: string | null,
+  nowMs: number = Date.now()
+): boolean {
+  return resolveEffectivePlan(planTier, planExpiresAt, role, nowMs) !== "free";
+}
+
+export function getRemainingPlanDays(
+  planExpiresAt?: string | null,
+  nowMs: number = Date.now()
+): number | null {
+  if (!planExpiresAt) return null;
+  const expMs = Date.parse(planExpiresAt);
+  if (!Number.isFinite(expMs)) return null;
+  if (expMs <= nowMs) return 0;
+  return Math.max(1, Math.ceil((expMs - nowMs) / 86_400_000));
+}
+
+export function formatPlanDate(iso?: string | null, isZh = true): string {
+  if (!iso) return isZh ? "永久有效" : "Never expires";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return isZh ? "—" : "—";
+  return d.toLocaleDateString(isZh ? "zh-CN" : "en-US", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+}
+
+export function inferPlanKeyFromRow(
+  tier?: string | null,
+  durationDays?: number | null
+): CodePlanKey {
+  if (tier === "lifetime") return "LT";
+  if (durationDays === 365) return "Y1";
+  if (durationDays === 180) return "H1";
+  if (durationDays === 90) return "Q1";
+  return "M1";
+}

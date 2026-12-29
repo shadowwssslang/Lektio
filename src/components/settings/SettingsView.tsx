@@ -67,6 +67,8 @@ import {
 } from "@/lib/proficiencyStore";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { AdminPanel } from "@/components/settings/AdminPanel";
+import { MembershipCard } from "@/components/settings/MembershipCard";
+import { resolveEffectivePlan } from "@/lib/plan";
 import { UILocale, UserProfile } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
@@ -1576,27 +1578,37 @@ export function SettingsView({
             })()}
 
             {tab === "account" && (
-              <div className={`${CARD_CLASS} overflow-hidden`}>
+              <div className="space-y-4">
+                <MembershipCard
+                  profile={profile}
+                  isZh={useZhLabels}
+                  onActivated={() => {
+                    if (typeof window !== "undefined") {
+                      window.setTimeout(() => window.location.reload(), 900);
+                    }
+                  }}
+                />
+                <div className={`${CARD_CLASS} overflow-hidden`}>
                 <div className={`px-6 py-4 border-b ${borderCls} flex items-center justify-between gap-3`}>
                   <h2 className={`text-[16px] font-semibold ${theme.headingText} tracking-tight`}>
                     {s.settingsAccountHeading}
                   </h2>
                   <span
                     className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                      profile.role === "admin" || profile.plan_tier === "lifetime"
+                      resolveEffectivePlan(profile.plan_tier, profile.plan_expires_at, profile.role) === "lifetime"
                         ? theme.coinPill
-                        : profile.plan_tier === "pro"
+                        : resolveEffectivePlan(profile.plan_tier, profile.plan_expires_at, profile.role) === "pro"
                         ? theme.accentPill
                         : isDark
                           ? "bg-[#192638] text-slate-300"
                           : "bg-slate-100 text-slate-600"
                     }`}
                   >
-                    {profile.role === "admin" || profile.plan_tier === "lifetime"
+                    {resolveEffectivePlan(profile.plan_tier, profile.plan_expires_at, profile.role) === "lifetime"
                       ? useZhLabels
                         ? "永久会员"
                         : "Lifetime Pro"
-                      : profile.plan_tier === "pro"
+                      : resolveEffectivePlan(profile.plan_tier, profile.plan_expires_at, profile.role) === "pro"
                       ? "Pro"
                       : useZhLabels
                       ? "免费版"
@@ -1773,6 +1785,7 @@ export function SettingsView({
                       </div>
                     </div>
                   )}
+                </div>
                 </div>
               </div>
             )}

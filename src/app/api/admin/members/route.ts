@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { resolveEffectivePlan } from "@/lib/plan";
 import { getRequestAuthContext } from "@/lib/supabase/server";
 
 function generateReadablePassword(): string {
@@ -428,14 +429,16 @@ export async function GET(req: NextRequest) {
 
     const memberPlans: Record<string, "free" | "pro" | "lifetime"> = {};
     const members: AdminMemberItem[] = profileRows.map((row) => {
-      const rawPlan = row.preferences_json?.plan_tier;
-      const role = String(row.role || "user");
-      const planTier: "free" | "pro" | "lifetime" =
-        role === "admin"
-          ? "lifetime"
-          : rawPlan === "lifetime" || rawPlan === "pro"
-          ? rawPlan
+      const rawPlan =
+        typeof row.preferences_json?.plan_tier === "string"
+          ? row.preferences_json.plan_tier
           : "free";
+      const rawExpiresAt =
+        typeof row.preferences_json?.plan_expires_at === "string"
+          ? row.preferences_json.plan_expires_at
+          : null;
+      const role = String(row.role || "user");
+      const planTier = resolveEffectivePlan(rawPlan, rawExpiresAt, role);
       memberPlans[row.id] = planTier;
 
       const authMeta = authMetaMap.get(row.id);
@@ -532,6 +535,9 @@ export async function POST(req: NextRequest) {
         app_metadata: {
           ...prevAppMeta,
           plan_tier: targetPlan,
+          ...(targetPlan === "free" || targetPlan === "lifetime"
+            ? { plan_expires_at: null }
+            : {}),
         },
       });
       if (metaErr) throw new Error(metaErr.message);

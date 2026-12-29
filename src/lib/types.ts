@@ -44,6 +44,7 @@ export interface UserProfile {
   /** Governance layer (user_profiles): role + membership tier + soft quotas + onboarding state */
   role?: "admin" | "member";
   plan_tier?: PlanTier;
+  plan_expires_at?: string | null;
   daily_prewarm_limit?: number;
   daily_ai_lookup_limit?: number;
   onboarding_done?: boolean;

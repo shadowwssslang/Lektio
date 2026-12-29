@@ -15,6 +15,7 @@ import {
   offloadContentsToR2,
 } from "./r2Client";
 import { CourseChapter, CourseRecord, Lesson, PlanTier, UILocale, UserProfile, VocabItem, VocabStatus } from "./types";
+import { resolveEffectivePlan } from "./plan";
 
 const DEMO_USERS_KEY = "lingflow_demo_users_v1";
 const DEMO_CURRENT_USER_KEY = "lingflow_demo_current_user_v1";
@@ -108,18 +109,21 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
         ? readJson<Partial<UserProfile>>(`lingflow_ext_prefs_${user.id}`, {})
         : {};
 
-    // Read plan_tier exclusively from tamper-proof Supabase Auth app_metadata (service_role writable only)
-    const rawPlan = (user.app_metadata as Record<string, unknown> | undefined)?.plan_tier;
-    const resolvedPlan: PlanTier =
-      govProfile?.role === "admin"
-        ? "lifetime"
-        : rawPlan === "lifetime" || rawPlan === "pro"
-        ? rawPlan
-        : "free";
+    // Read plan_tier & plan_expires_at exclusively from tamper-proof Supabase Auth app_metadata (service_role writable only)
+    const appMeta = user.app_metadata as Record<string, unknown> | undefined;
+    const rawPlan = typeof appMeta?.plan_tier === "string" ? appMeta.plan_tier : "free";
+    const rawExpiresAt =
+      typeof appMeta?.plan_expires_at === "string" ? appMeta.plan_expires_at : null;
+    const resolvedPlan: PlanTier = resolveEffectivePlan(
+      rawPlan,
+      rawExpiresAt,
+      govProfile?.role
+    );
 
     const govFields = {
       role: (govProfile?.role === "admin" ? "admin" : "member") as "admin" | "member",
       plan_tier: resolvedPlan,
+      plan_expires_at: resolvedPlan === "pro" ? rawExpiresAt : null,
       daily_prewarm_limit: govProfile?.daily_prewarm_limit ?? 5,
       daily_ai_lookup_limit: govProfile?.daily_ai_lookup_limit ?? 100,
       onboarding_done:

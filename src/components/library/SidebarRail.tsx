@@ -20,6 +20,7 @@ import { getEditorialCover } from "@/components/CountryFlag";
 import { BrandLogo } from "@/components/BrandLogo";
 import { UIStrings } from "@/lib/i18n";
 import { UI_LOCALES } from "@/lib/languages";
+import { getRemainingPlanDays, resolveEffectivePlan } from "@/lib/plan";
 import { Lesson, UILocale, UserProfile } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
@@ -285,6 +286,30 @@ export function SidebarRail({
           )}
 
           {/* User Avatar & Profile Popover */}
+          {(() => {
+            const effectivePlan = resolveEffectivePlan(
+              profile.plan_tier,
+              profile.plan_expires_at,
+              profile.role
+            );
+            const remainingDays =
+              effectivePlan === "pro" ? getRemainingPlanDays(profile.plan_expires_at) : null;
+            const isLifetime = effectivePlan === "lifetime";
+            const isPro = effectivePlan === "pro";
+            const avatarRingStyle: React.CSSProperties | undefined = isLifetime
+              ? { boxShadow: "0 0 0 1.5px rgba(212,175,55,0.75)" }
+              : isPro
+              ? { boxShadow: `0 0 0 1.5px ${theme.ringStroke}B3` }
+              : undefined;
+            const badgeText = isLifetime
+              ? "PRO · ∞"
+              : isPro
+              ? remainingDays !== null
+                ? `PRO · ${remainingDays}d`
+                : "PRO"
+              : "";
+
+            return (
           <div className="relative" ref={userMenuRef}>
             <button
               type="button"
@@ -293,20 +318,49 @@ export function SidebarRail({
                 expanded ? "w-full px-2 py-1.5 gap-2.5" : "justify-center p-1"
               }`}
             >
-              <span className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${theme.chipActive}`}>
+              <span
+                style={avatarRingStyle}
+                className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${theme.chipActive}`}
+              >
                 {(profile.display_name || "U").slice(0, 1).toUpperCase()}
               </span>
               {expanded && (
-                <span className={`text-xs font-semibold truncate ${theme.headingText}`}>
-                  {profile.display_name}
+                <span className="min-w-0 flex items-center gap-1.5">
+                  <span className={`text-xs font-semibold truncate ${theme.headingText}`}>
+                    {profile.display_name}
+                  </span>
+                  {badgeText && (
+                    <span
+                      className={`text-[9.5px] font-semibold px-1.5 py-[1px] rounded-full border shrink-0 leading-tight ${
+                        isLifetime
+                          ? "border-amber-300/80 text-amber-600 bg-amber-50/70"
+                          : "border-current/35 " + theme.accentText
+                      }`}
+                    >
+                      {badgeText}
+                    </span>
+                  )}
                 </span>
               )}
             </button>
 
             {userMenuOpen && (
-              <div className={`absolute bottom-0 start-full ms-2.5 w-48 rounded-2xl p-1.5 z-50 text-xs font-semibold ${theme.popover}`}>
+              <div className={`absolute bottom-0 start-full ms-2.5 w-52 rounded-2xl p-1.5 z-50 text-xs font-semibold ${theme.popover}`}>
                 <div className={`px-2.5 py-1.5 border-b mb-1 ${theme.divider}`}>
-                  <div className={`truncate ${theme.headingText}`}>{profile.display_name}</div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className={`truncate ${theme.headingText}`}>{profile.display_name}</span>
+                    {badgeText && (
+                      <span
+                        className={`text-[9.5px] font-semibold px-1.5 py-[1px] rounded-full border shrink-0 leading-tight ${
+                          isLifetime
+                            ? "border-amber-300/80 text-amber-600 bg-amber-50/70"
+                            : "border-current/35 " + theme.accentText
+                        }`}
+                      >
+                        {badgeText}
+                      </span>
+                    )}
+                  </div>
                   <div className={`text-[10px] font-normal truncate ${theme.mutedText}`}>
                     {profile.email}
                   </div>
@@ -336,6 +390,8 @@ export function SidebarRail({
               </div>
             )}
           </div>
+            );
+          })()}
         </div>
       </aside>
 

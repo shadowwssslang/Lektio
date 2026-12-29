@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isEffectivePaidPlan } from "@/lib/plan";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import { getRequestAuthContext, rateLimit } from "@/lib/supabase/server";
 
@@ -38,8 +39,15 @@ export async function POST(req: NextRequest) {
     const ctx = await getRequestAuthContext(req);
     let isPaidUser = false;
     if (ctx?.userId) {
-      const appPlan = ctx.appMetadata?.plan_tier;
-      if (appPlan === "pro" || appPlan === "lifetime") {
+      const appPlan =
+        typeof ctx.appMetadata?.plan_tier === "string"
+          ? ctx.appMetadata.plan_tier
+          : null;
+      const appExpiresAt =
+        typeof ctx.appMetadata?.plan_expires_at === "string"
+          ? ctx.appMetadata.plan_expires_at
+          : null;
+      if (isEffectivePaidPlan(appPlan, appExpiresAt, null)) {
         isPaidUser = true;
       } else {
         const { data: adminRow } = await ctx.supabase

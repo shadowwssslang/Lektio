@@ -7,6 +7,7 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
 import type { TrendMetricId } from "@/components/library/LearningTrendCharts";
 import { ThemeSwitcherPill } from "@/components/ThemeSwitcherPill";
+import { isEffectivePaidPlan } from "@/lib/plan";
 import { UserActivityStats } from "@/lib/gamification";
 import { getTodayDailyStat } from "@/lib/dailyStats";
 import { UIStrings } from "@/lib/i18n";
@@ -273,8 +274,15 @@ export function TopHeaderBar({
           </button>
         )}
 
-        {/* 5-Theme Palette Switcher */}
-        <ThemeSwitcherPill isZh={isZhUi} />
+        {/* 4-Theme Palette Switcher (Midnight Blue dark mode is Pro-only) */}
+        <ThemeSwitcherPill
+          isZh={isZhUi}
+          isPaid={isEffectivePaidPlan(
+            profile.plan_tier,
+            profile.plan_expires_at,
+            profile.role
+          )}
+        />
 
         {/* Compact Private Book Club Trigger */}
         {onOpenCircle && (
