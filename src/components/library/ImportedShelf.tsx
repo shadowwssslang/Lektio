@@ -818,6 +818,12 @@ export function ImportedShelf({
                         shareUrl={courseHref}
                         shareTitle={course.title}
                         onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${course.slug}`)}
+                        onDelete={
+                          onDeleteCourse
+                            ? (e) => onDeleteCourse(e, course.slug, course.title)
+                            : undefined
+                        }
+                        deleteLabel={isZhUi ? "删除课程" : "Delete Course"}
                         isZh={isZhUi}
                       />
                     </div>

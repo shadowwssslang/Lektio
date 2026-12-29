@@ -13,7 +13,7 @@ export interface CachedLookupEntry {
   ts: number;
 }
 
-const STORAGE_PREFIX = "lektio_lookup_cache_v2:";
+const STORAGE_PREFIX = "lektio_lookup_cache_v3:";
 const MAX_ENTRIES = 500;
 
 // Module-level map survives re-renders & route transitions within the tab (0ms reads).

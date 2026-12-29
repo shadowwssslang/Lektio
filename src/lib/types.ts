@@ -239,6 +239,8 @@ export interface LookupResult {
   extra_note?: string;
   /** Spanish -> English lookups silently fell back to Chinese because of unknown English content words */
   fallbackToZh?: boolean;
+  /** Actual explanation language returned (may differ from requested uiLocale on L2->L1 per-word fallback) */
+  resolvedLocale?: string;
   dictionaries?: DictionaryCandidate[];
   skip?: boolean;
   skipReason?: string;

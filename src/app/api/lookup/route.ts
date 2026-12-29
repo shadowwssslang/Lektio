@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { after, NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -16,6 +19,7 @@ import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import {
   buildCuratedFunctionWordLookup,
   countHanChars,
+  extractBridgeContentWords,
   isChineseLocale,
   isDefinitionStyleEnGloss,
   LAYER2_FORBIDDEN_JARGON,
@@ -25,6 +29,10 @@ import {
   stripEnNumberPrefix,
   V34_GRAMMAR_JARGON,
 } from "@/lib/lookup/v34Spec";
+import {
+  parseZipfTsv,
+  type ZipfTable,
+} from "@/lib/proficiencyShared";
 import { normalizeTerm } from "@/lib/tokenizer";
 import { isEffectivePaidPlan } from "@/lib/plan";
 import { LookupResult } from "@/lib/types";
@@ -38,7 +46,7 @@ import {
 
 export const maxDuration = 30;
 
-const LOOKUP_CACHE_VERSION = 2;
+const LOOKUP_CACHE_VERSION = 3;
 
 /**
  * All-AI lookup path with shared lookup_cache.
@@ -65,16 +73,144 @@ function enforceShortEnglishGloss(
 ): { text: string; tooLong: boolean } {
   const cleaned = stripEnNumberPrefix(String(raw || "").trim());
   if (!cleaned || isMultiWordPhrase) return { text: cleaned, tooLong: false };
-  const wordCap = 3;
+  const wordCap = 5;
   const words = cleaned.split(/\s+/).filter(Boolean);
-  if (words.length <= wordCap && cleaned.length <= 20 && !cleaned.includes(",")) {
+  if (words.length <= wordCap && cleaned.length <= 28 && !cleaned.includes(",")) {
     return { text: cleaned, tooLong: false };
   }
   const firstPart = cleaned.includes(",") ? cleaned.split(",")[0].trim() : cleaned;
   const partWords = firstPart.split(/\s+/).filter(Boolean);
   const truncated = partWords.slice(0, wordCap).join(" ").replace(/[,;:.!?]+$/g, "").trim();
-  const stillTooLong = partWords.length > wordCap || firstPart.length > 20;
+  const stillTooLong = partWords.length > wordCap || firstPart.length > 28;
   return { text: truncated, tooLong: stillTooLong };
+}
+
+// Short-TTL in-memory paid plan cache (avoids 150-400ms serial user_profiles lookup on every word click)
+const paidPlanCache = new Map<string, { isPaid: boolean; exp: number }>();
+const PAID_PLAN_TTL_MS = 60_000;
+function getCachedPaidPlan(userId: string): boolean | null {
+  const hit = paidPlanCache.get(userId);
+  if (!hit) return null;
+  if (Date.now() > hit.exp) {
+    paidPlanCache.delete(userId);
+    return null;
+  }
+  return hit.isPaid;
+}
+function setCachedPaidPlan(userId: string, isPaid: boolean) {
+  if (paidPlanCache.size >= 500) {
+    const firstKey = paidPlanCache.keys().next().value;
+    if (firstKey) paidPlanCache.delete(firstKey);
+  }
+  paidPlanCache.set(userId, { isPaid, exp: Date.now() + PAID_PLAN_TTL_MS });
+}
+
+// Lazy singleton loader for the offline English Top-30k Zipf table (<0.1ms per warm lookup)
+let cachedServerEnZipf: ZipfTable | null | undefined;
+function getServerEnglishZipfTable(): ZipfTable | null {
+  if (cachedServerEnZipf !== undefined) return cachedServerEnZipf;
+  try {
+    const gzPath = path.join(process.cwd(), "public", "wordlists", "zipf", "en.tsv.gz");
+    if (!fs.existsSync(gzPath)) {
+      cachedServerEnZipf = null;
+      return null;
+    }
+    const raw = gunzipSync(fs.readFileSync(gzPath)).toString("utf8");
+    cachedServerEnZipf = parseZipfTsv(raw, "en");
+    return cachedServerEnZipf;
+  } catch {
+    cachedServerEnZipf = null;
+    return null;
+  }
+}
+
+/** Maps Lektio Scale rating (1000-2000) to minimum known English Zipf frequency (B2 1500 -> 4.0, C1 1700 -> 3.4, C2 1900 -> 2.8). */
+function bridgeRatingToZipfThreshold(rating: number): number {
+  const safeRating = Number.isFinite(rating) ? rating : 1500;
+  return Math.max(2.5, Math.min(5.2, 4.0 - ((safeRating - 1500) / 200) * 0.6));
+}
+
+function lookupEnWordZipf(word: string, table: ZipfTable): number | null {
+  const low = word.toLowerCase();
+  const direct = table.map.get(low);
+  if (direct !== undefined) return direct;
+  if (low.endsWith("ies") && low.length > 4) {
+    const z = table.map.get(`${low.slice(0, -3)}y`);
+    if (z !== undefined) return z;
+  }
+  if (low.endsWith("es") && low.length > 3) {
+    const z = table.map.get(low.slice(0, -2));
+    if (z !== undefined) return z;
+  }
+  if (low.endsWith("s") && !low.endsWith("ss") && low.length > 3) {
+    const z = table.map.get(low.slice(0, -1));
+    if (z !== undefined) return z;
+  }
+  if (low.endsWith("ed") && low.length > 4) {
+    const z1 = table.map.get(low.slice(0, -2));
+    if (z1 !== undefined) return z1;
+    const z2 = table.map.get(low.slice(0, -1));
+    if (z2 !== undefined) return z2;
+  }
+  if (low.endsWith("ing") && low.length > 5) {
+    const z1 = table.map.get(low.slice(0, -3));
+    if (z1 !== undefined) return z1;
+    const z2 = table.map.get(`${low.slice(0, -3)}e`);
+    if (z2 !== undefined) return z2;
+  }
+  return null;
+}
+
+/**
+ * Per-word L2->L1 Smart Bridge gate (<5ms, zero AI cost):
+ * Returns true when any core English content word in the Layer-1 gloss is either below
+ * the user's English Zipf proficiency line or actively unknown (status 1..4) in user_vocab.
+ */
+async function shouldFallbackBridgeGloss(
+  ctx: RequestAuthContext | null,
+  enGloss: string,
+  bridgeLangCode: string,
+  bridgeRating: number
+): Promise<boolean> {
+  if (!enGloss.trim() || !bridgeLangCode.toLowerCase().startsWith("en")) return false;
+  const contentWords = extractBridgeContentWords(enGloss);
+  if (contentWords.length === 0) return false;
+
+  const enZipf = getServerEnglishZipfTable();
+  const threshold = bridgeRatingToZipfThreshold(bridgeRating);
+  const vocabCheckCandidates: string[] = [];
+
+  for (const w of contentWords) {
+    if (enZipf) {
+      const z = lookupEnWordZipf(w, enZipf);
+      if (z === null || z < threshold) return true;
+      if (z < 5.2) vocabCheckCandidates.push(w);
+    } else {
+      vocabCheckCandidates.push(w);
+    }
+  }
+
+  if (ctx?.userId && vocabCheckCandidates.length > 0) {
+    const unknownMatch = await withBudget(
+      Promise.resolve(
+        ctx.supabase
+          .from("user_vocab")
+          .select("normalized_term")
+          .eq("user_id", ctx.userId)
+          .eq("language_code", bridgeLangCode)
+          .in("status", [1, 2, 3, 4])
+          .in("normalized_term", vocabCheckCandidates)
+          .limit(1)
+      )
+        .then((r) => Array.isArray(r.data) && r.data.length > 0)
+        .catch(() => false),
+      false,
+      250
+    );
+    if (unknownMatch) return true;
+  }
+
+  return false;
 }
 
 // Warm-instance hot LRU cache (<1ms hit for repeated lookups inside the same serverless instance)
@@ -133,55 +269,62 @@ function renderCustomPrompt(
 
 // ---------- Shared lookup_cache helpers ----------
 
-async function readLookupCacheRow(
+async function readLookupCacheRows(
   ctx: RequestAuthContext | null,
   languageCode: string,
-  uiLocale: string,
+  locales: string[],
   normalizedTerm: string,
   sentenceHash: string,
   isMultiWordPhrase: boolean
-): Promise<LookupCacheRow | null> {
-  if (!ctx) return null;
+): Promise<Map<string, LookupCacheRow>> {
+  const out = new Map<string, LookupCacheRow>();
+  const uniqueLocales = Array.from(new Set(locales.filter(Boolean)));
+  if (!ctx || uniqueLocales.length === 0) return out;
   try {
     const { data, error } = await ctx.supabase
       .from("lookup_cache")
-      .select("phonetic,meaning,grammar_note,meta")
+      .select("ui_locale,phonetic,meaning,grammar_note,meta")
       .eq("language_code", languageCode)
-      .eq("ui_locale", uiLocale)
+      .in("ui_locale", uniqueLocales)
       .eq("normalized_term", normalizedTerm)
-      .eq("sentence_hash", sentenceHash)
-      .maybeSingle();
-    if (error || !data) return null;
-    const row = data as {
-      phonetic?: string | null;
-      meaning?: string | null;
-      grammar_note?: string | null;
-      meta?: Record<string, unknown> | null;
-    };
-    const meta = row.meta && typeof row.meta === "object" ? row.meta : null;
-    const meaning = String(row.meaning || "").trim();
-    const grammarNote = String(row.grammar_note || "").trim();
-    if (!meaning && !grammarNote) return null;
-    if (meaning && V34_GRAMMAR_JARGON.test(meaning)) return null;
-    if (/\[object\s+Object\]/i.test(grammarNote)) return null;
-    if (hasUnexpectedChinese(uiLocale, meaning, grammarNote)) return null;
+      .eq("sentence_hash", sentenceHash);
+    if (error || !Array.isArray(data)) return out;
     const shortLang = languageCode.split("-")[0].toLowerCase();
-    const needsFreshVersion =
-      isEnglishUiLocale(uiLocale) || shortLang === "es" || shortLang === "it";
-    if (needsFreshVersion && Number(meta?.v || 0) < LOOKUP_CACHE_VERSION) {
-      return null;
+    for (const rawRow of data) {
+      const row = rawRow as {
+        ui_locale?: string | null;
+        phonetic?: string | null;
+        meaning?: string | null;
+        grammar_note?: string | null;
+        meta?: Record<string, unknown> | null;
+      };
+      const loc = String(row.ui_locale || "").trim();
+      if (!loc) continue;
+      const meta = row.meta && typeof row.meta === "object" ? row.meta : null;
+      const meaning = String(row.meaning || "").trim();
+      const grammarNote = String(row.grammar_note || "").trim();
+      if (!meaning && !grammarNote) continue;
+      if (meaning && V34_GRAMMAR_JARGON.test(meaning)) continue;
+      if (/\[object\s+Object\]/i.test(grammarNote)) continue;
+      if (hasUnexpectedChinese(loc, meaning, grammarNote)) continue;
+      const needsFreshVersion =
+        isEnglishUiLocale(loc) || shortLang === "es" || shortLang === "it";
+      if (needsFreshVersion && Number(meta?.v || 0) < LOOKUP_CACHE_VERSION) {
+        continue;
+      }
+      if (isEnglishUiLocale(loc) && isDefinitionStyleEnGloss(meaning, isMultiWordPhrase)) {
+        continue;
+      }
+      out.set(loc, {
+        phonetic: String(row.phonetic || ""),
+        meaning,
+        grammar_note: grammarNote,
+        meta,
+      });
     }
-    if (isEnglishUiLocale(uiLocale) && isDefinitionStyleEnGloss(meaning, isMultiWordPhrase)) {
-      return null;
-    }
-    return {
-      phonetic: String(row.phonetic || ""),
-      meaning,
-      grammar_note: grammarNote,
-      meta,
-    };
+    return out;
   } catch {
-    return null;
+    return out;
   }
 }
 
@@ -693,6 +836,16 @@ export async function POST(req: NextRequest) {
     const sentence = String(body.sentence || "").trim();
     const targetLang = String(body.targetLang || "en");
     const uiLocale = String(body.uiLocale || "zh-CN");
+    const rawFallbackLocale =
+      typeof body.fallbackLocale === "string" ? body.fallbackLocale.trim() : "";
+    const fallbackLocale =
+      rawFallbackLocale && rawFallbackLocale !== uiLocale ? rawFallbackLocale : "";
+    const bridgeLangCode =
+      typeof body.bridgeLangCode === "string" ? body.bridgeLangCode.trim() : "";
+    const bridgeRating =
+      typeof body.bridgeRating === "number" && Number.isFinite(body.bridgeRating)
+        ? body.bridgeRating
+        : 1500;
     const noCache = body.noCache === true;
     const bodyPromptTemplate =
       typeof body.promptTemplate === "string" ? body.promptTemplate.trim() : "";
@@ -725,6 +878,7 @@ export async function POST(req: NextRequest) {
       const freeDictResult = await lookupFreeDictionary(term, targetLang, uiLocale);
       return NextResponse.json({
         ...freeDictResult,
+        resolvedLocale: uiLocale,
         source: "dictionary",
         mode: "fast",
         cached: false,
@@ -732,37 +886,38 @@ export async function POST(req: NextRequest) {
     }
 
     const langConfig = getLanguageConfig(targetLang);
-    const uiLangName = getLocaleName(uiLocale);
     const shortLang = targetLang.split("-")[0].toLowerCase();
     const normalizedTerm = normalizeTerm(term) || term.toLowerCase();
     const sentenceHash = hashSentence(sentence);
     const termWordCount = term.trim().split(/\s+/).filter(Boolean).length;
     const isMultiWordPhrase = termWordCount >= 2;
+    const cacheLocales = fallbackLocale ? [uiLocale, fallbackLocale] : [uiLocale];
+
+    // Fast 0ms curated closed-class shortcut before touching DB or AI (still respects free-tier gate for F-class).
+    if (!/\s/.test(term)) {
+      const curated = buildCuratedFunctionWordLookup(term, sentence, shortLang, uiLocale);
+      if (curated && curated.entry_class === "A") {
+        const curatedRes: LookupResult = {
+          term,
+          meaning: curated.meaning,
+          phonetic: curated.phonetic,
+          grammarNote: "",
+          context_meaning: curated.meaning,
+          core_framework: "",
+          branches: [],
+          extra_note: "",
+          entry_class: "A",
+          resolvedLocale: uiLocale,
+          source: "ai",
+          mode: "fast",
+          cached: true,
+        };
+        return NextResponse.json(curatedRes);
+      }
+    }
 
     // Memoized per-request auth context: one getUser() call no matter how many helpers ask.
-    let authCtxPromise: Promise<RequestAuthContext | null> | null = null;
-    const getAuthCtx = (): Promise<RequestAuthContext | null> => {
-      if (!authCtxPromise) authCtxPromise = getRequestAuthContext(req);
-      return authCtxPromise;
-    };
-    const readCache = (): Promise<LookupCacheRow | null> =>
-      withBudget(
-        getAuthCtx().then((ctx) =>
-          readLookupCacheRow(
-            ctx,
-            targetLang,
-            uiLocale,
-            normalizedTerm,
-            sentenceHash,
-            isMultiWordPhrase
-          )
-        ),
-        null,
-        CACHE_READ_BUDGET_MS
-      );
-
-    // ---------- All lookups go through AI (with parallelized cache + fast gates first) ----------
-    const ctx = await getAuthCtx();
+    const ctx = await getRequestAuthContext(req);
     // Per-user anti-scrape burst guard (45/min — far above human reading speed, stops cache scrapers)
     if (ctx?.userId && !rateLimit(`lookup-uid-burst:${ctx.userId}`, 45, 60_000)) {
       return NextResponse.json(
@@ -771,8 +926,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let isPaidUser = false;
-    if (ctx?.userId) {
+    // Parallelize paid-plan resolution (60s in-memory TTL) + single-SQL bilingual lookup_cache read.
+    const resolvePaidPlan = async (): Promise<boolean> => {
+      if (!ctx?.userId) return false;
       const appPlan =
         typeof ctx.appMetadata?.plan_tier === "string"
           ? ctx.appMetadata.plan_tier
@@ -782,24 +938,55 @@ export async function POST(req: NextRequest) {
           ? ctx.appMetadata.plan_expires_at
           : null;
       if (isEffectivePaidPlan(appPlan, appExpiresAt, null)) {
-        isPaidUser = true;
-      } else {
-        const profileRow = await withBudget(
-          Promise.resolve(
-            ctx.supabase
-              .from("user_profiles")
-              .select("role, plan_tier")
-              .eq("id", ctx.userId)
-              .maybeSingle()
-          ).then((r) => r.data as { role?: string; plan_tier?: string } | null),
-          null,
-          400
-        );
-        isPaidUser =
-          profileRow?.role === "admin" ||
-          isEffectivePaidPlan(profileRow?.plan_tier, appExpiresAt, profileRow?.role);
+        setCachedPaidPlan(ctx.userId, true);
+        return true;
       }
-    }
+      const memPaid = getCachedPaidPlan(ctx.userId);
+      if (memPaid !== null) return memPaid;
+      const profileRow = await withBudget(
+        Promise.resolve(
+          ctx.supabase
+            .from("user_profiles")
+            .select("role, plan_tier")
+            .eq("id", ctx.userId)
+            .maybeSingle()
+        ).then((r) => r.data as { role?: string; plan_tier?: string } | null),
+        null,
+        400
+      );
+      const paid =
+        profileRow?.role === "admin" ||
+        isEffectivePaidPlan(profileRow?.plan_tier, appExpiresAt, profileRow?.role);
+      setCachedPaidPlan(ctx.userId, paid);
+      return paid;
+    };
+
+    const isProperCandidate = !noCache && isMidSentenceProperNounOrBrand(term, sentence);
+    const [isPaidUser, cachedRowsMap, fastProper] = await Promise.all([
+      resolvePaidPlan(),
+      !noCache
+        ? withBudget(
+            readLookupCacheRows(
+              ctx,
+              targetLang,
+              cacheLocales,
+              normalizedTerm,
+              sentenceHash,
+              isMultiWordPhrase
+            ),
+            new Map<string, LookupCacheRow>(),
+            CACHE_READ_BUDGET_MS
+          )
+        : Promise.resolve(new Map<string, LookupCacheRow>()),
+      isProperCandidate
+        ? withBudget(
+            lookupFastProperNounDict(term, sentence, shortLang, uiLocale, true),
+            null,
+            FAST_GATE_BUDGET_MS
+          )
+        : Promise.resolve(null),
+    ]);
+
     const byokKey = (customAi?.apiKey || "").trim();
     // Free-tier gate applies to shared cache hits as well (atomic server quota so cold starts cannot bypass it).
     const applyFreeTierCacheGate = async (res: LookupResult): Promise<LookupResult> => {
@@ -820,6 +1007,7 @@ export async function POST(req: NextRequest) {
       };
     };
 
+    // Curated F-class function words (e.g. English `the`, `a`, `an` in zh-CN)
     if (!/\s/.test(term)) {
       const curated = buildCuratedFunctionWordLookup(term, sentence, shortLang, uiLocale);
       if (curated) {
@@ -836,77 +1024,11 @@ export async function POST(req: NextRequest) {
           branches: curated.branches,
           extra_note: curated.extra_note,
           entry_class: curated.entry_class,
+          resolvedLocale: uiLocale,
           source: "ai",
           cached: true,
         };
         return NextResponse.json((await applyFreeTierCacheGate(curatedRes)) satisfies LookupResult);
-      }
-    }
-
-    const hotCacheKey = `${LOOKUP_CACHE_VERSION}|${targetLang}|${uiLocale}|${normalizedTerm}|${sentenceHash}`;
-    if (!noCache) {
-      const hotHit = hotLookupCache.get(hotCacheKey);
-      const hotDirtyEn =
-        Boolean(hotHit) &&
-        isEnglishUiLocale(uiLocale) &&
-        isDefinitionStyleEnGloss(hotHit!.meaning || "", isMultiWordPhrase);
-      if (
-        hotHit &&
-        !hotDirtyEn &&
-        !hasUnexpectedChinese(uiLocale, hotHit.meaning || "", hotHit.grammarNote || "")
-      ) {
-        return NextResponse.json(
-          (await applyFreeTierCacheGate({ ...hotHit, term, cached: true })) satisfies LookupResult
-        );
-      }
-    }
-
-    if (!noCache) {
-      const isProperCandidate = isMidSentenceProperNounOrBrand(term, sentence);
-
-      // Only run safe context-preserving gates (exact term+sentenceHash cache & pure proper noun/brand dict).
-      // Removed cross-sentence lemmaRow reuse and length>=6 context-free dict shortcut so first lookup
-      // always matches the current sentence context and returns Layer 1 + Layer 2 together.
-      const [cachedRow, fastProper] = await Promise.all([
-        readCache(),
-        isProperCandidate
-          ? withBudget(lookupFastProperNounDict(term, sentence, shortLang, uiLocale, true), null, FAST_GATE_BUDGET_MS)
-          : Promise.resolve(null),
-      ]);
-
-      const isStaleTruncatedPhraseCache =
-        Boolean(cachedRow) &&
-        termWordCount >= 4 &&
-        isChineseLocale(uiLocale) &&
-        countHanChars(cachedRow!.meaning) <= 3;
-      if (
-        cachedRow &&
-        !isStaleTruncatedPhraseCache &&
-        !cachedRow.meaning.includes("专有名词 / 品牌") &&
-        !cachedRow.meaning.includes("Proper noun / brand") &&
-        !NOISE_MEANING_RE.test(cachedRow.meaning.trim())
-      ) {
-        const resObj = cachedRowToAiResult(term, cachedRow);
-        setHotLookupCache(hotCacheKey, resObj);
-        return NextResponse.json(await applyFreeTierCacheGate(resObj));
-      }
-
-      if (fastProper?.meaning) {
-        // Fast proper-noun dictionary shortcut is returned directly without writing to lookup_cache
-        // or hotLookupCache so shared cache stays 100% pure official AI explanations.
-        const resObj: LookupResult = {
-          term,
-          phonetic: "",
-          meaning: fastProper.meaning,
-          grammarNote: "",
-          context_meaning: fastProper.meaning,
-          skip: true,
-          dictionaries: [],
-          source: "dictionary",
-          mode: "fast",
-          cached: false,
-        };
-        return NextResponse.json(resObj);
       }
     }
 
@@ -954,37 +1076,50 @@ export async function POST(req: NextRequest) {
     const hasCustomTemplateOuter = Boolean(rawCustomTemplateOuter) && !isCoreFrameworkRequestOuter;
     const blockSharedCacheWrite = Boolean(byokKey) || hasCustomTemplateOuter;
 
+    const makeHotKey = (loc: string) =>
+      `${LOOKUP_CACHE_VERSION}|${targetLang}|${loc}|${normalizedTerm}|${sentenceHash}`;
+
+    const isCleanCacheRow = (loc: string, row: LookupCacheRow | undefined | null): row is LookupCacheRow => {
+      if (!row) return false;
+      const isStaleTruncatedPhraseCache =
+        termWordCount >= 4 && isChineseLocale(loc) && countHanChars(row.meaning) <= 3;
+      return (
+        !isStaleTruncatedPhraseCache &&
+        !row.meaning.includes("专有名词 / 品牌") &&
+        !row.meaning.includes("Proper noun / brand") &&
+        !NOISE_MEANING_RE.test(row.meaning.trim())
+      );
+    };
+
+    const readHotHit = (loc: string): LookupResult | null => {
+      if (noCache) return null;
+      const hotHit = hotLookupCache.get(makeHotKey(loc));
+      if (!hotHit) return null;
+      const hotDirtyEn =
+        isEnglishUiLocale(loc) &&
+        isDefinitionStyleEnGloss(hotHit.meaning || "", isMultiWordPhrase);
+      if (hotDirtyEn || hasUnexpectedChinese(loc, hotHit.meaning || "", hotHit.grammarNote || "")) {
+        return null;
+      }
+      return { ...hotHit, term, cached: true, resolvedLocale: loc };
+    };
+
     let isDowngradedFreeLookup = false;
-    const aiRes: Partial<LookupResult> | null = await (async (): Promise<
-      Partial<LookupResult> | null
-    > => {
+
+    const executeAiForLocale = async (
+      targetLoc: string,
+      consumeQuota: boolean
+    ): Promise<LookupResult | null> => {
       if (!effectiveApiKey) return null;
       const uid = ctx?.userId ?? null;
-      // Server-side AI key is ONLY usable by signed-in users (prevents anonymous spend).
       if (!byokKey) {
         if (!uid) return null;
         if (!rateLimit(`lookup-ai:${uid}`, 150, 10 * 60_000)) return null;
       }
 
-      const rawCustomTemplate = (customAi?.promptTemplate?.trim() || bodyPromptTemplate || "").trim();
-      const requestedPresetId = (customAi?.presetId?.trim() || bodyPresetId || "").trim();
-      const isNonCoreOfficialPreset =
-        !rawCustomTemplate &&
-        Boolean(requestedPresetId) &&
-        requestedPresetId !== "core_framework" &&
-        requestedPresetId !== "custom";
-      const isCoreFrameworkRequest =
-        !isNonCoreOfficialPreset &&
-        (!rawCustomTemplate ||
-          rawCustomTemplate === CORE_FRAMEWORK_PROMPT_TEMPLATE.trim() ||
-          /V3\.[45]/.test(rawCustomTemplate) ||
-          (rawCustomTemplate.includes("core_framework") && rawCustomTemplate.includes("branches")));
-      const hasCustomTemplate = Boolean(rawCustomTemplate) && !isCoreFrameworkRequest;
-
-      // Atomic server-side V3.5 daily quota (survives serverless cold starts; 0 cost on cache hits).
-      // After 20/day (without BYOK), skip server AI completely ($0 cost) and use free dictionary fallback below.
+      const targetUiLangName = getLocaleName(targetLoc);
       let allowV35 = isPaidUser || Boolean(byokKey);
-      if (!allowV35 && isCoreFrameworkRequest && uid) {
+      if (consumeQuota && !allowV35 && isCoreFrameworkRequestOuter && uid) {
         const quota = await consumeServerQuota(ctx, "v35", FREE_V35_DAILY_LIMIT);
         allowV35 = quota.allowed || quota.isPaid;
         if (!allowV35) {
@@ -993,13 +1128,11 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const activeTemplate = hasCustomTemplate
-        ? rawCustomTemplate
-        : resolveServerPromptTemplate(requestedPresetId);
+      const activeTemplate = hasCustomTemplateOuter
+        ? rawCustomTemplateOuter
+        : resolveServerPromptTemplate(requestedPresetIdOuter);
       const isExplicitEnEn = /english-to-english|everyday english/i.test(activeTemplate);
 
-      // Hoist hyphen-half detection & partner stripping above ALL prompt branches so Unicode hyphens
-      // (‐ / ‑ / ‒ / – / — / −) and downgraded/custom branches cannot leak the partner half.
       const HYPHEN_CLASS = "[-\\u2010\\u2011\\u2012\\u2013\\u2014\\u2212]";
       const escapedTermRe = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const isHyphenHalf =
@@ -1015,28 +1148,30 @@ export async function POST(req: NextRequest) {
 
       let systemRule: string;
       let userMessage: string;
-      if (isCoreFrameworkRequest && !allowV35) {
+      if (isCoreFrameworkRequestOuter && !allowV35) {
         isDowngradedFreeLookup = true;
-        systemRule = getDowngradedSystemPrompt({ uiLangName, uiLocale });
+        systemRule = getDowngradedSystemPrompt({ uiLangName: targetUiLangName, uiLocale: targetLoc });
         userMessage = buildCoreFrameworkUserMessage({
           term,
           sentence: promptSentence,
-          uiLocale,
+          targetLangName: langConfig.name,
+          targetLang,
+          uiLocale: targetLoc,
           isMultiWordPhrase,
           termWordCount,
           isHyphenHalf,
         });
-      } else if (isCoreFrameworkRequest) {
+      } else if (isCoreFrameworkRequestOuter) {
         systemRule = getCoreFrameworkSystemPrompt({
-          targetLangName: langConfig.name,
-          targetLang,
-          uiLangName,
-          uiLocale,
+          uiLangName: targetUiLangName,
+          uiLocale: targetLoc,
         });
         userMessage = buildCoreFrameworkUserMessage({
           term,
           sentence: promptSentence,
-          uiLocale,
+          targetLangName: langConfig.name,
+          targetLang,
+          uiLocale: targetLoc,
           isMultiWordPhrase,
           termWordCount,
           isHyphenHalf,
@@ -1046,11 +1181,11 @@ export async function POST(req: NextRequest) {
           word: term,
           sentence: promptSentence,
           targetLang: `${langConfig.name} (${targetLang})`,
-          meaningLang: `${uiLangName} (${uiLocale})`,
+          meaningLang: `${targetUiLangName} (${targetLoc})`,
         });
         systemRule = isExplicitEnEn
           ? "You are a precise learner's dictionary. Return strictly valid JSON matching the requested schema."
-          : `You are a precise language learning dictionary. Return strictly valid JSON in ${uiLangName} (${uiLocale}).`;
+          : `You are a precise language learning dictionary. Return strictly valid JSON in ${targetUiLangName} (${targetLoc}).`;
       }
 
       try {
@@ -1092,7 +1227,7 @@ export async function POST(req: NextRequest) {
         const sanitizedNativeMeaning =
           sanitizeLayer1Meaning(
             rawContextMeaning,
-            uiLocale,
+            targetLoc,
             isMultiWordPhrase ? 24 : 12,
             isMultiWordPhrase
           ) || scrubInternalTerms(rawContextMeaning);
@@ -1100,30 +1235,31 @@ export async function POST(req: NextRequest) {
         const coreFramework = isSimpleClass
           ? ""
           : scrubInternalTerms(String(parsed.core_framework || "").trim());
-        const branches = isSimpleClass
-          ? []
-          : Array.isArray(parsed.branches)
-            ? (parsed.branches as unknown[])
-                .map((b) =>
-                  scrubInternalTerms(normalizeBranchItem(b))
-                    .replace(
-                      /[（(]\s*当前语境\s*[：:][^）)]*[）)]/g,
-                      isChineseLocale(uiLocale) ? "（当前语境）" : "(current context)"
-                    )
-                    .replace(/[（(]\s*current\s+context\s*[：:][^）)]*[）)]/gi, "(current context)")
-                    .replace(
-                      /（当前语境）/g,
-                      isChineseLocale(uiLocale) ? "（当前语境）" : "(current context)"
-                    )
-                )
-                .filter(
-                  (b) =>
-                    Boolean(b) &&
-                    !/\[object\s+Object\]/i.test(b) &&
-                    !LAYER2_FORBIDDEN_JARGON.test(b)
-                )
-                .slice(0, 4)
-            : [];
+        const branches =
+          isSimpleClass || entryClass === "B"
+            ? []
+            : Array.isArray(parsed.branches)
+              ? (parsed.branches as unknown[])
+                  .map((b) =>
+                    scrubInternalTerms(normalizeBranchItem(b))
+                      .replace(
+                        /[（(]\s*当前语境\s*[：:][^）)]*[）)]/g,
+                        isChineseLocale(targetLoc) ? "（当前语境）" : "(current context)"
+                      )
+                      .replace(/[（(]\s*current\s+context\s*[：:][^）)]*[）)]/gi, "(current context)")
+                      .replace(
+                        /（当前语境）/g,
+                        isChineseLocale(targetLoc) ? "（当前语境）" : "(current context)"
+                      )
+                  )
+                  .filter(
+                    (b) =>
+                      Boolean(b) &&
+                      !/\[object\s+Object\]/i.test(b) &&
+                      !LAYER2_FORBIDDEN_JARGON.test(b)
+                  )
+                  .slice(0, 4)
+              : [];
         let rawExtraText = scrubInternalTerms(String(parsed.extra_note || "").trim());
         const typoClaimMatch = rawExtraText.match(
           /(?:正确拼写|correct\s+spelling)[：:\s]+([A-Za-zÀ-ÖØ-öø-ÿ'-]+)/i
@@ -1136,7 +1272,6 @@ export async function POST(req: NextRequest) {
         const isBogusSameWordTypo =
           Boolean(normClaimedSpell) && Boolean(normOrigTerm) && normClaimedSpell === normOrigTerm;
         if (isBogusSameWordTypo) {
-          // Strip hallucinated "原文拼写有误，正确拼写：X（...）" when X is identical to the queried word
           rawExtraText = rawExtraText
             .replace(
               /原文拼写有误[，,、\s]*(?:正确拼写[：:]\s*[^；;。.\n]+[（(][^）)]+[）)]?)?[；;。.\s]*/g,
@@ -1152,114 +1287,188 @@ export async function POST(req: NextRequest) {
             rawExtraText
           );
         const extraNoteRaw = isSimpleClass && !isContextualClassANote ? "" : rawExtraText;
-        // Drop stiff linguistics jargon in Layer 2 notes while allowing natural anchors (定冠词/比较级/复数 etc.)
-        const extraNote = LAYER2_FORBIDDEN_JARGON.test(extraNoteRaw)
-          ? ""
-          : extraNoteRaw;
+        const extraNote = LAYER2_FORBIDDEN_JARGON.test(extraNoteRaw) ? "" : extraNoteRaw;
         let contextMeaning = sanitizedNativeMeaning;
         if (NOISE_MEANING_RE.test(contextMeaning)) {
           const m = extraNote.match(/正确拼写[：:]\s*[^（(]+[（(]([^）)]+)[）)]/);
           contextMeaning = m?.[1]?.trim() || "";
         }
+        if (isSkip && !contextMeaning) {
+          const dictFallback = await lookupFastProperNounDict(term, sentence, shortLang, targetLoc, false);
+          contextMeaning =
+            dictFallback?.meaning ||
+            (targetLoc.startsWith("zh")
+              ? "专有名词 / 品牌（可按 X 忽略）"
+              : "Proper noun / brand (press X to ignore)");
+        }
+        const isTypoNoteOut = /拼写|错拼|typo|misspell/i.test(extraNote || String(parsed.grammarNote || ""));
         const structuredNote =
           coreFramework || branches.length > 0
             ? formatFrameworkNote(coreFramework, branches, extraNote)
             : scrubInternalTerms(String(parsed.grammarNote || extraNote || "").trim());
-        return {
+        const grammarNoteOut = isSkip && !isTypoNoteOut ? "" : structuredNote;
+        const phoneticOut = String(parsed.phonetic || "");
+
+        const isGenericSkipFallback =
+          contextMeaning.includes("专有名词 / 品牌") ||
+          contextMeaning.includes("Proper noun / brand");
+        let dirtyEnMeaning = false;
+        if (isEnglishUiLocale(targetLoc) && contextMeaning) {
+          const stripped = isMultiWordPhrase ? contextMeaning : stripEnNumberPrefix(contextMeaning);
+          if (stripped !== contextMeaning) contextMeaning = stripped;
+          if (isDefinitionStyleEnGloss(contextMeaning, isMultiWordPhrase)) {
+            console.warn(
+              `[lookup] Dirty EN context_meaning blocked for "${term}": "${contextMeaning}"`
+            );
+            if (!isMultiWordPhrase) {
+              const guarded = enforceShortEnglishGloss(contextMeaning, false);
+              contextMeaning = guarded.text;
+            }
+            dirtyEnMeaning = true;
+          }
+        }
+        const hasDirtyLocaleContent = hasUnexpectedChinese(targetLoc, contextMeaning, grammarNoteOut);
+        const resultObj: LookupResult = {
+          term,
           entry_class: entryClass ?? undefined,
-          skip: isSkip,
-          phonetic: String(parsed.phonetic || ""),
+          phonetic: phoneticOut,
           meaning: contextMeaning,
-          grammarNote: structuredNote,
+          grammarNote: grammarNoteOut,
           context_meaning: contextMeaning,
-          core_framework: coreFramework,
-          branches,
-          extra_note: extraNote,
+          core_framework: isSkip ? "" : coreFramework,
+          branches: isSkip ? [] : branches,
+          extra_note: isSkip ? "" : extraNote,
+          skip: isSkip,
+          resolvedLocale: targetLoc,
+          dictionaries: [],
           source: "ai",
+          mode: "ai",
+          cached: false,
         };
+
+        if (
+          !isDowngradedFreeLookup &&
+          !blockSharedCacheWrite &&
+          !isGenericSkipFallback &&
+          !dirtyEnMeaning &&
+          !hasDirtyLocaleContent &&
+          !NOISE_MEANING_RE.test(contextMeaning) &&
+          (contextMeaning || grammarNoteOut)
+        ) {
+          setHotLookupCache(makeHotKey(targetLoc), resultObj);
+          after(() =>
+            withBudget(
+              writeLookupCacheRow(ctx, {
+                languageCode: targetLang,
+                uiLocale: targetLoc,
+                normalizedTerm,
+                sentenceHash,
+                phonetic: phoneticOut,
+                meaning: contextMeaning,
+                grammarNote: grammarNoteOut,
+                isMultiWordPhrase,
+                meta: isSkip ? { skip: true } : undefined,
+                overwrite: noCache,
+              }),
+              undefined,
+              CACHE_WRITE_BUDGET_MS
+            )
+          );
+        }
+        return resultObj;
       } catch {
         return null;
       }
-    })();
+    };
 
-    if (aiRes && aiRes.source === "ai") {
-      let skippedMeaning = aiRes.meaning || "";
-      if (aiRes.skip && !skippedMeaning) {
-        const dictFallback = await lookupFastProperNounDict(term, sentence, shortLang, uiLocale, false);
-        skippedMeaning =
-          dictFallback?.meaning ||
-          (uiLocale.startsWith("zh")
-            ? "专有名词 / 品牌（可按 X 忽略）"
-            : "Proper noun / brand (press X to ignore)");
+    /**
+     * Per-word L2->L1 Smart Fallback resolver:
+     * Only fires when the user is in auto-bridge mode (`fallbackLocale` + `bridgeLangCode` set)
+     * and the English Layer-1 gloss contains a content word below the user's English Zipf line
+     * or actively unknown in their English `user_vocab`.
+     */
+    const resolveWithBridgeFallback = async (primary: LookupResult): Promise<LookupResult> => {
+      if (
+        !fallbackLocale ||
+        !bridgeLangCode ||
+        !isEnglishUiLocale(uiLocale) ||
+        primary.skip ||
+        !primary.meaning
+      ) {
+        return { ...primary, resolvedLocale: primary.resolvedLocale || uiLocale };
       }
-      const isTypoNoteOut = /拼写|错拼|typo|misspell/i.test(aiRes.extra_note || aiRes.grammarNote || "");
-      const grammarNoteOut = aiRes.skip && !isTypoNoteOut ? "" : aiRes.grammarNote || aiRes.extra_note || "";
-      const phoneticOut = aiRes.phonetic || "";
 
-      // Persist clean AI explanations (including translated proper nouns/brands) into shared lookup_cache.
-      const isGenericSkipFallback = skippedMeaning.includes("专有名词 / 品牌") || skippedMeaning.includes("Proper noun / brand");
-      let dirtyEnMeaning = false;
-      if (isEnglishUiLocale(uiLocale) && skippedMeaning) {
-        const stripped = isMultiWordPhrase ? skippedMeaning : stripEnNumberPrefix(skippedMeaning);
-        if (stripped !== skippedMeaning) skippedMeaning = stripped;
-        if (isDefinitionStyleEnGloss(skippedMeaning, isMultiWordPhrase)) {
-          console.warn(
-            `[lookup] Dirty EN context_meaning blocked for "${term}": "${skippedMeaning}"`
-          );
-          if (!isMultiWordPhrase) {
-            const guarded = enforceShortEnglishGloss(skippedMeaning, false);
-            skippedMeaning = guarded.text;
-          }
-          dirtyEnMeaning = true;
-        }
+      const needsFallback = await shouldFallbackBridgeGloss(
+        ctx,
+        primary.meaning,
+        bridgeLangCode,
+        bridgeRating
+      );
+      if (!needsFallback) {
+        return { ...primary, resolvedLocale: uiLocale };
       }
-      const hasDirtyLocaleContent = hasUnexpectedChinese(uiLocale, skippedMeaning, grammarNoteOut);
-      const finalResult: LookupResult = {
+
+      const markFallback = (res: LookupResult): LookupResult => ({
+        ...res,
+        resolvedLocale: fallbackLocale,
+        fallbackToZh: isChineseLocale(fallbackLocale),
+      });
+
+      const fbHot = readHotHit(fallbackLocale);
+      if (fbHot) return markFallback(fbHot);
+
+      const fbRow = cachedRowsMap.get(fallbackLocale);
+      if (isCleanCacheRow(fallbackLocale, fbRow)) {
+        const fbRes = { ...cachedRowToAiResult(term, fbRow), resolvedLocale: fallbackLocale };
+        setHotLookupCache(makeHotKey(fallbackLocale), fbRes);
+        return markFallback(fbRes);
+      }
+
+      const fbAi = await executeAiForLocale(fallbackLocale, false);
+      if (fbAi) return markFallback(fbAi);
+
+      return { ...primary, resolvedLocale: uiLocale };
+    };
+
+    // 1. Warm in-memory hot cache hit (<1ms)
+    const primaryHot = readHotHit(uiLocale);
+    if (primaryHot) {
+      const resolved = await resolveWithBridgeFallback(primaryHot);
+      return NextResponse.json(await applyFreeTierCacheGate(resolved));
+    }
+
+    // 2. Shared lookup_cache hit (already fetched in parallel)
+    const primaryRow = cachedRowsMap.get(uiLocale);
+    if (!noCache && isCleanCacheRow(uiLocale, primaryRow)) {
+      const resObj = { ...cachedRowToAiResult(term, primaryRow), resolvedLocale: uiLocale };
+      setHotLookupCache(makeHotKey(uiLocale), resObj);
+      const resolved = await resolveWithBridgeFallback(resObj);
+      return NextResponse.json(await applyFreeTierCacheGate(resolved));
+    }
+
+    // 3. Fast mid-sentence proper-noun dictionary shortcut
+    if (!noCache && fastProper?.meaning) {
+      const resObj: LookupResult = {
         term,
-        phonetic: phoneticOut,
-        meaning: skippedMeaning,
-        grammarNote: grammarNoteOut,
-        context_meaning: skippedMeaning,
-        core_framework: aiRes.skip ? "" : aiRes.core_framework || "",
-        branches: aiRes.skip ? [] : aiRes.branches || [],
-        extra_note: aiRes.skip ? "" : aiRes.extra_note || "",
-        skip: Boolean(aiRes.skip),
+        phonetic: "",
+        meaning: fastProper.meaning,
+        grammarNote: "",
+        context_meaning: fastProper.meaning,
+        skip: true,
+        resolvedLocale: uiLocale,
         dictionaries: [],
-        source: "ai",
-        mode: "ai",
+        source: "dictionary",
+        mode: "fast",
         cached: false,
       };
-      if (
-        !isDowngradedFreeLookup &&
-        !blockSharedCacheWrite &&
-        !isGenericSkipFallback &&
-        !dirtyEnMeaning &&
-        !hasDirtyLocaleContent &&
-        !NOISE_MEANING_RE.test(skippedMeaning) &&
-        (skippedMeaning || grammarNoteOut)
-      ) {
-        setHotLookupCache(hotCacheKey, finalResult);
-        after(() =>
-          withBudget(
-            writeLookupCacheRow(ctx, {
-              languageCode: targetLang,
-              uiLocale,
-              normalizedTerm,
-              sentenceHash,
-              phonetic: phoneticOut,
-              meaning: skippedMeaning,
-              grammarNote: grammarNoteOut,
-              isMultiWordPhrase,
-              meta: aiRes.skip ? { skip: true } : undefined,
-              overwrite: noCache,
-            }),
-            undefined,
-            CACHE_WRITE_BUDGET_MS
-          )
-        );
-      }
+      return NextResponse.json(resObj);
+    }
 
-      return NextResponse.json(finalResult);
+    // 4. Live single-language AI lookup (with optional L2->L1 per-word fallback on rare L2 glosses)
+    const primaryAi = await executeAiForLocale(uiLocale, true);
+    if (primaryAi) {
+      const resolved = await resolveWithBridgeFallback(primaryAi);
+      return NextResponse.json(resolved);
     }
 
     // Free-tier quota exhausted (or unauthenticated) -> zero-cost free dictionary lookup.
@@ -1268,6 +1477,7 @@ export async function POST(req: NextRequest) {
       const freeDictResult = await lookupFreeDictionary(term, targetLang, uiLocale);
       return NextResponse.json({
         ...freeDictResult,
+        resolvedLocale: uiLocale,
         ...(isDowngradedFreeLookup ? { quotaReached: true } : {}),
       });
     }
@@ -1278,6 +1488,7 @@ export async function POST(req: NextRequest) {
       phonetic: "",
       meaning: "",
       grammarNote: "",
+      resolvedLocale: uiLocale,
       dictionaries: [],
       source: "fallback",
       mode: "ai",

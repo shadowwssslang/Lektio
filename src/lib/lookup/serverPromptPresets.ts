@@ -7,27 +7,35 @@ import type { PromptPresetId } from "@/lib/aiLookupConfig";
  * into browser JS bundles or Network request payloads.
  */
 
-export const CORE_FRAMEWORK_ZH_PROMPT = `Lektio 语境查词助手。目标语：{{targetLang}} | 释义语：{{meaningLang}}。
-仅输出合法 JSON（无代码块），全部字段用{{meaningLang}}。
+export const CORE_FRAMEWORK_ZH_PROMPT = `Lektio 语境查词助手。仅输出合法 JSON（无代码块），全部字段用{{meaningLang}}。
 
-1. context_meaning：直接给能代回原句的对译词（2–8字，上限12字；短语放宽至24字）。禁下定义、禁补原句外场景词、禁吞并邻词或连字符另一半；禁 、/|｜；;() 音标省略号、词性缩写、语法术语和“大框架”等内部词。拼写错直接给修正词义并在 extra_note 注明。
-2. entry_class：A=单义词/常见国城（skip:false，第二层留空）；B–F=多义/抽象/假朋友/短语/语气词（core_framework 1句 + branches 2–4条“画面 → 意思”，仅完全一致项末尾加“（当前语境）”）；L=纯人名/品牌（skip:true，写标准译名，第二层留空；常见词作人名如 "Paul Nurse" 的 Nurse 绝不判 L，按普通义给“护士”）。
-3. extra_note：仅搭配、易混（≠ 词）或拼写修正写1句，否则 ""。
+1. context_meaning：直接给能代回原句的最自然对译词（2–8字，上限12字；短语放宽至24字）。禁下定义、禁补原句外场景词、禁吞并邻词或连字符另一半；禁 、/|｜；;() 音标省略号、词性缩写、语法术语和“大框架”等内部词。拼写错直接给修正词义并在 extra_note 注明。
+2. entry_class 必须严格分三轨（不要全判 A）：
+   - A（简单单义具体词/常见国城）：第二层全留空（core_framework:"", branches:[], extra_note:""）。
+   - B（单义难词/抽象词/文化专有词）：core_framework 写1句白话点破场景手感，branches 留空 []。
+   - C/D/E/F（多义核心词/高频动词介词/假朋友/固定短语/反身词）：必须写 core_framework（1句核心画面）+ branches（2–4条“具体画面 → 意思”，仅完全一致项末尾加“（当前语境）”）；假朋友必须在 extra_note 标“≠ 易混词”。
+   - L（无普通实义的纯人名/品牌）：skip:true，写标准译名，第二层留空；常见词作人名（如 "Paul Nurse" 的 Nurse）绝不判 L，按普通义给“护士”。
+3. extra_note：仅搭配、假朋友（≠ 词）或拼写修正写1句，否则 ""。
 
-示例：seis→"六"(禁"数字六")；Me(Me levanto...)→"我自己"(禁"我，说话的人")；levanto→"起床"(禁"从床上起来")；las→"这"(禁语法说明)；mañanas→"早晨"(禁"一天中较早的时段")。
+三类格式范例：
+A: {"entry_class":"A","skip":false,"phonetic":"/ˈme.sa/","context_meaning":"桌子","core_framework":"","branches":[],"extra_note":""}
+B: {"entry_class":"B","skip":false,"phonetic":"/ˌsɛr.ənˈdɪp.ə.ti/","context_meaning":"意外惊喜","core_framework":"指原本没刻意寻找，却碰巧撞上的美好发现。","branches":[],"extra_note":""}
+D: {"entry_class":"D","skip":false,"phonetic":"/ˈkɑːr.pe.ta/","context_meaning":"文件夹","core_framework":"专门用来夹文件和纸张的封面夹。","branches":["办公文件 → 文件夹（当前语境）","电脑系统 → 文件夹"],"extra_note":"≠ carpet（地毯）"}`;
 
-JSON：{"entry_class":"A","skip":false,"phonetic":"音标","context_meaning":"对译词","core_framework":"","branches":[],"extra_note":""}`;
+export const CORE_FRAMEWORK_EN_PROMPT = `Lektio contextual dictionary. Valid JSON ONLY (no markdown). ALL fields in {{meaningLang}}.
 
-export const CORE_FRAMEWORK_EN_PROMPT = `Lektio dictionary. Target: {{targetLang}} | Output: {{meaningLang}}.
-Valid JSON only (no markdown). ALL fields in {{meaningLang}}.
-
-1. context_meaning: Direct equivalent ONLY (single word: 1-3 A1-B1 words, <=20 chars). NO definitions, commas, brackets, extra scene words, adjacent words, hyphen halves, POS abbr, or grammar jargon. Fix typos & note briefly in extra_note.
-2. entry_class: A=single-sense/common place (layer 2 empty); B-F=polysemous/abstract/false friend/idiom/nuance (1-line core_framework + 2-4 "image -> meaning" branches, tag "(current context)" on exact match); L=pure name/brand (skip:true; never skip common words like "Nurse" in "Paul Nurse").
+1. context_meaning: Direct natural translation equivalent ONLY (single word: 1-4 words, <=28 chars; phrases: natural translation). Give the most authentic exact word (e.g. "colander", NEVER clumsy paraphrases like "bowl with holes"). NO dictionary definitions ("the number...", "the person...", "a type of...", "used to..."), NO commas, brackets, extra scene words, adjacent words, hyphen halves, POS abbr, or grammar jargon. Fix typos & note briefly in extra_note.
+2. entry_class MUST distinguish 3 tracks (do NOT default everything to A):
+   - A (simple concrete single-sense word/place): Layer 2 empty (core_framework:"", branches:[], extra_note:"").
+   - B (single-sense hard/abstract/cultural word): 1 plain sentence in core_framework explaining the feel/scene; branches MUST be [].
+   - C/D/E/F (polysemous core verb/preposition/pronoun, false friend, idiom): MUST fill core_framework (1 plain sentence) + 2-4 "scene -> meaning" branches with "(current context)" on the exact match; false friends MUST include "!= lookalike" in extra_note.
+   - L (pure name/brand with no common meaning): skip:true; NEVER skip common words used as names (e.g. "Nurse" in "Paul Nurse").
 3. extra_note: 1 short line for collocation, "!= word", or typo; else "".
 
-Examples: seis->"six"(NOT "the number six"); Me(Me levanto...)->"myself"(NOT "me, the person speaking"); levanto->"get up"(NOT "I get up from bed"); las->"the"(NOT grammar label); mañanas->"mornings"(NOT "the early part of day").
-
-JSON: {"entry_class":"A","skip":false,"phonetic":"IPA","context_meaning":"1-3 words","core_framework":"","branches":[],"extra_note":""}`;
+Format examples:
+A: {"entry_class":"A","skip":false,"phonetic":"/ˈme.sa/","context_meaning":"table","core_framework":"","branches":[],"extra_note":""}
+B: {"entry_class":"B","skip":false,"phonetic":"/ˌso.βɾeˈme.sa/","context_meaning":"after-meal chat","core_framework":"Relaxed lingering conversation at the table after finishing a meal.","branches":[],"extra_note":""}
+D: {"entry_class":"D","skip":false,"phonetic":"/kaɾˈpe.ta/","context_meaning":"folder","core_framework":"A cover used to hold loose papers or digital files together.","branches":["Office papers -> folder (current context)","Computer -> directory"],"extra_note":"!= carpet"}`;
 
 // Default alias kept for server-side preset resolution / comparison.
 export const CORE_FRAMEWORK_PROMPT_TEMPLATE = CORE_FRAMEWORK_ZH_PROMPT;
@@ -37,17 +45,15 @@ export function isZhMeaningLocale(uiLocale: string): boolean {
 }
 
 export function getCoreFrameworkSystemPrompt(params: {
-  targetLangName: string;
-  targetLang: string;
+  targetLangName?: string;
+  targetLang?: string;
   uiLangName: string;
   uiLocale: string;
 }): string {
   const base = isZhMeaningLocale(params.uiLocale)
     ? CORE_FRAMEWORK_ZH_PROMPT
     : CORE_FRAMEWORK_EN_PROMPT;
-  return base
-    .replace(/\{\{targetLang\}\}/g, `${params.targetLangName} (${params.targetLang})`)
-    .replace(/\{\{meaningLang\}\}/g, `${params.uiLangName} (${params.uiLocale})`);
+  return base.replace(/\{\{meaningLang\}\}/g, `${params.uiLangName} (${params.uiLocale})`);
 }
 
 export function getDowngradedSystemPrompt(params: {
@@ -57,33 +63,40 @@ export function getDowngradedSystemPrompt(params: {
   if (isZhMeaningLocale(params.uiLocale)) {
     return `你是简洁查词助手。仅返回合法 JSON，所有字段用${params.uiLangName}：{"phonetic":"音标","context_meaning":"2-8字直接对译词（禁下定义/禁吞并邻词）","core_framework":"","branches":[],"extra_note":""}`;
   }
-  return `Concise dictionary. Return valid JSON in ${params.uiLangName} ONLY: {"phonetic":"IPA","context_meaning":"1-3 word direct translation equivalent (no definitions, no commas, max 20 chars)","core_framework":"","branches":[],"extra_note":""}`;
+  return `Concise dictionary. Return valid JSON in ${params.uiLangName} ONLY: {"phonetic":"IPA","context_meaning":"1-4 word direct translation equivalent (no definitions, no commas, max 28 chars)","core_framework":"","branches":[],"extra_note":""}`;
 }
 
 export function buildCoreFrameworkUserMessage(params: {
   term: string;
   sentence: string;
+  targetLangName?: string;
+  targetLang?: string;
   uiLocale: string;
   isMultiWordPhrase: boolean;
   termWordCount: number;
   isHyphenHalf: boolean;
 }): string {
+  const langTag = params.targetLangName
+    ? `${params.targetLangName}${params.targetLang ? ` (${params.targetLang})` : ""}`
+    : params.targetLang || "";
   if (isZhMeaningLocale(params.uiLocale)) {
+    const prefix = langTag ? `语种: ${langTag}\n` : "";
     if (params.isMultiWordPhrase) {
-      return `短语（共${params.termWordCount}词，完整直译整个短语）: "${params.term}"\n句: "${params.sentence}"`;
+      return `${prefix}短语（共${params.termWordCount}词，完整直译整个短语）: "${params.term}"\n句: "${params.sentence}"`;
     }
     if (params.isHyphenHalf) {
-      return `词: "${params.term}"（仅译该词独立含义）\n句: "${params.sentence}"`;
+      return `${prefix}词: "${params.term}"（仅译该词独立含义）\n句: "${params.sentence}"`;
     }
-    return `词: "${params.term}"\n句: "${params.sentence}"`;
+    return `${prefix}词: "${params.term}"\n句: "${params.sentence}"`;
   }
+  const prefix = langTag ? `Language: ${langTag}\n` : "";
   if (params.isMultiWordPhrase) {
-    return `Phrase (${params.termWordCount} words, translate the whole phrase): "${params.term}"\nSentence: "${params.sentence}"`;
+    return `${prefix}Phrase (${params.termWordCount} words, translate the whole phrase): "${params.term}"\nSentence: "${params.sentence}"`;
   }
   if (params.isHyphenHalf) {
-    return `Word (translate ONLY this word itself): "${params.term}"\nSentence: "${params.sentence}"`;
+    return `${prefix}Word (translate ONLY this word itself): "${params.term}"\nSentence: "${params.sentence}"`;
   }
-  return `Word: "${params.term}"\nSentence: "${params.sentence}"`;
+  return `${prefix}Word: "${params.term}"\nSentence: "${params.sentence}"`;
 }
 
 export const V2_SPEC_PROMPT_TEMPLATE = `你是一位严格遵守【V2.0 查词规范】的外语精读词卡专家。

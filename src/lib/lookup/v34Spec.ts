@@ -89,7 +89,8 @@ export function stripEnNumberPrefix(text: string): string {
 
 /**
  * Detects definition-style or bloated English Layer-1 glosses (dirty cache / prompt slip).
- * Single-word English glosses must be <= 3 words, <= 20 chars, with no comma or boilerplate prefix.
+ * Single-word English glosses allow up to 4 words / 28 chars (for cultural/untranslatable words
+ * like "use for first time" or "after-meal chat"), with no comma or definition boilerplate.
  */
 export function isDefinitionStyleEnGloss(
   text: string,
@@ -101,7 +102,7 @@ export function isDefinitionStyleEnGloss(
   if (!isMultiWordPhrase) {
     if (s.includes(",")) return true;
     const words = s.split(/\s+/).filter(Boolean);
-    if (words.length > 3 || s.length > 20) return true;
+    if (words.length > 5 || s.length > 28) return true;
   }
   return false;
 }
@@ -271,6 +272,34 @@ interface StaticClosedWordEntry {
   zh: string;
 }
 
+const EN_BRIDGE_STOPWORDS = new Set([
+  "i", "you", "he", "she", "it", "we", "they",
+  "me", "him", "her", "us", "them",
+  "my", "your", "his", "its", "our", "their",
+  "a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "by", "from", "without", "after", "before",
+  "up", "out", "off", "into", "onto", "over", "under", "about", "as",
+  "is", "am", "are", "was", "were", "be", "been", "being",
+  "do", "does", "did", "have", "has", "had",
+  "will", "would", "can", "could", "may", "might", "must", "shall", "should",
+  "not", "no", "or", "and", "but", "if", "so", "that", "this", "these", "those",
+  "there", "here", "very", "more", "most", "some", "any", "all", "every",
+  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "self", "myself", "yourself", "himself", "herself", "itself", "ourselves", "themselves", "oneself",
+]);
+
+/** Extracts lowercase English content words from a Layer-1 gloss for L2->L1 Zipf / user_vocab gating. */
+export function extractBridgeContentWords(enGloss: string): string[] {
+  const { main } = splitFalseFriendTail(String(enGloss || "").trim());
+  const cleaned = stripBracketNotes(main)
+    .toLowerCase()
+    .replace(/[^a-z\s']/g, " ");
+  const words = cleaned
+    .split(/\s+/)
+    .map((w) => w.replace(/^'+|'+$/g, ""))
+    .filter((w) => w.length >= 2 && !EN_BRIDGE_STOPWORDS.has(w));
+  return Array.from(new Set(words));
+}
+
 const ES_CLOSED_WORDS: Record<string, StaticClosedWordEntry> = {
   // Definite / indefinite articles (unambiguous single-word glosses)
   el: { ipa: "/el/", en: "the", zh: "这" },
@@ -279,6 +308,13 @@ const ES_CLOSED_WORDS: Record<string, StaticClosedWordEntry> = {
   las: { ipa: "/las/", en: "the", zh: "这些" },
   un: { ipa: "/un/", en: "a", zh: "一个" },
   una: { ipa: "/ˈu.na/", en: "a", zh: "一个" },
+  // Unambiguous high-frequency conjunctions / prepositions
+  y: { ipa: "/i/", en: "and", zh: "和" },
+  o: { ipa: "/o/", en: "or", zh: "或者" },
+  pero: { ipa: "/ˈpe.ɾo/", en: "but", zh: "但是" },
+  porque: { ipa: "/ˈpoɾ.ke/", en: "because", zh: "因为" },
+  con: { ipa: "/kon/", en: "with", zh: "和" },
+  sin: { ipa: "/sin/", en: "without", zh: "没有" },
   // Basic cardinal numbers
   uno: { ipa: "/ˈu.no/", en: "one", zh: "一" },
   dos: { ipa: "/dos/", en: "two", zh: "二" },
@@ -303,6 +339,13 @@ const IT_CLOSED_WORDS: Record<string, StaticClosedWordEntry> = {
   le: { ipa: "/le/", en: "the", zh: "这些" },
   un: { ipa: "/un/", en: "a", zh: "一个" },
   una: { ipa: "/ˈu.na/", en: "a", zh: "一个" },
+  // Unambiguous high-frequency conjunctions / prepositions
+  e: { ipa: "/e/", en: "and", zh: "和" },
+  o: { ipa: "/o/", en: "or", zh: "或者" },
+  ma: { ipa: "/ma/", en: "but", zh: "但是" },
+  perché: { ipa: "/perˈke/", en: "because", zh: "因为" },
+  con: { ipa: "/kon/", en: "with", zh: "和" },
+  senza: { ipa: "/ˈsɛn.tsa/", en: "without", zh: "没有" },
   // Basic cardinal numbers
   uno: { ipa: "/ˈu.no/", en: "one", zh: "一" },
   due: { ipa: "/ˈdu.e/", en: "two", zh: "二" },

@@ -1,6 +1,6 @@
 /**
- * 20-word live regression test for the Lektio lookup pipeline.
- * Runs directly against the real server prompt presets and v34Spec helpers.
+ * Blind regression + latency + L2->L1 per-word fallback benchmark for Lektio lookup.
+ * Test words intentionally do NOT overlap with prompt examples.
  *
  * Usage:
  *   node scripts/eval-lookup.mjs
@@ -10,6 +10,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 
@@ -77,33 +78,34 @@ if (!AI_API_KEY || AI_API_KEY.includes("your-ai-api-key")) {
 
 const presets = loadTsModule("src/lib/lookup/serverPromptPresets.ts");
 const v34 = loadTsModule("src/lib/lookup/v34Spec.ts");
-
-const ES_SENT = "Me levanto a las seis todas las mañanas.";
+const profShared = loadTsModule("src/lib/proficiencyShared.ts");
 
 const CASES = [
-  // es -> en (10)
-  { word: "Me", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
-  { word: "levanto", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
-  { word: "a", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
-  { word: "las", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
-  { word: "seis", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
-  { word: "todas", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
-  { word: "mañanas", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
-  { word: "desayuno", sentence: "Preparo un desayuno rápido antes de salir.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
-  { word: "café", sentence: "Tomo café negro sin azúcar.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
-  { word: "embarazada", sentence: "Mi hermana está embarazada de cinco meses.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
+  // es -> en: simple concrete (Class A, no Layer 2)
+  { word: "ventana", sentence: "Abrió la ventana para que entrara aire fresco.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectClassA: true },
+  { word: "perro", sentence: "El perro duerme al lado de la puerta.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectClassA: true },
+  { word: "ocho", sentence: "La tienda abre a las ocho de la mañana.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectClassA: true },
+  { word: "pero", sentence: "Quería ir al parque, pero empezó a llover.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectClassA: true },
 
-  // es -> zh-CN (5)
-  { word: "Me", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "zh-CN", uiLangName: "Simplified Chinese" },
-  { word: "levanto", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "zh-CN", uiLangName: "Simplified Chinese" },
-  { word: "seis", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "zh-CN", uiLangName: "Simplified Chinese" },
-  { word: "mañanas", sentence: ES_SENT, targetLang: "es", targetLangName: "Spanish", uiLocale: "zh-CN", uiLangName: "Simplified Chinese" },
-  { word: "embarazada", sentence: "Mi hermana está embarazada de cinco meses.", targetLang: "es", targetLangName: "Spanish", uiLocale: "zh-CN", uiLangName: "Simplified Chinese" },
+  // es -> en: hard/cultural single-sense (Class B, 1-line core_framework, empty branches)
+  { word: "estrenar", sentence: "Hoy voy a estrenar los zapatos nuevos.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectLayer2: true },
+  { word: "madrugar", sentence: "No me gusta madrugar los domingos.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectLayer2: true },
+  { word: "colador", sentence: "Escurre la pasta con un colador grande.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English" },
 
-  // en -> zh-CN (5)
-  { word: "apple", sentence: "She bit into a crisp red apple.", targetLang: "en", targetLangName: "English", uiLocale: "zh-CN", uiLangName: "Simplified Chinese", expectClassA: true },
-  { word: "charge", sentence: "They charge ten dollars for parking.", targetLang: "en", targetLangName: "English", uiLocale: "zh-CN", uiLangName: "Simplified Chinese" },
-  { word: "well", sentence: "He is a well-known painter in the city.", targetLang: "en", targetLangName: "English", uiLocale: "zh-CN", uiLangName: "Simplified Chinese" },
+  // es -> en: polysemous / reflexive / false friends (Class C-F, must have Layer 2; false friends must have != / ≠)
+  { word: "tomar", sentence: "Vamos a tomar un café después del trabajo.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectLayer2: true },
+  { word: "quedar", sentence: "Vamos a quedar en la plaza a las siete.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectLayer2: true },
+  { word: "embarazada", sentence: "Mi hermana está embarazada de cinco meses.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectFalseFriend: true },
+  { word: "constipado", sentence: "Estoy muy constipado y no paro de estornudar.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectFalseFriend: true },
+  { word: "actual", sentence: "La situación actual es mucho más tranquila.", targetLang: "es", targetLangName: "Spanish", uiLocale: "en", uiLangName: "English", expectFalseFriend: true },
+
+  // es -> zh-CN: false friend & polysemous
+  { word: "embarazada", sentence: "Mi hermana está embarazada de cinco meses.", targetLang: "es", targetLangName: "Spanish", uiLocale: "zh-CN", uiLangName: "Simplified Chinese", expectFalseFriend: true },
+  { word: "quedar", sentence: "Vamos a quedar en la plaza a las siete.", targetLang: "es", targetLangName: "Spanish", uiLocale: "zh-CN", uiLangName: "Simplified Chinese", expectLayer2: true },
+
+  // en -> zh-CN: hard word (B), polysemous (C), hyphen half, common-word surname, phrase
+  { word: "procrastinate", sentence: "I always procrastinate before a big deadline.", targetLang: "en", targetLangName: "English", uiLocale: "zh-CN", uiLangName: "Simplified Chinese", expectLayer2: true },
+  { word: "charge", sentence: "They charge ten dollars for parking.", targetLang: "en", targetLangName: "English", uiLocale: "zh-CN", uiLangName: "Simplified Chinese", expectLayer2: true },
   { word: "Nurse", sentence: "We met Paul Nurse at the conference yesterday.", targetLang: "en", targetLangName: "English", uiLocale: "zh-CN", uiLangName: "Simplified Chinese", forbidSkip: true },
   { word: "look forward to", sentence: "I look forward to seeing you soon.", targetLang: "en", targetLangName: "English", uiLocale: "zh-CN", uiLangName: "Simplified Chinese" },
 ];
@@ -112,10 +114,10 @@ const HYPHEN_CLASS = "[-\\u2010\\u2011\\u2012\\u2013\\u2014\\u2212]";
 const HAN_RE = /[\u3400-\u4dbf\u4e00-\u9fff]/;
 
 async function runCase(c) {
+  const t0 = Date.now();
   const isMultiWordPhrase = c.word.trim().split(/\s+/).filter(Boolean).length >= 2;
   const termWordCount = c.word.trim().split(/\s+/).filter(Boolean).length;
 
-  // Check curated static closed-class shortcut first (same order as route.ts)
   if (!isMultiWordPhrase) {
     const curated = v34.buildCuratedFunctionWordLookup(
       c.word,
@@ -133,6 +135,7 @@ async function runCase(c) {
         coreFramework: curated.core_framework,
         branches: curated.branches,
         extraNote: curated.extra_note,
+        ms: Date.now() - t0,
         isMultiWordPhrase,
       };
     }
@@ -150,14 +153,14 @@ async function runCase(c) {
     : c.sentence;
 
   const systemRule = presets.getCoreFrameworkSystemPrompt({
-    targetLangName: c.targetLangName,
-    targetLang: c.targetLang,
     uiLangName: c.uiLangName,
     uiLocale: c.uiLocale,
   });
   const userMessage = presets.buildCoreFrameworkUserMessage({
     term: c.word,
     sentence: promptSentence,
+    targetLangName: c.targetLangName,
+    targetLang: c.targetLang,
     uiLocale: c.uiLocale,
     isMultiWordPhrase,
     termWordCount,
@@ -215,11 +218,12 @@ async function runCase(c) {
   }
   const isSimpleClass = entryClass === "A";
   const coreFramework = isSimpleClass ? "" : v34.scrubInternalTerms(String(parsed.core_framework || "").trim());
-  const branches = isSimpleClass
-    ? []
-    : Array.isArray(parsed.branches)
-      ? parsed.branches.map((b) => String(b || "").trim()).filter(Boolean)
-      : [];
+  const branches =
+    isSimpleClass || entryClass === "B"
+      ? []
+      : Array.isArray(parsed.branches)
+        ? parsed.branches.map((b) => String(b || "").trim()).filter(Boolean)
+        : [];
   const extraNote = isSimpleClass ? "" : v34.scrubInternalTerms(String(parsed.extra_note || "").trim());
 
   return {
@@ -232,6 +236,7 @@ async function runCase(c) {
     coreFramework,
     branches,
     extraNote,
+    ms: Date.now() - t0,
     isMultiWordPhrase,
   };
 }
@@ -245,12 +250,17 @@ function checkAssertions(r) {
   if (v34.FORBIDDEN_INTERNAL_TERMS.test(allText)) issues.push("internal_term");
   if (v34.V34_GRAMMAR_JARGON.test(m)) issues.push("grammar_jargon_in_l1");
 
-  if (r.forbidSkip && r.skip) issues.push("should_not_skip_common_word_as_name");
+  if (r.forbidSkip && r.skip) issues.push("should_not_skip_common_word");
   if (r.expectClassA && (r.coreFramework || (r.branches || []).length > 0)) {
     issues.push("class_A_layer2_not_empty");
   }
-  if (r.entryClass === "A" && (r.coreFramework || (r.branches || []).length > 0)) {
-    issues.push("class_A_layer2_not_empty");
+  if (r.expectLayer2 && !r.coreFramework && (r.branches || []).length === 0) {
+    issues.push("missing_layer2");
+  }
+  if (r.expectFalseFriend) {
+    if (!/(?:≠|!=)/.test(`${r.extraNote} ${r.coreFramework} ${(r.branches || []).join(" ")}`)) {
+      issues.push("missing_false_friend_alert");
+    }
   }
 
   if (v34.isChineseLocale(r.uiLocale)) {
@@ -258,48 +268,114 @@ function checkAssertions(r) {
     if (!r.isMultiWordPhrase) {
       if (han < 1 || han > 12) issues.push(`zh_han_len=${han}`);
     } else if (han < 2 || han > 24) {
-      issues.push(`zh_phrase_han_len=${han}`);
+      issues.push(`zh_phrase_len=${han}`);
     }
   } else {
-    if (HAN_RE.test(allText)) issues.push("unexpected_chinese_char");
-    if (v34.isDefinitionStyleEnGloss(m, r.isMultiWordPhrase)) issues.push("definition_style_or_overlong");
-    if (!r.isMultiWordPhrase) {
-      const words = m.split(/\s+/).filter(Boolean).length;
-      if (words > 3) issues.push(`en_words=${words}`);
-      if (m.length > 20) issues.push(`en_chars=${m.length}`);
-      if (m.includes(",")) issues.push("en_comma");
+    if (HAN_RE.test(allText)) issues.push("unexpected_chinese_in_en");
+    if (v34.isDefinitionStyleEnGloss(m, r.isMultiWordPhrase)) {
+      issues.push("en_definition_or_too_long");
     }
   }
+
   return issues;
 }
 
+function runBridgeZipfUnitTest() {
+  const zipfPath = path.join(ROOT, "public", "wordlists", "zipf", "en.tsv.gz");
+  if (!fs.existsSync(zipfPath)) {
+    return [{ name: "zipf_table_load", ok: false, detail: "en.tsv.gz missing" }];
+  }
+  const enZipf = profShared.parseZipfTsv(gunzipSync(fs.readFileSync(zipfPath)).toString("utf8"), "en");
+  const thresholdB2 = Math.max(2.5, Math.min(5.2, 4.0 - ((1550 - 1500) / 200) * 0.6)); // 3.85
+
+  const testGloss = (gloss) => {
+    const words = v34.extractBridgeContentWords(gloss);
+    const zipfs = words.map((w) => ({ w, z: enZipf.map.get(w.toLowerCase()) ?? null }));
+    const fallback = zipfs.some((x) => x.z === null || x.z < thresholdB2);
+    return { fallback, zipfs };
+  };
+
+  const colanderTest = testGloss("colander");
+  const windowTest = testGloss("window");
+  const basilTest = testGloss("basil");
+  const getUpTest = testGloss("get up");
+
+  return [
+    {
+      name: "B2(1550) colador -> colander falls back to ZH",
+      ok: colanderTest.fallback === true,
+      detail: JSON.stringify(colanderTest.zipfs) + ` threshold=${thresholdB2.toFixed(2)}`,
+    },
+    {
+      name: "B2(1550) ventana -> window stays EN",
+      ok: windowTest.fallback === false,
+      detail: JSON.stringify(windowTest.zipfs) + ` threshold=${thresholdB2.toFixed(2)}`,
+    },
+    {
+      name: "B2(1550) albahaca -> basil falls back to ZH",
+      ok: basilTest.fallback === true,
+      detail: JSON.stringify(basilTest.zipfs) + ` threshold=${thresholdB2.toFixed(2)}`,
+    },
+    {
+      name: "B2(1550) levanto -> get up stays EN",
+      ok: getUpTest.fallback === false,
+      detail: JSON.stringify(getUpTest.zipfs) + ` threshold=${thresholdB2.toFixed(2)}`,
+    },
+  ];
+}
+
 async function main() {
-  console.log(`Prompt lengths: ZH=${presets.CORE_FRAMEWORK_ZH_PROMPT.length} chars, EN=${presets.CORE_FRAMEWORK_EN_PROMPT.length} chars`);
-  console.log(`Running ${CASES.length} lookup cases against model=${AI_MODEL} ...\n`);
+  console.log(`Running ${CASES.length}-word blind eval + latency + L2->L1 gate (model=${AI_MODEL})...\n`);
+  const results = [];
+  // Concurrency 3 to avoid rate-limiting while keeping total eval fast
+  const concurrency = 3;
+  let idx = 0;
+  async function worker() {
+    while (idx < CASES.length) {
+      const i = idx++;
+      results[i] = await runCase(CASES[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
-  const results = await Promise.all(CASES.map((c) => runCase(c)));
-  let failedCount = 0;
-
-  console.log("| # | 词 | 语向 | 来源 | 类别 | 第一层释义 | 断言 |");
-  console.log("|---|---|---|---|---|---|---|");
-  results.forEach((r, idx) => {
+  let failed = 0;
+  const aiLatencies = [];
+  console.log("| # | Word | Dir | Src | Class | Layer 1 | Layer 2 Summary | ms | Status |");
+  console.log("|---|---|---|---|---|---|---|---|---|");
+  results.forEach((r, i) => {
     const issues = checkAssertions(r);
-    const ok = issues.length === 0;
-    if (!ok) failedCount++;
-    const pair = `${r.targetLang} -> ${r.uiLocale}`;
-    const status = ok ? "PASS" : `FAIL (${issues.join(", ")})`;
+    if (issues.length > 0) failed++;
+    if (r.source === "ai") aiLatencies.push(r.ms);
+    const l2Summary = [
+      r.coreFramework ? `CF:${r.coreFramework.slice(0, 22)}` : "",
+      (r.branches || []).length ? `B:${r.branches.length}` : "",
+      r.extraNote ? `N:${r.extraNote.slice(0, 20)}` : "",
+    ]
+      .filter(Boolean)
+      .join(" | ") || "-";
+    const status = issues.length === 0 ? "PASS" : `FAIL(${issues.join(",")})`;
     console.log(
-      `| ${idx + 1} | ${r.word} | ${pair} | ${r.source} | ${r.entryClass || "-"} | ${r.meaning} | ${status} |`
+      `| ${i + 1} | ${r.word} | ${r.targetLang}->${r.uiLocale} | ${r.source} | ${r.entryClass} | ${r.meaning} | ${l2Summary} | ${r.ms} | ${status} |`
     );
   });
 
-  console.log(`\nSummary: ${results.length - failedCount}/${results.length} passed, ${failedCount} failed.`);
-  if (failedCount > 0) {
-    process.exitCode = 1;
+  const avgMs = aiLatencies.length
+    ? Math.round(aiLatencies.reduce((a, b) => a + b, 0) / aiLatencies.length)
+    : 0;
+  console.log(`\nAI uncached avg latency: ${avgMs}ms (${aiLatencies.length} AI calls)`);
+
+  console.log("\nL2->L1 Zipf Bridge Gate Unit Tests:");
+  const gateResults = runBridgeZipfUnitTest();
+  for (const g of gateResults) {
+    if (!g.ok) failed++;
+    console.log(`- [${g.ok ? "PASS" : "FAIL"}] ${g.name} (${g.detail})`);
   }
+
+  console.log(`\nSummary: ${CASES.length + gateResults.length - failed}/${CASES.length + gateResults.length} passed, ${failed} failed.`);
+  if (failed > 0) process.exit(1);
 }
 
 main().catch((err) => {
-  console.error("Eval failed:", err.message || err);
+  console.error(err);
   process.exit(1);
 });

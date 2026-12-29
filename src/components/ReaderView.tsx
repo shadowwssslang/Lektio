@@ -133,7 +133,7 @@ import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
 import { getReaderStrings } from "@/lib/i18n-reader";
 import { getLanguageConfig } from "@/lib/languages";
-import { getEffectiveTranslationLocale } from "@/lib/preferences";
+import { getEffectiveTranslationLocale, recommendTranslationLocale } from "@/lib/preferences";
 import {
   bulkMarkWordsKnown,
   createLesson,
@@ -3099,19 +3099,31 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     const forceRefresh = Boolean(options?.forceRefresh);
     const effectiveMode: ContextLookupMode = "ai";
 
+    const isAutoBridge =
+      !overrideLocale && !lookupLocaleOverride && !profile.translation_locales?.[lang];
+    const bridgeRec = isAutoBridge ? recommendTranslationLocale(profile, lang) : null;
+    const bridgeFallbackLocale =
+      bridgeRec?.mode === "bridge" && profile.ui_locale && profile.ui_locale !== targetLookupLocale
+        ? profile.ui_locale
+        : undefined;
+
     // 0ms path: client memory / sessionStorage AI cache hit → instant paint, zero network.
     if (!forceRefresh && norm) {
       const cached = getCachedLookup(lang, norm, sentenceText, targetLookupLocale);
-      const isTargetZh = targetLookupLocale.toLowerCase().startsWith("zh");
+      const cachedEffectiveLocale = cached?.resolvedLocale || targetLookupLocale;
+      const isCachedZh = cachedEffectiveLocale.toLowerCase().startsWith("zh");
+      const isValidFallbackHit =
+        Boolean(bridgeFallbackLocale) && cachedEffectiveLocale === bridgeFallbackLocale;
       const hasHan = (s?: string | null) => /[\u4e00-\u9fff]/.test(s || "");
       const isCachedDirtyEn =
-        !isTargetZh &&
+        !isCachedZh &&
         isDefinitionStyleEnGloss(cached?.meaning || "", term.trim().includes(" "));
       const isCachedLangMismatch =
         Boolean(cached) &&
-        ((!isTargetZh &&
+        ((!isCachedZh &&
           (hasHan(cached?.meaning) || hasHan(cached?.grammarNote))) ||
-          (isTargetZh && Boolean(cached?.meaning) && !hasHan(cached?.meaning)));
+          (isCachedZh && Boolean(cached?.meaning) && !hasHan(cached?.meaning)) ||
+          (cachedEffectiveLocale !== targetLookupLocale && !isValidFallbackHit));
       if (
         cached &&
         cached.source === "ai" &&
@@ -3130,78 +3142,213 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     const reqId = ++lookupReqIdRef.current;
     setLookupPhase(effectiveMode);
     setLookupLoading(true);
-    try {
-      const sendAi = true;
-      const isMultiWordPhrase = term.trim().includes(" ");
-      void mode;
+    const isZhUi = String(profile.ui_locale || "").toLowerCase().startsWith("zh");
+    const useDictOnly = customAiCfg.lookupMode === "dictionary";
+    const sendAi = true;
+    const isMultiWordPhrase = term.trim().includes(" ");
+    void mode;
 
-      const useDictOnly = customAiCfg.lookupMode === "dictionary";
-      const aiReady = sendAi && !useDictOnly && isCustomAiReady(customAiCfg);
-      const res = await fetch("/api/lookup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          term,
-          sentence: sentenceText,
-          targetLang: lang,
-          uiLocale: targetLookupLocale,
-          mode: useDictOnly ? "dictionary" : effectiveMode,
-          lookupMode: useDictOnly ? "dictionary" : "ai",
-          noCache: forceRefresh || undefined,
-          promptTemplate: sendAi && !useDictOnly ? resolveActivePromptTemplate(customAiCfg) : undefined,
-          customAi: aiReady
-            ? {
-                baseUrl: customAiCfg.baseUrl,
-                apiKey: customAiCfg.apiKey,
-                model: customAiCfg.model,
-                promptTemplate: resolveActivePromptTemplate(customAiCfg),
-              }
-            : undefined,
-        }),
-      });
-      if (lookupReqIdRef.current !== reqId) return;
-      if (res.ok) {
-        const data: LookupResult = await res.json();
-        if (lookupReqIdRef.current !== reqId) return;
-        applyLookupResultToUi(data);
-        // Cache in memory + sessionStorage (AI entries are never downgraded by dict results)
-        if (norm) setCachedLookup(lang, norm, sentenceText, targetLookupLocale, data);
+    const aiReady = sendAi && !useDictOnly && isCustomAiReady(customAiCfg);
+    const basePayload = {
+      term,
+      sentence: sentenceText,
+      targetLang: lang,
+      uiLocale: targetLookupLocale,
+      fallbackLocale: bridgeFallbackLocale,
+      bridgeLangCode: bridgeFallbackLocale ? bridgeRec?.bridgeLangCode : undefined,
+      bridgeRating: bridgeFallbackLocale ? bridgeRec?.bridgeRating : undefined,
+      noCache: forceRefresh || undefined,
+      promptTemplate: sendAi && !useDictOnly ? resolveActivePromptTemplate(customAiCfg) : undefined,
+      customAi: aiReady
+        ? {
+            baseUrl: customAiCfg.baseUrl,
+            apiKey: customAiCfg.apiKey,
+            model: customAiCfg.model,
+            promptTemplate: resolveActivePromptTemplate(customAiCfg),
+          }
+        : undefined,
+    };
 
-        // Auto-save AI-backed explanations (fresh AI success, or an AI result served from
-        // lookup_cache / client cache) to user_vocab + notes, upgrading blue → yellow Status 1.
-        // Plain fast dictionary lookups stay lightweight and never touch user_vocab.
-        const aiBacked = data.source === "ai" && (sendAi || data.cached === true);
-        if (aiBacked && !data.skip && !isMultiWordPhrase && data.meaning && data.meaning.trim()) {
-          // [#9] Never let a late lookup overwrite an Ignored (-1) word or a newer manual write.
-          const existingItem = vocabMapRef.current[norm];
-          if (existingItem?.status === -1) return;
-          const writeSeq = nextVocabWriteSeq(norm);
-          const nextStatus: VocabStatus =
-            existingItem && existingItem.status >= 1 && existingItem.status <= 5
-              ? existingItem.status
-              : 1;
-          const noteText = typeof data.grammarNote === "string" ? data.grammarNote.trim() : "";
-          if (noteText || forceRefresh) writeSavedVocabNote(norm, noteText, targetLookupLocale);
-          upsertVocabItem(profile.id, {
-            language_code: lang,
+    const postLookup = async (
+      payload: Record<string, unknown>,
+      timeoutMs: number
+    ): Promise<Response> => {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch("/api/lookup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+
+    const tryDictFallback = async (): Promise<boolean> => {
+      if (useDictOnly || lookupReqIdRef.current !== reqId) return false;
+      try {
+        const fbRes = await postLookup(
+          {
             term,
-            normalized_term: norm,
-            is_phrase: false,
-            status: nextStatus,
-            meaning: data.meaning.trim(),
-            phonetic: (data.phonetic || existingItem?.phonetic || "").trim(),
-            context_sentence: sentenceText,
-          })
-            .then((saved) => {
-              if (vocabWriteSeqRef.current.get(norm) !== writeSeq) return;
-              setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
-              markV2UpgradedTerms(profile.id, lang, [norm]);
-            })
-            .catch(() => {});
+            sentence: sentenceText,
+            targetLang: lang,
+            uiLocale: targetLookupLocale,
+            mode: "dictionary",
+            lookupMode: "dictionary",
+          },
+          8000
+        );
+        if (lookupReqIdRef.current !== reqId || !fbRes.ok) return false;
+        const fbData: LookupResult = await fbRes.json();
+        if (lookupReqIdRef.current !== reqId) return false;
+        if (fbData?.meaning && fbData.meaning.trim()) {
+          // Display fallback meaning immediately without writing to user_vocab or overwriting AI cache.
+          applyLookupResultToUi({
+            ...fbData,
+            source: "dictionary",
+            mode: "fast",
+            cached: false,
+          });
+          return true;
         }
+      } catch {
+        // Fallback best-effort only.
+      }
+      return false;
+    };
+
+    try {
+      const primaryPayload: Record<string, unknown> = {
+        ...basePayload,
+        mode: useDictOnly ? "dictionary" : effectiveMode,
+        lookupMode: useDictOnly ? "dictionary" : "ai",
+      };
+
+      let res: Response | null = null;
+      let lastNetworkError = false;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          res = await postLookup(primaryPayload, 12000);
+          lastNetworkError = false;
+        } catch {
+          res = null;
+          lastNetworkError = true;
+        }
+        if (lookupReqIdRef.current !== reqId) return;
+        const shouldRetry =
+          attempt === 0 &&
+          (lastNetworkError || (res !== null && res.status >= 500));
+        if (!shouldRetry) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 300));
+        if (lookupReqIdRef.current !== reqId) return;
+      }
+
+      if (!res) {
+        const usedFallback = await tryDictFallback();
+        if (!usedFallback && lookupReqIdRef.current === reqId) {
+          showToast(
+            isZhUi
+              ? "查词请求超时或网络抖动，请稍后重试"
+              : "Lookup timed out or network failed, please retry"
+          );
+        }
+        return;
+      }
+
+      if (!res.ok) {
+        let errMessage = "";
+        try {
+          const errBody = (await res.json()) as {
+            error?: string;
+            message?: string;
+            quotaReached?: boolean;
+          };
+          errMessage = String(errBody?.error || errBody?.message || "").trim();
+        } catch {
+          // Non-JSON error response.
+        }
+        if (res.status === 429) {
+          showToast(
+            errMessage ||
+              (isZhUi
+                ? "今日查词额度已达上限或请求过于频繁，请稍后再试"
+                : "Lookup rate limit or daily quota reached. Please try again later.")
+          );
+          return;
+        }
+        const usedFallback = await tryDictFallback();
+        if (lookupReqIdRef.current === reqId) {
+          if (res.status === 401 || res.status === 403) {
+            showToast(
+              errMessage ||
+                (isZhUi ? "登录状态已失效，请重新登录后再试" : "Session expired. Please sign in again.")
+            );
+          } else if (!usedFallback) {
+            showToast(
+              errMessage ||
+                (isZhUi
+                  ? `查词服务暂时异常 (${res.status})，请稍后重试`
+                  : `Lookup failed (${res.status}), please try again`)
+            );
+          }
+        }
+        return;
+      }
+
+      const data: LookupResult = await res.json();
+      if (lookupReqIdRef.current !== reqId) return;
+      const hasMeaning = Boolean(data.meaning && data.meaning.trim());
+      if (!hasMeaning && !data.skip) {
+        const usedFallback = await tryDictFallback();
+        if (usedFallback) return;
+      }
+
+      applyLookupResultToUi(data);
+      // Cache in memory + sessionStorage (AI entries are never downgraded by dict results)
+      if (norm && hasMeaning) setCachedLookup(lang, norm, sentenceText, targetLookupLocale, data);
+
+      // Auto-save AI-backed explanations (fresh AI success, or an AI result served from
+      // lookup_cache / client cache) to user_vocab + notes, upgrading blue → yellow Status 1.
+      // Plain fast dictionary lookups stay lightweight and never touch user_vocab.
+      const aiBacked = data.source === "ai" && (sendAi || data.cached === true);
+      if (aiBacked && !data.skip && !isMultiWordPhrase && hasMeaning) {
+        // [#9] Never let a late lookup overwrite an Ignored (-1) word or a newer manual write.
+        const existingItem = vocabMapRef.current[norm];
+        if (existingItem?.status === -1) return;
+        const writeSeq = nextVocabWriteSeq(norm);
+        const nextStatus: VocabStatus =
+          existingItem && existingItem.status >= 1 && existingItem.status <= 5
+            ? existingItem.status
+            : 1;
+        const noteText = typeof data.grammarNote === "string" ? data.grammarNote.trim() : "";
+        if (noteText || forceRefresh) writeSavedVocabNote(norm, noteText, targetLookupLocale);
+        upsertVocabItem(profile.id, {
+          language_code: lang,
+          term,
+          normalized_term: norm,
+          is_phrase: false,
+          status: nextStatus,
+          meaning: data.meaning.trim(),
+          phonetic: (data.phonetic || existingItem?.phonetic || "").trim(),
+          context_sentence: sentenceText,
+        })
+          .then((saved) => {
+            if (vocabWriteSeqRef.current.get(norm) !== writeSeq) return;
+            setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+            markV2UpgradedTerms(profile.id, lang, [norm]);
+          })
+          .catch(() => {});
       }
     } catch {
-      // Network failure: keep whatever is currently on screen; spinner clears below.
+      const usedFallback = await tryDictFallback();
+      if (!usedFallback && lookupReqIdRef.current === reqId) {
+        showToast(
+          isZhUi ? "网络异常，暂未获取到释义" : "Network error, failed to load definition"
+        );
+      }
     } finally {
       if (lookupReqIdRef.current === reqId) {
         setLookupLoading(false);
@@ -3350,15 +3497,22 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       sentenceText,
       targetLocale
     );
+    const rawCachedLocale = rawCached?.resolvedLocale || targetLocale;
+    const isRawCachedZh = rawCachedLocale.toLowerCase().startsWith("zh");
+    const allowBridgeFallback =
+      !lookupLocaleOverride &&
+      !profile.translation_locales?.[lesson.language_code] &&
+      rawCachedLocale === profile.ui_locale;
     const isCachedLangMismatch =
       Boolean(rawCached) &&
-      ((!isTargetZh &&
+      ((!isRawCachedZh &&
         (hasChineseChars(rawCached?.meaning) || hasChineseChars(rawCached?.grammarNote))) ||
-        (isTargetZh && Boolean(rawCached?.meaning) && !hasChineseChars(rawCached?.meaning)));
+        (isRawCachedZh && Boolean(rawCached?.meaning) && !hasChineseChars(rawCached?.meaning)) ||
+        (rawCachedLocale !== targetLocale && !allowBridgeFallback));
     const cachedResult =
       rawCached?.source === "ai" &&
       !V34_GRAMMAR_JARGON.test(rawCached.meaning || "") &&
-      !(!isTargetZh && isDefinitionStyleEnGloss(rawCached.meaning || "", token.text.trim().includes(" "))) &&
+      !(!isRawCachedZh && isDefinitionStyleEnGloss(rawCached.meaning || "", token.text.trim().includes(" "))) &&
       !isCachedLangMismatch
         ? rawCached
         : null;
