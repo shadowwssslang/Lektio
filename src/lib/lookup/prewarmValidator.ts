@@ -119,6 +119,37 @@ function bClassLengthOk(text: string, uiLocale: string): boolean {
   return true;
 }
 
+function normalizeBranchItem(b: unknown): string {
+  if (typeof b === "string") return cleanLine(b);
+  if (b && typeof b === "object" && !Array.isArray(b)) {
+    const obj = b as Record<string, unknown>;
+    const image = cleanLine(
+      obj.image ?? obj.logic ?? obj.scene ?? obj.label ?? obj.title ?? obj.metaphor ?? obj.from ?? ""
+    );
+    const gloss = cleanLine(
+      obj.meaning ?? obj.gloss ?? obj.definition ?? obj.translation ?? obj.sense ?? obj.text ?? obj.to ?? ""
+    );
+    const isCurrent = Boolean(obj.current ?? obj.is_current ?? obj.isCurrent);
+    let combined = "";
+    if (image && gloss) {
+      combined = `${image} → ${gloss}`;
+    } else if (gloss || image) {
+      combined = gloss || image;
+    } else {
+      const strVals = Object.values(obj)
+        .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+        .map((v) => cleanLine(v))
+        .filter(Boolean);
+      combined = strVals.slice(0, 2).join(" → ");
+    }
+    if (combined && isCurrent && !/当前语境|current\s*context/i.test(combined)) {
+      combined += "（当前语境）";
+    }
+    return combined;
+  }
+  return "";
+}
+
 /**
  * Validate one item against the V3.4 deterministic rules.
  * Returns `{ ok: true, item }` or `{ ok: false, reason }`.
@@ -144,7 +175,10 @@ export function validatePrewarmItem(
 
   const rawCore = cleanLine(r.core_framework ?? r.core_image ?? r.coreFramework ?? "");
   let branches = Array.isArray(r.branches)
-    ? r.branches.map((b) => cleanLine(b)).filter(Boolean).slice(0, 5)
+    ? r.branches
+        .map((b) => normalizeBranchItem(b))
+        .filter((b) => Boolean(b) && !/\[object\s+Object\]/i.test(b))
+        .slice(0, 5)
     : [];
   const extraNote = cleanLine(r.extra_note ?? r.extraNote ?? "");
   const falseFriendAlert = sanitizeAlert(r.false_friend_alert);

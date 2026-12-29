@@ -177,7 +177,9 @@ export function InlineWordPopup({
       lookupMeta?.branches && lookupMeta.branches.length > 0
         ? lookupMeta.branches
         : parsed.branches;
-    return src.map((b) => stripStrayPos(b)).filter(Boolean);
+    return src
+      .map((b) => stripStrayPos(b))
+      .filter((b) => Boolean(b) && !/\[object\s+Object\]/i.test(b));
   }, [lookupMeta?.branches, parsed.branches]);
 
   const collocations = useMemo(() => {
