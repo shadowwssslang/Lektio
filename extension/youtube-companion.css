@@ -327,7 +327,7 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* Lektio 2.0: unclicked new words = clean colored text (no background pill), clearly distinct from learning pills */
+/* Lektio 2.0: clean text-color-only highlighting in video subtitles (no translucent pills) */
 .lektio-sub-primary .lektio-word.st-new {
   color: var(--lektio-new-color, inherit);
   background: transparent;
@@ -335,45 +335,24 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   text-decoration: none;
 }
 
-/* Learning words (1->4): translucent amber pill + bottom bar that fades smoothly as familiarity rises */
-.lektio-sub-primary .lektio-word.st-l1 {
-  background: rgba(245, 158, 11, 0.44);
-  color: #fffbeb;
-  border-bottom: 2px solid #f59e0b;
-  padding: 1px 5px;
-  margin: 0 1px;
-  border-radius: 5px;
-  text-decoration: none;
-}
-
-.lektio-sub-primary .lektio-word.st-l2 {
-  background: rgba(250, 204, 21, 0.30);
-  color: #fef9c3;
-  border-bottom: 2px solid rgba(250, 204, 21, 0.85);
-  padding: 1px 4px;
-  margin: 0 1px;
-  border-radius: 5px;
-  text-decoration: none;
-}
-
-.lektio-sub-primary .lektio-word.st-l3 {
-  background: rgba(254, 240, 138, 0.20);
-  color: #fefce8;
-  border-bottom: 1.5px solid rgba(254, 240, 138, 0.65);
-  padding: 1px 4px;
-  margin: 0 1px;
-  border-radius: 4px;
-  text-decoration: none;
-}
-
+.lektio-sub-primary .lektio-word.st-l1,
+.lektio-sub-primary .lektio-word.st-l2,
+.lektio-sub-primary .lektio-word.st-l3,
 .lektio-sub-primary .lektio-word.st-l4 {
-  background: rgba(254, 249, 195, 0.11);
-  color: #ffffff;
-  border-bottom: 1.5px dashed rgba(254, 249, 195, 0.50);
-  padding: 1px 3px;
-  margin: 0 1px;
-  border-radius: 4px;
+  color: var(--lektio-learn-color, #fde047);
+  background: transparent;
+  border-bottom: none;
   text-decoration: none;
+}
+
+/* Only differentiate format with underline if user picks the exact same color for both */
+#lektio-yt-subtitle-bar[data-same-word-color="on"] .lektio-sub-primary .lektio-word.st-l1,
+#lektio-yt-subtitle-bar[data-same-word-color="on"] .lektio-sub-primary .lektio-word.st-l2,
+#lektio-yt-subtitle-bar[data-same-word-color="on"] .lektio-sub-primary .lektio-word.st-l3,
+#lektio-yt-subtitle-bar[data-same-word-color="on"] .lektio-sub-primary .lektio-word.st-l4 {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 .lektio-sub-primary .lektio-word.st-known {

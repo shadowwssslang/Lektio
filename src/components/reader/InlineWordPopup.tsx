@@ -532,14 +532,6 @@ export function InlineWordPopup({
                   {isZh ? "短语" : "Phrase"}
                 </span>
               )}
-              {typeof familiarityPct === "number" && familiarityPct > 0 && status >= 1 && status <= 4 && (
-                <span
-                  className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-md bg-[var(--reader-surface-2)] text-[var(--reader-muted)] tabular-nums"
-                  title={isZh ? `当前熟悉度 ${familiarityPct}%` : `Familiarity ${familiarityPct}%`}
-                >
-                  {familiarityPct}%
-                </span>
-              )}
             </div>
 
             {!editing ? (

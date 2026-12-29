@@ -60,6 +60,7 @@
   let subFontSize = 35; // 0-100% slider (14px..44px)
   let subColor = "#ffffff";
   let newWordColor = "none"; // "none" or #rrggbb
+  let learningWordColor = "#fde047"; // "none" or #rrggbb
   let subBg = 0; // 0-100% background opacity slider
   let showHighlights = true;
   let preferredLearnLang = "auto";
@@ -258,9 +259,16 @@
   }
   function normalizeNewWordColor(v) {
     if (!v || v === "none") return "none";
-    const map = { blue: "#60a5fa", emerald: "#34d399", amber: "#fbbf24", rose: "#fb7185" };
+    const map = { blue: "#60a5fa", emerald: "#34d399", amber: "#fbbf24", yellow: "#fde047", rose: "#fb7185" };
     if (typeof v === "string" && map[v]) return map[v];
     return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : "none";
+  }
+  function normalizeLearningWordColor(v) {
+    if (v === "none") return "none";
+    if (!v) return "#fde047";
+    const map = { yellow: "#fde047", amber: "#fbbf24", orange: "#fb923c", emerald: "#34d399", blue: "#60a5fa" };
+    if (typeof v === "string" && map[v]) return map[v];
+    return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : "#fde047";
   }
   function normalizeSubBg(v) {
     if (typeof v === "number" && Number.isFinite(v)) return Math.max(0, Math.min(100, Math.round(v)));
@@ -284,6 +292,7 @@
       subFontSize: 35,
       subColor: "#ffffff",
       newWordColor: "none",
+      learningWordColor: "#fde047",
       subBg: 0,
       showHighlights: true,
     };
@@ -303,6 +312,7 @@
             subFontSize: 35,
             subColor: "#ffffff",
             newWordColor: "none",
+            learningWordColor: "#fde047",
             subBg: 0,
             showHighlights: true,
           },
@@ -325,6 +335,7 @@
                 subFontSize: normalizeSubFontSize(cfg.subFontSize),
                 subColor: normalizeSubColor(cfg.subColor),
                 newWordColor: normalizeNewWordColor(cfg.newWordColor),
+                learningWordColor: normalizeLearningWordColor(cfg.learningWordColor),
                 subBg: normalizeSubBg(cfg.subBg),
                 showHighlights: cfg.showHighlights !== false,
               });
@@ -2023,6 +2034,8 @@
     const bgCss = bgPct <= 0 ? "transparent" : `rgba(10, 14, 22, ${((bgPct / 100) * 0.92).toFixed(2)})`;
     const colorHex = normalizeSubColor(subColor);
     const newHex = showHighlights && newWordColor && newWordColor !== "none" ? normalizeNewWordColor(newWordColor) : "inherit";
+    const learnHex = showHighlights && learningWordColor && learningWordColor !== "none" ? normalizeLearningWordColor(learningWordColor) : "inherit";
+    const sameWordColor = showHighlights && newHex !== "inherit" && learnHex !== "inherit" && newHex.toLowerCase() === learnHex.toLowerCase();
 
     const bar = targetBar || document.getElementById(BAR_ID);
     if (bar) {
@@ -2032,11 +2045,14 @@
       bar.style.setProperty("--lektio-sub-color", colorHex);
       bar.style.setProperty("--lektio-sub-bg", bgCss);
       bar.style.setProperty("--lektio-new-color", newHex);
+      bar.style.setProperty("--lektio-learn-color", learnHex);
       bar.dataset.highlights = showHighlights ? "on" : "off";
+      bar.dataset.sameWordColor = sameWordColor ? "on" : "off";
     }
     const sb = document.getElementById(SIDEBAR_ID);
     if (sb) {
       sb.style.setProperty("--lektio-new-color", newHex);
+      sb.style.setProperty("--lektio-learn-color", learnHex);
     }
   }
 
@@ -2693,6 +2709,47 @@
       newColorGroup.appendChild(newColorPicker);
       rowNewColor.append(lblNewColor, newColorGroup);
 
+      const rowLearnColor = document.createElement("div");
+      rowLearnColor.className = "lektio-sb-set-row";
+      const lblLearnColor = document.createElement("span");
+      lblLearnColor.textContent = "黄词颜色（生词）";
+      const learnColorGroup = document.createElement("div");
+      learnColorGroup.className = "lektio-color-group";
+      for (const c of [
+        { v: "none", bg: "linear-gradient(135deg, transparent 43%, #94a3b8 44%, #94a3b8 56%, transparent 57%)", label: "无色" },
+        { v: "#fde047", bg: "#fde047", label: "柠檬黄" },
+        { v: "#fb923c", bg: "#fb923c", label: "琥珀橙" },
+        { v: "#34d399", bg: "#34d399", label: "薄荷绿" },
+      ]) {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = `lektio-color-dot${learningWordColor === c.v ? " is-active" : ""}`;
+        dot.dataset.learnColor = c.v;
+        dot.title = c.label;
+        dot.style.background = c.bg;
+        dot.onclick = () => {
+          learningWordColor = c.v;
+          applySubtitleAppearance();
+          syncSettingsControls();
+          safeSyncSet({ learningWordColor });
+        };
+        learnColorGroup.appendChild(dot);
+      }
+      const learnColorPicker = document.createElement("input");
+      learnColorPicker.type = "color";
+      learnColorPicker.className = "lektio-color-picker";
+      learnColorPicker.dataset.role = "set-learn-color-picker";
+      learnColorPicker.title = "自定义黄词颜色";
+      learnColorPicker.value = learningWordColor === "none" ? "#fde047" : normalizeLearningWordColor(learningWordColor);
+      learnColorPicker.oninput = () => {
+        learningWordColor = normalizeLearningWordColor(learnColorPicker.value);
+        applySubtitleAppearance();
+        syncSettingsControls();
+        safeSyncSet({ learningWordColor });
+      };
+      learnColorGroup.appendChild(learnColorPicker);
+      rowLearnColor.append(lblLearnColor, learnColorGroup);
+
       const secLang = document.createElement("div");
       secLang.className = "lektio-sb-set-sec";
       secLang.textContent = "语言设置";
@@ -2711,20 +2768,21 @@
         subFontSize = 35;
         subColor = "#ffffff";
         newWordColor = "none";
+        learningWordColor = "#fde047";
         subBg = 0;
         subBottomPx = 58;
         applySubtitleAppearance();
         syncSettingsControls();
         updateSidebarStats();
         renderActiveSubtitle(true);
-        safeSyncSet({ smartBlind, showHighlights, subFontSize, subColor, newWordColor, subBg, subBottomPx }, true);
+        safeSyncSet({ smartBlind, showHighlights, subFontSize, subColor, newWordColor, learningWordColor, subBg, subBottomPx }, true);
         showPlayerToast("已恢复默认字幕与盲听设置");
       };
       footerRow.append(shortcutSpan, resetBtn);
 
       settingsPanel.append(
         secBlind, rowSmartBlind, smartBlindSub, rowHl,
-        secLook, rowSize, rowBg, rowPos, rowColor, rowNewColor,
+        secLook, rowSize, rowBg, rowPos, rowColor, rowNewColor, rowLearnColor,
         secLang, rowLearn, rowTrans,
         footerRow
       );
@@ -2784,11 +2842,16 @@
     if (subPicker) subPicker.value = normalizeSubColor(subColor);
     const newPicker = sb.querySelector('[data-role="set-new-color-picker"]');
     if (newPicker && newWordColor !== "none") newPicker.value = normalizeNewWordColor(newWordColor);
+    const learnPicker = sb.querySelector('[data-role="set-learn-color-picker"]');
+    if (learnPicker && learningWordColor !== "none") learnPicker.value = normalizeLearningWordColor(learningWordColor);
     sb.querySelectorAll(".lektio-color-dot[data-sub-color]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.subColor === normalizeSubColor(subColor));
     });
     sb.querySelectorAll(".lektio-color-dot[data-new-color]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.newColor === normalizeNewWordColor(newWordColor));
+    });
+    sb.querySelectorAll(".lektio-color-dot[data-learn-color]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.learnColor === normalizeLearningWordColor(learningWordColor));
     });
   }
 
@@ -3373,6 +3436,7 @@
     subFontSize = cfg.subFontSize;
     subColor = cfg.subColor;
     newWordColor = cfg.newWordColor;
+    learningWordColor = cfg.learningWordColor;
     subBg = cfg.subBg;
     showHighlights = cfg.showHighlights;
     await loadVocabCache();
@@ -3592,6 +3656,10 @@
         }
         if (changes.newWordColor && changes.newWordColor.newValue) {
           newWordColor = normalizeNewWordColor(changes.newWordColor.newValue);
+          applySubtitleAppearance();
+        }
+        if (changes.learningWordColor && changes.learningWordColor.newValue) {
+          learningWordColor = normalizeLearningWordColor(changes.learningWordColor.newValue);
           applySubtitleAppearance();
         }
         if (changes.subBg && changes.subBg.newValue) {
