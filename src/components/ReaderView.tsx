@@ -176,8 +176,12 @@ interface ReaderViewProps {
   lesson: Lesson;
 }
 
-export default function ReaderView({ profile, lesson }: ReaderViewProps) {
+export default function ReaderView({ profile: initialProfile, lesson }: ReaderViewProps) {
   const router = useRouter();
+  const [profile, setProfile] = useState<UserProfile>(initialProfile);
+  useEffect(() => {
+    setProfile(initialProfile);
+  }, [initialProfile]);
   const t = getUIStrings(profile.ui_locale);
   const r = getReaderStrings(profile.ui_locale);
   const langConfig = getLanguageConfig(lesson.language_code);
@@ -1591,7 +1595,50 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
   // "fast" (default) = free dictionary / cache, "ai" = on-demand V3.5 contextual AI
   const [lookupPhase, setLookupPhase] = useState<"idle" | "fast" | "ai">("idle");
   const [lookupSource, setLookupSource] = useState<LookupResult["source"] | null>(null);
-  const [lookupLocaleOverride] = useState<UILocale | null>(null);
+  const [lookupLocaleOverride, setLookupLocaleOverride] = useState<UILocale | null>(null);
+
+  const handlePatchProfile = useCallback(
+    async (
+      patch: Partial<
+        Pick<
+          UserProfile,
+          | "ui_locale"
+          | "active_target_lang"
+          | "target_languages"
+          | "translation_locales"
+          | "auto_immerse_ui"
+          | "auto_immerse_threshold"
+          | "immerse_opted_out_langs"
+          | "preferred_topics"
+        >
+      >
+    ) => {
+      setProfile((prev) => ({ ...prev, ...patch }));
+      if (patch.translation_locales !== undefined) {
+        setLookupLocaleOverride(null);
+      }
+      await updateUserPreferences(profile.id, patch);
+    },
+    [profile.id]
+  );
+
+  async function handleRemoveLanguage(code: string) {
+    const remaining = (profile.target_languages || []).filter((c) => c !== code);
+    if (remaining.length === 0) {
+      showToast(
+        profile.ui_locale.startsWith("zh")
+          ? "至少需保留 1 门学习语言"
+          : "Keep at least 1 learning language"
+      );
+      return;
+    }
+    const nextActive =
+      profile.active_target_lang === code ? remaining[0] : profile.active_target_lang;
+    await handlePatchProfile({
+      active_target_lang: nextActive,
+      target_languages: remaining,
+    });
+  }
   const [customAiCfg, setCustomAiCfg] = useState(() => loadCustomAiConfig());
   const [legacyPresetDismissed, setLegacyPresetDismissed] = useState(false);
   const [todayStats, setTodayStats] = useState(() =>
@@ -5983,14 +6030,15 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
                   setSettingsInitialTab("general");
                   setOverlayModal("none");
                 }}
+                onPatchProfile={handlePatchProfile}
                 onChangeUILocale={async (locale) => {
-                  await updateUserPreferences(profile.id, { ui_locale: locale });
+                  await handlePatchProfile({ ui_locale: locale });
                   if (typeof window !== "undefined") window.location.reload();
                 }}
                 onChangeDailyGoal={(coins) => {
                   setActivity(setDailyGoal(profile.id, lesson.language_code, coins));
                 }}
-                onRemoveLanguage={() => {}}
+                onRemoveLanguage={handleRemoveLanguage}
               />
             )}
 
