@@ -873,7 +873,7 @@ export function ImportLessonModal({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1">
                     <div className="text-xs font-extrabold text-stone-900 flex items-center gap-2 flex-wrap">
-                      <span>Lektio 浏览器扩展（Chrome / Edge 免费版 v2.6.4）</span>
+                      <span>Lektio 浏览器扩展（Chrome / Edge 免费版 v2.6.5）</span>
                       <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                         YouTube 多语言字幕侧栏 & 双向词库同步 · 一键导入精读
                       </span>
@@ -885,7 +885,7 @@ export function ImportLessonModal({
                   <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
                     <a
                       href="/downloads/Lektio-OneClick-Install.bat"
-                      download="Lektio一键安装更新.bat"
+                      download="Lektio-Install.bat"
                       className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-bold transition whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -893,10 +893,10 @@ export function ImportLessonModal({
                     </a>
                     <a
                       href="/downloads/Lektio-Companion-latest.zip"
-                      download="Lektio-Companion-v2.6.4.zip"
+                      download="Lektio-Companion-v2.6.5.zip"
                       className="inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-stone-500 hover:text-stone-900 transition whitespace-nowrap"
                     >
-                      Mac / 手动安装：下载 v2.6.4 (.zip)
+                      Mac / 手动安装：下载 v2.6.5 (.zip)
                     </a>
                   </div>
                 </div>

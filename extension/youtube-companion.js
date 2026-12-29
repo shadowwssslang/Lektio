@@ -1847,8 +1847,16 @@
     subBottomPx = Math.max(44, Math.min(maxBottom, Math.round(px)));
     const bar = document.getElementById(BAR_ID);
     if (bar) bar.style.bottom = `${subBottomPx}px`;
-    if (persist && chrome?.storage?.sync) {
-      chrome.storage.sync.set({ subBottomPx });
+    syncSettingsControls();
+    if (persist) {
+      safeSyncSet({ subBottomPx }, true);
+      try {
+        if (chrome?.runtime?.id && chrome?.storage?.sync) {
+          chrome.storage.sync.set({ subBottomPx });
+        }
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -1874,6 +1882,43 @@
     if (!bar) {
       bar = document.createElement("div");
       bar.id = BAR_ID;
+
+      const dragBar = document.createElement("div");
+      dragBar.className = "lektio-sub-drag-bar";
+      dragBar.textContent = "⋮⋮ 上下拖动字幕位置 · 双击复位";
+      dragBar.title = "按住直接上下拖动字幕，双击恢复默认位置";
+      let barDragStartY = 0;
+      let barDragStartBottom = subBottomPx;
+      let barDragging = false;
+      dragBar.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        barDragging = true;
+        barDragStartY = e.clientY;
+        barDragStartBottom = subBottomPx;
+        dragBar.setPointerCapture(e.pointerId);
+        bar.classList.add("is-dragging");
+      });
+      dragBar.addEventListener("pointermove", (e) => {
+        if (!barDragging) return;
+        e.stopPropagation();
+        const dy = barDragStartY - e.clientY;
+        setSubtitleBottom(barDragStartBottom + dy, false);
+      });
+      const finishBarDrag = (e) => {
+        if (!barDragging) return;
+        e.stopPropagation();
+        barDragging = false;
+        bar.classList.remove("is-dragging");
+        setSubtitleBottom(subBottomPx, true);
+      };
+      dragBar.addEventListener("pointerup", finishBarDrag);
+      dragBar.addEventListener("pointercancel", finishBarDrag);
+      dragBar.addEventListener("click", (e) => e.stopPropagation());
+      dragBar.addEventListener("dblclick", (e) => {
+        e.stopPropagation();
+        setSubtitleBottom(58, true);
+      });
 
       const box = document.createElement("div");
       box.className = "lektio-sub-box";
@@ -1961,7 +2006,7 @@
         }
       });
 
-      bar.append(box);
+      bar.append(dragBar, box);
       player.appendChild(bar);
     } else if (bar.parentElement !== player) {
       player.appendChild(bar);
@@ -2539,6 +2584,33 @@
       bgWrap.append(bgSlider, bgVal);
       rowBg.append(lblBg, bgWrap);
 
+      const rowPos = document.createElement("div");
+      rowPos.className = "lektio-sb-set-row";
+      const lblPos = document.createElement("span");
+      lblPos.textContent = "字幕高度";
+      const posWrap = document.createElement("div");
+      posWrap.className = "lektio-slider-wrap";
+      const posSlider = document.createElement("input");
+      posSlider.type = "range";
+      posSlider.min = "44";
+      posSlider.max = "420";
+      posSlider.step = "2";
+      posSlider.className = "lektio-range";
+      posSlider.dataset.role = "set-pos-slider";
+      posSlider.value = String(subBottomPx);
+      const posVal = document.createElement("span");
+      posVal.className = "lektio-range-val";
+      posVal.dataset.role = "set-pos-val";
+      posVal.textContent = `${subBottomPx}px`;
+      posSlider.oninput = () => {
+        setSubtitleBottom(Number(posSlider.value), false);
+      };
+      posSlider.onchange = () => {
+        setSubtitleBottom(Number(posSlider.value), true);
+      };
+      posWrap.append(posSlider, posVal);
+      rowPos.append(lblPos, posWrap);
+
       const rowColor = document.createElement("div");
       rowColor.className = "lektio-sb-set-row";
       const lblColor = document.createElement("span");
@@ -2583,7 +2655,7 @@
       const rowNewColor = document.createElement("div");
       rowNewColor.className = "lektio-sb-set-row";
       const lblNewColor = document.createElement("span");
-      lblNewColor.textContent = "生词颜色";
+      lblNewColor.textContent = "蓝词颜色（新词）";
       const newColorGroup = document.createElement("div");
       newColorGroup.className = "lektio-color-group";
       for (const c of [
@@ -2652,7 +2724,7 @@
 
       settingsPanel.append(
         secBlind, rowSmartBlind, smartBlindSub, rowHl,
-        secLook, rowSize, rowBg, rowColor, rowNewColor,
+        secLook, rowSize, rowBg, rowPos, rowColor, rowNewColor,
         secLang, rowLearn, rowTrans,
         footerRow
       );
@@ -2704,6 +2776,10 @@
     const bgVal = sb.querySelector('[data-role="set-bg-val"]');
     if (bgSlider) bgSlider.value = String(normalizeSubBg(subBg));
     if (bgVal) bgVal.textContent = `${normalizeSubBg(subBg)}%`;
+    const posSlider = sb.querySelector('[data-role="set-pos-slider"]');
+    const posVal = sb.querySelector('[data-role="set-pos-val"]');
+    if (posSlider) posSlider.value = String(subBottomPx);
+    if (posVal) posVal.textContent = `${subBottomPx}px`;
     const subPicker = sb.querySelector('[data-role="set-sub-color-picker"]');
     if (subPicker) subPicker.value = normalizeSubColor(subColor);
     const newPicker = sb.querySelector('[data-role="set-new-color-picker"]');

@@ -61,6 +61,45 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
 }
 
+.lektio-sub-drag-bar {
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  margin-bottom: 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: grab;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.16s ease, transform 0.16s ease, background 0.14s ease;
+  backdrop-filter: blur(6px);
+}
+
+#lektio-yt-subtitle-bar:hover .lektio-sub-drag-bar,
+#lektio-yt-subtitle-bar.is-dragging .lektio-sub-drag-bar {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.lektio-sub-drag-bar:hover {
+  background: rgba(15, 23, 42, 0.88);
+}
+
+#lektio-yt-subtitle-bar.is-dragging .lektio-sub-drag-bar {
+  cursor: grabbing;
+  background: rgba(16, 185, 129, 0.85);
+  border-color: rgba(167, 243, 208, 0.8);
+}
+
 .lektio-sub-box {
   width: 92%;
   max-width: 1160px;
@@ -288,51 +327,68 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* Lektio 2.0: unclicked new words follow --lektio-new-color (defaults to inherit / clean plain text) */
+/* Lektio 2.0: unclicked new words = clean colored text (no background pill), clearly distinct from learning pills */
 .lektio-sub-primary .lektio-word.st-new {
   color: var(--lektio-new-color, inherit);
+  background: transparent;
+  border-bottom: none;
   text-decoration: none;
 }
 
+/* Learning words (1->4): translucent amber pill + bottom bar that fades smoothly as familiarity rises */
 .lektio-sub-primary .lektio-word.st-l1 {
-  color: #fbbf24;
-  text-decoration: underline;
-  text-decoration-color: rgba(245, 158, 11, 0.95);
-  text-decoration-thickness: 2.5px;
-  text-underline-offset: 4px;
+  background: rgba(245, 158, 11, 0.44);
+  color: #fffbeb;
+  border-bottom: 2px solid #f59e0b;
+  padding: 1px 5px;
+  margin: 0 1px;
+  border-radius: 5px;
+  text-decoration: none;
 }
 
 .lektio-sub-primary .lektio-word.st-l2 {
-  color: #fde047;
-  text-decoration: underline;
-  text-decoration-color: rgba(250, 204, 21, 0.88);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
+  background: rgba(250, 204, 21, 0.30);
+  color: #fef9c3;
+  border-bottom: 2px solid rgba(250, 204, 21, 0.85);
+  padding: 1px 4px;
+  margin: 0 1px;
+  border-radius: 5px;
+  text-decoration: none;
 }
 
 .lektio-sub-primary .lektio-word.st-l3 {
-  color: #fef08a;
-  text-decoration: underline;
-  text-decoration-color: rgba(254, 240, 138, 0.7);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
+  background: rgba(254, 240, 138, 0.20);
+  color: #fefce8;
+  border-bottom: 1.5px solid rgba(254, 240, 138, 0.65);
+  padding: 1px 4px;
+  margin: 0 1px;
+  border-radius: 4px;
+  text-decoration: none;
 }
 
 .lektio-sub-primary .lektio-word.st-l4 {
-  color: #fef9c3;
-  text-decoration: underline dashed;
-  text-decoration-color: rgba(254, 249, 195, 0.52);
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 4px;
+  background: rgba(254, 249, 195, 0.11);
+  color: #ffffff;
+  border-bottom: 1.5px dashed rgba(254, 249, 195, 0.50);
+  padding: 1px 3px;
+  margin: 0 1px;
+  border-radius: 4px;
+  text-decoration: none;
 }
 
 .lektio-sub-primary .lektio-word.st-known {
   color: inherit;
+  background: transparent;
+  border-bottom: none;
   text-decoration: none;
 }
 
 #lektio-yt-subtitle-bar[data-highlights="off"] .lektio-sub-primary .lektio-word {
   color: inherit;
+  background: transparent;
+  border-bottom: none;
+  padding: 0 1px;
+  margin: 0 -1px;
   text-decoration: none;
 }
 
@@ -343,6 +399,7 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   background: rgba(16, 185, 129, 0.44) !important;
   color: #ffffff !important;
   box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.96);
+  border-bottom: none !important;
   border-radius: 4px;
   text-decoration: none !important;
 }
