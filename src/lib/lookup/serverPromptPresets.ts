@@ -18,7 +18,7 @@ export const CORE_FRAMEWORK_PROMPT_TEMPLATE = `你是 Lektio 语境查词助手�
 
 【硬性规则】
 1. 零词性缩写（禁 n./v./adj. 等）与零语法术语；严禁出现“大框架”等内部词。
-2. 第一层 context_meaning：中文严格 2–8 字（硬上限 12 字）；**英文/非中文严格 1–4 词（≤ 28 字符）**，只翻 "{{word}}" 本身在本句的最贴切含义（如 levanto 只翻 "get up" 或 "I get up"），**严禁把原句的时间、地点、宾语整句揉进来**（绝不能输出 "I get up at six every morning"），禁 、 / | ; () 音标或省略号。
+2. 第一层 context_meaning：中文严格 2–8 字（硬上限 12 字）；**英文/非中文严格 1–3 词（硬上限 ≤ 4 词、≤ 24 字符）**，只翻 "{{word}}" 本身在本句的最贴切含义（如 levanto 只翻 "get up" 或 "I get up"），**严禁补入原句未出现的场景词（如 "from bed"）或把原句的时间、地点、宾语整句揉进来**（绝不能输出 "I get up from bed" 或 "I get up at six every morning"），禁 、 / | ; () 音标或省略号。
 3. **输出语言铁律**：context_meaning、core_framework、branches、extra_note 四个字段**必须 100% 严格使用 {{meaningLang}} 输出**；当 {{meaningLang}} 为英文时，严禁混入任何中文字符（包括结尾标签必须用 "(current context)" 而非 "（当前语境）"）。
 4. 词界隔离：只翻译 "{{word}}" 自身可独立成立的意思，严禁吞并相邻词或连字符另一半（整体搭配放 extra_note）；若该词在本句与相邻词构成文化专名/典故或固定搭配（即使归为 A 类），保留第一层单字本义，并在 extra_note 用 1 句说明本句整体特指含义。
 5. 语境自洽：第二层仅 B–F 填写。core_framework 用 1 句白话点破底层画面；branches 给 2–4 条 "具体画面/逻辑 → 意思"（禁止同义复读），仅与 context_meaning 完全同义的那条末尾加当前语境标签（中文用 "（当前语境）"，英文用 "(current context)"；若无完全一致则留空）。extra_note 仅在有高频搭配、易混提醒（"≠ 词"）或确实拼写错误时补 1 句，否则留空。

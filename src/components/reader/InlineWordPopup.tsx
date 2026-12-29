@@ -288,7 +288,7 @@ export function InlineWordPopup({
     const bottomReserve = 88;
     const topSafe = 56;
     const maxCardHeight = Math.max(240, window.innerHeight - topSafe - bottomReserve);
-    const estimatedHeight = expanded ? Math.min(maxCardHeight, 440) : 104;
+    const estimatedHeight = expanded ? Math.min(maxCardHeight, 560) : 104;
     const spaceBelow = window.innerHeight - wordBottom - bottomReserve;
     const spaceAbove = anchor.y - topSafe - 10;
     const placeAbove =
@@ -681,7 +681,7 @@ export function InlineWordPopup({
 
         {/* Body: Class-specific V3.5 Layer 2 Content (omitted cleanly when Class A / no extra details) */}
         {showLayer2Body && (
-        <div className="flex-1 min-h-0 max-h-[min(42vh,320px)] overflow-y-auto ling-scroll px-3.5 py-2.5 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto ling-scroll px-3.5 py-2.5 space-y-2.5">
           {/* Quick Merge Next Word row if available */}
           {canMergeNext && onMergeNextWord && (
             <button

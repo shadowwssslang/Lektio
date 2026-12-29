@@ -99,10 +99,13 @@ function enforceShortEnglishGloss(
 ): { text: string; tooLong: boolean } {
   const cleaned = String(raw || "").trim();
   if (!cleaned || isMultiWordPhrase) return { text: cleaned, tooLong: false };
-  const wordCap = 6;
+  const wordCap = 4;
   const words = cleaned.split(/\s+/).filter(Boolean);
-  if (words.length <= wordCap) return { text: cleaned, tooLong: false };
-  return { text: words.slice(0, wordCap).join(" ").replace(/[,;:.!?]+$/g, "").trim(), tooLong: true };
+  if (words.length <= wordCap && cleaned.length <= 24) {
+    return { text: cleaned, tooLong: false };
+  }
+  const truncated = words.slice(0, wordCap).join(" ").replace(/[,;:.!?]+$/g, "").trim();
+  return { text: truncated, tooLong: true };
 }
 
 // Warm-instance hot LRU cache (<1ms hit for repeated lookups inside the same serverless instance)
@@ -1001,7 +1004,7 @@ export async function POST(req: NextRequest) {
             isBeginnerTrack
               ? isChineseLocale(uiLocale)
                 ? ` (6) Beginner track (es/it): context_meaning MUST be a crisp 2-8 char plain ${uiLangName} gloss (e.g. seis->"六", se->"自己", never English prose or grammar explanations like "reflexive pronoun" or "the number six, here telling the time"). For function words, reflexive pronouns, or common collocations in the sentence (e.g. "se levanta"), include the concrete phrase chunk in core_framework/branches or extra_note in ${uiLangName} (e.g. "常见搭配：se levanta → 起床").`
-                : ` (6) Beginner track (es/it): context_meaning MUST be a crisp 1-4 word (<= 28 chars) plain ${uiLangName} gloss for ONLY the clicked word itself (e.g. levanto -> "get up" or "I get up", NEVER the whole sentence like "I get up at six every morning"). Write ALL fields strictly in ${uiLangName} with ZERO Chinese characters.`
+                : ` (6) Beginner track (es/it): context_meaning MUST be a crisp 1-3 word (hard cap <= 4 words, <= 24 chars) plain ${uiLangName} gloss for ONLY the clicked word itself (e.g. levanto -> "get up" or "I get up", NEVER add unmentioned scene words like "from bed" and NEVER output the whole sentence like "I get up at six every morning"). Write ALL fields strictly in ${uiLangName} with ZERO Chinese characters.`
               : ""
           }${
             !isChineseLocale(uiLocale)
@@ -1035,7 +1038,7 @@ export async function POST(req: NextRequest) {
           `Concise learner's dictionary. Return ONLY valid JSON with keys: "phonetic" (string), "context_meaning" (${
             isChineseLocale(uiLocale)
               ? `2-10 chars natural ${uiLangName} meaning in the sentence`
-              : `1-4 words (<= 28 chars) natural ${uiLangName} meaning of ONLY this word, never the whole sentence`
+              : `1-3 words (hard cap <= 4 words, <= 24 chars) natural ${uiLangName} meaning of ONLY this word, never add extra scene words or translate the whole sentence`
           }),${
             isBeginnerTrack ? ` "en_bridge" (short natural English gloss),` : ""
           } "core_framework" (empty string ""), "branches" (empty array []), "extra_note" (empty string ""). Do not add grammar jargon or extended explanations.`;
@@ -1249,9 +1252,9 @@ export async function POST(req: NextRequest) {
       const isGenericSkipFallback = skippedMeaning.includes("专有名词 / 品牌") || skippedMeaning.includes("Proper noun / brand");
       let overlongEnMeaning = false;
       if (isEnglishUiLocale(uiLocale) && !isMultiWordPhrase && skippedMeaning) {
-        if (countWords(skippedMeaning) > 6) {
+        if (countWords(skippedMeaning) > 4 || skippedMeaning.length > 24) {
           console.warn(
-            `[lookup] Overlong EN context_meaning for "${term}" (${countWords(skippedMeaning)} words): "${skippedMeaning}"`
+            `[lookup] Overlong EN context_meaning for "${term}" (${countWords(skippedMeaning)} words, ${skippedMeaning.length} chars): "${skippedMeaning}"`
           );
           const guarded = enforceShortEnglishGloss(skippedMeaning, false);
           skippedMeaning = guarded.text;
