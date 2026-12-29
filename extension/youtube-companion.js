@@ -1011,11 +1011,28 @@
   function setActiveWordHighlight(els) {
     clearActiveWordHighlight();
     if (!Array.isArray(els)) return;
+    const norms = new Set();
+    const seen = new Set();
     for (const el of els) {
       if (el && el.classList) {
         el.classList.add("is-selected");
         activeSelectedEls.push(el);
+        seen.add(el);
+        const norm = el.getAttribute && el.getAttribute("data-norm");
+        if (norm) norms.add(norm);
       }
+    }
+    // Sync active highlight across both video subtitle bar and right sidebar
+    for (const norm of norms) {
+      document
+        .querySelectorAll(`.lektio-word[data-norm="${CSS.escape(norm)}"]`)
+        .forEach((peer) => {
+          if (!seen.has(peer) && peer.classList) {
+            peer.classList.add("is-selected");
+            activeSelectedEls.push(peer);
+            seen.add(peer);
+          }
+        });
     }
   }
 
@@ -1183,7 +1200,7 @@
 
     const mainCol = document.createElement("div");
     mainCol.className = "lektio-pop-main";
-    mainCol.title = "点击展开 Lektio 详细解析";
+    mainCol.style.cursor = "default";
 
     const termLine = document.createElement("div");
     termLine.className = "lektio-pop-term-line";
@@ -1213,22 +1230,28 @@
     expandBtn.type = "button";
     expandBtn.className = "lektio-pop-icon-btn";
     expandBtn.title = "展开 / 收起 AI 深度解析";
+    expandBtn.style.display = "none";
     expandBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" style="transition:transform 0.16s ease"><path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     const setChevronOpen = (isOpen) => {
       const svg = expandBtn.querySelector("svg");
       if (svg) svg.style.transform = isOpen ? "rotate(180deg)" : "rotate(0deg)";
     };
+    const setExpandableState = (canExpand) => {
+      expandBtn.style.display = canExpand ? "" : "none";
+      mainCol.style.cursor = canExpand ? "pointer" : "default";
+      if (canExpand) {
+        mainCol.title = "点击展开 Lektio 详细解析";
+      } else {
+        mainCol.removeAttribute("title");
+        detailsBox.classList.remove("is-open");
+        detailsBox.innerHTML = "";
+        setChevronOpen(false);
+      }
+    };
     const toggleDetails = () => {
+      if (!hasAiDetails || isPhrase) return;
       const open = detailsBox.classList.toggle("is-open");
       setChevronOpen(open);
-      if (!open || isPhrase) return;
-      // First lookup already runs full contextual AI; expanding reuses that result directly.
-      // Only the manual refresh button sends noCache: true.
-      if (!hasAiDetails) {
-        setDetailsStatusText(
-          initialLookupDone ? "暂无更多 AI 深度解析" : "AI 深度解析生成中..."
-        );
-      }
     };
     if (!sentenceMode) {
       expandBtn.onclick = toggleDetails;
@@ -1268,12 +1291,8 @@
         return;
       }
       hasAiDetails = false;
+      setExpandableState(false);
       meaningEl.textContent = "重新查询中...";
-      if (detailsBox.classList.contains("is-open")) {
-        setDetailsStatusText("AI 重新解析中...");
-      } else {
-        detailsBox.innerHTML = "";
-      }
       fetchWordLookupCached(term, sentence, true)
         .then((data) => {
           initialLookupDone = true;
@@ -1319,10 +1338,10 @@
       const strip = document.createElement("div");
       strip.className = "lektio-pop-strip";
       const levels = [
-        { val: 1, label: "1", title: "1 级 · 刚开始认识 (1)", activeCls: "is-active-learn" },
-        { val: 2, label: "2", title: "2 级 · 略有印象 (2)", activeCls: "is-active-learn" },
-        { val: 3, label: "3", title: "3 级 · 基本熟悉 (3)", activeCls: "is-active-learn" },
-        { val: 4, label: "4", title: "4 级 · 接近掌握 (4)", activeCls: "is-active-learn" },
+        { val: 1, label: "1", title: "1 级 · 刚开始认识 (1)", activeCls: "is-active-l1" },
+        { val: 2, label: "2", title: "2 级 · 略有印象 (2)", activeCls: "is-active-l2" },
+        { val: 3, label: "3", title: "3 级 · 基本熟悉 (3)", activeCls: "is-active-l3" },
+        { val: 4, label: "4", title: "4 级 · 接近掌握 (4)", activeCls: "is-active-l4" },
         { val: 5, label: "✓ K", title: "已掌握 Known (K)", activeCls: "is-active-known" },
         { val: -1, label: "无视", title: "无视此词 Ignore (X)", activeCls: "is-active-ignore" },
       ];
@@ -1392,17 +1411,24 @@
           .replace(/[（(]\s*(?:当前语境|current\s*context|this\s*context|本句)\s*[）)]/gi, "")
           .trim();
 
-      const coreText = String(data.core_framework || "").trim();
-      const rawBranches = Array.isArray(data.branches)
-        ? data.branches.map((b) => String(b || "").trim()).filter(Boolean).slice(0, 4)
-        : [];
-      const collocs = Array.isArray(data.collocations)
-        ? data.collocations.map((c) => String(c || "").trim()).filter(Boolean).slice(0, 3)
-        : [];
+      const isClassA = data.entry_class === "A";
+      const coreText = isClassA ? "" : String(data.core_framework || "").trim();
+      const rawBranches =
+        isClassA || !Array.isArray(data.branches)
+          ? []
+          : data.branches
+              .map((b) => String(b || "").trim())
+              .filter((b) => Boolean(b) && !/\[object\s+Object\]/i.test(b))
+              .slice(0, 4);
+      const collocs =
+        isClassA || !Array.isArray(data.collocations)
+          ? []
+          : data.collocations.map((c) => String(c || "").trim()).filter(Boolean).slice(0, 3);
       const extraText = String(data.extra_note || "").trim();
 
       let fallbackLines = [];
       if (
+        !isClassA &&
         !coreText &&
         rawBranches.length === 0 &&
         collocs.length === 0 &&
@@ -1413,12 +1439,17 @@
         fallbackLines = data.grammarNote
           .split(/\r?\n+/)
           .map((s) => s.trim())
-          .filter(Boolean)
+          .filter((s) => Boolean(s) && !/\[object\s+Object\]/i.test(s))
           .slice(0, 6);
       }
 
-      if (coreText || rawBranches.length > 0 || collocs.length > 0 || extraText || fallbackLines.length > 0) {
+      const hasVisibleLayer2 = isClassA
+        ? Boolean(extraText)
+        : Boolean(coreText || rawBranches.length > 0 || collocs.length > 0 || extraText || fallbackLines.length > 0);
+
+      if (hasVisibleLayer2) {
         hasAiDetails = true;
+        setExpandableState(true);
         detailsBox.innerHTML = "";
 
         if (coreText) {
@@ -1488,6 +1519,9 @@
           }
           detailsBox.appendChild(d);
         });
+      } else {
+        hasAiDetails = false;
+        setExpandableState(false);
       }
 
       // Render restrained 1-line quota-reached bar with 3 one-click actions for free users

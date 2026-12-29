@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lektio — YouTube Subtitles & Web Importer",
-  "version": "2.7.1",
+  "version": "2.7.2",
   "description": "Live bilingual YouTube subtitles synced with your Lektio vocabulary, plus quick web lookup and one-click import.",
   "permissions": ["activeTab", "scripting", "storage", "tabs"],
   "host_permissions": [
