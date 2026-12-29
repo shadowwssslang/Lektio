@@ -400,36 +400,64 @@
 
   const PENDING_SYNC_KEY = "lektio_pending_vocab_sync_v1";
 
+  function isExtContextAlive() {
+    try {
+      return Boolean(typeof chrome !== "undefined" && chrome?.runtime?.id && chrome?.storage?.local);
+    } catch {
+      return false;
+    }
+  }
+
   function pushVocabChangeToCloud(entry) {
-    if (!chrome?.storage?.local) return;
+    if (!isExtContextAlive()) return;
     const pendingKey = `${entry.language_code}::${entry.normalized_term}`;
-    chrome.storage.local.get({ [PENDING_SYNC_KEY]: {} }, (res) => {
-      const queue = res[PENDING_SYNC_KEY] && typeof res[PENDING_SYNC_KEY] === "object" ? { ...res[PENDING_SYNC_KEY] } : {};
-      queue[pendingKey] = { ...entry, updatedAt: Date.now() };
-      chrome.storage.local.set({ [PENDING_SYNC_KEY]: queue }, () => {
-        getConfig().then((cfg) => {
-          if (!chrome?.runtime?.sendMessage) return;
-          chrome.runtime.sendMessage(
-            {
-              type: "LEKTIO_API_POST",
-              url: `${cfg.serverUrl}/api/vocab/sync`,
-              body: { items: [entry] },
-            },
-            (resp) => {
-              if (!chrome.runtime.lastError && resp?.ok && resp?.data?.ok) {
-                chrome.storage.local.get({ [PENDING_SYNC_KEY]: {} }, (cur) => {
-                  const nextQ = { ...(cur[PENDING_SYNC_KEY] || {}) };
-                  if (nextQ[pendingKey] && nextQ[pendingKey].status === entry.status) {
-                    delete nextQ[pendingKey];
-                    chrome.storage.local.set({ [PENDING_SYNC_KEY]: nextQ });
+    try {
+      chrome.storage.local.get({ [PENDING_SYNC_KEY]: {} }, (res) => {
+        if (!isExtContextAlive() || chrome.runtime.lastError) return;
+        const queue = res?.[PENDING_SYNC_KEY] && typeof res[PENDING_SYNC_KEY] === "object" ? { ...res[PENDING_SYNC_KEY] } : {};
+        queue[pendingKey] = { ...entry, updatedAt: Date.now() };
+        try {
+          chrome.storage.local.set({ [PENDING_SYNC_KEY]: queue }, () => {
+            if (!isExtContextAlive() || chrome.runtime.lastError) return;
+            getConfig().then((cfg) => {
+              if (!isExtContextAlive() || !chrome?.runtime?.sendMessage) return;
+              try {
+                chrome.runtime.sendMessage(
+                  {
+                    type: "LEKTIO_API_POST",
+                    url: `${cfg.serverUrl}/api/vocab/sync`,
+                    body: { items: [entry] },
+                  },
+                  (resp) => {
+                    if (!isExtContextAlive() || chrome.runtime.lastError) return;
+                    if (resp?.ok && resp?.data?.ok) {
+                      try {
+                        chrome.storage.local.get({ [PENDING_SYNC_KEY]: {} }, (cur) => {
+                          if (!isExtContextAlive() || chrome.runtime.lastError) return;
+                          const nextQ = { ...(cur?.[PENDING_SYNC_KEY] || {}) };
+                          if (nextQ[pendingKey] && nextQ[pendingKey].status === entry.status) {
+                            delete nextQ[pendingKey];
+                            chrome.storage.local.set({ [PENDING_SYNC_KEY]: nextQ });
+                          }
+                        });
+                      } catch {
+                        // ignore invalidated context
+                      }
+                    }
                   }
-                });
+                );
+              } catch {
+                // ignore invalidated context
               }
-            }
-          );
-        });
+            });
+          });
+        } catch {
+          // ignore invalidated context
+        }
       });
-    });
+    } catch {
+      // ignore invalidated context
+    }
   }
 
   const RECENT_YT_EDITS_KEY = "lektio_recent_yt_edits_v1";
@@ -438,8 +466,9 @@
   const recentKnownMap = new Map();
 
   try {
-    if (chrome?.storage?.local) {
+    if (isExtContextAlive()) {
       chrome.storage.local.get(RECENT_KNOWN_KEY, (res) => {
+        if (!isExtContextAlive() || chrome.runtime.lastError) return;
         const raw = res?.[RECENT_KNOWN_KEY];
         const cutoff = Date.now() - RECENT_KNOWN_TTL_MS;
         if (raw && typeof raw === "object") {
@@ -456,6 +485,10 @@
   function updateWordStatusEverywhere(rawWord, newStatus, meta = {}) {
     const norm = normalizeWord(rawWord);
     if (!norm) return;
+    if (!isExtContextAlive()) {
+      showPlayerToast("扩展已更新，请按 F5 刷新当前页面后继续");
+      return;
+    }
     const baseLang = (currentLang && currentLang !== "auto" ? currentLang : "en").split("-")[0].toLowerCase();
     const nowTs = Date.now();
     if (!vocabCache[baseLang]) vocabCache[baseLang] = { words: {}, count: 0, updatedAt: nowTs };
@@ -471,9 +504,10 @@
       recentKnownMap.delete(rkKey);
     }
 
-    if (chrome?.storage?.local) {
+    try {
       chrome.storage.local.get({ [RECENT_YT_EDITS_KEY]: {} }, (res) => {
-        const edits = res[RECENT_YT_EDITS_KEY] && typeof res[RECENT_YT_EDITS_KEY] === "object" ? { ...res[RECENT_YT_EDITS_KEY] } : {};
+        if (!isExtContextAlive() || chrome.runtime.lastError) return;
+        const edits = res?.[RECENT_YT_EDITS_KEY] && typeof res[RECENT_YT_EDITS_KEY] === "object" ? { ...res[RECENT_YT_EDITS_KEY] } : {};
         const cutoff = nowTs - 15 * 60 * 1000;
         for (const k of Object.keys(edits)) {
           if (!edits[k] || Number(edits[k].ts || 0) < cutoff) delete edits[k];
@@ -484,8 +518,14 @@
         for (const [k, ts] of recentKnownMap.entries()) {
           if (ts >= rkCutoff) rkObj[k] = ts;
         }
-        chrome.storage.local.set({ [VOCAB_CACHE_KEY]: vocabCache, [RECENT_YT_EDITS_KEY]: edits, [RECENT_KNOWN_KEY]: rkObj });
+        try {
+          chrome.storage.local.set({ [VOCAB_CACHE_KEY]: vocabCache, [RECENT_YT_EDITS_KEY]: edits, [RECENT_KNOWN_KEY]: rkObj });
+        } catch {
+          // ignore invalidated context
+        }
       });
+    } catch {
+      showPlayerToast("扩展已更新，请按 F5 刷新当前页面后继续");
     }
 
     pushVocabChangeToCloud({
