@@ -331,7 +331,7 @@
                 ytEnabled: cfg.ytEnabled !== false,
                 showTranslation: Boolean(cfg.showTranslation),
                 smartBlind: cfg.smartBlind !== false,
-                subBottomPx: Math.max(44, Math.min(480, Math.round(bottom))),
+                subBottomPx: Math.max(20, Math.min(2000, Math.round(bottom))),
                 subFontSize: normalizeSubFontSize(cfg.subFontSize),
                 subColor: normalizeSubColor(cfg.subColor),
                 newWordColor: normalizeNewWordColor(cfg.newWordColor),
@@ -1852,10 +1852,17 @@
     }
   }
 
-  function setSubtitleBottom(px, persist) {
+  function getMaxSubtitleBottom() {
     const player = document.getElementById("movie_player");
-    const maxBottom = player ? Math.max(240, Math.floor(player.clientHeight * 0.72)) : 360;
-    subBottomPx = Math.max(44, Math.min(maxBottom, Math.round(px)));
+    const bar = document.getElementById(BAR_ID);
+    if (!player) return 900;
+    const barH = bar && bar.offsetHeight > 0 ? bar.offsetHeight : 64;
+    return Math.max(240, Math.floor(player.clientHeight - barH - 16));
+  }
+
+  function setSubtitleBottom(px, persist) {
+    const maxBottom = getMaxSubtitleBottom();
+    subBottomPx = Math.max(20, Math.min(maxBottom, Math.round(px)));
     const bar = document.getElementById(BAR_ID);
     if (bar) bar.style.bottom = `${subBottomPx}px`;
     syncSettingsControls();
@@ -2039,7 +2046,8 @@
 
     const bar = targetBar || document.getElementById(BAR_ID);
     if (bar) {
-      bar.style.bottom = `${subBottomPx}px`;
+      const clampedBottom = Math.max(20, Math.min(getMaxSubtitleBottom(), subBottomPx));
+      bar.style.bottom = `${clampedBottom}px`;
       bar.style.setProperty("--lektio-sub-size", `${primaryPx}px`);
       bar.style.setProperty("--lektio-trans-size", `${transPx}px`);
       bar.style.setProperty("--lektio-sub-color", colorHex);
@@ -2608,8 +2616,8 @@
       posWrap.className = "lektio-slider-wrap";
       const posSlider = document.createElement("input");
       posSlider.type = "range";
-      posSlider.min = "44";
-      posSlider.max = "420";
+      posSlider.min = "20";
+      posSlider.max = String(getMaxSubtitleBottom());
       posSlider.step = "2";
       posSlider.className = "lektio-range";
       posSlider.dataset.role = "set-pos-slider";
@@ -2836,8 +2844,13 @@
     if (bgVal) bgVal.textContent = `${normalizeSubBg(subBg)}%`;
     const posSlider = sb.querySelector('[data-role="set-pos-slider"]');
     const posVal = sb.querySelector('[data-role="set-pos-val"]');
-    if (posSlider) posSlider.value = String(subBottomPx);
-    if (posVal) posVal.textContent = `${subBottomPx}px`;
+    const maxBottom = getMaxSubtitleBottom();
+    const shownBottom = Math.max(20, Math.min(maxBottom, subBottomPx));
+    if (posSlider) {
+      posSlider.max = String(maxBottom);
+      posSlider.value = String(shownBottom);
+    }
+    if (posVal) posVal.textContent = `${shownBottom}px`;
     const subPicker = sb.querySelector('[data-role="set-sub-color-picker"]');
     if (subPicker) subPicker.value = normalizeSubColor(subColor);
     const newPicker = sb.querySelector('[data-role="set-new-color-picker"]');
