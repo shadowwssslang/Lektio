@@ -41,6 +41,10 @@ import {
 import { PodcastsShelf } from "@/components/library/PodcastsShelf";
 import { PrivateCircleShelf } from "@/components/library/PrivateCircleShelf";
 import { NavTab, SidebarRail } from "@/components/library/SidebarRail";
+import {
+  AdminClaimsToast,
+  useAdminPendingClaimsCount,
+} from "@/components/settings/AdminClaimsAlert";
 import { SmartRecommendView } from "@/components/library/SmartRecommendView";
 import { TodayPlanCard } from "@/components/library/TodayPlanCard";
 import { SearchableCourseItem, TopHeaderBar } from "@/components/library/TopHeaderBar";
@@ -143,6 +147,18 @@ export default function LibraryView({
   const router = useRouter();
   const { theme } = useUiTheme();
   const [activeNav, setActiveNav] = useState<NavTab>("library");
+  const [settingsInitialTab, setSettingsInitialTab] = useState<"general" | "ai" | "account" | "admin">("general");
+  const adminPendingCount = useAdminPendingClaimsCount(profile);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const reqSettings = sp.get("settings");
+    if (reqSettings === "account" || reqSettings === "ai" || (reqSettings === "admin" && profile.role === "admin")) {
+      setSettingsInitialTab(reqSettings);
+      setActiveNav("settings");
+    }
+  }, [profile.role]);
   const [statsInitialMetric, setStatsInitialMetric] = useState<TrendMetricId | undefined>(undefined);
   const [sourceChip, setSourceChip] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -1403,11 +1419,20 @@ export default function LibraryView({
 
   return (
     <div dir={isRtlUI ? "rtl" : "ltr"} className={`min-h-screen flex transition-colors ${theme.pageBg}`}>
+      <AdminClaimsToast
+        pendingCount={adminPendingCount}
+        isZh={profile.ui_locale.startsWith("zh")}
+        onHandle={() => {
+          setSettingsInitialTab("admin");
+          setActiveNav("settings");
+        }}
+      />
       <ZhTwAutoConvert active={effectiveUiLocale === "zh-TW" || profile.ui_locale === "zh-TW"} />
       <SidebarRail
         profile={profile}
         t={t}
         activeNav={activeNav}
+        adminPendingCount={adminPendingCount}
         recentLessons={continueLessons}
         onSelectNav={(nav) => {
           setActiveNav(nav);
@@ -2125,13 +2150,19 @@ export default function LibraryView({
 
           {activeNav === "settings" && (
             <SettingsView
+              key={`lib-settings-${settingsInitialTab}`}
               profile={profile}
               activity={activity}
               knownCount={knownCount}
               learningCount={learningCount}
               lessonsCount={lessons.length}
+              initialTab={settingsInitialTab}
+              adminPendingCount={adminPendingCount}
               t={t}
-              onBack={() => setActiveNav("library")}
+              onBack={() => {
+                setSettingsInitialTab("general");
+                setActiveNav("library");
+              }}
               onChangeUILocale={handleUILocaleChange}
               onPatchProfile={handlePatchProfile}
               onChangeDailyGoal={(coins) =>

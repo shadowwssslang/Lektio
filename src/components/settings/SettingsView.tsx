@@ -181,6 +181,7 @@ interface SettingsViewProps {
   onChangeDailyGoal: (coins: number) => void;
   onRemoveLanguage: (code: string) => void;
   onAddLanguage?: (code: string) => void;
+  adminPendingCount?: number;
 }
 
 export function SettingsView({
@@ -195,6 +196,7 @@ export function SettingsView({
   onPatchProfile,
   onRemoveLanguage,
   onAddLanguage,
+  adminPendingCount = 0,
 }: SettingsViewProps) {
   const { theme } = useUiTheme();
   const isDark = theme.isDark;
@@ -554,7 +556,12 @@ export function SettingsView({
                         active ? theme.accentText : theme.mutedText
                       }`}
                     />
-                    <span>{item.label}</span>
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {item.id === "admin" && adminPendingCount > 0 && (
+                      <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums shrink-0">
+                        {adminPendingCount > 99 ? "99+" : adminPendingCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}

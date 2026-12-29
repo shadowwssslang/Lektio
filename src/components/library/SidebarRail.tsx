@@ -36,6 +36,7 @@ interface SidebarRailProps {
   onOpenGuide?: () => void;
   onChangeUILocale?: (locale: UILocale) => void;
   onSignOut: () => void;
+  adminPendingCount?: number;
 }
 
 export function SidebarRail({
@@ -48,6 +49,7 @@ export function SidebarRail({
   onOpenGuide,
   onChangeUILocale,
   onSignOut,
+  adminPendingCount = 0,
 }: SidebarRailProps) {
   const { theme } = useUiTheme();
   const [expanded, setExpanded] = useState(false);
@@ -320,9 +322,17 @@ export function SidebarRail({
             >
               <span
                 style={avatarRingStyle}
-                className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${theme.chipActive}`}
+                className={`relative w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${theme.chipActive}`}
               >
                 {(profile.display_name || "U").slice(0, 1).toUpperCase()}
+                {profile.role === "admin" && adminPendingCount > 0 && (
+                  <span
+                    className="absolute -top-1 -end-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9.5px] font-bold leading-none flex items-center justify-center tabular-nums shadow-sm"
+                    title={`有 ${adminPendingCount} 笔 Pro 付款待核验`}
+                  >
+                    {adminPendingCount > 99 ? "99+" : adminPendingCount}
+                  </span>
+                )}
               </span>
               {expanded && (
                 <span className="min-w-0 flex items-center gap-1.5">
@@ -371,10 +381,17 @@ export function SidebarRail({
                     setUserMenuOpen(false);
                     onSelectNav("settings");
                   }}
-                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl cursor-pointer transition ${theme.navInactive}`}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl cursor-pointer transition ${theme.navInactive}`}
                 >
-                  <Settings className="w-3.5 h-3.5" />
-                  {t.navSettings}
+                  <span className="flex items-center gap-2">
+                    <Settings className="w-3.5 h-3.5" />
+                    {t.navSettings}
+                  </span>
+                  {profile.role === "admin" && adminPendingCount > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                      {adminPendingCount > 99 ? "99+" : adminPendingCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"

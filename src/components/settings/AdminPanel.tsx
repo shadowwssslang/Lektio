@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Copy, Plus, RefreshCw, UserPlus, Users } from "lucide-react";
 import { getSettingsStrings } from "@/lib/i18n-settings";
+import { AdminPaymentClaimsSection } from "@/components/settings/AdminPaymentClaimsSection";
 import { RedemptionCodesSection } from "@/components/settings/RedemptionCodesSection";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { PlanTier, UILocale, UserProfile } from "@/lib/types";
@@ -362,6 +363,9 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
 
   return (
     <div className="space-y-4">
+      {/* Card 0: Pending Pro Payment Claims (top priority for admin review) */}
+      <AdminPaymentClaimsSection zh={zh} />
+
       {/* Card 1: Site Members & Membership Management */}
       <div className={`${CARD_CLASS} overflow-hidden`}>
         <div className="px-6 py-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
