@@ -3191,6 +3191,19 @@
   }
 
   /* ---------- Video Lifecycle & Bridge Communication ---------- */
+  const LATIN_LANG_CODES = new Set(["en", "es", "fr", "de", "it", "pt", "nl", "sv", "pl", "tr", "vi"]);
+
+  function cuesMatchExpectedScript(cueList, langCode) {
+    const code = String(langCode || "").split("-")[0].toLowerCase();
+    if (!code || !Array.isArray(cueList) || cueList.length === 0) return true;
+    if (!LATIN_LANG_CODES.has(code)) return true;
+    const sample = cueList.slice(0, 12).map((c) => c.text || "").join(" ");
+    const latinCount = (sample.match(/[A-Za-zÀ-ÿ]/g) || []).length;
+    const nonLatinLetters = (sample.match(/[\u0600-\u06FF\u0590-\u05FF\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/g) || []).length;
+    if (nonLatinLetters > 15 && nonLatinLetters > latinCount * 2) return false;
+    return true;
+  }
+
   function applyLoadedCues(parsed, lang) {
     if (!parsed || parsed.length === 0) return;
     cues = parsed;
@@ -3256,17 +3269,46 @@
 
     if (event.data.type === "TIMEDTEXT_PAYLOAD") {
       if (event.data.videoId && event.data.videoId !== activeVid) return;
-      const detectedLang = event.data.lang || currentLang;
-      const parsed = parseTimedText(event.data.body);
-      if (parsed.length > 0) {
-        applyLoadedCues(parsed, preferredLearnLang !== "auto" ? preferredLearnLang : detectedLang);
+      const payloadLang = String(event.data.lang || "").split("-")[0].toLowerCase();
+      const expectedLang =
+        preferredLearnLang && preferredLearnLang !== "auto"
+          ? String(preferredLearnLang).split("-")[0].toLowerCase()
+          : "";
+      // Ignore mismatched YouTube caption tracks (e.g. alphabetically-first Arabic 'ar')
+      if (expectedLang && payloadLang && payloadLang !== expectedLang) return;
+      if (
+        !expectedLang &&
+        cues.length > 0 &&
+        payloadLang === "ar" &&
+        currentLang &&
+        currentLang !== "ar"
+      ) {
+        return;
       }
+      const parsed = parseTimedText(event.data.body);
+      if (parsed.length === 0) return;
+      if (expectedLang && !cuesMatchExpectedScript(parsed, expectedLang)) return;
+      if (!expectedLang && payloadLang && !cuesMatchExpectedScript(parsed, payloadLang)) return;
+      // Always record the payload's REAL language instead of masking wrong text with preferredLearnLang
+      applyLoadedCues(parsed, payloadLang || expectedLang || currentLang);
     } else if (event.data.type === "TRANSCRIPT_CUES") {
       if (event.data.videoId && event.data.videoId !== activeVid) return;
-      const detectedLang = event.data.lang || currentLang;
+      const detectedLang = String(event.data.lang || currentLang || "").split("-")[0].toLowerCase();
+      const expectedLang =
+        preferredLearnLang && preferredLearnLang !== "auto"
+          ? String(preferredLearnLang).split("-")[0].toLowerCase()
+          : "";
+      if (expectedLang && detectedLang && detectedLang !== expectedLang) return;
       const merged = mergeShortCues(event.data.cues || [], detectedLang);
-      if (merged.length > 0 && cues.length === 0) {
-        applyLoadedCues(merged, preferredLearnLang !== "auto" ? preferredLearnLang : detectedLang);
+      if (merged.length === 0) return;
+      if (expectedLang && !cuesMatchExpectedScript(merged, expectedLang)) return;
+      const shouldReplaceWrongAr =
+        cues.length > 0 &&
+        detectedLang &&
+        detectedLang !== "ar" &&
+        (currentLang === "ar" || !cuesMatchExpectedScript(cues, detectedLang));
+      if (cues.length === 0 || shouldReplaceWrongAr) {
+        applyLoadedCues(merged, detectedLang || expectedLang || "en");
       }
     } else if (event.data.type === "PLAYER_TRACKS_RESPONSE") {
       if (event.data.videoId && event.data.videoId !== activeVid) return;
@@ -3279,7 +3321,11 @@
           ? String(cfg.lang).split("-")[0].toLowerCase()
           : detectedOrigLang || "en";
       // Never wipe existing working cues before the replacement track actually loads & parses!
-      if (cues.length > 0 && currentLang && expectedLang && currentLang !== expectedLang) {
+      if (
+        cues.length > 0 &&
+        expectedLang &&
+        ((currentLang && currentLang !== expectedLang) || !cuesMatchExpectedScript(cues, expectedLang))
+      ) {
         fallbackDirectFetchTrack(availableTracks, cfg.lang, detectedOrigLang, true);
       }
       if (fallbackTimer) clearTimeout(fallbackTimer);
