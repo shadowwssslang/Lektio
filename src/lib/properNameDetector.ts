@@ -30,6 +30,18 @@ const HONORIFIC_TITLES = new Set([
   "queen",
   "prince",
   "princess",
+  "emperor",
+  "empress",
+  "duke",
+  "duchess",
+  "earl",
+  "baron",
+  "baroness",
+  "viscount",
+  "marquis",
+  "marquess",
+  "count",
+  "countess",
   "father",
   "brother",
   "sister",
@@ -39,10 +51,319 @@ const HONORIFIC_TITLES = new Set([
   "saint",
   "st",
   "st.",
+  "captain",
+  "capt",
+  "capt.",
+  "general",
+  "colonel",
+  "major",
+  "admiral",
+  "professor",
+  "prof",
+  "prof.",
+  "cardinal",
+  "bishop",
+  "archbishop",
+  "pope",
+  "governor",
+]);
+
+/**
+ * Words that frequently appear in TitleCase (noble ranks, offices, determiners,
+ * adjectives, days/months, discourse adverbs) and MUST NOT be treated as person names
+ * even when adjacent to a name or mid-sentence capitalized.
+ */
+const NON_NAME_TITLE_WORDS = new Set([
+  // Determiners / pronouns / prepositions / conjunctions / common sentence starters
+  "the",
+  "a",
+  "an",
+  "of",
+  "from",
+  "at",
+  "in",
+  "on",
+  "to",
+  "for",
+  "by",
+  "with",
+  "and",
+  "or",
+  "but",
+  "nor",
+  "yet",
+  "so",
+  "as",
+  "if",
+  "old",
+  "young",
+  "new",
+  "great",
+  "grand",
+  "high",
+  "chief",
+  "first",
+  "second",
+  "third",
+  "last",
+  "former",
+  "late",
+  "good",
+  "bad",
+  "little",
+  "big",
+  "small",
+  "dear",
+  "poor",
+  "rich",
+  "royal",
+  "holy",
+  "imperial",
+  "national",
+  "central",
+  "north",
+  "south",
+  "east",
+  "west",
+  "northern",
+  "southern",
+  "eastern",
+  "western",
+  "upper",
+  "lower",
+  "he",
+  "she",
+  "it",
+  "they",
+  "we",
+  "you",
+  "his",
+  "her",
+  "their",
+  "my",
+  "our",
+  "your",
+  "this",
+  "that",
+  "these",
+  "those",
+  "who",
+  "whom",
+  "whose",
+  "which",
+  "what",
+  "where",
+  "when",
+  "why",
+  "how",
+  "all",
+  "some",
+  "many",
+  "most",
+  "each",
+  "every",
+  "both",
+  "neither",
+  "either",
+  "no",
+  "yes",
+  "not",
+  "now",
+  "then",
+  "here",
+  "there",
+  "well",
+  "still",
+  "also",
+  "even",
+  "just",
+  "only",
+  "once",
+  "soon",
+  "later",
+  "today",
+  "tomorrow",
+  "yesterday",
+  "however",
+  "therefore",
+  "meanwhile",
+  "actually",
+  "finally",
+  "suddenly",
+  "indeed",
+  "instead",
+  "otherwise",
+  "moreover",
+  "furthermore",
+  "besides",
+  "anyway",
+  "nevertheless",
+  "nonetheless",
+  "perhaps",
+  "maybe",
+  "please",
+  "sorry",
+  "thanks",
+  // Ranks, offices, institutions, common capitalized nouns worth learning
+  "marquis",
+  "marquess",
+  "countess",
+  "count",
+  "duke",
+  "duchess",
+  "earl",
+  "baron",
+  "baroness",
+  "viscount",
+  "lord",
+  "lady",
+  "king",
+  "queen",
+  "prince",
+  "princess",
+  "emperor",
+  "empress",
+  "sir",
+  "master",
+  "mistress",
+  "cardinal",
+  "archbishop",
+  "bishop",
+  "pope",
+  "abbot",
+  "prior",
+  "friar",
+  "friars",
+  "monk",
+  "priest",
+  "chaplain",
+  "chancellor",
+  "secretary",
+  "governor",
+  "ambassador",
+  "ambassadors",
+  "minister",
+  "treasurer",
+  "steward",
+  "alderman",
+  "mayor",
+  "sheriff",
+  "judge",
+  "justice",
+  "warden",
+  "keeper",
+  "usher",
+  "clerk",
+  "parliament",
+  "council",
+  "court",
+  "church",
+  "abbey",
+  "castle",
+  "palace",
+  "tower",
+  "hall",
+  "house",
+  "street",
+  "road",
+  "lane",
+  "bridge",
+  "square",
+  "park",
+  "river",
+  "lake",
+  "sea",
+  "mount",
+  "mountain",
+  "island",
+  "valley",
+  "forest",
+  "wood",
+  "college",
+  "university",
+  "school",
+  "hospital",
+  "inn",
+  "signet",
+  "trinity",
+  "mercy",
+  "grace",
+  "justice",
+  "crown",
+  "throne",
+  "empire",
+  "kingdom",
+  "state",
+  "city",
+  "county",
+  "chapter",
+  "part",
+  "book",
+  "act",
+  "scene",
+  "cast",
+  "characters",
+  // Days & months
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+]);
+
+/** Words that commonly follow a person's name after a comma in biographical/cast text. */
+const APPOSITIVE_FOLLOWERS = new Set([
+  "his",
+  "her",
+  "their",
+  "our",
+  "my",
+  "a",
+  "an",
+  "the",
+  "son",
+  "daughter",
+  "wife",
+  "husband",
+  "mother",
+  "father",
+  "sister",
+  "brother",
+  "widow",
+  "cousin",
+  "nephew",
+  "niece",
+  "uncle",
+  "aunt",
+  "who",
+  "born",
+  "died",
+  "married",
+  "called",
+  "known",
+  "aged",
+  "later",
+  "formerly",
+  "career",
 ]);
 
 const HIGH_FREQ_ZIPF = 3.5;
-const LOW_FREQ_ZIPF = 3.0;
+const LOW_FREQ_ZIPF = 3.35;
+const MID_SENTENCE_MAX_ZIPF = 4.35;
 
 /** Strip trailing possessive `'s` / `’s` so `Cromwell's` → `cromwell`, `cardinal's` → `cardinal`. */
 function stripPossessive(raw: string): string {
@@ -77,8 +398,9 @@ function isLowerCaseToken(text: string): boolean {
  *
  * Safety invariants:
  * - Exempts German (`de`), where all nouns are capitalized.
- * - Never hides high-frequency common words (Zipf >= 3.5), including their possessives
- *   (e.g. `cardinal's`, `mercy`, `archbishop`, `chancellor`, `secretary`).
+ * - Never hides explicit titles/ranks/common capitalized words in `NON_NAME_TITLE_WORDS`
+ *   (e.g. `Marquis`, `Countess`, `Cardinal`, `Archbishop`, `Chancellor`, `Secretary`)
+ *   or any word that also appears in lowercase in the lesson.
  * - Leaves `I` alone when matching standalone Roman numerals.
  */
 export function buildAutoIgnoredProperNames(
@@ -95,17 +417,21 @@ export function buildAutoIgnoredProperNames(
   // Per-base casing statistics across the whole lesson
   const stats = new Map<
     string,
-    { seenTitle: number; seenLower: number; norms: Set<string> }
+    { seenTitle: number; seenMidTitle: number; seenLower: number; norms: Set<string> }
   >();
 
   for (const s of sentences) {
     const tokens = s.tokens;
+    let seenWordInSentence = false;
     for (let i = 0; i < tokens.length; i += 1) {
       const tok = tokens[i];
       if (!tok.isWordLike) continue;
       const raw = tok.text.trim();
       const norm = tok.normalized;
       if (!raw || !norm) continue;
+
+      const isMidSentence = seenWordInSentence;
+      seenWordInSentence = true;
 
       // Rule 4: Standalone Roman numerals (excludes single "I")
       if (ROMAN_NUMERAL_RE.test(raw)) {
@@ -116,38 +442,59 @@ export function buildAutoIgnoredProperNames(
       const baseLower = stripPossessive(norm).toLowerCase();
       let entry = stats.get(baseLower);
       if (!entry) {
-        entry = { seenTitle: 0, seenLower: 0, norms: new Set<string>() };
+        entry = { seenTitle: 0, seenMidTitle: 0, seenLower: 0, norms: new Set<string>() };
         stats.set(baseLower, entry);
       }
       entry.norms.add(norm);
 
       if (isTitleCaseToken(raw)) {
         entry.seenTitle += 1;
+        if (isMidSentence) entry.seenMidTitle += 1;
       } else if (isLowerCaseToken(raw)) {
         entry.seenLower += 1;
       }
     }
   }
 
+  const addAllNormsForBase = (baseLower: string) => {
+    const st = stats.get(baseLower);
+    if (st) {
+      for (const n of st.norms) result.add(n);
+    }
+  };
+
   if (!hasZipf) {
     // Before Zipf table loads, stay conservative and only auto-hide Roman numerals.
     return result;
   }
 
-  // Rule 2: Always-TitleCase across the whole lesson + missing or low Zipf (< 3.0)
+  // Rule 2: Always-TitleCase across the whole lesson (never lowercase, not a rank/common TitleCase word)
   for (const [baseLower, st] of stats) {
     if (st.seenTitle === 0 || st.seenLower > 0) continue;
+    if (NON_NAME_TITLE_WORDS.has(baseLower)) continue;
     const z = getZipf(zipfTable, baseLower);
-    if (z !== null && z >= HIGH_FREQ_ZIPF) continue;
     if (z === null || z < LOW_FREQ_ZIPF) {
-      for (const n of st.norms) result.add(n);
+      addAllNormsForBase(baseLower);
+    } else if (st.seenMidTitle > 0 && z < MID_SENTENCE_MAX_ZIPF) {
+      // Mid-sentence capitalized proper names/places (e.g. Bryan, Savoy, Exeter, Salisbury, Seymour)
+      // often sit at Zipf 3.1–4.3 in case-insensitive English frequency tables.
+      addAllNormsForBase(baseLower);
     }
   }
 
-  // Rule 3: Adjacent name pairs, honorific-following tokens, and parenthetical short nicknames
-  const canHideByContext = (baseLower: string): boolean => {
+  // Rule 3: Strong person-name contexts — exempt from the 3.5 Zipf cap because common English
+  // first/last names (Bryan, Geoffrey, Seymour, Lizzie, Butts, John, Edward) have Zipf 3.5–5.0+.
+  const canHideInStrongNameContext = (baseLower: string): boolean => {
+    if (!baseLower || NON_NAME_TITLE_WORDS.has(baseLower) || HONORIFIC_TITLES.has(baseLower)) {
+      return false;
+    }
     const st = stats.get(baseLower);
     if (st && st.seenLower > 0) return false;
+    return true;
+  };
+
+  const canHideBySoftContext = (baseLower: string): boolean => {
+    if (!canHideInStrongNameContext(baseLower)) return false;
     const z = getZipf(zipfTable, baseLower);
     if (z !== null && z >= HIGH_FREQ_ZIPF) return false;
     return true;
@@ -168,6 +515,25 @@ export function buildAutoIgnoredProperNames(
       if (!isTitleCaseToken(currRaw)) continue;
       if (ROMAN_NUMERAL_RE.test(currRaw)) continue;
 
+      // (d) Sentence-initial standalone name followed by comma + biographical appositive:
+      // e.g. `Gertrude, his wife.`, `Lizzie, his daughter, married to...`
+      if (k === 0 && wordIndices.length >= 2) {
+        const nextIdx = wordIndices[1];
+        const nextRaw = tokens[nextIdx].text.trim().toLowerCase();
+        const gapAfter = tokens
+          .slice(currIdx + 1, nextIdx)
+          .map((t) => t.text)
+          .join("");
+        if (
+          gapAfter.includes(",") &&
+          APPOSITIVE_FOLLOWERS.has(nextRaw) &&
+          canHideInStrongNameContext(currBase)
+        ) {
+          addAllNormsForBase(currBase);
+        }
+        continue;
+      }
+
       if (k === 0) continue;
       const prevIdx = wordIndices[k - 1];
       const prev = tokens[prevIdx];
@@ -186,9 +552,9 @@ export function buildAutoIgnoredProperNames(
         prevIsTitle &&
         betweenText.includes("(") &&
         stripPossessive(currRaw).length <= 6 &&
-        canHideByContext(currBase)
+        canHideInStrongNameContext(currBase)
       ) {
-        result.add(curr.normalized);
+        addAllNormsForBase(currBase);
         continue;
       }
 
@@ -196,16 +562,26 @@ export function buildAutoIgnoredProperNames(
       const isTightGap = /^[\s\u00a0'-]*$/.test(betweenText);
       const isHonorificGap = /^[\s.\u00a0]*$/.test(betweenText);
 
-      // (b) Preceded by honorific title: e.g. `Lord Cromwell`, `Mr. Avery`, `St. George`
-      if (prevIsHonorific && isHonorificGap && canHideByContext(currBase)) {
-        result.add(curr.normalized);
+      // (b) Preceded by honorific title: e.g. `Lady Bryan`, `Lord Montague`, `Emperor Charles`
+      if (prevIsHonorific && isHonorificGap && canHideInStrongNameContext(currBase)) {
+        addAllNormsForBase(currBase);
         continue;
       }
 
-      // (c) Two consecutive TitleCase tokens: e.g. `Henry Wykys`, `Rafe Sadler`, `Thomas Wolsey`
+      // (c) Two consecutive TitleCase tokens: e.g. `Geoffrey Pole`, `Edward Seymour`, `William Butts`
       if (prevIsTitle && isTightGap) {
-        if (canHideByContext(prevBase)) result.add(prev.normalized);
-        if (canHideByContext(currBase)) result.add(curr.normalized);
+        if (canHideInStrongNameContext(prevBase)) addAllNormsForBase(prevBase);
+        if (canHideInStrongNameContext(currBase)) addAllNormsForBase(currBase);
+        continue;
+      }
+
+      // (e) Soft fallback for single TitleCase token preceded by `of` / `from`: e.g. `from Savoy`, `of Exeter`
+      if (
+        (prevBase === "of" || prevBase === "from") &&
+        isTightGap &&
+        canHideBySoftContext(currBase)
+      ) {
+        addAllNormsForBase(currBase);
       }
     }
   }
