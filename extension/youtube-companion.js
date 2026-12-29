@@ -618,7 +618,7 @@
               sentence,
               targetLang: currentLang,
               uiLocale: translateLang || cfg.translateLang,
-              ...(forceRefresh ? { noCache: true } : { mode: "fast" }),
+              ...(forceRefresh ? { noCache: true } : {}),
             };
             try {
               chrome.runtime.sendMessage(
@@ -1199,7 +1199,6 @@
     detailsBox.className = "lektio-pop-details";
     let hasAiDetails = false;
     let initialLookupDone = false;
-    let forceDetailFetching = false;
 
     const setDetailsStatusText = (msg) => {
       if (hasAiDetails || !detailsBox.isConnected) return;
@@ -1219,54 +1218,12 @@
       const open = detailsBox.classList.toggle("is-open");
       setChevronOpen(open);
       if (!open || isPhrase) return;
-      // Never dump noisy raw dictionary lists into Layer 2 — show clean loading state until Lektio AI returns
+      // First lookup already runs full contextual AI; expanding reuses that result directly.
+      // Only the manual refresh button sends noCache: true.
       if (!hasAiDetails) {
-        setDetailsStatusText("AI 深度解析生成中...");
-      }
-      // Only trigger noCache AI regeneration if initial cached lookup already finished without Layer-2 details
-      if (initialLookupDone && !hasAiDetails && !forceDetailFetching) {
-        forceDetailFetching = true;
-        getConfig().then((cfg) => {
-          let settled = false;
-          const detailTimer = setTimeout(() => {
-            if (settled) return;
-            settled = true;
-            forceDetailFetching = false;
-            if (detailsBox.isConnected && !hasAiDetails) {
-              setDetailsStatusText("AI 解析超时，请点右上角刷新重试");
-            }
-          }, 9500);
-          try {
-            chrome.runtime.sendMessage(
-              {
-                type: "LEKTIO_API_POST",
-                url: `${cfg.serverUrl}/api/lookup`,
-                body: { term, sentence, targetLang: currentLang, uiLocale: translateLang || cfg.translateLang, noCache: true },
-              },
-              (resp) => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(detailTimer);
-                forceDetailFetching = false;
-                if (!detailsBox.isConnected) return;
-                if (!chrome.runtime.lastError && resp?.ok && resp.data) {
-                  lookupCache.set(wordCacheKey(term), resp.data);
-                  fillDetails(resp.data);
-                }
-                if (!hasAiDetails) {
-                  setDetailsStatusText("暂无更多 AI 深度解析");
-                }
-              }
-            );
-          } catch {
-            if (!settled) {
-              settled = true;
-              clearTimeout(detailTimer);
-              forceDetailFetching = false;
-              setDetailsStatusText("插件连接已重置，请刷新页面重试");
-            }
-          }
-        });
+        setDetailsStatusText(
+          initialLookupDone ? "暂无更多 AI 深度解析" : "AI 深度解析生成中..."
+        );
       }
     };
     if (!sentenceMode) {
@@ -1577,7 +1534,7 @@
           if (meaningEl.textContent === "查询中...") {
             runLastResortFallback();
           }
-          if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
+          if (!hasAiDetails && detailsBox.classList.contains("is-open")) {
             setDetailsStatusText("暂无更多 AI 深度解析");
           }
         })
@@ -1585,7 +1542,7 @@
           clearTimeout(fastFallbackTimer);
           initialLookupDone = true;
           runLastResortFallback();
-          if (!hasAiDetails && detailsBox.classList.contains("is-open") && !forceDetailFetching) {
+          if (!hasAiDetails && detailsBox.classList.contains("is-open")) {
             setDetailsStatusText("暂无更多 AI 深度解析");
           }
         });
