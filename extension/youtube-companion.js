@@ -1711,13 +1711,14 @@
     showPlayerToast(subtitleOffsetSec === 0 ? "字幕时间轴已归零" : `字幕时间轴 ${sign}${subtitleOffsetSec.toFixed(1)}s`);
   }
 
-  function ensureEdgeRails() {
-    const player = document.getElementById("movie_player");
-    if (!player) return;
+  function ensureEdgeRails(targetBar) {
+    const bar = targetBar || document.getElementById(BAR_ID);
+    if (!bar) return;
 
-    if (!document.getElementById("lektio-yt-left-rail")) {
-      const rail = document.createElement("div");
-      rail.id = "lektio-yt-left-rail";
+    let leftRail = document.getElementById("lektio-yt-left-rail");
+    if (!leftRail) {
+      leftRail = document.createElement("div");
+      leftRail.id = "lektio-yt-left-rail";
 
       const btnNext = document.createElement("button");
       btnNext.type = "button";
@@ -1748,12 +1749,15 @@
       btnPrev.textContent = "‹";
       btnPrev.onclick = (e) => { e.stopPropagation(); jumpCue(-1); };
 
-      rail.append(btnNext, btnReplay, btnLoop, btnPrev);
-      player.appendChild(rail);
+      leftRail.append(btnNext, btnReplay, btnLoop, btnPrev);
+    }
+    if (leftRail.parentElement !== bar) {
+      bar.insertBefore(leftRail, bar.firstChild);
     }
 
-    if (!document.getElementById("lektio-yt-ap-rail")) {
-      const rightRail = document.createElement("div");
+    let rightRail = document.getElementById("lektio-yt-ap-rail");
+    if (!rightRail) {
+      rightRail = document.createElement("div");
       rightRail.id = "lektio-yt-ap-rail";
 
       const apToggle = document.createElement("div");
@@ -1809,8 +1813,8 @@
         clickedDir = btn ? btn.dataset.dir || "" : "";
         posHandle.setPointerCapture(e.pointerId);
         posHandle.classList.add("is-dragging");
-        const bar = document.getElementById(BAR_ID);
-        if (bar) bar.classList.add("is-dragging");
+        const curBar = document.getElementById(BAR_ID);
+        if (curBar) curBar.classList.add("is-dragging");
       });
 
       posHandle.addEventListener("pointermove", (e) => {
@@ -1828,8 +1832,8 @@
         e.stopPropagation();
         dragging = false;
         posHandle.classList.remove("is-dragging");
-        const bar = document.getElementById(BAR_ID);
-        if (bar) bar.classList.remove("is-dragging");
+        const curBar = document.getElementById(BAR_ID);
+        if (curBar) curBar.classList.remove("is-dragging");
         if (moved) {
           setSubtitleBottom(subBottomPx, true);
         } else if (clickedDir === "up") {
@@ -1848,7 +1852,9 @@
       });
 
       rightRail.append(apToggle, posHandle);
-      player.appendChild(rightRail);
+    }
+    if (rightRail.parentElement !== bar) {
+      bar.appendChild(rightRail);
     }
   }
 
@@ -1856,8 +1862,27 @@
     const player = document.getElementById("movie_player");
     const bar = document.getElementById(BAR_ID);
     if (!player) return 900;
-    const barH = bar && bar.offsetHeight > 0 ? bar.offsetHeight : 64;
-    return Math.max(240, Math.floor(player.clientHeight - barH - 16));
+    const barH = bar && bar.offsetHeight > 0 ? bar.offsetHeight : 120;
+    return Math.max(120, Math.floor(player.clientHeight - barH - 16));
+  }
+
+  function clampSubtitleBottomInPlace() {
+    const bar = document.getElementById(BAR_ID);
+    if (!bar) return;
+    const maxBottom = getMaxSubtitleBottom();
+    const clamped = Math.max(20, Math.min(maxBottom, Math.round(subBottomPx)));
+    bar.style.bottom = `${clamped}px`;
+    const posSlider = document.querySelector(`#${SIDEBAR_ID} [data-role="set-pos-slider"]`);
+    if (posSlider) posSlider.max = String(maxBottom);
+  }
+
+  if (!window.__lektioViewportClampBound) {
+    window.__lektioViewportClampBound = true;
+    const scheduleClamp = () => {
+      requestAnimationFrame(() => clampSubtitleBottomInPlace());
+    };
+    window.addEventListener("resize", scheduleClamp);
+    document.addEventListener("fullscreenchange", scheduleClamp);
   }
 
   function setSubtitleBottom(px, persist) {
@@ -1880,14 +1905,23 @@
 
   function applyEnabledState() {
     ensurePlayerControlToggle();
-    ensureEdgeRails();
     document.body.classList.toggle("lektio-hide-native-cc", enabled && (cues.length > 0 || Boolean(lastDomCaption)));
     const bar = document.getElementById(BAR_ID);
-    if (bar && !enabled) bar.style.display = "none";
+    if (bar) {
+      ensureEdgeRails(bar);
+      if (!enabled) bar.style.display = "none";
+    }
     const leftRail = document.getElementById("lektio-yt-left-rail");
     const apRail = document.getElementById("lektio-yt-ap-rail");
-    if (leftRail) leftRail.style.display = enabled && cues.length > 0 ? "flex" : "none";
-    if (apRail) apRail.style.display = enabled && cues.length > 0 ? "flex" : "none";
+    const showRails = enabled && cues.length > 0;
+    if (leftRail) {
+      leftRail.style.visibility = showRails ? "visible" : "hidden";
+      leftRail.style.pointerEvents = showRails ? "auto" : "none";
+    }
+    if (apRail) {
+      apRail.style.visibility = showRails ? "visible" : "hidden";
+      apRail.style.pointerEvents = showRails ? "auto" : "none";
+    }
     const sb = document.getElementById(SIDEBAR_ID);
     if (sb) sb.style.display = enabled ? "block" : "none";
   }
@@ -1900,6 +1934,9 @@
     if (!bar) {
       bar = document.createElement("div");
       bar.id = BAR_ID;
+
+      const center = document.createElement("div");
+      center.className = "lektio-sub-center";
 
       const dragBar = document.createElement("div");
       dragBar.className = "lektio-sub-drag-bar";
@@ -2024,10 +2061,15 @@
         }
       });
 
-      bar.append(dragBar, box);
+      center.append(dragBar, box);
+      bar.appendChild(center);
+      ensureEdgeRails(bar);
       player.appendChild(bar);
-    } else if (bar.parentElement !== player) {
-      player.appendChild(bar);
+    } else {
+      if (bar.parentElement !== player) {
+        player.appendChild(bar);
+      }
+      ensureEdgeRails(bar);
     }
     applySubtitleAppearance(bar);
     return bar;
@@ -2303,7 +2345,7 @@
     }
 
     document.body.classList.add("lektio-hide-native-cc");
-    bar.style.display = "flex";
+    bar.style.display = "grid";
     const primary = bar.querySelector(".lektio-sub-primary");
     const transEl = bar.querySelector(".lektio-sub-translation");
     const isPeeking = Date.now() < peekUntil;

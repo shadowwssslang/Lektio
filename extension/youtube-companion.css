@@ -46,7 +46,7 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   color: rgba(255, 255, 255, 0.72);
 }
 
-/* Bottom Interactive Subtitle Overlay — Wide, Centered, Transparent, Zero Clutter */
+/* Unified Full-Width Subtitle & Control Band — 3-Column Symmetric, Perfectly Centered, Click-Through */
 #lektio-yt-subtitle-bar {
   position: absolute;
   left: 0;
@@ -55,10 +55,24 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   bottom: 58px;
   z-index: 62;
   display: none;
-  flex-direction: column;
+  grid-template-columns: 56px minmax(0, 1fr) 56px;
   align-items: center;
+  column-gap: 8px;
+  padding: 0 10px;
+  box-sizing: border-box;
   pointer-events: none;
   font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+}
+
+.lektio-sub-center {
+  grid-column: 2;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .lektio-sub-drag-bar {
@@ -101,8 +115,9 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
 }
 
 .lektio-sub-box {
-  width: 92%;
-  max-width: 1160px;
+  width: fit-content;
+  max-width: min(100%, 1160px);
+  box-sizing: border-box;
   background: var(--lektio-sub-bg, transparent);
   border: none;
   border-radius: 10px;
@@ -149,16 +164,15 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
     0 0 8px rgba(0, 0, 0, 0.85);
 }
 
-/* LR-style Left Edge Navigation Rail (> / replay / <) */
+/* Unified Left Edge Navigation Rail (> / replay / loop / <) */
 #lektio-yt-left-rail {
-  position: absolute;
-  left: 14px;
-  bottom: 92px;
-  z-index: 63;
-  display: none;
+  grid-column: 1;
+  justify-self: center;
+  align-self: center;
+  display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   pointer-events: auto;
 }
 
@@ -215,13 +229,12 @@ body.lektio-hide-native-cc .ytp-caption-window-container {
   transform: translateX(-50%) translateY(0);
 }
 
-/* LR-style Right Edge Rail (AP Auto-Pause + Subtitle Vertical Position) */
+/* Unified Right Edge Rail (AP Auto-Pause + Subtitle Vertical Position) */
 #lektio-yt-ap-rail {
-  position: absolute;
-  right: 14px;
-  bottom: 110px;
-  z-index: 63;
-  display: none;
+  grid-column: 3;
+  justify-self: center;
+  align-self: center;
+  display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
