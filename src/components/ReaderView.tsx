@@ -3026,17 +3026,16 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     );
 
     const existing = vocabMap[token.normalized];
+    const targetLocale =
+      lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
     const hasLegacyEnglishDict =
       Boolean(existing?.meaning) &&
       (/^(?:proper noun|noun|verb|adj|adv|pron|prep)\s*:/i.test(existing!.meaning.trim()) ||
         /核心义|[|｜]\s*█/.test(existing!.meaning) ||
         V34_GRAMMAR_JARGON.test(existing!.meaning) ||
-        (profile.ui_locale.startsWith("zh") &&
-          lesson.language_code === "en" &&
+        (targetLocale.startsWith("zh") &&
           !/[\u4e00-\u9fff]/.test(existing!.meaning)));
 
-    const targetLocale =
-      lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
     const savedMeaning = existing?.meaning && !hasLegacyEnglishDict ? existing.meaning : "";
     const rawCached = getCachedLookup(
       lesson.language_code,
