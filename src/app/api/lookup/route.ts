@@ -1116,7 +1116,12 @@ export async function POST(req: NextRequest) {
         }
         const isTypoCorrectionNote =
           !isBogusSameWordTypo && /拼写|错拼|typo|misspell/i.test(rawExtraText);
-        const extraNoteRaw = isSimpleClass && !isTypoCorrectionNote ? "" : rawExtraText;
+        const isContextualClassANote =
+          isTypoCorrectionNote ||
+          /特指|典故|专名|专有|人名|地名|搭配|整体|连用|本句|allusion|proper\s+noun|phrase|collocation|refers?\s+to/i.test(
+            rawExtraText
+          );
+        const extraNoteRaw = isSimpleClass && !isContextualClassANote ? "" : rawExtraText;
         // Drop stiff linguistics jargon in Layer 2 notes while allowing natural anchors (定冠词/比较级/复数 etc.)
         const extraNote = LAYER2_FORBIDDEN_JARGON.test(extraNoteRaw)
           ? ""

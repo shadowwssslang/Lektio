@@ -230,18 +230,19 @@ export function InlineWordPopup({
 
   // Exact match to what actually renders in Layer 2 (prevents empty dropdowns)
   const hasVisibleLayer2Content = Boolean(
-    !isClassA &&
-      (showSchemaDiagram ||
-        (isClassD &&
-          (otherHomonyms.length > 0 ||
-            Boolean(pronunciationNote || autoAntonym || falseFriendAlert) ||
-            Boolean(singlePlainNote))) ||
-        (isSinglePlainNoteClass && !isClassD && Boolean(singlePlainNote)) ||
-        (isClassC &&
-          !isClassD &&
-          !isSinglePlainNoteClass &&
-          Boolean(coreFramework || branches.length > 0 || collocations.length > 0 || extraNote)) ||
-        (!isClassC && !isClassD && !isSinglePlainNoteClass && Boolean(rawFallback)))
+    (isClassA && Boolean(extraNote)) ||
+      (!isClassA &&
+        (showSchemaDiagram ||
+          (isClassD &&
+            (otherHomonyms.length > 0 ||
+              Boolean(pronunciationNote || autoAntonym || falseFriendAlert) ||
+              Boolean(singlePlainNote))) ||
+          (isSinglePlainNoteClass && !isClassD && Boolean(singlePlainNote)) ||
+          (isClassC &&
+            !isClassD &&
+            !isSinglePlainNoteClass &&
+            Boolean(coreFramework || branches.length > 0 || collocations.length > 0 || extraNote)) ||
+          (!isClassC && !isClassD && !isSinglePlainNoteClass && Boolean(rawFallback))))
   );
   const hasLayer2Content = hasVisibleLayer2Content;
   const showLayer2Body = Boolean(
@@ -897,6 +898,15 @@ export function InlineWordPopup({
                   )}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Class A with contextual extraNote (proper noun / allusion / pairing note) */}
+          {isClassA && extraNote && (
+            <div className="rounded-xl bg-[var(--reader-surface-2)]/65 px-3.5 py-2.5">
+              <p className="text-[13px] leading-relaxed text-[var(--reader-ink)]">
+                {extraNote}
+              </p>
             </div>
           )}
 
