@@ -150,23 +150,24 @@ export function LessonCompleteView({
     <div className="min-h-screen bg-[#FAF8F3] text-stone-900 pb-16">
       {/* Minimal Sticky Top Bar */}
       <header className="sticky top-0 z-20 bg-[#FAF8F3]/95 backdrop-blur-md border-b border-stone-200/80">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        <div className="w-full px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
-              onClick={onBackToLesson}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-600 hover:text-stone-950 transition cursor-pointer shrink-0"
+              onClick={onBackToLibrary}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 hover:text-stone-950 transition cursor-pointer shrink-0"
             >
-              <ArrowLeft className="w-4 h-4" />
-              <span>{isZh ? "返回课文" : "Back"}</span>
+              <Home className="w-4 h-4" />
+              <span>{isZh ? "返回主页" : "Home"}</span>
             </button>
+            <span className="h-3.5 w-px bg-stone-200" aria-hidden="true" />
             <button
               type="button"
-              onClick={onBackToLibrary}
+              onClick={onBackToLesson}
               className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-900 transition cursor-pointer shrink-0"
             >
-              <Home className="w-3.5 h-3.5" />
-              <span>{isZh ? "返回主页" : "Home"}</span>
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{isZh ? "返回课文" : "Back"}</span>
             </button>
           </div>
 
