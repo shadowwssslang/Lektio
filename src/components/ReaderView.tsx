@@ -48,6 +48,7 @@ import {
   getCachedLessonAudio,
 } from "@/lib/audioGenerator";
 import { detectSmartChunk } from "@/lib/lookup/chunkSnap";
+import { buildAutoIgnoredProperNames } from "@/lib/properNameDetector";
 import { isQuoteSaved, toggleSaveQuote } from "@/lib/quoteStore";
 import {
   AudioSyncCalibration,
@@ -655,7 +656,16 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
           zA1: zipfTableState?.zA1,
           zC2: zipfTableState?.zC2,
         });
-        const visualStatus = showMicroHint ? (isGreyPhrase ? 0 : st) : st === -1 ? -1 : 5;
+        const isAutoIgnored = st === 0 && autoIgnoredNames.has(tok.normalized);
+        const visualStatus = isAutoIgnored
+          ? 5
+          : showMicroHint
+            ? isGreyPhrase
+              ? 0
+              : st
+            : st === -1
+              ? -1
+              : 5;
         const isSelected =
           (!selectedToken?.isPhrase || isGreyPhrase) &&
           selectedToken?.token.sentenceIndex === tok.sentenceIndex &&
@@ -891,6 +901,10 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
     loadProficiencyRecord(profile.id, lesson.language_code)
   );
   const [zipfTableState, setZipfTableState] = useState<ZipfTable | null>(null);
+  const autoIgnoredNames = useMemo(
+    () => buildAutoIgnoredProperNames(sentences, zipfTableState, lesson.language_code),
+    [sentences, zipfTableState, lesson.language_code]
+  );
   const [lessonDText, setLessonDText] = useState<number | null>(null);
   const lessonDTextRef = useRef<number>(cefrToDefaultRating("B1"));
   const chunkWordsRef = useRef<number>(0);
@@ -1218,7 +1232,9 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         chunkWordsRef.current += leavingWordCount;
         flushProficiencyChunk(550);
 
-        const unseen = collectUnseenWordsOnPage(leavingPageSentences, vocabMap);
+        const unseen = collectUnseenWordsOnPage(leavingPageSentences, vocabMap).filter(
+          (w) => !autoIgnoredNames.has(w.normalized)
+        );
         if (unseen.length > 0) {
           const norms = unseen.map((w) => w.normalized);
           markImplicitKnownLocal(profile.id, lesson.language_code, norms);
@@ -4143,7 +4159,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         for (const tok of s.tokens) {
           if (!tok.isWordLike) continue;
           totalScopeWords += 1;
-          if (!vocabMap[tok.normalized]) {
+          if (!vocabMap[tok.normalized] && !autoIgnoredNames.has(tok.normalized)) {
             unknownWords.push({
               term: tok.text,
               normalized: tok.normalized,
@@ -4401,6 +4417,7 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
         if (item && item.status >= 1 && item.status <= 4) {
           lingqs.push(item);
         } else if (!item || item.status === 0) {
+          if (autoIgnoredNames.has(tok.normalized)) continue;
           newWords.push({
             language_code: lesson.language_code,
             term: tok.text,
@@ -4423,17 +4440,19 @@ export default function ReaderView({ profile, lesson }: ReaderViewProps) {
       }
     }
     return [...lingqs, ...newWords];
-  }, [sentences, vocabMap, lesson.content, lesson.language_code]);
+  }, [sentences, vocabMap, autoIgnoredNames, lesson.content, lesson.language_code]);
 
   const newWordsCount = useMemo(() => {
     const seen = new Set<string>();
     for (const s of sentences) {
       for (const tok of s.tokens) {
-        if (tok.isWordLike && !vocabMap[tok.normalized]) seen.add(tok.normalized);
+        if (tok.isWordLike && !vocabMap[tok.normalized] && !autoIgnoredNames.has(tok.normalized)) {
+          seen.add(tok.normalized);
+        }
       }
     }
     return seen.size;
-  }, [sentences, vocabMap]);
+  }, [sentences, vocabMap, autoIgnoredNames]);
 
   const isZhUI = profile.ui_locale.startsWith("zh");
   const effectiveTranslationLocale =
