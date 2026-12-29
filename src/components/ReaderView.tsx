@@ -2423,7 +2423,16 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       const cleanWord = rawText.trim();
       if (!cleanWord) return rawText;
       const lowerClean = cleanWord.toLowerCase();
-      const isEnglish = (lesson.language_code || "").toLowerCase().startsWith("en");
+      const langLower = (lesson.language_code || "").toLowerCase();
+      if (langLower.startsWith("es") && lowerClean === "y") {
+        // Prevent Spanish Neural TTS from reading standalone "y" as letter name "i griega" / "ye"
+        return "í";
+      }
+      if (langLower.startsWith("fr") && lowerClean === "y") {
+        // Prevent French Neural TTS from reading standalone "y" as letter name "i grec"
+        return "i";
+      }
+      const isEnglish = langLower.startsWith("en");
       if (isEnglish) {
         // Prevent Microsoft Neural TTS from spelling out normal English words as acronyms (e.g. "ups" -> "U-P-S")
         const SPOKEN_OVERRIDE_MAP: Record<string, string> = {
