@@ -454,7 +454,7 @@ export function InlineWordPopup({
 
         {/* Row 2: Optional Output Pocket bookmark + 1-4 / Known Familiarity Strip */}
         {showCapsuleStatusStrip && (
-          <div className="space-y-1.5 pt-1.5 pr-0.5 border-t border-[var(--reader-border)]">
+          <div className="pt-1.5 pr-0.5 border-t border-[var(--reader-border)]">
             <div className="flex items-center justify-between gap-2">
               {onAddToPocket && (
                 <div className="flex items-center pr-1.5 border-r border-[var(--reader-border)] shrink-0">
@@ -479,17 +479,6 @@ export function InlineWordPopup({
 
               <div className="flex-1 min-w-0">{statusButtons(true)}</div>
             </div>
-            {typeof familiarityPct === "number" && familiarityPct > 0 && status >= 1 && status <= 4 && (
-              <div
-                className="h-[2px] w-full rounded-full bg-[var(--reader-surface-2)] overflow-hidden"
-                title={isZh ? `熟悉度 ${familiarityPct}%` : `Familiarity ${familiarityPct}%`}
-              >
-                <div
-                  className="h-full rounded-full bg-[var(--reader-accent)]/70 transition-all duration-300"
-                  style={{ width: `${Math.min(100, Math.max(4, familiarityPct))}%` }}
-                />
-              </div>
-            )}
           </div>
         )}
       </div>
