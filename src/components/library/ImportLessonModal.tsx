@@ -868,6 +868,18 @@ export function ImportLessonModal({
                 </div>
               </div>
 
+              {/* Chrome Web Store Review Notice */}
+              <div className="rounded-xl border border-amber-200/90 bg-amber-50/80 px-3.5 py-2.5 flex items-start gap-2.5">
+                <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-200/80 text-[10px] font-black text-amber-900">
+                  i
+                </span>
+                <p className="text-[11px] text-amber-950/90 leading-relaxed">
+                  <strong className="font-extrabold text-amber-950">Chrome 应用商店版本已提交审核中</strong>
+                  （预计约 1–2 周内审核完成，届时 Chrome / Edge 用户可直接商店一键安装、自动更新）。
+                  现在就想体验的话，可以直接使用下方的一键脚本或手动压缩包安装。
+                </p>
+              </div>
+
               {/* Free Browser Extension Download Card (Chrome / Edge, zero store fee) */}
               <div className="rounded-2xl border border-stone-200/90 bg-stone-50/80 p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
