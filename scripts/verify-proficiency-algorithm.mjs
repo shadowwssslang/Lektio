@@ -35,6 +35,15 @@ function loadTs(relPath) {
   moduleCache.set(normRel, mod.exports);
 
   const customRequire = (spec) => {
+    if (spec.startsWith("@/")) {
+      const target = path.join(ROOT, "src", spec.slice(2));
+      const candidates = [target, `${target}.ts`, `${target}.tsx`];
+      for (const c of candidates) {
+        if (fs.existsSync(c) && fs.statSync(c).isFile()) {
+          return loadTs(path.relative(ROOT, c));
+        }
+      }
+    }
     if (spec.startsWith("./") || spec.startsWith("../")) {
       const target = path.resolve(path.dirname(fullPath), spec);
       const candidates = [target, `${target}.ts`, `${target}.tsx`];
@@ -58,6 +67,7 @@ function loadTs(relPath) {
 const shared = loadTs("src/lib/proficiencyShared.ts");
 const engine = loadTs("src/lib/proficiencyEngine.ts");
 const ranker = loadTs("src/lib/recommendRanker.ts");
+const extRec = loadTs("src/lib/externalBookRecommender.ts");
 
 function run() {
   let passed = 0;
@@ -182,7 +192,15 @@ function run() {
       engine.detectBlindspotDomainForWord(w)
     );
     assert.deepEqual(psychDomains, ["心理情绪", "心理情绪", "心理情绪"]);
-    console.log("[PASS] #6 blindspot domain detector matches 蔬果食材 / 动物昆虫 / 心理情绪");
+    const recs = extRec.getExternalBookRecommendations({
+      lang: "en",
+      rating: 1520,
+      concreteBlindspots: ["心理情绪"],
+      mode: "blindspot",
+      limit: 3,
+    });
+    assert.ok(recs.length > 0 && recs[0].matchedBlindspots.includes("心理情绪"), "book recommender must match 心理情绪 blindspot");
+    console.log(`[PASS] #6 blindspot detector + recommender match 心理情绪 -> "${recs[0].book.title}"`);
     passed++;
   }
 

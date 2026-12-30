@@ -53,6 +53,9 @@ function extractBlindspotDomains(rawList?: string[]): Set<BlindspotDomain> {
     if (s.includes("蔬果") || s.includes("食材")) set.add("蔬果食材");
     if (s.includes("动物") || s.includes("昆虫")) set.add("动物昆虫");
     if (s.includes("居家") || s.includes("厨具")) set.add("居家厨具");
+    if (s.includes("心理") || s.includes("情绪")) set.add("心理情绪");
+    if (s.includes("人体") || s.includes("医疗") || s.includes("健康")) set.add("人体医疗");
+    if (s.includes("商业") || s.includes("财经") || s.includes("金融")) set.add("商业财经");
   }
   return set;
 }
