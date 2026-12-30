@@ -19,6 +19,8 @@ import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
 import {
   buildCuratedFunctionWordLookup,
   countHanChars,
+  dedupeBranches,
+  dedupeRedundantExtraNote,
   extractBridgeContentWords,
   isChineseLocale,
   isDefinitionStyleEnGloss,
@@ -47,7 +49,7 @@ import {
 
 export const maxDuration = 30;
 
-const LOOKUP_CACHE_VERSION = 3;
+const LOOKUP_CACHE_VERSION = 4;
 
 /**
  * All-AI lookup path with shared lookup_cache.
@@ -1199,26 +1201,27 @@ export async function POST(req: NextRequest) {
           isSimpleClass || entryClass === "B"
             ? []
             : Array.isArray(parsed.branches)
-              ? (parsed.branches as unknown[])
-                  .map((b) =>
-                    scrubInternalTerms(normalizeBranchItem(b))
-                      .replace(
-                        /[（(]\s*当前语境\s*[：:][^）)]*[）)]/g,
-                        isChineseLocale(targetLoc) ? "（当前语境）" : "(current context)"
-                      )
-                      .replace(/[（(]\s*current\s+context\s*[：:][^）)]*[）)]/gi, "(current context)")
-                      .replace(
-                        /（当前语境）/g,
-                        isChineseLocale(targetLoc) ? "（当前语境）" : "(current context)"
-                      )
-                  )
-                  .filter(
-                    (b) =>
-                      Boolean(b) &&
-                      !/\[object\s+Object\]/i.test(b) &&
-                      !LAYER2_FORBIDDEN_JARGON.test(b)
-                  )
-                  .slice(0, 4)
+              ? dedupeBranches(
+                  (parsed.branches as unknown[])
+                    .map((b) =>
+                      scrubInternalTerms(normalizeBranchItem(b))
+                        .replace(
+                          /[（(]\s*当前语境\s*[：:][^）)]*[）)]/g,
+                          isChineseLocale(targetLoc) ? "（当前语境）" : "(current context)"
+                        )
+                        .replace(/[（(]\s*current\s+context\s*[：:][^）)]*[）)]/gi, "(current context)")
+                        .replace(
+                          /（当前语境）/g,
+                          isChineseLocale(targetLoc) ? "（当前语境）" : "(current context)"
+                        )
+                    )
+                    .filter(
+                      (b) =>
+                        Boolean(b) &&
+                        !/\[object\s+Object\]/i.test(b) &&
+                        !LAYER2_FORBIDDEN_JARGON.test(b)
+                    )
+                ).slice(0, 4)
               : [];
         let rawExtraText = scrubInternalTerms(String(parsed.extra_note || "").trim());
         const typoClaimMatch = rawExtraText.match(
@@ -1247,7 +1250,9 @@ export async function POST(req: NextRequest) {
             rawExtraText
           );
         const extraNoteRaw = isSimpleClass && !isContextualClassANote ? "" : rawExtraText;
-        const extraNote = LAYER2_FORBIDDEN_JARGON.test(extraNoteRaw) ? "" : extraNoteRaw;
+        const extraNote = LAYER2_FORBIDDEN_JARGON.test(extraNoteRaw)
+          ? ""
+          : dedupeRedundantExtraNote(extraNoteRaw, branches);
         let contextMeaning = sanitizedNativeMeaning;
         if (NOISE_MEANING_RE.test(contextMeaning)) {
           const m = extraNote.match(/正确拼写[：:]\s*[^（(]+[（(]([^）)]+)[）)]/);

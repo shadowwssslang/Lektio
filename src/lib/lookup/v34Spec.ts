@@ -455,3 +455,87 @@ export function buildCuratedFunctionWordLookup(
 
   return null;
 }
+
+const CURRENT_CTX_MARKER_RE = /(?:（\s*当前语境\s*）|\(\s*current\s+context\s*\))/gi;
+
+function extractBranchLeftNorm(branch: string): string {
+  const clean = branch.replace(CURRENT_CTX_MARKER_RE, "").trim();
+  const [left] = clean.split(/\s*(?:→|->)\s*/);
+  return (left || clean)
+    .toLowerCase()
+    .replace(/["'“”‘’`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isBranchLeftOverlapping(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const shorter = a.length <= b.length ? a : b;
+  const longer = a.length <= b.length ? b : a;
+  const shorterWords = shorter.split(/\s+/).filter(Boolean);
+  if (shorterWords.length >= 2) {
+    return longer.startsWith(`${shorter} `);
+  }
+  if (/^[\u3400-\u9fff]{4,}$/.test(shorter)) {
+    return longer.startsWith(shorter);
+  }
+  return false;
+}
+
+/**
+ * Deterministic deduplication guard for AI-returned `branches`.
+ * Collapses branches whose left-side idiom/scene phrase is identical or a multi-word prefix
+ * of another branch (e.g. "a whale of a" vs "a whale of a time"), preferring the branch
+ * marked as current context, or otherwise the shorter/cleaner one.
+ */
+export function dedupeBranches(rawBranches: string[]): string[] {
+  const kept: { text: string; leftNorm: string; isCurrent: boolean }[] = [];
+  for (const raw of rawBranches) {
+    const text = String(raw || "").trim();
+    if (!text) continue;
+    const isCurrent = CURRENT_CTX_MARKER_RE.test(text);
+    CURRENT_CTX_MARKER_RE.lastIndex = 0;
+    const leftNorm = extractBranchLeftNorm(text);
+    if (!leftNorm) continue;
+
+    const matchIdx = kept.findIndex((k) => isBranchLeftOverlapping(k.leftNorm, leftNorm));
+    if (matchIdx === -1) {
+      kept.push({ text, leftNorm, isCurrent });
+      continue;
+    }
+
+    const existing = kept[matchIdx];
+    const shouldReplace =
+      (isCurrent && !existing.isCurrent) ||
+      (isCurrent === existing.isCurrent && leftNorm.length < existing.leftNorm.length);
+    if (shouldReplace) {
+      kept[matchIdx] = { text, leftNorm, isCurrent };
+    }
+  }
+  return kept.map((k) => k.text);
+}
+
+/**
+ * Drops `extra_note` when it only restates a multi-word idiom already covered in `branches`
+ * and carries no false-friend (`≠` / `!=`) or typo-correction signal.
+ */
+export function dedupeRedundantExtraNote(extraNote: string, branches: string[]): string {
+  const note = String(extraNote || "").trim();
+  if (!note || branches.length === 0) return note;
+  if (/[≠]|!=|拼写|错拼|typo|misspell/i.test(note)) return note;
+
+  const noteNorm = note
+    .toLowerCase()
+    .replace(/["'“”‘’`]/g, "")
+    .replace(/\s+/g, " ");
+
+  for (const b of branches) {
+    const leftNorm = extractBranchLeftNorm(b);
+    const words = leftNorm.split(/\s+/).filter(Boolean);
+    if (words.length >= 3 && /^[a-z0-9\s'-]+$/.test(leftNorm) && noteNorm.includes(leftNorm)) {
+      return "";
+    }
+  }
+  return note;
+}
