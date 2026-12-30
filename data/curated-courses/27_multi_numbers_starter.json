@@ -1,0 +1,376 @@
+{
+  "courses": [
+    {
+      "slug": "lektio-orig-en-numbers-a1",
+      "language_code": "en",
+      "title": "Numbers & Everyday Counting (A1)",
+      "author": "Lektio Originals",
+      "description": "Five short everyday stories to master English numbers from zero to one thousand, telling time, prices, dates, and phone numbers — every number spelled out in words.",
+      "level": "A1",
+      "shortLevel": "A1",
+      "coverImageUrl": null,
+      "tags": [
+        "Lektio Originals",
+        "Numbers",
+        "A1"
+      ],
+      "chapters": [
+        {
+          "num": "01",
+          "title": "Zero to Twenty at Home",
+          "content": "It is morning in the kitchen. Anna stands by the table and counts the eggs in the bowl. There are zero eggs. The bowl is empty! She looks in the fridge. Now she counts one, two, three eggs. Good. She needs seven eggs for the big cake.\n\nHer little brother Tom sits on a chair. He counts the cups on the shelf. Ten cups, eleven cups, twelve cups. Then he counts the spoons in the drawer. Fifteen spoons! Anna smiles. She puts five eggs in a pan and makes breakfast.\n\nSoon the family eats together. There are two plates of bread and eighteen small tomatoes on a dish. Tom drinks one glass of milk. Anna drinks two glasses of juice. At the end, Anna counts the empty plates. Twenty plates! Everyone is happy and full.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/en_01.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "02",
+          "title": "Twenty-One to One Thousand",
+          "content": "On Saturday morning, Anna walks to the little bookshop on her street. The shop is small and warm. It has twenty-one shelves and thirty-five old chairs. The owner, Mr. Lee, is seventy years old. He smiles and says, “Good morning!”\n\nAnna looks for a book about long walks. She finds one with forty-eight pages. It costs ninety-nine cents. “That is cheap,” she says. Mr. Lee laughs. “Yes, and it is good.”\n\nAfter she pays, Anna walks to the park. The path is eighty steps long. She counts them and smiles. Then she sees a big tree. It is one hundred years old, and it is three hundred centimeters wide.\n\nAt home, Anna reads her book. It tells about a long walk of six hundred kilometers. “Maybe one thousand kilometers one day,” she thinks. She feels happy and calm.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/en_02.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "03",
+          "title": "Time and Daily Routine",
+          "content": "My day starts at seven o'clock in the morning. I get up, wash my face, and eat a quick breakfast. At half past seven, I walk to the bus stop. The bus comes at quarter to eight, and I arrive at work at quarter past eight.\n\nIn the morning, I work at my desk. At quarter past twelve, I stop for lunch. I eat a sandwich and drink some tea. In the afternoon, I have two meetings. The first one starts at half past two and ends at quarter to four.\n\nAt quarter to six, I leave the office and go home. In the evening, I cook dinner and talk with my family. I read a book for a while. At ten at night, I brush my teeth and go to bed. It is a full and happy day.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/en_03.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "04",
+          "title": "At the Café and Supermarket",
+          "content": "Anna sits in a small café. She asks the waiter, \"How much is a coffee and a cake?\" The waiter smiles and says, \"Three euros fifty.\" Anna pays with a five-euro note. He gives her one euro fifty change. \"Thank you,\" she says.\n\nThen Anna goes to the supermarket. She buys bread, milk, and apples. The cashier says, \"Twelve euros, please.\" Anna gives her a twenty-euro note. The cashier says, \"Today there is a ten percent discount. So it is ten euros eighty.\" Anna is happy.\n\nThe cashier gives Anna eight euros change. \"Wait,\" says Anna. \"Ten euros eighty from twenty is nine euros twenty.\" The cashier laughs. \"You are right! Here is nine euros twenty.\" Anna smiles and says, \"Thank you very much.\" She takes her bag and walks home.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/en_04.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "05",
+          "title": "Dates, Age, Floor, and Phone",
+          "content": "Today is a warm day in May. Anna and Ben sit in a small café. Anna looks at her phone and smiles. \"My birthday is on the twenty-first of June,\" she says. \"It is a Friday this year. I will be thirty years old.\"\n\nBen writes it down. \"Thirty! That is a good age,\" he says. \"Where is your party?\" Anna laughs. \"At my home. I live on the ninth floor. The building is tall and yellow.\"\n\n\"Good,\" Ben says. \"I will come. Can I have your phone number?\" Anna tells him slowly. \"It is five five five, two four six, eight one three zero.\" Ben says each part back to her.\n\n\"Perfect,\" he says. \"I will call you on Thursday. We can plan the cake together.\" Anna smiles and drinks her coffee.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/en_05.mp3",
+          "coverImageUrl": null
+        }
+      ]
+    },
+    {
+      "slug": "lektio-orig-ja-numbers-a1",
+      "language_code": "ja",
+      "title": "数字と日常の数え方（A1）",
+      "author": "Lektio Originals",
+      "description": "ゼロから千まで、音便（三百・六百・八百・三千）、時間、買い物、日付、電話番号を自然な会話と短文で身につける五章。",
+      "level": "A1",
+      "shortLevel": "A1",
+      "coverImageUrl": null,
+      "tags": [
+        "Lektio Originals",
+        "Numbers",
+        "A1"
+      ],
+      "chapters": [
+        {
+          "num": "01",
+          "title": "ゼロから二十まで、朝のキッチン",
+          "content": "朝のキッチンは、とても静かです。私はコップを一つ、二つ、三つと並べます。いち、に、さん、し、ごと、声に出して数えました。お皿も四つ、五つと重ねました。\n\n冷蔵庫から卵を出します。六つ、七つ、八つ、九つ、十個です。全部で十個ありますね、と母が言いました。私はにっこりしました。\n\n次はパンを数えます。十一、十二、十三、十四、十五。それから十六、十七、十八、十九、二十。ゼロから二十まで、朝のキッチンで数えました。\n\n「毎朝、よく数えますね」と母が笑います。私はお茶を一杯飲んで、今日も元気に学校へ行きました。",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/ja_01.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "02",
+          "title": "二十一から千まで、町の本屋と散歩",
+          "content": "今日は日曜日ですから、町の本屋へ散歩に行きました。店の前に、二十一冊の本が並んでいます。中に入ると、五十円の古い雑誌もありました。九十ページの小さい本も見つけました。\n\n店の人は「この本は百ページです。三百円ですよ」と教えてくれました。私は六百円の本を買いました。八百円の本もありましたが、少し高かったです。\n\n帰り道で、公園を通りました。公園には千本の木があります。三千歩あるくと、家に着きました。いい散歩でした。",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/ja_02.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "03",
+          "title": "時間と一日のスケジュール",
+          "content": "わたしの朝は早いです。毎朝七時に起きて、顔を洗います。それから八時半に家を出て、会社へ行きます。朝ごはんはパンと牛乳だけですが、とてもおいしいです。\n\n昼は十二時十五分に昼休みになります。同僚と一緒に食堂でごはんを食べます。午後は三時前に少し休んで、お茶を飲みます。その時間が一番好きです。\n\n夕方は六時四十五分に仕事が終わります。電車に乗って、家へ帰ります。夜は十時に寝ます。寝る前に、明日の準備をしてから、ゆっくり休みます。毎日同じですが、この生活がとても気に入っています。",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/ja_03.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "04",
+          "title": "カフェとスーパーでの買いもの",
+          "content": "今日は友だちとカフェに行きました。わたしはコーヒーを一つとケーキを一つ注文しました。店員さんが「合わせて三百五十円です」と言いました。わたしは五百円玉を出して、おつりを百五十円もらいました。\n\nそのあと、スーパーで買いものをしました。お米と牛乳とパンを買いました。レジで「千五百円です」と言われました。今日は十パーセント割引の日なので、千三百五十円になりました。とても安くてうれしかったです。\n\nわたしは二千円札を出しました。店員さんはおつりを六百五十円くれました。友だちは千円を出して、おつりを受け取りました。二人で「また来ようね」と話しました。",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/ja_04.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "05",
+          "title": "日付・曜日・年齢・階・電話番号",
+          "content": "来週の火曜日は、友だちのゆきさんの誕生日です。ゆきさんは二十五歳になります。わたしは土曜日に、プレゼントを買いに行きます。\n\nゆきさんは五階に住んでいます。わたしの家は三階です。日曜日に、わたしはゆきさんの家へ行きます。エレベーターで五階まで上がります。\n\nわたしは電話で、ケーキのお店に予約をしました。電話番号は、ゼロ九ゼロ、いちにさんよん、ごろくななはちです。お店の人は、とても親切でした。\n\n火曜日の夜、みんなでパーティーをします。ゆきさんは、とてもよろこびました。いい誕生日になりますね。",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/ja_05.mp3",
+          "coverImageUrl": null
+        }
+      ]
+    },
+    {
+      "slug": "lektio-orig-es-numbers-a1",
+      "language_code": "es",
+      "title": "Números y conteo diario (A1)",
+      "author": "Lektio Originals",
+      "description": "Cinco historias cotidianas para dominar los números en español del cero al mil, la hora, los precios, las fechas y el teléfono.",
+      "level": "A1",
+      "shortLevel": "A1",
+      "coverImageUrl": null,
+      "tags": [
+        "Lektio Originals",
+        "Numbers",
+        "A1"
+      ],
+      "chapters": [
+        {
+          "num": "01",
+          "title": "Del cero al veinte en casa",
+          "content": "Son las siete de la mañana y la cocina huele a pan. Ana tiene diez huevos en la mesa y un vaso de leche. Su hermano pequeño, Leo, mira la nevera con mucha curiosidad. «¿Cuántas manzanas hay?», pregunta Ana. Leo cuenta despacio: «Una, dos, tres... ¡cinco manzanas!». Ana sonríe y dice: «Muy bien. Y ahora, ¿cuántos platos necesitamos?». Leo piensa un momento y contesta: «Cinco platos, uno para cada persona».\n\nLa madre entra con una bolsa grande. Dentro hay once naranjas y doce tomates. «¡Qué rico!», dice Leo. La madre pone quince cucharadas de azúcar en un bol y dieciocho de harina. «Hoy hacemos un pastel», explica. Leo mira el reloj de la pared: marca las ocho y veinte. «¡Tenemos veinte minutos!», grita.\n\nAna lava los platos y Leo pone la mesa. Al final, la familia come junta. Todo está listo, y en la cocina no falta nada: ni un plato, ni una sonrisa.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/es_01.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "02",
+          "title": "Del veintiuno al mil",
+          "content": "Es martes por la mañana en la librería de la calle Mayor. Lucía abre la puerta a las nueve y mira la caja: hay veintiún euros en monedas. Sonríe y piensa: «Hoy es un buen día».\n\nA las diez llega don Ramón, un cliente muy fiel. Busca un libro de poesía que cuesta veinticinco euros. Paga con un billete de cuarenta y recibe quince de cambio. «Gracias, Lucía. Este libro tiene treinta y dos poemas», dice él.\n\nPor la tarde entra una niña con su madre. Quieren un cuento de sesenta páginas. La madre paga setenta euros por tres libros y una libreta de ochenta hojas. La niña, muy contenta, dice que leerá noventa y nueve cuentos.\n\nAl cerrar, Lucía cuenta el dinero: cien euros en billetes y trescientos en monedas. En el almacén quedan seiscientos libros. «Mañana pediré mil más», piensa, y apaga la luz.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/es_02.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "03",
+          "title": "La hora y la rutina diaria",
+          "content": "Son las siete de la mañana y Ana se despierta. Suena el despertador y ella abre la ventana. Hace sol. Ana toma un café con leche y come pan con tomate. Después se lava los dientes y se viste. A las ocho y media sale de casa y camina hasta la oficina. Trabaja toda la mañana con su ordenador.\n\nA las doce y cuarto Ana come con sus compañeros. Comen en un bar pequeño cerca del trabajo. Hablan de sus planes y ríen mucho. Por la tarde, Ana tiene una reunión corta y responde muchos correos. A las seis menos cuarto termina el trabajo y vuelve a casa en autobús.\n\nEn casa, Ana prepara la cena y escucha música. A las diez de la noche lee un libro en el sofá. Está cansada, pero feliz. Mañana será otro día bonito.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/es_03.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "04",
+          "title": "En la cafetería y el supermercado",
+          "content": "Ana entra en la cafetería por la mañana. «Buenos días, ¿cuánto cuesta el café con leche?», pregunta. «Cuesta dos euros con cincuenta», dice el camarero. «Y el cruasán cuesta un euro con veinte». Ana pide un café con leche y un cruasán. Paga con un billete de veinte euros. El camarero le devuelve dieciséis euros con treinta de cambio. «Muchas gracias», dice Ana.\n\nDespués, Ana va al supermercado. Quiere comprar pan, leche y fruta. «¿Cuánto cuesta el pan?», pregunta. «El pan cuesta un euro con ochenta», responde la dependienta. La leche cuesta un euro con diez, y la fruta cuesta tres euros con veinte. En total son seis euros con diez. Hoy hay un descuento del diez por ciento en la fruta. Entonces el total es cinco euros con setenta y ocho.\n\nAna paga con otro billete de veinte euros. La dependienta le da catorce euros con veintidós de cambio. «¡Qué bien!», dice Ana. «El descuento me ayuda mucho». Guarda el cambio en el bolso y sale contenta.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/es_04.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "05",
+          "title": "Fechas, edad, piso y teléfono",
+          "content": "Hoy es jueves y Lucía prepara una fiesta pequeña en su casa. Su amiga Marta cumple años el sábado, el doce de mayo. Lucía escribe la fecha en un papel y sonríe: «¡Marta cumple treinta y cuatro años!».\n\nPor la tarde, Lucía llama a Marta por teléfono. «Vivo en el piso séptimo, número ocho», dice. «El ascensor está a la derecha». Marta apunta todo con cuidado y pregunta: «¿Cuál es tu número de teléfono?». Lucía lo dice despacio, dígito por dígito: «seis, cinco, cuatro, cero, siete, tres, dos, uno, nueve».\n\nEl sábado por la mañana, Marta sube en el ascensor hasta el séptimo piso. Lleva un pastel de chocolate y una tarjeta. Lucía abre la puerta y las dos se abrazan. «¡Feliz cumpleaños, Marta!», dice Lucía. «Treinta y cuatro años y todavía tan joven».\n\nMarta ríe y mira la tarjeta. «Gracias, Lucía. Tu piso es muy bonito». Las dos amigas preparan la mesa y esperan a los demás invitados.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/es_05.mp3",
+          "coverImageUrl": null
+        }
+      ]
+    },
+    {
+      "slug": "lektio-orig-de-numbers-a1",
+      "language_code": "de",
+      "title": "Zahlen und Alltagszählen (A1)",
+      "author": "Lektio Originals",
+      "description": "Fünf kurze Alltagsgeschichten für deutsche Zahlen von null bis tausend, Uhrzeit, Preise, Daten und Telefonnummern.",
+      "level": "A1",
+      "shortLevel": "A1",
+      "coverImageUrl": null,
+      "tags": [
+        "Lektio Originals",
+        "Numbers",
+        "A1"
+      ],
+      "chapters": [
+        {
+          "num": "01",
+          "title": "Null bis zwanzig zu Hause",
+          "content": "Es ist Sonntagmorgen. Anna steht in der Küche. Auf dem Tisch liegen Eier. Anna zählt: „null, eins, zwei, drei.“ Drei Eier sind da. Sie braucht aber fünf Eier für den Kuchen. Ihr Bruder Paul kommt. Er hat zwei Eier in der Hand. „Jetzt sind es fünf“, sagt Anna.\n\nPaul möchte Milch. Er öffnet den Kühlschrank. „Oh, nur eine Flasche“, sagt er. Anna lacht: „Eine ist besser als null.“ Paul nimmt die Flasche. Auf dem Tisch stehen sieben Äpfel. Anna sagt: „Wir haben sieben Äpfel, zehn Nüsse und elf Rosinen.“\n\nDie Mutter kommt in die Küche. Sie bringt zwölf Eier vom Laden. „Zwölf Eier sind genug“, sagt sie. Paul zählt die Äpfel: „Sieben plus fünfzehn? Nein, das ist zu viel.“ Alle lachen. Anna sagt: „Wir haben achtzehn Dinge für den Kuchen.“\n\nAm Ende sitzen sie am Tisch. Die Mutter sagt: „Zwanzig Minuten, dann ist der Kuchen fertig.“ Anna freut sich. Es riecht schon gut.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/de_01.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "02",
+          "title": "Einundzwanzig bis tausend",
+          "content": "Im Buchladen von Frau Weber stehen die Regale anders als in jedem anderen Laden. Die Schilder hängen verkehrt herum: einundzwanzig, vierunddreißig, siebenundfünfzig, neunundachtzig. Frau Weber sagt immer, das sei ihre kleine Ordnung. Die Kunden lachen, aber sie finden ihre Bücher trotzdem.\n\nAm Montag kommt Herr Klein. Er sucht ein altes Buch und liest die Schilder laut vor. „Einundzwanzig, vierunddreißig …“ Er schüttelt den Kopf. Frau Weber zeigt auf das Regal hinten. „Das Buch kostet hundert Euro“, sagt sie. Herr Klein nickt. „Und die alte Ausgabe?“ „Dreihundert.“\n\nHerr Klein schaut lange. Dann nimmt er ein Buch mit sechshundert Seiten. „Das ist schwer“, sagt Frau Weber. „Aber schön“, sagt er. Sie lachen zusammen.\n\nAm Abend schließt Frau Weber den Laden. Sie zählt die Bücher: tausend. Genau tausend. Sie lächelt und schaltet das Licht aus.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/de_02.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "03",
+          "title": "Uhrzeit und Tagesablauf",
+          "content": "Mia steht um sieben Uhr auf. Sie duscht, zieht sich an und frühstückt mit ihrer Familie. Um halb neun fährt sie mit dem Bus zur Arbeit. Die Fahrt dauert zwanzig Minuten.\n\nMittags isst Mia mit ihren Kollegen. Um Viertel nach zwölf gehen sie in ein kleines Café. Mia nimmt eine Suppe und ein Brot. Danach arbeitet sie weiter, bis Viertel vor sechs. Dann packt sie ihre Tasche und fährt nach Hause.\n\nNachmittags kauft sie im Supermarkt ein. Zu Hause kocht sie Nudeln und ruft ihre Mutter an. Am Abend liest sie ein Buch und hört Musik.\n\nUm zehn Uhr abends ist Mia müde. Sie putzt die Zähne und geht ins Bett. Morgen beginnt wieder ein neuer Tag.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/de_03.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "04",
+          "title": "Im Café und im Supermarkt",
+          "content": "Anna und Ben sitzen im Café. „Was möchtest du?“, fragt Anna. „Einen Kaffee, bitte. Und ein Stück Kuchen“, sagt Ben. Die Bedienung kommt. „Ein Kaffee kostet drei Euro fünfzig, der Kuchen vier Euro. Zusammen sind das sieben Euro fünfzig.“ Ben gibt ihr einen Schein. „Hier sind zwanzig Euro.“ Sie bringt das Wechselgeld: zwölf Euro fünfzig. „Danke schön!“\n\nDanach gehen sie in den Supermarkt. Anna braucht Brot, Milch und Äpfel. An der Kasse sagt die Kassiererin: „Das macht acht Euro.“ Anna hat eine Karte für Rabatt. „Heute gibt es zehn Prozent Rabatt“, sagt die Kassiererin. „Dann kostet alles nur sieben Euro zwanzig.“ Anna bezahlt mit zwanzig Euro und bekommt zwölf Euro achtzig zurück.\n\nBen lacht. „Heute ist ein guter Tag für unsere Geldbörse!“ Anna nickt. „Ja, und morgen kochen wir zusammen.“ Sie gehen nach Hause und freuen sich auf das Abendessen.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/de_04.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "05",
+          "title": "Datum, Alter, Stockwerk und Telefon",
+          "content": "Am Dienstag besucht Anna ihre Großmutter. Die Großmutter wohnt im vierten Stock. Anna klingelt und sagt: „Hallo, Oma! Ich bin es!“ Die Tür geht auf, und die Großmutter lacht.\n\nIm Wohnzimmer liegt ein Kalender auf dem Tisch. Anna fragt: „Oma, wann hast du Geburtstag?“ Die Großmutter antwortet: „Am zwölften Mai. Und ich werde dieses Jahr achtzig Jahre alt.“ Anna staunt: „Achtzig! Das ist toll!“\n\nDann zeigt Anna ein neues Telefon. „Oma, hier ist deine Nummer.“ Die Großmutter liest laut: „Null drei null, vier fünf sechs sieben, acht neun eins zwei.“ Anna nickt: „Genau! So kannst du mich immer anrufen.“\n\nAm Abend gehen sie zusammen nach unten. Die Großmutter sagt: „Der vierte Stock ist hoch, aber der Aufzug ist schnell.“ Anna lacht und drückt den Knopf.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/de_05.mp3",
+          "coverImageUrl": null
+        }
+      ]
+    },
+    {
+      "slug": "lektio-orig-it-numbers-a1",
+      "language_code": "it",
+      "title": "Numeri e conteggio quotidiano (A1)",
+      "author": "Lektio Originals",
+      "description": "Cinque brevi storie quotidiane per padroneggiare i numeri italiani da zero a mille, l'ora, i prezzi, le date e il telefono.",
+      "level": "A1",
+      "shortLevel": "A1",
+      "coverImageUrl": null,
+      "tags": [
+        "Lektio Originals",
+        "Numbers",
+        "A1"
+      ],
+      "chapters": [
+        {
+          "num": "01",
+          "title": "Da zero a venti in casa",
+          "content": "Sono le sette di mattina e la cucina è già piena di vita. Marta apre il frigorifero e conta le uova: ce ne sono dieci, più due sul tavolo. «Undici, dodici!» dice contenta. Suo figlio Leo, di cinque anni, vuole aiutare.\n\n«Quante tazze servono?» chiede Marta. Leo alza tre dita. «Tre tazze, una per me, una per te e una per papà.» Marta sorride: «Bravo! E quanti biscotti?» Leo guarda il barattolo e dice: «Sette!» Poi ne mangia uno, e restano sei.\n\nAlle otto arriva il papà. In tavola ci sono quindici cucchiaini e diciotto tovaglioli, troppi per una famiglia così piccola. «Abbiamo esagerato!» ride Marta. Leo conta tutto ad alta voce, da zero fino a venti, e alla fine dice: «Venti! Ho finito!» La cucina profuma di caffè e di pane caldo.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/it_01.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "02",
+          "title": "Da ventuno a mille",
+          "content": "È sabato mattina e Marta entra nella piccola libreria vicino a casa. Il signor Rossi è alla cassa e sorride. «Buongiorno, Marta!» dice. «Oggi ho ventuno libri nuovi sullo scaffale grande.»\n\nMarta guarda i libri con calma. «Quanto costa questo romanzo?» chiede. «Costa ventotto euro» risponde il signor Rossi. «E la guida di cucina?» «Trentadue euro. Ma se compri due libri, paghi cinquanta euro in tutto.» Marta pensa un momento e sceglie il romanzo e la guida.\n\nAlla cassa, il signor Rossi conta i libri. «In tutto la libreria ha seicento libri» dice. «E quest'anno abbiamo venduto mille libri!» Marta ride: «Mille? Davvero?» «Sì, e anche cento riviste» aggiunge lui. «E trecento cartoline.»\n\nMarta paga e guarda l'orologio: sono le settanta e... no, sono le otto e mezza. «Devo andare» dice. «Grazie!» Il signor Rossi saluta: «A presto!» Sulla porta c'è un cartello: «Novantanove libri usati, ottanta centesimi ciascuno.» Marta sorride e va a casa.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/it_02.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "03",
+          "title": "L'ora e la routine quotidiana",
+          "content": "La sveglia di Marco suona alle sette del mattino. Lui apre gli occhi, si alza e prepara il caffè. Poi si veste e fa colazione con calma. Alle otto e mezza esce di casa e va al lavoro in autobus. La strada è piena di gente e di macchine.\n\nA mezzogiorno e un quarto Marco pranza con i colleghi in un piccolo bar vicino all'ufficio. Mangia un panino e beve un bicchiere d'acqua. Poi torna al lavoro e resta alla scrivania fino al pomeriggio.\n\nAlle sei meno un quarto Marco finisce il lavoro e torna a casa. Cena con la sua famiglia e guarda un film alla televisione. Alle dieci di sera è stanco e va a letto. Domani sarà una nuova giornata.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/it_03.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "04",
+          "title": "Al bar e al supermercato",
+          "content": "Sono le otto di mattina e Marco entra nel bar sotto casa. «Buongiorno, un cappuccino e un cornetto, per favore.» «Sono due euro e cinquanta», dice la barista. Marco paga con una banconota da cinque euro e riceve il resto.\n\nPoi va al supermercato per la spesa della settimana. Prende il pane, il latte, la pasta e la frutta. Alla cassa, la cassiera dice: «Sono diciotto euro.» Marco apre il portafoglio, ma trova solo una banconota da venti euro. «Va bene, ho venti euro.» La cassiera gli dà due euro di resto.\n\nMentre Marco mette la spesa nella borsa, vede un cartello: «Oggi sconto del dieci per cento sulla frutta.» La frutta costa quattro euro, quindi lo sconto è di quaranta centesimi. Marco sorride: «Che bella sorpresa!»\n\nTorna a casa contento. Ha pagato poco e ha ancora qualche euro in tasca per il caffè di domani.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/it_04.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "05",
+          "title": "Date, età, piano e telefono",
+          "content": "Oggi è martedì e Giulia prepara una sorpresa per il compleanno di Marco. Il compleanno è sabato prossimo, il dodici maggio. Marco compie trentaquattro anni e Giulia vuole invitare tutti i suoi amici.\n\nGiulia abita in un appartamento al terzo piano, senza ascensore. Sale le scale con una torta in mano e ride. «Che fatica!» dice. Poi chiama Marco al telefono: «Ciao, il tuo numero è ancora lo stesso?» Marco risponde: «Sì, scrivilo bene: zero tre tre, cinque cinque quattro, sette otto nove uno».\n\nGiulia scrive il numero su un foglietto e prepara gli inviti. «Sabato alle otto di sera, a casa mia, terzo piano» scrive. Marco è felice e ringrazia tutti. La festa sarà semplice, con musica, torta e tanti amici.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/it_05.mp3",
+          "coverImageUrl": null
+        }
+      ]
+    },
+    {
+      "slug": "lektio-orig-fr-numbers-a1",
+      "language_code": "fr",
+      "title": "Les nombres du quotidien (A1)",
+      "author": "Lektio Originals",
+      "description": "Cinq courtes histoires pour maîtriser les nombres en français de zéro à mille, l'heure, les prix, les dates et le téléphone.",
+      "level": "A1",
+      "shortLevel": "A1",
+      "coverImageUrl": null,
+      "tags": [
+        "Lektio Originals",
+        "Numbers",
+        "A1"
+      ],
+      "chapters": [
+        {
+          "num": "01",
+          "title": "De zéro à vingt à la maison",
+          "content": "Le matin, dans la cuisine, maman prépare le petit déjeuner. Elle compte les œufs dans le panier : zéro, un, deux, trois. Il y a trois œufs. Papa arrive et dit : « Il faut cinq œufs pour la famille. » Alors maman prend deux œufs de plus.\n\nSur la table, il y a sept tasses et dix cuillères. Léa compte les morceaux de pain : onze, douze. Son frère Tom mange quinze fraises, une par une. « Tu es fou ! » dit Léa en riant.\n\nÀ midi, maman fait une tarte. Elle met dix-huit cerises sur le gâteau. Tom demande : « Combien de parts ? » Maman coupe la tarte en quatre. À la fin du repas, il reste zéro part. Tout le monde est content.\n\nLe soir, papa dit : « Demain, nous sommes vingt à table ! » Léa sourit : vingt personnes, c'est beaucoup, mais c'est la fête.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/fr_01.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "02",
+          "title": "De vingt et un à mille",
+          "content": "À la librairie du quartier, Madame Roy ouvre le tiroir de la caisse. Il y a vingt et un billets de dix euros, bien rangés. « Aujourd'hui, dit-elle à son fils Léo, nous devons compter tout. » Léo prend un crayon et note : quarante-deux clients ce matin, soixante-dix livres vendus.\n\nL'après-midi, une dame cherche un roman. « Il coûte soixante-quinze euros, c'est une édition rare. » Elle paie avec un billet de cent euros. Léo rend la monnaie : vingt-cinq euros. La dame sourit et achète aussi un carnet à quatre-vingts centimes.\n\nLe soir, Madame Roy compte encore. « Quatre-vingt-dix euros dans la petite caisse, cent euros dans la grande. » Léo ajoute trois cents euros de la journée d'hier. Ensemble, ils trouvent mille euros exactement. « Parfait, dit sa mère. On ferme, et on mange une bonne soupe. »",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/fr_02.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "03",
+          "title": "L'heure et la routine quotidienne",
+          "content": "Le réveil sonne à sept heures du matin. Marie ouvre les yeux, s'étire et se lève doucement. Elle prépare du café et mange une tartine avec du beurre. À huit heures et demie, elle part au travail à vélo. La ville est encore calme et l'air est frais.\n\nÀ midi et quart, Marie retrouve ses collègues pour déjeuner. Ils mangent une salade et parlent de leurs projets. L'après-midi passe vite, avec des réunions et beaucoup de travail. Marie regarde souvent l'horloge.\n\nÀ six heures moins le quart, elle quitte le bureau. Elle rentre à la maison, prépare le dîner et appelle sa sœur. Après le repas, elle lit un livre sur le canapé.\n\nÀ dix heures du soir, Marie est fatiguée. Elle éteint la lumière et dit bonne nuit à son chat. Demain, une nouvelle journée commence.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/fr_03.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "04",
+          "title": "Au café et au supermarché",
+          "content": "Le matin, Léa entre dans un petit café. « Bonjour, un café et un croissant, s'il vous plaît. — Ça fait trois euros cinquante. » Elle donne une pièce de deux euros et une pièce d'un euro, puis cinquante centimes. « Merci, bonne journée ! »\n\nAprès, elle va au supermarché. Elle achète du pain, du lait et des pommes. La caissière dit : « Le total est de douze euros. » Léa paie avec un billet de vingt euros. « Voilà vingt euros. — Merci. Je vous rends huit euros. » Léa compte la monnaie : huit euros, c'est correct.\n\nLa caissière sourit : « Aujourd'hui, il y a dix pour cent de réduction sur les fruits. Alors je vous rends encore un euro. » Léa est contente. Elle dit : « Super, merci beaucoup ! » Elle range ses courses dans son sac et rentre à la maison.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/fr_04.mp3",
+          "coverImageUrl": null
+        },
+        {
+          "num": "05",
+          "title": "Dates, âge, étage et téléphone",
+          "content": "Ce samedi, Léa prépare une petite fête pour sa sœur. L’anniversaire de Camille est le douze mai, mais cette année, elles fêtent cela avec un peu d’avance. Léa a acheté un gâteau au chocolat et deux bougies. Sa sœur va avoir vingt-six ans.\n\nLe matin, Léa monte chez Camille. Elle habite au quatrième étage, sans ascenseur. C’est un peu fatigant, mais Léa sourit. Elle frappe à la porte et dit : « Bonjour ! J’ai une surprise pour toi. »\n\nCamille ouvre la porte et rit. Sur la table, il y a une carte avec un numéro de téléphone écrit à la main : zéro six, douze, trente-quatre, cinquante-six, soixante-dix-huit. C’est le numéro de leur grand-mère. Camille appelle tout de suite et dit : « Mamie, viens manger du gâteau avec nous ! »\n\nLe soir, toute la famille est là. Elles chantent, elles rient et elles parlent de la prochaine fête.",
+          "level": "A1",
+          "shortLevel": "A1",
+          "audioUrl": "/audio/numbers/fr_05.mp3",
+          "coverImageUrl": null
+        }
+      ]
+    }
+  ]
+}
