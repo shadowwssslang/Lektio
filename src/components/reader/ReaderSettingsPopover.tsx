@@ -702,7 +702,13 @@ export function ReaderSettingsPopover({
         {voices && voices.length > 0 && onChangeVoice && (
           <div className="space-y-1.5 pt-2 border-t border-[var(--reader-border)]">
             <span className="text-[11px] text-[var(--reader-muted)] block">
-              {isZh ? "选择朗读 / 查词音色" : "Select TTS voice"}
+              {enAccent && onChangeEnAccent
+                ? isZh
+                  ? "整句朗读音色（英语单词优先上方真人发音）"
+                  : "Sentence TTS voice (words prefer dictionary above)"
+                : isZh
+                  ? "选择朗读 / 查词音色"
+                  : "Select TTS voice"}
             </span>
             <div className="flex flex-wrap gap-1.5">
               {voices.map((v) => {
