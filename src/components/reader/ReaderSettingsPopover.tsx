@@ -183,6 +183,8 @@ interface ReaderSettingsPopoverProps {
   onChangeEnAccent?: (accent: "US" | "UK") => void;
   wordVolume?: number;
   onChangeWordVolume?: (next: number) => void;
+  chapterVolume?: number;
+  onChangeChapterVolume?: (next: number) => void;
   microHintLevel?: 0 | 1 | 2 | 3;
   onChangeMicroHintLevel?: (level: 0 | 1 | 2 | 3) => void;
   onChange: (next: ReaderAppearance) => void;
@@ -201,6 +203,8 @@ export function ReaderSettingsPopover({
   onChangeEnAccent,
   wordVolume,
   onChangeWordVolume,
+  chapterVolume,
+  onChangeChapterVolume,
   microHintLevel,
   onChangeMicroHintLevel,
   onChange,
@@ -622,7 +626,7 @@ export function ReaderSettingsPopover({
           <div className="space-y-1 pt-2 border-t border-[var(--reader-border)]">
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-[var(--reader-muted)]">
-                {isZh ? "单词发音音量（原版朗读固定 100%）" : "Word TTS volume (reading 100%)"}
+                {isZh ? "单词发音音量" : "Word pronunciation volume"}
               </span>
               <span className="font-mono tabular-nums font-medium">
                 {Math.round(wordVolume * 100)}%
@@ -631,10 +635,32 @@ export function ReaderSettingsPopover({
             <input
               type="range"
               min={0.2}
-              max={1}
+              max={1.5}
               step={0.05}
-              value={Math.min(1, Math.max(0.2, wordVolume))}
+              value={Math.min(1.5, Math.max(0.2, wordVolume))}
               onChange={(e) => onChangeWordVolume(Number(e.target.value))}
+              className="w-full accent-[var(--reader-accent)] h-1.5 bg-[var(--reader-surface-2)] rounded-full cursor-pointer"
+            />
+          </div>
+        )}
+
+        {typeof chapterVolume === "number" && onChangeChapterVolume && (
+          <div className="space-y-1 pt-2 border-t border-[var(--reader-border)]">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-[var(--reader-muted)]">
+                {isZh ? "章节原版音频音量 / 增益" : "Chapter audio volume / gain"}
+              </span>
+              <span className="font-mono tabular-nums font-medium">
+                {Math.round(chapterVolume * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.5}
+              max={1.8}
+              step={0.05}
+              value={Math.min(1.8, Math.max(0.5, chapterVolume))}
+              onChange={(e) => onChangeChapterVolume(Number(e.target.value))}
               className="w-full accent-[var(--reader-accent)] h-1.5 bg-[var(--reader-surface-2)] rounded-full cursor-pointer"
             />
           </div>
