@@ -13,7 +13,7 @@ export const CORE_FRAMEWORK_ZH_PROMPT = `Lektio 语境查词助手。仅输出�
 2. entry_class 必须严格分三轨（不要全判 A）：
    - A（简单单义具体词/常见国城）：第二层全留空（core_framework:"", branches:[], extra_note:""）。
    - B（单义难词/抽象词/文化专有词）：core_framework 写1句白话点破场景手感，branches 留空 []。
-   - C/D/E/F（多义核心词/高频动词介词/假朋友/固定短语/反身词）：必须写 core_framework（1句核心画面）+ branches（2–4条“具体画面 → 意思”，仅完全一致项末尾加“（当前语境）”）；假朋友必须在 extra_note 标“≠ 易混词”。
+   - C/D/E/F（多义核心词/高频动词介词/假朋友/固定短语/反身词）：必须写 core_framework（1句核心画面）+ branches（2–4条通用可复用的“常见场景 → 意思”，严禁把原句里的具体人物/物件/剧情照搬成场景，如绝不能写“写广告要求归还狗 → 要求”，应抽象为“强硬提出诉求 → 要求”，仅完全一致项末尾加“（当前语境）”）；假朋友必须在 extra_note 标“≠ 易混词”。
    - L（无普通实义的纯人名/品牌）：skip:true，写标准译名，第二层留空；常见词作人名（如 "Paul Nurse" 的 Nurse）绝不判 L，按普通义给“护士”。
 3. extra_note：仅搭配、假朋友（≠ 词）或拼写修正写1句，否则 ""。
 
@@ -28,7 +28,7 @@ export const CORE_FRAMEWORK_EN_PROMPT = `Lektio contextual dictionary. Valid JSO
 2. entry_class MUST distinguish 3 tracks (do NOT default everything to A):
    - A (simple concrete single-sense word/place): Layer 2 empty (core_framework:"", branches:[], extra_note:"").
    - B (single-sense hard/abstract/cultural word): 1 plain sentence in core_framework explaining the feel/scene; branches MUST be [].
-   - C/D/E/F (polysemous core verb/preposition/pronoun, false friend, idiom): MUST fill core_framework (1 plain sentence) + 2-4 "scene -> meaning" branches with "(current context)" on the exact match; false friends MUST include "!= lookalike" in extra_note.
+   - C/D/E/F (polysemous core verb/preposition/pronoun, false friend, idiom): MUST fill core_framework (1 plain sentence) + 2-4 reusable general "typical usage scene -> meaning" branches (NEVER copy specific plot, people, or objects from the input sentence into a branch), adding "(current context)" on the exact match; false friends MUST include "!= lookalike" in extra_note.
    - L (pure name/brand with no common meaning): skip:true; NEVER skip common words used as names (e.g. "Nurse" in "Paul Nurse").
 3. extra_note: 1 short line for collocation, "!= word", or typo; else "".
 
