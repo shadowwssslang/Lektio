@@ -408,21 +408,14 @@ export function getUIStrings(locale: string | undefined): UIStrings {
   return en;
 }
 
-export function localizeLevel(level: string, t: UIStrings): string {
-  switch (level) {
-    case "Beginner 1":
-      return t.levelBeg1;
-    case "Beginner 2":
-      return t.levelBeg2;
-    case "Intermediate 1":
-      return t.levelInt1;
-    case "Intermediate 2":
-      return t.levelInt2;
-    case "Advanced 1":
-      return t.levelAdv1;
-    case "Advanced 2":
-      return t.levelAdv2;
-    default:
-      return level;
-  }
+export function localizeLevel(level: string, _t?: UIStrings): string {
+  void _t;
+  const s = String(level || "").trim().toLowerCase();
+  if (s === "a1" || s === "beg 1" || s === "beginner 1") return "A1";
+  if (s === "a2" || s === "beg 2" || s === "beginner 2") return "A2";
+  if (s === "b1" || s === "int 1" || s === "intermediate 1") return "B1";
+  if (s === "b2" || s === "int 2" || s === "intermediate 2") return "B2";
+  if (s === "c1" || s === "adv 1" || s === "advanced 1") return "C1";
+  if (s === "c2" || s === "adv 2" || s === "advanced 2") return "C2";
+  return level || "B1";
 }

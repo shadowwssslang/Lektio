@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeCourseTitleKey, scoreCourseQuality } from "@/lib/courseDedup";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -74,12 +76,12 @@ interface PrivateCircleShelfProps {
 }
 
 const LEVEL_CHOICES: { level: LevelName; short: string }[] = [
-  { level: "Beginner 1", short: "Beg 1" },
-  { level: "Beginner 2", short: "Beg 2" },
-  { level: "Intermediate 1", short: "Int 1" },
-  { level: "Intermediate 2", short: "Int 2" },
-  { level: "Advanced 1", short: "Adv 1" },
-  { level: "Advanced 2", short: "Adv 2" },
+  { level: "Beginner 1", short: "A1" },
+  { level: "Beginner 2", short: "A2" },
+  { level: "Intermediate 1", short: "B1" },
+  { level: "Intermediate 2", short: "B2" },
+  { level: "Advanced 1", short: "C1" },
+  { level: "Advanced 2", short: "C2" },
 ];
 
 /** Compress uploaded cover image to a clean 480px JPEG DataURL so cloud storage stays fast */
@@ -246,29 +248,36 @@ export function PrivateCircleShelf({
       if (cloudRows.length > 0 || persist) {
         cloudLoadedRef.current = true;
       }
-      const mergedByTitle = new Map<string, CircleCourseRecord>();
+      const mergedByTitle = new Map<string, { course: CircleCourseRecord; score: number }>();
       for (const r of cloudRows) {
-        const key = r.title.trim().toLowerCase();
+        const key = normalizeCourseTitleKey(r.title);
+        if (!key) continue;
+        const score = scoreCourseQuality(r, "extraSaved");
         const prev = mergedByTitle.get(key);
-        if (!prev || (r.chapters?.length || 0) > (prev.chapters?.length || 0)) {
-          mergedByTitle.set(key, r);
+        if (!prev || score > prev.score) {
+          mergedByTitle.set(key, { course: r, score });
         }
       }
       for (const pc of packList) {
-        const key = pc.title.trim().toLowerCase();
+        const key = normalizeCourseTitleKey(pc.title);
+        if (!key) continue;
+        const score = scoreCourseQuality(pc, "circle");
         const prev = mergedByTitle.get(key);
-        if (!prev || (pc.chapters?.length || 0) > (prev.chapters?.length || 0)) {
+        if (!prev || score > prev.score) {
           mergedByTitle.set(key, {
-            ...pc,
-            id: pc.slug,
-            circle_id: activeCircle.id,
-            uploader_id: "club-curated",
-            uploader_name: pc.author || "Lektio Club",
-            created_at: prev?.created_at || new Date().toISOString(),
+            course: {
+              ...pc,
+              id: pc.slug,
+              circle_id: activeCircle.id,
+              uploader_id: "club-curated",
+              uploader_name: pc.author || "Lektio Club",
+              created_at: prev?.course.created_at || new Date().toISOString(),
+            },
+            score,
           });
         }
       }
-      const mergedRows = Array.from(mergedByTitle.values());
+      const mergedRows = Array.from(mergedByTitle.values()).map((v) => v.course);
       setCourses(mergedRows);
       onCircleStateChange?.({
         activeCircle,

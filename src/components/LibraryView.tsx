@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  dedupeCoursesByQuality,
+  normalizeCourseTitleKey,
+  scoreCourseQuality,
+} from "@/lib/courseDedup";
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -1106,13 +1113,8 @@ export default function LibraryView({
     const builtIn = getBuiltInCoursesForLang(activeLang.code);
     const builtInSlugs = new Set(builtIn.map((c) => c.slug));
     const extraSaved = savedCourses.filter((c) => !builtInSlugs.has(c.slug));
-    const seenTitles = new Set(
-      [...extraSaved, ...builtIn].map((c) => c.title.trim().toLowerCase())
-    );
-    // Seamlessly merge Private Circle courses into standard library shelves (no separate club wall needed)
-    const mergedFromCircle: CourseRecord[] = circleCourses
+    const circleAsCourses: CourseRecord[] = circleCourses
       .filter((cc) => cc.language_code === activeLang.code)
-      .filter((cc) => !seenTitles.has(cc.title.trim().toLowerCase()))
       .map((cc) => ({
         slug: cc.slug || `circle-${cc.id}`,
         language_code: cc.language_code,
@@ -1120,63 +1122,92 @@ export default function LibraryView({
         author: cc.author || cc.uploader_name || "Circle",
         description: cc.description || `${cc.chapters.length} chapters`,
         level: cc.level || "Intermediate 1",
-        shortLevel: cc.shortLevel || "Int 1",
+        shortLevel: normalizeLevelToCefr(cc.shortLevel || cc.level, "B1"),
         sourceType: "original" as const,
         coverImageUrl: cc.coverImageUrl ?? null,
         tags: cc.tags || ["Circle"],
         chapters: cc.chapters,
         created_at: cc.created_at,
       }));
-    return [...mergedFromCircle, ...extraSaved, ...builtIn].filter((c) =>
+    // Deduplicate across all sources by normalized title, keeping only the highest-quality version.
+    const unified = dedupeCoursesByQuality([
+      ...extraSaved.map((course) => ({ course, source: "extraSaved" as const })),
+      ...builtIn.map((course) => ({ course, source: "builtIn" as const })),
+      ...circleAsCourses.map((course) => ({ course, source: "circle" as const })),
+    ]);
+    return unified.filter((c) =>
       isWithinLevelRange(c.level || c.shortLevel, levelRange)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedCourses, circleCourses, activeLang.code, levelRange, catalogVersion]);
 
   const searchableCourses = useMemo<SearchableCourseItem[]>(() => {
-    const items: SearchableCourseItem[] = [];
-    const seen = new Set<string>();
-    const add = (item: SearchableCourseItem) => {
-      const k = `${item.source}:${item.title.trim().toLowerCase()}`;
-      if (seen.has(k)) return;
-      seen.add(k);
-      items.push(item);
+    const bestCourses = new Map<string, { item: SearchableCourseItem; score: number }>();
+    const addCourse = (
+      item: SearchableCourseItem,
+      course: { title: string; chapters?: { audioUrl?: string | null }[]; coverImageUrl?: string | null },
+      source: "extraSaved" | "builtIn" | "circle"
+    ) => {
+      const k = normalizeCourseTitleKey(item.title);
+      if (!k) return;
+      const score = scoreCourseQuality(course, source);
+      const prev = bestCourses.get(k);
+      if (!prev || score > prev.score) {
+        bestCourses.set(k, { item, score });
+      }
     };
     for (const cc of circleCourses) {
-      add({
-        id: `search-circle-${cc.id}`,
-        title: cc.title,
-        subtitle: `${cc.chapters.length} ${t.chaptersUnit} · ${cc.author || cc.uploader_name || "Club"}`,
-        source: "circle",
-        shortLevel: cc.shortLevel || "Int 1",
-        href: `/courses/${cc.slug}?lang=${activeLang.code}`,
-        keywords: `${cc.author || ""} ${(cc.tags || []).join(" ")}`,
-      });
+      addCourse(
+        {
+          id: `search-circle-${cc.id}`,
+          title: cc.title,
+          subtitle: `${cc.chapters.length} ${t.chaptersUnit} · ${cc.author || cc.uploader_name || "Club"}`,
+          source: "circle",
+          shortLevel: normalizeLevelToCefr(cc.shortLevel || cc.level, "B1"),
+          href: `/courses/${cc.slug}?lang=${activeLang.code}`,
+          keywords: `${cc.author || ""} ${(cc.tags || []).join(" ")}`,
+        },
+        cc,
+        "circle"
+      );
     }
     for (const sc of savedCourses) {
-      add({
-        id: `search-imported-${sc.slug}`,
-        title: sc.title,
-        subtitle: `${sc.chapters.length} ${t.chaptersUnit} · ${sc.author || "Imported"}`,
-        source: "imported",
-        shortLevel: sc.shortLevel || "Int 1",
-        href: `/courses/${sc.slug}?lang=${activeLang.code}`,
-        keywords: `${sc.author || ""} ${(sc.tags || []).join(" ")}`,
-      });
+      addCourse(
+        {
+          id: `search-imported-${sc.slug}`,
+          title: sc.title,
+          subtitle: `${sc.chapters.length} ${t.chaptersUnit} · ${sc.author || "Imported"}`,
+          source: "imported",
+          shortLevel: normalizeLevelToCefr(sc.shortLevel || sc.level, "B1"),
+          href: `/courses/${sc.slug}?lang=${activeLang.code}`,
+          keywords: `${sc.author || ""} ${(sc.tags || []).join(" ")}`,
+        },
+        sc,
+        "extraSaved"
+      );
     }
     for (const bc of getBuiltInCoursesForLang(activeLang.code)) {
-      add({
-        id: `search-builtin-${bc.slug}`,
-        title: bc.title,
-        subtitle: `${bc.chapters.length} ${t.chaptersUnit} · ${bc.author || activeLang.nativeName}`,
-        source: "builtin",
-        shortLevel: bc.shortLevel || "Beg 1",
-        href: `/courses/${bc.slug}?lang=${activeLang.code}`,
-        keywords: `${bc.author || ""} ${(bc.tags || []).join(" ")}`,
-      });
+      addCourse(
+        {
+          id: `search-builtin-${bc.slug}`,
+          title: bc.title,
+          subtitle: `${bc.chapters.length} ${t.chaptersUnit} · ${bc.author || activeLang.nativeName}`,
+          source: "builtin",
+          shortLevel: normalizeLevelToCefr(bc.shortLevel || bc.level, "A1"),
+          href: `/courses/${bc.slug}?lang=${activeLang.code}`,
+          keywords: `${bc.author || ""} ${(bc.tags || []).join(" ")}`,
+        },
+        bc,
+        "builtIn"
+      );
     }
+    const items: SearchableCourseItem[] = Array.from(bestCourses.values()).map((v) => v.item);
+    const seenLessons = new Set<string>();
     for (const l of lessons) {
-      add({
+      const k = normalizeCourseTitleKey(l.title);
+      if (seenLessons.has(k)) continue;
+      seenLessons.add(k);
+      items.push({
         id: `search-lesson-${l.id}`,
         title: l.title,
         subtitle: `${activeLang.nativeName} · ${l.word_count} ${t.wordsUnit}`,
@@ -1804,7 +1835,7 @@ export default function LibraryView({
                         <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
                           <div>
                             <div className="text-[11px] font-semibold text-emerald-600">
-                              {course.shortLevel || course.level} · {course.chapters.length} {t.chaptersUnit}
+                              {normalizeLevelToCefr(course.shortLevel || course.level)} · {course.chapters.length} {t.chaptersUnit}
                             </div>
                             <Link
                               href={`/courses/${course.slug}?lang=${activeLang.code}`}

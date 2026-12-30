@@ -31,6 +31,7 @@ import { getLanguageConfig } from "@/lib/languages";
 import { computeCourseQuickStats, pickRepresentativeChapterIndices } from "@/lib/quickMetrics";
 import {
   loadZipfTableBrowser,
+  normalizeLevelToCefr,
   ratingToScaleTier,
   type ZipfTable,
 } from "@/lib/proficiencyShared";
@@ -86,15 +87,7 @@ function estimateShortLevelFromZipf(
   const normDiff = (zipf.zA1 - p15) / span; // 0 ≈ A1, 1 ≈ C2
   const estRating = Math.max(1000, Math.min(2000, Math.round(1075 + normDiff * 850)));
   const tier = ratingToScaleTier(estRating);
-  const shortMap: Record<string, string> = {
-    A1: "Beg 1",
-    A2: "Beg 2",
-    B1: "Int 1",
-    B2: "Int 2",
-    C1: "Adv 1",
-    C2: "Adv 2",
-  };
-  return shortMap[tier.cefr] || null;
+  return tier.cefr;
 }
 
 export function CourseDetailView({
@@ -685,7 +678,7 @@ export function CourseDetailView({
                       }
                     />
                     <span className="relative z-10 px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
-                      {item.isCircle ? r.courseClubBadge : item.shortLevel || "Int 1"}
+                      {item.isCircle ? r.courseClubBadge : normalizeLevelToCefr(item.shortLevel || item.level)}
                     </span>
                     <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/90 text-stone-900 text-[10px] font-semibold tabular-nums">
                       {item.chapters.length} {t.chaptersUnit}
@@ -705,7 +698,7 @@ export function CourseDetailView({
                       {st ? (
                         <VocabRateBadge stats={st} uiLocale={profile.ui_locale} />
                       ) : (
-                        <span className="text-stone-400">{item.shortLevel}</span>
+                        <span className="text-stone-400">{normalizeLevelToCefr(item.shortLevel || item.level)}</span>
                       )}
                       <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-700 shrink-0">
                         {t.viewChapters}
@@ -741,7 +734,7 @@ export function CourseDetailView({
   const isSweetSpot = courseStats.unknownTotalPct >= 3 && courseStats.unknownTotalPct <= 10;
   const allChaptersRead = chapters.length > 0 && addedChapterNums.size === chapters.length;
   const isZh = profile.ui_locale.toLowerCase().startsWith("zh");
-  const displayCourseLevel = estimatedCourseLevel || course.shortLevel;
+  const displayCourseLevel = estimatedCourseLevel || normalizeLevelToCefr(course.shortLevel || course.level);
   const primaryChapter = allChaptersRead ? chapters[0] : resumeChapter;
 
   return (
@@ -1086,8 +1079,7 @@ export function CourseDetailView({
                           <span className="text-stone-300">·</span>
                           <span>
                             {estimateShortLevelFromZipf(ch.content || "", zipfTable, langConfig.bcp47) ||
-                              ch.shortLevel ||
-                              displayCourseLevel}
+                              normalizeLevelToCefr(ch.shortLevel || ch.level || displayCourseLevel)}
                           </span>
                           {ch.likes ? (
                             <>

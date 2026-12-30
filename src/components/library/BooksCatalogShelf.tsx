@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -105,28 +107,36 @@ export function BooksCatalogShelf({
   const s = getShelfStrings(resolvedLocale);
 
   useEffect(() => {
-    const saved = listSavedCourses(userId, activeLang.code);
-    setSavedSlugs(new Set(saved.map((c) => c.slug)));
+    const id = window.requestAnimationFrame(() => {
+      const saved = listSavedCourses(userId, activeLang.code);
+      setSavedSlugs(new Set(saved.map((c) => c.slug)));
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [userId, activeLang.code]);
 
   useEffect(() => {
-    setLevelFilter("all");
-    setQuery("");
-    setSubmittedQuery("");
-    setGenre(preloadedItems.length > 0 ? "curated" : "popular");
-    setPage(1);
-    setHasNext(false);
-    setRemoteBooks([]);
-    setRemoteError("");
+    const id = window.requestAnimationFrame(() => {
+      setLevelFilter("all");
+      setQuery("");
+      setSubmittedQuery("");
+      setGenre(preloadedItems.length > 0 ? "curated" : "popular");
+      setPage(1);
+      setHasNext(false);
+      setRemoteBooks([]);
+      setRemoteError("");
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [activeLang.code, preloadedItems.length]);
 
   useEffect(() => {
     if (!submittedQuery && genre === "curated" && preloadedItems.length > 0) {
-      setLoadingRemote(false);
-      setRemoteError("");
-      setRemoteBooks([]);
-      setHasNext(false);
-      return;
+      const id = window.requestAnimationFrame(() => {
+        setLoadingRemote(false);
+        setRemoteError("");
+        setRemoteBooks([]);
+        setHasNext(false);
+      });
+      return () => window.cancelAnimationFrame(id);
     }
     let active = true;
     async function loadRemote() {
@@ -439,7 +449,7 @@ export function BooksCatalogShelf({
                       <div className="h-[24px] flex items-center justify-between gap-1.5">
                         <div className="flex items-center gap-1.5 min-w-0 truncate">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                            {group.items[0]?.shortLevel || "Int 1"}
+                            {normalizeLevelToCefr(group.items[0]?.shortLevel || "B1")}
                           </span>
                           <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                             {group.items.length} {isZhLocale ? "册" : "vols"}

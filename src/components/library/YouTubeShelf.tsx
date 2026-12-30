@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ExternalLink, Loader2, Play, RefreshCw } from "lucide-react";
@@ -57,10 +59,10 @@ export function YouTubeShelf({
 
   useEffect(() => {
     let active = true;
-    setSelectedChannel("all");
-    setItems([]);
-    setBlockedVideo(null);
     async function load() {
+      setSelectedChannel("all");
+      setItems([]);
+      setBlockedVideo(null);
       setLoading(true);
       setErrorMsg("");
       try {
@@ -292,7 +294,7 @@ export function YouTubeShelf({
                   <div className="h-[24px] flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1.5 min-w-0 truncate">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                        {video.shortLevel || "Int 1"}
+                        {normalizeLevelToCefr(video.shortLevel || "B1")}
                       </span>
                       <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                         {knownPct !== null ? `${knownPct}% ${isZhLocale ? "已知" : "known"}` : "YouTube"}

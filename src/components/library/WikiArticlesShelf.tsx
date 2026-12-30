@@ -64,17 +64,20 @@ export function WikiArticlesShelf({
   const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
-    setSource(
-      shortLang === "en"
-        ? "simple-en"
-        : shortLang === "zh-TW"
-          ? "zh-tw-wiki"
-          : `${shortLang}-wiki`
-    );
-    setQuery("");
-    setSubmittedQuery("");
-    setShuffleSeed(0);
-    setRemoteArticles([]);
+    const id = window.requestAnimationFrame(() => {
+      setSource(
+        shortLang === "en"
+          ? "simple-en"
+          : shortLang === "zh-TW"
+            ? "zh-tw-wiki"
+            : `${shortLang}-wiki`
+      );
+      setQuery("");
+      setSubmittedQuery("");
+      setShuffleSeed(0);
+      setRemoteArticles([]);
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [shortLang]);
 
   const catalogVersion = usePreloadedCatalogVersion();
@@ -89,10 +92,12 @@ export function WikiArticlesShelf({
     if (!needsRemote) {
       // Preloaded corpus is ready: never leave the shelf stuck in Loading
       // (a previous in-flight run was cancelled by this effect re-run).
-      setLoadingRemote(false);
-      setRemoteArticles([]);
-      setErrorMsg("");
-      return;
+      const id = window.requestAnimationFrame(() => {
+        setLoadingRemote(false);
+        setRemoteArticles([]);
+        setErrorMsg("");
+      });
+      return () => window.cancelAnimationFrame(id);
     }
     let active = true;
     let controller: AbortController | null = null;
@@ -251,8 +256,8 @@ export function WikiArticlesShelf({
         {shortLang === "en" &&
           (
             [
-              { id: "simple-en", label: "Simple English (Beg 1 – Int 1)" },
-              { id: "en-wiki", label: "English Wikipedia (Int 2 – Adv 1)" },
+              { id: "simple-en", label: "Simple English (A1 – B1)" },
+              { id: "en-wiki", label: "English Wikipedia (B2 – C1)" },
             ] as const
           ).map((tab) => (
             <button

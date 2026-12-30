@@ -155,6 +155,28 @@ export function normalizeLangCode(langCode: string): string {
   return short || "en";
 }
 
+/**
+ * Normalizes any legacy or display level string ("Beg 1", "Beginner 2", "Int 1",
+ * "Intermediate 2", "Adv 1", "Advanced 2", or "A1"–"C2") to canonical CEFR band.
+ */
+export function normalizeLevelToCefr(
+  level?: string | null,
+  fallback: CefrBand = "B1"
+): CefrBand {
+  const s = String(level || "").trim().toLowerCase();
+  if (!s) return fallback;
+  if (s === "a1" || s === "beg 1" || s === "beginner 1" || /\ba1\b/.test(s)) return "A1";
+  if (s === "a2" || s === "beg 2" || s === "beginner 2" || /\ba2\b/.test(s)) return "A2";
+  if (s === "b1" || s === "int 1" || s === "intermediate 1" || /\bb1\b/.test(s)) return "B1";
+  if (s === "b2" || s === "int 2" || s === "intermediate 2" || /\bb2\b/.test(s)) return "B2";
+  if (s === "c1" || s === "adv 1" || s === "advanced 1" || /\bc1\b/.test(s)) return "C1";
+  if (s === "c2" || s === "adv 2" || s === "advanced 2" || /\bc2\b/.test(s)) return "C2";
+  if (s.includes("beginner") || s.includes("beg")) return "A2";
+  if (s.includes("advanced") || s.includes("adv")) return "C1";
+  if (s.includes("intermediate") || s.includes("int")) return "B1";
+  return fallback;
+}
+
 export function clampRating(rating: number): number {
   if (!Number.isFinite(rating)) return 1000;
   return Math.round(Math.max(LEKTIO_SCALE_MIN, Math.min(LEKTIO_SCALE_MAX, rating)));

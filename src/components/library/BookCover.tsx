@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+
 import { useEffect, useState } from "react";
 import { isUsableCoverUrl, useResolvedCoverUrl } from "@/lib/courseCoverResolver";
 
@@ -345,7 +347,8 @@ export function BookCover({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   useEffect(() => {
-    setFailedSrc(null);
+    const id = window.requestAnimationFrame(() => setFailedSrc(null));
+    return () => window.cancelAnimationFrame(id);
   }, [resolvedSrc]);
 
   const showImage = Boolean(resolvedSrc && isRealCoverUrl(resolvedSrc) && failedSrc !== resolvedSrc);
@@ -400,7 +403,7 @@ export function BookCover({
             compact ? "px-1.5 py-0.5 text-[7px]" : "px-2 py-0.5 text-[9px]"
           } ${palette.pillBg}`}
         >
-          {shortLevel || "LEKTIO"}
+          {shortLevel ? normalizeLevelToCefr(shortLevel) : "LEKTIO"}
         </span>
       </div>
 

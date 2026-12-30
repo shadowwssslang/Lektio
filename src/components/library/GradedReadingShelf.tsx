@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BookOpen } from "lucide-react";
@@ -38,32 +40,32 @@ const LEVEL_TABS: ReadonlyArray<{
   { id: "all", labelZh: "全部", labelEn: "All", match: () => true },
   {
     id: "a1",
-    labelZh: "Beg 1 (A1)",
-    labelEn: "Beg 1 (A1)",
+    labelZh: "A1",
+    labelEn: "A1",
     match: (s) => /beginner\s*1|beg\s*1|\ba1\b/i.test(s),
   },
   {
     id: "a2",
-    labelZh: "Beg 2 (A2)",
-    labelEn: "Beg 2 (A2)",
+    labelZh: "A2",
+    labelEn: "A2",
     match: (s) => /beginner\s*2|beg\s*2|\ba2\b/i.test(s),
   },
   {
     id: "b1",
-    labelZh: "Int 1 (B1)",
-    labelEn: "Int 1 (B1)",
+    labelZh: "B1",
+    labelEn: "B1",
     match: (s) => /intermediate\s*1|int\s*1|\bb1\b/i.test(s),
   },
   {
     id: "b2",
-    labelZh: "Int 2 (B2)",
-    labelEn: "Int 2 (B2)",
+    labelZh: "B2",
+    labelEn: "B2",
     match: (s) => /intermediate\s*2|int\s*2|\bb2\b/i.test(s),
   },
   {
     id: "c1",
-    labelZh: "Adv (C1+)",
-    labelEn: "Adv (C1+)",
+    labelZh: "C1+",
+    labelEn: "C1+",
     match: (s) => /advanced|adv|\bc1\b|\bc2\b/i.test(s),
   },
 ];
@@ -468,7 +470,7 @@ export function GradedReadingShelf({
                   <div className="relative h-[24px] flex items-center justify-center px-6">
                     <div className="flex items-center gap-1.5 min-w-0 truncate">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                        {group.items[0]?.shortLevel || "Int 1"}
+                        {normalizeLevelToCefr(group.items[0]?.shortLevel || "B1")}
                       </span>
                       <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                         {seriesWordsLabel} {t.wordsUnit}

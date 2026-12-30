@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, FolderLock, Headphones, Layers, Loader2, Plus, Share2, Trash2 } from "lucide-react";
@@ -822,7 +824,7 @@ export function ImportedShelf({
                   <div className="relative h-[24px] flex items-center justify-center px-6">
                     <div className="flex items-center gap-1.5 min-w-0 truncate">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                        {course.shortLevel || "Int 1"}
+                        {normalizeLevelToCefr(course.shortLevel || "B1")}
                       </span>
                       <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                         {wordsLabel} {t.wordsUnit}

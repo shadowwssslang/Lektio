@@ -56,10 +56,10 @@ export function estimateDuration(wordCount: number): string {
 }
 
 export function estimateLevel(newPct: number): string {
-  if (newPct >= 35) return "Adv 1";
-  if (newPct >= 18) return "Int 2";
-  if (newPct >= 8) return "Int 1";
-  return "Beg 1";
+  if (newPct >= 35) return "C1";
+  if (newPct >= 18) return "B2";
+  if (newPct >= 8) return "B1";
+  return "A1";
 }
 
 function VocabProgressBar({ metric }: { metric: LessonMetric }) {

@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Play, Plus, Search, X } from "lucide-react";
@@ -434,7 +436,7 @@ export function ContinueStudyingHero({
             <div className="flex-1 min-w-0 space-y-1.5">
               <div className="flex items-center gap-2 min-w-0">
                 <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${theme.chipActive}`}>
-                  {featured.shortLevel}
+                  {normalizeLevelToCefr(featured.shortLevel)}
                 </span>
                 <Link
                   href={featured.href}

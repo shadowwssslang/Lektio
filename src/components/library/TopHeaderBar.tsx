@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronDown, Coins, HelpCircle, Plus, Search, Users, Waves, X, Zap } from "lucide-react";
@@ -244,7 +246,7 @@ export function TopHeaderBar({
                     <div className="flex items-center gap-1.5 shrink-0">
                       {item.shortLevel && (
                         <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold ${theme.secondaryBtn}`}>
-                          {item.shortLevel}
+                          {normalizeLevelToCefr(item.shortLevel)}
                         </span>
                       )}
                       <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold ${theme.accentPill}`}>

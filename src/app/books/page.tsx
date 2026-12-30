@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BookOpen, Sparkles, X } from "lucide-react";
@@ -252,7 +254,7 @@ export default function PublicBooksPage() {
                         {tag.label} · {tag.estUnknownPct}
                       </span>
                       <span className="text-[11px] font-bold text-slate-400">
-                        {book.shortLevel}
+                        {normalizeLevelToCefr(book.shortLevel || book.level)}
                       </span>
                     </div>
                     <h2 className="font-extrabold text-[15px] text-slate-950 line-clamp-2 leading-snug">
@@ -285,7 +287,7 @@ export default function PublicBooksPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
                 <span className="inline-flex px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                  {selectedBook.shortLevel} · {estimateMatchTag(userRating, selectedBook.level).label}
+                  {normalizeLevelToCefr(selectedBook.shortLevel || selectedBook.level)} · {estimateMatchTag(userRating, selectedBook.level).label}
                 </span>
                 <h3 className="text-xl font-extrabold text-slate-950 leading-snug pt-1">
                   {selectedBook.title}

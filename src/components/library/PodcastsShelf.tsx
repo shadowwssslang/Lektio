@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Headphones, Loader2, RefreshCw } from "lucide-react";
@@ -62,9 +64,9 @@ export function PodcastsShelf({
 
   useEffect(() => {
     let active = true;
-    setSelectedShow("all");
-    setItems([]);
     async function load() {
+      setSelectedShow("all");
+      setItems([]);
       setLoading(true);
       try {
         const res = await fetch(
@@ -285,7 +287,7 @@ export function PodcastsShelf({
                   </p>
                   <div className="h-[24px] flex items-center justify-center gap-1.5">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                      {pc.shortLevel || "Int 1"}
+                      {normalizeLevelToCefr(pc.shortLevel || "B1")}
                     </span>
                     <span className={`hidden sm:inline text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                       {wordsLabel} {t.wordsUnit}
@@ -370,7 +372,7 @@ export function PodcastsShelf({
                   </p>
                   <div className="h-[24px] flex items-center justify-center gap-1.5">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                      {ep.shortLevel || "Int 1"}
+                      {normalizeLevelToCefr(ep.shortLevel || "B1")}
                     </span>
                     <span className={`hidden sm:inline text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                       {summaryOnly
