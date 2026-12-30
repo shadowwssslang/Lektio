@@ -6,6 +6,7 @@ import type { ExternalBookGenre } from "@/data/curatedExternalBooks";
 import {
   BOOKLIST_CONFIDENCE_THRESHOLD,
   getExternalBookRecommendations,
+  ratingToApproxJlptLabel,
   ratingToApproxLexileRange,
 } from "@/lib/externalBookRecommender";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -73,7 +74,10 @@ export function CuratedBooklistSection({
   const [customBooks, setCustomBooks] = useState<CustomAiBook[]>([]);
 
   const confidencePct = Math.min(100, Math.round(readingConfidence * 100));
-  const approxLexile = ratingToApproxLexileRange(readingRating);
+  const isJa = langCode.toLowerCase().startsWith("ja");
+  const approxLexile = isJa
+    ? ratingToApproxJlptLabel(readingRating)
+    : ratingToApproxLexileRange(readingRating);
   const showBody = isUnlocked || previewExpanded;
 
   const recs = useMemo(

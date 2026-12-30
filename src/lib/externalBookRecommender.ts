@@ -19,6 +19,14 @@ export function ratingToApproxLexileRange(rating: number): string {
   return "1250L–1450L";
 }
 
+export function ratingToApproxJlptLabel(rating: number): string {
+  const r = Math.max(1000, Math.min(2000, Math.round(rating)));
+  if (r < 1300) return "JLPT N4 · 轻松入门";
+  if (r < 1500) return "JLPT N3 · 日常流畅";
+  if (r < 1700) return "JLPT N2 · 进阶原版";
+  return "JLPT N1 · 深度阅读";
+}
+
 export interface ExternalBookRecommendation {
   book: CuratedExternalBook;
   fitLabelZh: string;
@@ -42,6 +50,7 @@ function normalizeBookLang(lang: string): ExternalBookLang {
   const short = String(lang || "en").split("-")[0].toLowerCase();
   if (short === "es") return "es";
   if (short === "it") return "it";
+  if (short === "ja") return "ja";
   return "en";
 }
 
