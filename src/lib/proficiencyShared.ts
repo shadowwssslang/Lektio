@@ -88,7 +88,7 @@ export interface ChunkSettlementInput {
 
 export interface ChunkSettlementResult {
   settled: boolean;
-  skipReason?: "chunk_too_short" | "insufficient_active_time" | "flow_mode";
+  skipReason?: "chunk_too_short" | "insufficient_active_time" | "flow_mode" | "skim_too_fast";
   effectiveUnknownRate: number;
   scoreS: number;
   expectedReadingE?: number;

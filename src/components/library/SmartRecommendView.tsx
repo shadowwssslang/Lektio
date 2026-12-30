@@ -352,6 +352,11 @@ export function SmartRecommendView({
     const prof = loadProficiencyRecord(userId, activeLang.code);
     const contentAgeMode = prof.state.contentAgeMode;
     const concreteBlindspots = prof.concreteBlindspots;
+    const userRating = prof.state.readingRating;
+    let vocabKnownCount = 0;
+    for (const v of Object.values(vocabMap)) {
+      if (v && v.status === 5) vocabKnownCount += 1;
+    }
     const byRange = candidates.filter((c) => isWithinLevelRange(c.shortLevel, levelRange));
     const byZone = showAllZone
       ? byRange
@@ -370,11 +375,14 @@ export function SmartRecommendView({
             subtitle: a.subtitle,
             tags: a.tags,
             unknownTotalPct: a.unknownTotalPct,
+            shortLevel: a.shortLevel,
             isCircle: a.isCircle,
             isModernGraded: a.kind === "stories" || a.kind === "culture_food",
             isWiki: a.kind === "wiki",
             contentAgeMode,
             concreteBlindspots,
+            userRating,
+            vocabKnownCount,
           },
           minPct,
           maxPct
@@ -386,11 +394,14 @@ export function SmartRecommendView({
             subtitle: b.subtitle,
             tags: b.tags,
             unknownTotalPct: b.unknownTotalPct,
+            shortLevel: b.shortLevel,
             isCircle: b.isCircle,
             isModernGraded: b.kind === "stories" || b.kind === "culture_food",
             isWiki: b.kind === "wiki",
             contentAgeMode,
             concreteBlindspots,
+            userRating,
+            vocabKnownCount,
           },
           minPct,
           maxPct

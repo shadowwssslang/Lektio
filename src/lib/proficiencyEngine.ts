@@ -104,7 +104,7 @@ export interface ChunkSettlementInput {
 
 export interface ChunkSettlementResult {
   settled: boolean;
-  skipReason?: "chunk_too_short" | "insufficient_active_time" | "flow_mode";
+  skipReason?: "chunk_too_short" | "insufficient_active_time" | "flow_mode" | "skim_too_fast";
   effectiveUnknownRate: number;
   scoreS: number;
   expectedReadingE?: number;
@@ -888,12 +888,13 @@ function settleSingleTrack(params: {
     rawDelta = 0;
   }
 
-  // Silent-Skim Anomaly Guard: steady-state user consuming noticeably harder material (D > R + 120)
-  // with near-zero lookups (< 0.5%) gets damped so lazy skimming never inflates rating
+  // Silent-Skim Anomaly Guard (applies in cold start AND steady state):
+  // Consuming noticeably harder material (D > R + 120) with near-zero lookups (< 0.5%)
+  // gets damped so lazy skimming never inflates rating.
   const silentSkimDamped =
-    !isColdStart && params.difficultyD > params.rating + 120 && params.uEff < 0.005 && rawDelta > 0;
+    params.difficultyD > params.rating + 120 && params.uEff < 0.005 && rawDelta > 0;
   if (silentSkimDamped) {
-    rawDelta = Math.min(5, rawDelta * 0.2);
+    rawDelta = isColdStart ? rawDelta * 0.25 : Math.min(5, rawDelta * 0.2);
   }
 
   // Series diminishing return: > 30k words same author -> 0.4x positive gain
@@ -903,7 +904,8 @@ function settleSingleTrack(params: {
 
   const delta = Math.round(rawDelta);
   const nextRating = clampRating(params.rating + delta);
-  const nextConfidence = Number(Math.min(0.98, params.confidence + 0.06 * params.modeWeight).toFixed(3));
+  const confStep = isColdStart ? 0.085 : 0.05;
+  const nextConfidence = Number(Math.min(0.98, params.confidence + confStep * params.modeWeight).toFixed(3));
 
   return {
     E,
@@ -981,6 +983,27 @@ export function settleReadingChunk(
   const decayedListenConf = applyConfidenceTimeDecay(state.listeningConfidence, state.lastActiveIso, nowIso);
 
   const weightedFriction = Math.max(0, input.wordLookups) + 1.5 * Math.max(0, input.sentenceTranslations);
+  // Pure reading speed guard: > 380 wpm with 0 lookups is treated as fast skimming (no rating gain)
+  const readingWpm = input.chunkWordCount / (input.activeSeconds / 60);
+  if (input.mode === "read" && readingWpm > 380 && weightedFriction === 0) {
+    return {
+      settled: false,
+      skipReason: "skim_too_fast",
+      effectiveUnknownRate: 0,
+      scoreS: 0.5,
+      deltaReading: 0,
+      deltaListening: 0,
+      floorGated: false,
+      streakThawed: false,
+      seriesDiminished: false,
+      silentSkimDamped: true,
+      nextState: {
+        ...state,
+        totalSettledWords: state.totalSettledWords + input.chunkWordCount,
+        lastActiveIso: nowIso,
+      },
+    };
+  }
   const uEff = weightedFriction / input.chunkWordCount;
   const scoreS = observedComprehensionScore(uEff);
   const seriesDiminished = (input.authorCumulativeWords ?? 0) > 30_000;
@@ -1072,20 +1095,50 @@ export function settleReadingChunk(
 // 7. One-Time LingQ Wash & Initial Rating Estimator + Concrete Blindspot Detector
 // ============================================================================
 
-const CONCRETE_BLINDSPOT_DOMAINS: Record<string, readonly string[]> = {
+export const CONCRETE_BLINDSPOT_DOMAINS: Record<string, readonly string[]> = {
   "蔬果食材": [
     "cucumber", "eggplant", "spinach", "broccoli", "celery", "garlic", "onion",
     "cabbage", "radish", "pumpkin", "lettuce", "parsley", "ginger", "mushroom",
+    "avocado", "zucchini", "cauliflower", "cilantro", "basil", "thyme",
   ],
   "动物昆虫": [
     "squirrel", "hedgehog", "cockroach", "mosquito", "dragonfly", "caterpillar",
     "beetle", "pigeon", "sparrow", "owl", "frog", "turtle", "lobster", "crab",
+    "butterfly", "ladybug", "grasshopper", "wasp", "otter", "badger",
   ],
   "居家厨具": [
     "spatula", "colander", "kettle", "saucer", "napkin", "broom", "mop",
     "wrench", "screwdriver", "hammer", "pillowcase", "curtain", "faucet", "sink",
+    "whisk", "ladle", "skillet", "strainer", "tongs", "apron",
+  ],
+  "心理情绪": [
+    "anxiety", "empathy", "resilience", "reluctant", "frustrated", "overwhelmed",
+    "resentment", "nostalgia", "gratitude", "vulnerability", "compassion", "apathy",
+    "melancholy", "euphoria", "burnout", "jealousy",
+  ],
+  "人体医疗": [
+    "symptom", "allergy", "migraine", "fatigue", "inflammation", "antibiotic",
+    "prescription", "diagnosis", "vaccine", "nausea", "sprain", "bruise",
+    "cholesterol", "metabolism", "immune", "insomnia",
+  ],
+  "商业财经": [
+    "revenue", "dividend", "inflation", "acquisition", "leverage", "portfolio",
+    "collateral", "depreciation", "margin", "valuation", "stakeholder", "audit",
+    "tariff", "subsidy", "recession", "liquidity",
   ],
 };
+
+export function detectBlindspotDomainForWord(word: string): string | null {
+  const norm = String(word || "")
+    .toLowerCase()
+    .replace(/[^a-z'-]/g, "")
+    .trim();
+  if (!norm || norm.length < 3) return null;
+  for (const [domain, words] of Object.entries(CONCRETE_BLINDSPOT_DOMAINS)) {
+    if (words.includes(norm)) return domain;
+  }
+  return null;
+}
 
 /**
  * One-time wash-and-discard converter for LingQ exported known-word lists.

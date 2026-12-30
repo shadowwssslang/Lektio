@@ -111,6 +111,8 @@ import {
   hydrateProficiencyFromSupabase,
   loadProficiencyRecord,
   subscribeProficiencyChanges,
+  bufferOrCommitShortChunk,
+  recordLookupBlindspotSignal,
   updateProficiencyPreferences,
   type StoredProficiencyRecord,
 } from "@/lib/proficiencyStore";
@@ -1218,14 +1220,37 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
 
   const flushProficiencyChunk = useCallback(
     (minWords = 550) => {
-      if (chunkWordsRef.current < minWords || chunkActiveSecondsRef.current < 15) {
-        return;
-      }
+      if (chunkWordsRef.current <= 0) return;
       const audioEl = chapterAudioRef.current;
       const audioPlaying = Boolean(audioEl && !audioEl.paused && !audioEl.ended);
+      const chunkMode = audioPlaying ? "both" : "read";
+
+      if (chunkWordsRef.current < minWords) {
+        // Cross-lesson short-text buffer (<400w stories accumulate instead of being dropped)
+        if (minWords <= 400 && chunkActiveSecondsRef.current >= 10) {
+          const bufferedWords = chunkWordsRef.current;
+          void bufferOrCommitShortChunk(profile.id, lesson.language_code, {
+            mode: chunkMode,
+            dText: lessonDTextRef.current,
+            chunkWordCount: bufferedWords,
+            wordLookups: chunkLookupsRef.current,
+            sentenceTranslations: chunkSentenceTranslationsRef.current,
+            activeSeconds: chunkActiveSecondsRef.current,
+            playbackRate: audioEl?.playbackRate || 1.0,
+          });
+          lessonSettledWordsRef.current += bufferedWords;
+          chunkWordsRef.current = 0;
+          chunkLookupsRef.current = 0;
+          chunkSentenceTranslationsRef.current = 0;
+          chunkActiveSecondsRef.current = 0;
+        }
+        return;
+      }
+      if (chunkActiveSecondsRef.current < 15) return;
+
       const settledWords = chunkWordsRef.current;
       void commitChunkSettlement(profile.id, lesson.language_code, {
-        mode: audioPlaying ? "both" : "read",
+        mode: chunkMode,
         dText: lessonDTextRef.current,
         chunkWordCount: settledWords,
         wordLookups: chunkLookupsRef.current,
@@ -1263,20 +1288,26 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         duration_ms: dwellMs,
       });
 
-      // Anti-misclick implicit known & Lektio 2.0 500–800w chunk settlement
-      if (isForwardSingleStep && dwellMs >= 4000 && leavingPageSentences.length > 0) {
+      // Anti-misclick implicit known (dynamic dwell threshold by page word count) & chunk settlement
+      if (isForwardSingleStep && leavingPageSentences.length > 0) {
         let leavingWordCount = 0;
         for (const s of leavingPageSentences) {
           for (const tk of s.tokens) {
             if (tk.isWordLike) leavingWordCount += 1;
           }
         }
-        chunkWordsRef.current += leavingWordCount;
-        flushProficiencyChunk(550);
+        const minImplicitDwellMs = Math.max(4500, Math.min(20000, leavingWordCount * 95));
+        if (dwellMs >= 4000) {
+          chunkWordsRef.current += leavingWordCount;
+          flushProficiencyChunk(550);
+        }
 
-        const unseen = collectUnseenWordsOnPage(leavingPageSentences, vocabMap).filter(
-          (w) => !autoIgnoredNames.has(w.normalized)
-        );
+        const unseen =
+          dwellMs >= minImplicitDwellMs
+            ? collectUnseenWordsOnPage(leavingPageSentences, vocabMap).filter(
+                (w) => !autoIgnoredNames.has(w.normalized)
+              )
+            : [];
         if (unseen.length > 0) {
           const norms = unseen.map((w) => w.normalized);
           markImplicitKnownLocal(profile.id, lesson.language_code, norms);
@@ -3334,6 +3365,8 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       // Plain fast dictionary lookups stay lightweight and never touch user_vocab.
       const aiBacked = data.source === "ai" && (sendAi || data.cached === true);
       if (aiBacked && !data.skip && !isMultiWordPhrase && hasMeaning) {
+        // Real-time blindspot signal for normal readers (>=3 distinct hits auto-promotes domain)
+        if (norm) recordLookupBlindspotSignal(profile.id, lang, norm);
         // [#9] Never let a late lookup overwrite an Ignored (-1) word or a newer manual write.
         const existingItem = vocabMapRef.current[norm];
         if (existingItem?.status === -1) return;

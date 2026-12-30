@@ -1,11 +1,13 @@
 "use client";
 
+import { detectBlindspotDomainForWord } from "./proficiencyEngine";
 import {
   createInitialProficiencyState,
   normalizeLangCode,
   type ChunkSettlementInput,
   type ChunkSettlementResult,
   type ContentAgeMode,
+  type InputMode,
   type LingqWashResult,
   type ProficiencyState,
 } from "./proficiencyShared";
@@ -33,8 +35,174 @@ export interface StoredProficiencyRecord {
   };
 }
 
+export interface PendingChunkBuffer {
+  words: number;
+  weightedDTextSum: number;
+  wordLookups: number;
+  sentenceTranslations: number;
+  activeSeconds: number;
+  mode: InputMode;
+  playbackRate?: number;
+}
+
 const STORAGE_PREFIX = "lektio_proficiency_v2_";
+const CHUNK_BUFFER_PREFIX = "lektio_pending_chunk_v1_";
+const BLINDSPOT_HITS_PREFIX = "lektio_blindspot_hits_v1_";
 const CHANGE_EVENT = "lektio-proficiency-v2-change";
+
+function bufferKey(userId: string | undefined, langCode: string): string {
+  return `${CHUNK_BUFFER_PREFIX}${userId || "guest"}_${normalizeLangCode(langCode)}`;
+}
+
+function blindspotHitsKey(userId: string | undefined, langCode: string): string {
+  return `${BLINDSPOT_HITS_PREFIX}${userId || "guest"}_${normalizeLangCode(langCode)}`;
+}
+
+export function loadPendingChunkBuffer(
+  userId: string | undefined,
+  langCode: string
+): PendingChunkBuffer {
+  const empty: PendingChunkBuffer = {
+    words: 0,
+    weightedDTextSum: 0,
+    wordLookups: 0,
+    sentenceTranslations: 0,
+    activeSeconds: 0,
+    mode: "read",
+  };
+  if (typeof window === "undefined") return empty;
+  try {
+    const raw = window.localStorage.getItem(bufferKey(userId, langCode));
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<PendingChunkBuffer>;
+    return {
+      words: Math.max(0, Number(parsed.words) || 0),
+      weightedDTextSum: Math.max(0, Number(parsed.weightedDTextSum) || 0),
+      wordLookups: Math.max(0, Number(parsed.wordLookups) || 0),
+      sentenceTranslations: Math.max(0, Number(parsed.sentenceTranslations) || 0),
+      activeSeconds: Math.max(0, Number(parsed.activeSeconds) || 0),
+      mode: parsed.mode === "both" || parsed.mode === "listen" ? parsed.mode : "read",
+      playbackRate: typeof parsed.playbackRate === "number" ? parsed.playbackRate : 1.0,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function savePendingChunkBuffer(
+  userId: string | undefined,
+  langCode: string,
+  buffer: PendingChunkBuffer
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (buffer.words <= 0) {
+      window.localStorage.removeItem(bufferKey(userId, langCode));
+    } else {
+      window.localStorage.setItem(bufferKey(userId, langCode), JSON.stringify(buffer));
+    }
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function clearPendingChunkBuffer(
+  userId: string | undefined,
+  langCode: string
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(bufferKey(userId, langCode));
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Accumulates short (<400w) reading chunks across lessons so A1/A2 mini-stories
+ * reliably settle once cumulative words reach >= 400.
+ */
+export async function bufferOrCommitShortChunk(
+  userId: string | undefined,
+  langCode: string,
+  input: ChunkSettlementInput,
+  minSettleWords = 400
+): Promise<{ flushed: boolean; bufferedWords: number; result?: ChunkSettlementResult | null }> {
+  if (input.chunkWordCount <= 0 || input.activeSeconds < 10) {
+    return { flushed: false, bufferedWords: loadPendingChunkBuffer(userId, langCode).words };
+  }
+  const prev = loadPendingChunkBuffer(userId, langCode);
+  const next: PendingChunkBuffer = {
+    words: prev.words + input.chunkWordCount,
+    weightedDTextSum: prev.weightedDTextSum + input.dText * input.chunkWordCount,
+    wordLookups: prev.wordLookups + Math.max(0, input.wordLookups),
+    sentenceTranslations: prev.sentenceTranslations + Math.max(0, input.sentenceTranslations),
+    activeSeconds: prev.activeSeconds + Math.max(0, input.activeSeconds),
+    mode: prev.mode === "both" || input.mode === "both" ? "both" : input.mode,
+    playbackRate: input.playbackRate ?? prev.playbackRate ?? 1.0,
+  };
+  if (next.words < minSettleWords) {
+    savePendingChunkBuffer(userId, langCode, next);
+    return { flushed: false, bufferedWords: next.words };
+  }
+  const avgDText = Math.round(next.weightedDTextSum / Math.max(1, next.words));
+  clearPendingChunkBuffer(userId, langCode);
+  const res = await commitChunkSettlement(userId, langCode, {
+    mode: next.mode,
+    dText: avgDText,
+    chunkWordCount: next.words,
+    wordLookups: next.wordLookups,
+    sentenceTranslations: next.sentenceTranslations,
+    activeSeconds: Math.max(15, next.activeSeconds),
+    playbackRate: next.playbackRate,
+  });
+  return { flushed: true, bufferedWords: 0, result: res.result };
+}
+
+/**
+ * Real-time lookup blindspot tracker for normal readers (not just LingQ CSV imports).
+ * Deduplicates looked-up words per (userId, lang, domain); hitting >= 3 distinct words
+ * in the same domain automatically promotes that domain into `concreteBlindspots`.
+ */
+export function recordLookupBlindspotSignal(
+  userId: string | undefined,
+  langCode: string,
+  normalizedWord: string
+): { domain: string | null; promoted: boolean } {
+  if (typeof window === "undefined") return { domain: null, promoted: false };
+  const domain = detectBlindspotDomainForWord(normalizedWord);
+  if (!domain) return { domain: null, promoted: false };
+
+  const word = normalizedWord.toLowerCase().trim();
+  const key = blindspotHitsKey(userId, langCode);
+  let hits: Record<string, string[]> = {};
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw) hits = JSON.parse(raw) as Record<string, string[]>;
+  } catch {
+    hits = {};
+  }
+  const bucket = new Set(Array.isArray(hits[domain]) ? hits[domain] : []);
+  bucket.add(word);
+  hits[domain] = Array.from(bucket).slice(-20);
+  try {
+    window.localStorage.setItem(key, JSON.stringify(hits));
+  } catch {
+    // ignore
+  }
+
+  if (bucket.size >= 3) {
+    const rec = loadProficiencyRecord(userId, langCode);
+    if (!rec.concreteBlindspots.includes(domain)) {
+      saveProficiencyRecord(userId, langCode, {
+        ...rec,
+        concreteBlindspots: [...rec.concreteBlindspots, domain],
+      });
+      return { domain, promoted: true };
+    }
+  }
+  return { domain, promoted: false };
+}
 
 function storageKey(userId: string | undefined, langCode: string): string {
   return `${STORAGE_PREFIX}${userId || "guest"}_${normalizeLangCode(langCode)}`;
@@ -172,7 +340,23 @@ export async function hydrateProficiencyFromSupabase(
     const remoteActive = Date.parse(String(data.last_active_at || data.updated_at || ""));
     const localActive = Date.parse(local.state.lastActiveIso || "");
     const remoteWords = Number(data.total_settled_words || 0);
-    if (remoteWords < local.state.totalSettledWords && localActive > remoteActive) {
+    const localWords = local.state.totalSettledWords;
+    if (remoteWords < localWords && localActive > remoteActive) {
+      return local;
+    }
+    // Protect guest /test placement or locally assessed rating from being overwritten by default empty cloud row (1000/1200)
+    const remoteRating = Number(data.reading_rating ?? 1000);
+    const remoteIsUnassessedDefault =
+      remoteWords === 0 &&
+      (remoteRating === 1000 || remoteRating === 1200) &&
+      !data.last_lingq_wash_summary;
+    if (
+      remoteWords === 0 &&
+      localWords === 0 &&
+      isProficiencyAssessed(local) &&
+      (remoteIsUnassessedDefault || localActive >= remoteActive)
+    ) {
+      syncProficiencyToSupabase(userId, lang, local);
       return local;
     }
 

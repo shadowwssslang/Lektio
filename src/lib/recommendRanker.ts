@@ -26,7 +26,21 @@ const BLINDSPOT_PATTERNS: Record<string, RegExp> = {
   "蔬果食材": /food|cook|kitchen|recipe|market|fruit|vegetable|meal|dinner|cafe|restaurant|bakery|grocery|食材|料理|美食|蔬菜|水果/i,
   "动物昆虫": /animal|bird|wildlife|zoo|forest|nature|pet|dog|cat|insect|ocean|farm|动物|自然|宠物|森林/i,
   "居家厨具": /home|house|apartment|room|kitchen|furniture|cleaning|morning|daily life|routine|居家|生活|房间|日常/i,
+  "心理情绪": /psycholog|mind|emotion|habit|anxiety|empathy|behavior|mental|memory|sleep|心理|情绪|习惯/i,
+  "人体医疗": /health|body|medicine|doctor|hospital|symptom|sleep|nutrition|immune|brain|健康|医疗|身体/i,
+  "商业财经": /business|money|finance|market|economy|company|startup|work|career|invest|商业|财经|理财/i,
 };
+
+function shortLevelToApproxRating(shortLevel?: string): number {
+  const s = String(shortLevel || "").toLowerCase();
+  if (s.includes("beg 1") || s === "a1") return 1100;
+  if (s.includes("beg 2") || s === "a2") return 1250;
+  if (s.includes("int 1") || s === "b1") return 1420;
+  if (s.includes("int 2") || s === "b2") return 1620;
+  if (s.includes("adv 1") || s === "c1") return 1780;
+  if (s.includes("adv 2") || s === "c2") return 1920;
+  return 1450;
+}
 
 export function computeInterestScore(text: string): number {
   let score = 0;
@@ -40,12 +54,17 @@ export interface RankableCandidate {
   subtitle?: string;
   tags?: string[];
   unknownTotalPct: number;
+  shortLevel?: string;
   isCircle?: boolean;
   isModernGraded?: boolean;
   isWiki?: boolean;
   isClassicBook?: boolean;
   contentAgeMode?: "adult" | "youth";
   concreteBlindspots?: string[];
+  /** Optional Lektio 1000-2000 user rating for cold-start ranking fallback */
+  userRating?: number;
+  /** Optional count of known words in user's vocab for signal blending */
+  vocabKnownCount?: number;
 }
 
 /**
@@ -67,26 +86,44 @@ export function computeForYouScore(
 
   let score = 100;
 
-  // 1. Target zone match & gentle ease preference
-  const inZone = pct >= minPct && pct <= maxPct;
-  if (inZone) {
-    if (isOpenHighBucket && pct > effectiveCap) {
-      // Still in 5.5%+, but penalize steeply as it gets unreadably hard (>11.5%)
-      score += 30 - (pct - effectiveCap) * 3.5;
-      if (pct >= 15) score -= 25;
-      if (pct >= 22) score -= 40;
+  // 1. Target zone match & gentle ease preference (with cold-start rating fallback)
+  const hasRating = typeof item.userRating === "number" && item.userRating >= 1000;
+  const knownCount = typeof item.vocabKnownCount === "number" ? item.vocabKnownCount : 999;
+  const useColdStartRating = hasRating && (knownCount < 150 || pct >= 90);
+
+  if (useColdStartRating && item.userRating) {
+    const bookRating = shortLevelToApproxRating(item.shortLevel);
+    const dist = Math.abs(bookRating - item.userRating);
+    if (dist <= 100) {
+      score += 55 - dist * 0.15;
+    } else if (dist <= 220) {
+      score += 24 - (dist - 100) * 0.2;
     } else {
-      score += 45 - Math.abs(pct - midPct) * 2;
+      score -= (dist - 220) * 0.12;
     }
-  } else if (pct < minPct) {
-    // Slightly easier than target is still pleasant to read
-    score += 22 - (minPct - pct) * 2.5;
   } else {
-    // Harder than target: penalize steeply as difficulty rises
-    const over = pct - maxPct;
-    score -= over * 4.5;
-    if (pct >= 15) score -= 25;
-    if (pct >= 22) score -= 35;
+    const inZone = pct >= minPct && pct <= maxPct;
+    if (inZone) {
+      if (isOpenHighBucket && pct > effectiveCap) {
+        score += 30 - (pct - effectiveCap) * 3.5;
+        if (pct >= 15) score -= 25;
+        if (pct >= 22) score -= 40;
+      } else {
+        score += 45 - Math.abs(pct - midPct) * 2;
+      }
+    } else if (pct < minPct) {
+      score += 22 - (minPct - pct) * 2.5;
+    } else {
+      const over = pct - maxPct;
+      score -= over * 4.5;
+      if (pct >= 15) score -= 25;
+      if (pct >= 22) score -= 35;
+    }
+    // Gentle secondary blend with rating proximity once user has >= 150 known words
+    if (hasRating && item.userRating && item.shortLevel) {
+      const dist = Math.abs(shortLevelToApproxRating(item.shortLevel) - item.userRating);
+      if (dist <= 120) score += 10;
+    }
   }
 
   // 2. Strong priority for Circle-imported graded readers & modern stories
