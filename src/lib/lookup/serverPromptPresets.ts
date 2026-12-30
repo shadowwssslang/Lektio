@@ -50,16 +50,54 @@ export function isZhMeaningLocale(uiLocale: string): boolean {
   return String(uiLocale || "").toLowerCase().startsWith("zh");
 }
 
+function getTargetLangExtraRules(targetLang: string | undefined, isZh: boolean): string {
+  const shortLang = String(targetLang || "").trim().toLowerCase().split(/[-_]/)[0];
+  if (shortLang === "ja") {
+    return isZh
+      ? `\n\n【日语专属补充】
+- phonetic 必须给标准平假名读音（如 "たべる"），严禁输出 IPA 国际音标或罗马音；纯假名词给平假名或留空。
+- 遇到动词/形容词活用形（如 食べなかった、行ってしまう），context_meaning 仍只给自然对译，在 extra_note 简注「原形：xxx」。
+- 中日同形异义假朋友（如 手紙、勉強、大丈夫 等）在 extra_note 用「≠ 中文常见义」提醒。
+- 高频助词/句尾表达（は/が/を/に/で/ね 等）归 C/D 轨，用白话画面感说明，禁用语法黑话。`
+      : `\n\n[Japanese Rules]
+- phonetic MUST be standard hiragana reading (e.g. "たべる"), NEVER IPA or romaji; kana-only words use hiragana or "".
+- For conjugated verbs/adjectives (e.g. 食べなかった, 行ってしまう), keep context_meaning natural and note "Base form: xxx" in extra_note.
+- Flag Sino-Japanese false friends (e.g. 手紙, 勉強, 大丈夫) in extra_note using "!= lookalike/common meaning".
+- Classify high-frequency particles/endings (は/が/を/に/で/ね) as C/D with plain vivid imagery; no grammar jargon.`;
+  }
+  if (shortLang === "de") {
+    return isZh
+      ? `\n\n【德语专属补充】
+- 德语名词在 extra_note 简标冠词性别与常见复数（如 "der / 复数 die ..."），严禁把 der/die/das 塞进第一层 context_meaning。
+- 可分动词（如句中拆开的 ruft ... an）或变位/变格词，在 extra_note 点出原形（如 "原形：anrufen"）。
+- 透明复合词（如 Handschuh）在 core_framework 用 1 句白话拆解字面画面。`
+      : `\n\n[German Rules]
+- For German nouns, list gender article and common plural in extra_note (e.g. "der / pl. die ..."); NEVER put der/die/das inside context_meaning.
+- For separable verbs (e.g. split "ruft ... an") or inflected forms, note the base form in extra_note (e.g. "Base: anrufen").
+- For transparent compounds (e.g. Handschuh), unpack the literal imagery in 1 plain sentence inside core_framework.`;
+  }
+  if (shortLang === "it") {
+    return isZh
+      ? `\n\n【意大利语专属补充】
+- 带附着代词的词（如 dammelo、farci、andarci）和缩合词（nel、alla、dello），在 extra_note 简注原形拆解（如 "原形：dare + me + lo"），禁止使用“附着代词/缩合前置词/自反动词”等语法术语。
+- 常见假朋友（如 camera、parenti、bravo 等）在 extra_note 用「≠ 易混词」提醒。`
+      : `\n\n[Italian Rules]
+- For words with attached pronouns (e.g. dammelo, farci, andarci) or contractions (nel, alla, dello), show a plain breakdown in extra_note (e.g. "Base: dare + me + lo") without linguistics jargon.
+- Flag common false friends (e.g. camera, parenti, bravo) in extra_note using "!= lookalike".`;
+  }
+  return "";
+}
+
 export function getCoreFrameworkSystemPrompt(params: {
   targetLangName?: string;
   targetLang?: string;
   uiLangName: string;
   uiLocale: string;
 }): string {
-  const base = isZhMeaningLocale(params.uiLocale)
-    ? CORE_FRAMEWORK_ZH_PROMPT
-    : CORE_FRAMEWORK_EN_PROMPT;
-  return base.replace(/\{\{meaningLang\}\}/g, `${params.uiLangName} (${params.uiLocale})`);
+  const isZh = isZhMeaningLocale(params.uiLocale);
+  const base = isZh ? CORE_FRAMEWORK_ZH_PROMPT : CORE_FRAMEWORK_EN_PROMPT;
+  const rendered = base.replace(/\{\{meaningLang\}\}/g, `${params.uiLangName} (${params.uiLocale})`);
+  return `${rendered}${getTargetLangExtraRules(params.targetLang, isZh)}`;
 }
 
 export function getDowngradedSystemPrompt(params: {

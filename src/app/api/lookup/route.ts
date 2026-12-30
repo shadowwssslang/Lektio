@@ -1113,6 +1113,7 @@ export async function POST(req: NextRequest) {
         });
       } else if (isCoreFrameworkRequestOuter) {
         systemRule = getCoreFrameworkSystemPrompt({
+          targetLang,
           uiLangName: targetUiLangName,
           uiLocale: targetLoc,
         });

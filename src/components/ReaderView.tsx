@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Languages,
   Loader2,
   MoreVertical,
   RefreshCw,
@@ -1427,6 +1428,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const [warmupExpanded, setWarmupExpanded] = useState(false);
   const [warmupDismissed, setWarmupDismissed] = useState(false);
   const [quoteVersion, setQuoteVersion] = useState(0);
+  const [sentenceTransOpen, setSentenceTransOpen] = useState(false);
+  const [sentenceTransText, setSentenceTransText] = useState("");
+  const [sentenceTransLoading, setSentenceTransLoading] = useState(false);
+  const sentenceTransCacheRef = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
@@ -5298,6 +5303,109 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   }, [mode, pageIdx, activeSentenceIdx, visibleSentences, sentences, vocabMap, voiceId, fetchAndCacheTtsUrl]);
 
   const currentSentence = sentences[activeSentenceIdx] ?? sentences[0];
+
+  // Sentence Mode: auto-translate current sentence + silently prefetch next sentence.
+  useEffect(() => {
+    if (mode !== "sentence" || !sentenceTransOpen || !currentSentence) {
+      return;
+    }
+    const targetLoc =
+      lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
+    const curKey = `${lesson.id}:${currentSentence.index}:${targetLoc}`;
+    const cache = sentenceTransCacheRef.current;
+    const ctrl = new AbortController();
+    let active = true;
+
+    const prefetchNext = () => {
+      if (!active) return;
+      const nextSent = sentences[activeSentenceIdx + 1];
+      if (!nextSent?.text) return;
+      const nextKey = `${lesson.id}:${nextSent.index}:${targetLoc}`;
+      if (cache.has(nextKey)) return;
+      void fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          sentence: nextSent.text,
+          targetLang: lesson.language_code,
+          uiLocale: targetLoc,
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { translation?: string } | null) => {
+          const tr = String(d?.translation || "").trim();
+          if (active && tr) cache.set(nextKey, tr);
+        })
+        .catch(() => {});
+    };
+
+    const cached = cache.get(curKey);
+    if (cached) {
+      const id = window.requestAnimationFrame(() => {
+        if (!active) return;
+        setSentenceTransText(cached);
+        setSentenceTransLoading(false);
+      });
+      prefetchNext();
+      return () => {
+        active = false;
+        window.cancelAnimationFrame(id);
+        ctrl.abort();
+      };
+    }
+
+    const startId = window.requestAnimationFrame(() => {
+      if (!active) return;
+      setSentenceTransText("");
+      setSentenceTransLoading(true);
+    });
+
+    fetch("/api/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        sentence: currentSentence.text,
+        targetLang: lesson.language_code,
+        uiLocale: targetLoc,
+      }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { translation?: string } | null) => {
+        if (!active) return;
+        const tr = String(d?.translation || "").trim();
+        if (tr) {
+          cache.set(curKey, tr);
+          setSentenceTransText(tr);
+        } else {
+          setSentenceTransText(isZhUI ? "暂无译文" : "Translation unavailable");
+        }
+        setSentenceTransLoading(false);
+        prefetchNext();
+      })
+      .catch(() => {
+        if (!active) return;
+        setSentenceTransLoading(false);
+      });
+
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(startId);
+      ctrl.abort();
+    };
+  }, [
+    activeSentenceIdx,
+    currentSentence,
+    isZhUI,
+    lesson.id,
+    lesson.language_code,
+    lookupLocaleOverride,
+    mode,
+    profile,
+    sentenceTransOpen,
+    sentences,
+  ]);
   const selectedStatus: VocabStatus = selectedToken
     ? (vocabMap[selectedToken.token.normalized]?.status ?? 0)
     : 0;
@@ -6100,6 +6208,22 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                               : isZhUI ? "收好句" : "Save"}
                           </span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setSentenceTransOpen((v) => !v)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition cursor-pointer ${
+                            sentenceTransOpen
+                              ? "border-emerald-500/60 bg-emerald-500/12 text-emerald-700 font-semibold"
+                              : "border-[var(--reader-border)] bg-[var(--reader-surface)] hover:bg-[var(--reader-surface-2)] text-[var(--reader-ink)]"
+                          }`}
+                        >
+                          <Languages className="w-3.5 h-3.5" />
+                          <span>
+                            {sentenceTransOpen
+                              ? isZhUI ? "隐藏译文" : "Hide"
+                              : isZhUI ? "译文" : "Translate"}
+                          </span>
+                        </button>
                       </>
                     )}
                   </div>
@@ -6143,6 +6267,20 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                       }`}
                     >
                       {renderSentenceTokens(currentSentence)}
+                    </div>
+                  )}
+
+                  {/* Optional Sentence Mode Translation */}
+                  {sentenceTransOpen && currentSentence && (
+                    <div className="rounded-xl border border-[var(--reader-border)] bg-[var(--reader-surface)]/80 px-4 py-3 text-[15px] leading-relaxed text-[var(--reader-muted)]">
+                      {sentenceTransLoading ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs opacity-80">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>{isZhUI ? "翻译中..." : "Translating..."}</span>
+                        </span>
+                      ) : (
+                        <span>{sentenceTransText}</span>
+                      )}
                     </div>
                   )}
 
