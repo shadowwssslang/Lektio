@@ -15,6 +15,8 @@ import {
 import {
   CODE_PLAN_LIST,
   CODE_PLANS,
+  COMMUNITY_QQ_GROUP_ID,
+  COMMUNITY_QQ_GROUP_URL,
   formatPlanDate,
   getRemainingPlanDays,
   resolveEffectivePlan,
@@ -116,7 +118,10 @@ export function MembershipCard({ profile, isZh, onActivated }: MembershipCardPro
   }, [getToken, isLifetime]);
 
   useEffect(() => {
-    void fetchPendingClaim();
+    const id = window.requestAnimationFrame(() => {
+      void fetchPendingClaim();
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [fetchPendingClaim]);
 
   const openPayModal = useCallback(async () => {
@@ -676,11 +681,23 @@ export function MembershipCard({ profile, isZh, onActivated }: MembershipCardPro
               </form>
 
               {/* Fallback Contact Footer */}
-              <div className={`text-center text-[11px] leading-relaxed space-y-1 ${theme.mutedText}`}>
+              <div className={`text-center text-[11px] leading-relaxed space-y-1.5 ${theme.mutedText}`}>
                 <p>
                   {isZh
                     ? `急用或超 1 小时未收到开通提示，可联系 ${fallbackContact} 备注 Lektio`
                     : `Need urgent activation? Contact ${fallbackContact} (note: Lektio)`}
+                </p>
+                <p>
+                  <a
+                    href={COMMUNITY_QQ_GROUP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-emerald-600 dark:text-emerald-400 underline underline-offset-2 hover:opacity-80"
+                  >
+                    {isZh
+                      ? `加入 Lektio QQ 种子群（${COMMUNITY_QQ_GROUP_ID}）@群主 加速核验 / 反馈问题`
+                      : `Join Lektio QQ Group (${COMMUNITY_QQ_GROUP_ID}) for fast activation & feedback`}
+                  </a>
                 </p>
                 <p className="opacity-75">
                   {isZh ? "限本人日常正常学习使用" : "For personal everyday learning use only"}

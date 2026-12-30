@@ -9,6 +9,7 @@ import LandingHeroCollage from "@/components/LandingHeroCollage";
 import LandingExtendedSections from "@/components/LandingExtendedSections";
 import { getLineageNavLabel } from "@/lib/i18n-lineage";
 import { UI_LOCALES } from "@/lib/languages";
+import { COMMUNITY_QQ_GROUP_ID, COMMUNITY_QQ_GROUP_URL } from "@/lib/plan";
 import { UILocale } from "@/lib/types";
 
 interface LandingViewProps {
@@ -1224,7 +1225,15 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
             <span className="text-stone-600">·</span>
             <span>{t.footerNote}</span>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-5">
+            <a
+              href={COMMUNITY_QQ_GROUP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs sm:text-sm text-emerald-300/90 hover:text-white underline underline-offset-4 decoration-emerald-500/40 hover:decoration-emerald-200 transition-colors"
+            >
+              {isZh ? `QQ 种子反馈群 ${COMMUNITY_QQ_GROUP_ID}` : `QQ Community (${COMMUNITY_QQ_GROUP_ID})`}
+            </a>
             <Link
               href={lineageHref}
               className="text-xs sm:text-sm text-stone-400 hover:text-[#FAFAF9] underline underline-offset-4 decoration-stone-700 hover:decoration-stone-400 transition-colors"

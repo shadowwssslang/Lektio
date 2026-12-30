@@ -68,6 +68,9 @@ export const LIFETIME_EARLY_BIRD_CAP = 50;
 export const FREE_DAILY_AI_LOOKUP_LIMIT = 10;
 /** Cumulative free personal imports (URL / YouTube / EPUB). */
 export const FREE_IMPORT_LIMIT = 5;
+/** Official seed user QQ group for feedback, book sharing & fast payment review. */
+export const COMMUNITY_QQ_GROUP_ID = "1135301591";
+export const COMMUNITY_QQ_GROUP_URL = "https://qm.qq.com/q/ikol6ZzPHi";
 
 /** Pro-only UI themes (Mint, Coral, Indigo remain free for everyone) */
 export const PRO_ONLY_THEMES = new Set<string>(["midnight"]);

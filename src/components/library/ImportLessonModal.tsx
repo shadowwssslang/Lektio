@@ -29,7 +29,7 @@ import {
 import { parseEpubToCourse } from "@/lib/epubParser";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
-import { FREE_IMPORT_LIMIT } from "@/lib/plan";
+import { COMMUNITY_QQ_GROUP_ID, COMMUNITY_QQ_GROUP_URL, FREE_IMPORT_LIMIT } from "@/lib/plan";
 import { countWords } from "@/lib/tokenizer";
 import { CourseRecord } from "@/lib/types";
 
@@ -979,6 +979,18 @@ export function ImportLessonModal({
                       下载一键更新脚本 (.bat)
                     </a>
                   </div>
+                </div>
+
+                <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-stone-500">
+                  <span>安装或同步遇到问题？进群直接发截图反馈：</span>
+                  <a
+                    href={COMMUNITY_QQ_GROUP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-emerald-700 hover:text-emerald-800 underline underline-offset-2 whitespace-nowrap"
+                  >
+                    QQ 种子群 {COMMUNITY_QQ_GROUP_ID}
+                  </a>
                 </div>
               </div>
             </div>
