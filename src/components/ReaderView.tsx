@@ -87,6 +87,7 @@ import {
 } from "@/lib/aiLookupConfig";
 import { getCachedLookup, setCachedLookup } from "@/lib/lookupCache";
 import { isDefinitionStyleEnGloss, V34_GRAMMAR_JARGON } from "@/lib/lookup/v34Spec";
+import { isEffectivePaidPlan } from "@/lib/plan";
 import {
   awardCoins,
   getActivityStats,
@@ -2838,12 +2839,23 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     };
   }, [fetchAndCacheTtsUrl, lesson.id, normalizeWordForTts, pageIdx, pages, voiceId]);
 
-  // Background AI lookup pre-warmer: silently pre-fetch AI explanations for up to 12 uncached
-  // blue words on the current visible page (2-way low-priority concurrency) into memory/sessionStorage
-  // so clicking blue words while reading opens AI explanations in 0ms.
+  // Background AI lookup pre-warmer: STRICTLY gated to paid (Pro/Lifetime) or BYOK users
+  // so free users' daily 20-lookup quota is NEVER burned silently. Pre-fetches up to 4
+  // uncached blue words in the active sentence into client lookupCache only (never writes
+  // user_vocab, never changes blue status, never triggers UI popups or toasts).
   useEffect(() => {
+    const canSilentPrewarm =
+      customAiCfg.lookupMode !== "dictionary" &&
+      (isEffectivePaidPlan(profile.plan_tier, profile.plan_expires_at, profile.role) ||
+        isCustomAiReady(customAiCfg));
+    if (!canSilentPrewarm) return;
+
     const pageSents = pages[pageIdx] ?? [];
     if (pageSents.length === 0) return;
+    const activeSent =
+      pageSents.find((s) => s.index === activeSentenceIdx) ?? pageSents[0];
+    if (!activeSent) return;
+
     let cancelled = false;
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
@@ -2854,21 +2866,18 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       const seen = new Set<string>();
       const queue: { term: string; norm: string; sentenceText: string }[] = [];
 
-      for (const s of pageSents) {
-        for (const tok of s.tokens) {
-          if (!tok.isWordLike || tok.text.length > 40) continue;
-          const norm = tok.normalized;
-          if (!norm || seen.has(norm)) continue;
-          const existing = vocabMapRef.current[norm];
-          // Only pre-warm blue (unseen) words without a saved meaning
-          if (existing && (existing.status !== 0 || existing.meaning)) continue;
-          const cached = getCachedLookup(lang, norm, s.text, targetLookupLocale);
-          if (cached && cached.source === "ai") continue;
-          seen.add(norm);
-          queue.push({ term: tok.text.trim(), norm, sentenceText: s.text });
-          if (queue.length >= 12) break;
-        }
-        if (queue.length >= 12) break;
+      for (const tok of activeSent.tokens) {
+        if (!tok.isWordLike || tok.text.length > 40) continue;
+        const norm = tok.normalized;
+        if (!norm || seen.has(norm)) continue;
+        const existing = vocabMapRef.current[norm];
+        // Only pre-warm blue (unseen) words without a saved meaning
+        if (existing && (existing.status !== 0 || existing.meaning)) continue;
+        const cached = getCachedLookup(lang, norm, activeSent.text, targetLookupLocale);
+        if (cached && cached.source === "ai") continue;
+        seen.add(norm);
+        queue.push({ term: tok.text.trim(), norm, sentenceText: activeSent.text });
+        if (queue.length >= 4) break;
       }
       if (queue.length === 0) return;
 
@@ -2890,6 +2899,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                 targetLang: lang,
                 uiLocale: targetLookupLocale,
                 mode: "ai",
+                lookupMode: "ai",
                 promptTemplate,
                 customAi: aiReady
                   ? {
@@ -2912,14 +2922,23 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         }
       };
       void Promise.all([runWorker(), runWorker()]);
-    }, 550);
+    }, 450);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [customAiCfg, lesson.id, lesson.language_code, lookupLocaleOverride, pageIdx, pages, profile]);
+  }, [
+    activeSentenceIdx,
+    customAiCfg,
+    lesson.id,
+    lesson.language_code,
+    lookupLocaleOverride,
+    pageIdx,
+    pages,
+    profile,
+  ]);
 
   const fetchDictionaryWordAudioUrl = useCallback(
     async (rawWord: string, accent: "US" | "UK"): Promise<string | null> => {

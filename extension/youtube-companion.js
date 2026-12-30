@@ -547,6 +547,49 @@
   }
 
   const PERSIST_LOOKUP_KEY = "lektio_lookup_cache_v1";
+  const PROFICIENCY_SYNC_KEY = "lektio_proficiency_sync_v1";
+  const YT_BRIDGE_TARGET_LANGS = new Set(["es", "it", "fr", "pt", "de", "nl", "sv", "ro", "ca"]);
+  let ytProfSync = { uiLocale: "zh-CN", translationLocales: {}, ratings: {} };
+  try {
+    chrome?.storage?.local?.get({ [PROFICIENCY_SYNC_KEY]: null }, (res) => {
+      if (res?.[PROFICIENCY_SYNC_KEY] && typeof res[PROFICIENCY_SYNC_KEY] === "object") {
+        ytProfSync = {
+          uiLocale: res[PROFICIENCY_SYNC_KEY].uiLocale || "zh-CN",
+          translationLocales: res[PROFICIENCY_SYNC_KEY].translationLocales || {},
+          ratings: res[PROFICIENCY_SYNC_KEY].ratings || {},
+        };
+      }
+    });
+    chrome?.storage?.onChanged?.addListener((changes, area) => {
+      if (area === "local" && changes[PROFICIENCY_SYNC_KEY]?.newValue) {
+        const next = changes[PROFICIENCY_SYNC_KEY].newValue;
+        ytProfSync = {
+          uiLocale: next.uiLocale || "zh-CN",
+          translationLocales: next.translationLocales || {},
+          ratings: next.ratings || {},
+        };
+      }
+    });
+  } catch {
+    // ignore
+  }
+  function resolveYtLookupLocaleParams(targetLang, fallbackUiLocale) {
+    const shortLang = String(targetLang || "en").split("-")[0].toLowerCase();
+    const explicitLocale = ytProfSync.translationLocales?.[shortLang];
+    if (explicitLocale) return { uiLocale: explicitLocale };
+    const nativeLocale = ytProfSync.uiLocale || fallbackUiLocale || translateLang || "zh-CN";
+    const enRating = Number(ytProfSync.ratings?.en || 0);
+    const isNativeEn = String(nativeLocale).toLowerCase().startsWith("en");
+    if (!isNativeEn && YT_BRIDGE_TARGET_LANGS.has(shortLang) && enRating >= 1500) {
+      return {
+        uiLocale: "en",
+        fallbackLocale: nativeLocale,
+        bridgeLangCode: "en",
+        bridgeRating: enRating,
+      };
+    }
+    return { uiLocale: fallbackUiLocale || nativeLocale };
+  }
   const MAX_PERSIST_LOOKUPS = 1200;
   const lookupCache = new Map();
   const inFlightLookups = new Map();
@@ -656,11 +699,12 @@
               reject(new Error("lookup timeout"));
             }, 9000);
             const useDictOnly = cfg.lookupMode === "dictionary";
+            const localeParams = resolveYtLookupLocaleParams(currentLang, translateLang || cfg.translateLang);
             const body = {
               term,
               sentence,
               targetLang: currentLang,
-              uiLocale: translateLang || cfg.translateLang,
+              ...localeParams,
               ...(useDictOnly ? { mode: "dictionary", lookupMode: "dictionary" } : { lookupMode: "ai" }),
               ...(forceRefresh ? { noCache: true } : {}),
             };

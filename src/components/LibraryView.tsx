@@ -20,6 +20,7 @@ import { ContinueStudyingHero, ContinueTabId } from "@/components/library/Contin
 import { GradedReadingShelf } from "@/components/library/GradedReadingShelf";
 import { ImportLessonModal } from "@/components/library/ImportLessonModal";
 import { ImportedShelf } from "@/components/library/ImportedShelf";
+import { ReadingShareCardModal } from "@/components/library/ReadingShareCardModal";
 import {
   estimateLevel,
   ForYouShelf,
@@ -102,8 +103,14 @@ import {
 } from "@/lib/preferences";
 import { ratingToScaleTier } from "@/lib/proficiencyShared";
 import {
+  clearGuestPlacement,
+  loadGuestPlacement,
+} from "@/lib/guestPlacement";
+import {
   applyOnboardingFeelingToProficiency,
+  isProficiencyAssessed,
   loadProficiencyRecord,
+  saveProficiencyRecord,
   subscribeProficiencyChanges,
 } from "@/lib/proficiencyStore";
 import {
@@ -740,6 +747,30 @@ export default function LibraryView({
   const weightScore = useMemo(() => computeVocabWeightScore(vocabList), [vocabList]);
 
   const [profTick, setProfTick] = useState(0);
+  const [shareCardOpen, setShareCardOpen] = useState(false);
+
+  // Consume guest /test placement score once after login/signup
+  useEffect(() => {
+    if (!profile?.id || profile.id === "guest") return;
+    const guest = loadGuestPlacement();
+    if (!guest) return;
+    const existing = loadProficiencyRecord(profile.id, guest.lang);
+    if (!isProficiencyAssessed(existing)) {
+      const nextRec = {
+        ...existing,
+        state: {
+          ...existing.state,
+          readingRating: guest.rating,
+          listeningRating: Math.max(1000, guest.rating - 40),
+          readingConfidence: 0.3,
+          lastActiveIso: new Date().toISOString(),
+        },
+      };
+      saveProficiencyRecord(profile.id, guest.lang, nextRec);
+    }
+    clearGuestPlacement();
+  }, [profile?.id]);
+
   useEffect(() => subscribeProficiencyChanges(() => setProfTick((n) => n + 1)), []);
   const activeReadingRating = useMemo(() => {
     void profTick;
@@ -1225,6 +1256,21 @@ export default function LibraryView({
     setSavedCourses((prev) => prev.filter((c) => c.slug !== slug));
   }
 
+  function handleDeleteSeries(e: React.MouseEvent, slugs: string[], title: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!slugs.length) return;
+    const msg = isZh
+      ? `确定删除整套系列「${title}」（共 ${slugs.length} 本）吗？此操作无法撤销。`
+      : `Delete the entire series "${title}" (${slugs.length} books)? This cannot be undone.`;
+    if (!window.confirm(msg)) return;
+    const slugSet = new Set(slugs);
+    for (const slug of slugs) {
+      deleteUserCourse(profile.id, profile.active_target_lang, slug);
+    }
+    setSavedCourses((prev) => prev.filter((c) => !slugSet.has(c.slug)));
+  }
+
   const filteredSavedCourses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return savedCourses;
@@ -1455,6 +1501,18 @@ export default function LibraryView({
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
+        <ReadingShareCardModal
+          open={shareCardOpen}
+          onClose={() => setShareCardOpen(false)}
+          langName={activeLang.nativeName}
+          langCode={activeLang.code}
+          readingRating={activeReadingRating}
+          knownCount={knownCount}
+          streakDays={activity?.streakDays || 0}
+          displayName={profile.display_name || undefined}
+          isZh={isZh}
+        />
+
         <TopHeaderBar
           profile={profile}
           activeLang={activeLang}
@@ -1768,13 +1826,22 @@ export default function LibraryView({
                           : "Prioritizing visual comprehensible-input videos, mini stories & slow beginner podcasts (filtered to A1–A2)."}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleIcebreakerMode(true)}
-                      className={`shrink-0 h-8 px-3 rounded-xl text-xs font-semibold transition cursor-pointer ${theme.secondaryBtn}`}
-                    >
-                      {isZh ? "切回完整书架" : "Show full library"}
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShareCardOpen(true)}
+                        className={`shrink-0 h-8 px-3 rounded-xl text-xs font-semibold transition cursor-pointer ${theme.secondaryBtn}`}
+                      >
+                        {isZh ? "分享卡" : "Share Card"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleIcebreakerMode(true)}
+                        className={`shrink-0 h-8 px-3 rounded-xl text-xs font-semibold transition cursor-pointer ${theme.secondaryBtn}`}
+                      >
+                        {isZh ? "切回完整书架" : "Show full library"}
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="flex justify-end -mb-3">
@@ -1811,6 +1878,7 @@ export default function LibraryView({
                           onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
                           onDeleteLesson={handleDelete}
                           onDeleteCourse={handleDeleteCourse}
+                          onDeleteSeries={handleDeleteSeries}
                           onShareCourseToCircle={handleShareCourseToCircle}
                           onShareAllToCircle={handleShareAllCoursesToCircle}
                           onRemoveFromContinue={handleDismissContinueKey}
@@ -1983,6 +2051,7 @@ export default function LibraryView({
                       onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
                       onDeleteLesson={handleDelete}
                       onDeleteCourse={handleDeleteCourse}
+                      onDeleteSeries={handleDeleteSeries}
                       onShareCourseToCircle={handleShareCourseToCircle}
                       onShareAllToCircle={handleShareAllCoursesToCircle}
                       sharingCourseSlug={sharingCourseSlug}

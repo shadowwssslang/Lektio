@@ -36,6 +36,7 @@ interface ImportedShelfProps {
   onOpenImport: () => void;
   onDeleteLesson: (e: React.MouseEvent, id: string) => void;
   onDeleteCourse?: (e: React.MouseEvent, slug: string, title: string) => void;
+  onDeleteSeries?: (e: React.MouseEvent, slugs: string[], title: string) => void;
   onShareCourseToCircle?: (course: CourseRecord) => Promise<void>;
   onShareAllToCircle?: (courses: CourseRecord[]) => Promise<void>;
   sharingCourseSlug?: string | null;
@@ -362,6 +363,7 @@ export function ImportedShelf({
   onOpenImport,
   onDeleteLesson,
   onDeleteCourse,
+  onDeleteSeries,
   onShareCourseToCircle,
   onShareAllToCircle,
   sharingCourseSlug,
@@ -743,6 +745,21 @@ export function ImportedShelf({
                           shareUrl={`/courses/${first.slug}?lang=${activeLang.code}`}
                           shareTitle={group.title}
                           onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${first.slug}`)}
+                          onDelete={
+                            onDeleteSeries
+                              ? (e) =>
+                                  onDeleteSeries(
+                                    e,
+                                    group.courses.map((c) => c.slug),
+                                    group.title
+                                  )
+                              : undefined
+                          }
+                          deleteLabel={
+                            isZhUi
+                              ? `删除整套系列 (${group.courses.length})`
+                              : `Delete Series (${group.courses.length})`
+                          }
                           isZh={isZhUi}
                         />
                       </div>

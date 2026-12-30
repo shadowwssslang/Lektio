@@ -4,13 +4,17 @@
 
   const DEFAULT_SERVER = "https://lektio.top";
   const VOCAB_CACHE_KEY = "lektio_vocab_cache_v2";
+  const PROFICIENCY_SYNC_KEY = "lektio_proficiency_sync_v1";
+  const BRIDGE_TARGET_LANGS = new Set(["es", "it", "fr", "pt", "de", "nl", "sv", "ro", "ca"]);
   const HOST_ID = "lektio-web-lookup-host";
 
   let webLookupEnabled = true;
   let serverUrl = DEFAULT_SERVER;
   let preferredLang = "auto";
   let translateLang = "zh-CN";
+  let manualTranslateLang = false;
   let vocabCache = {};
+  let profSync = { uiLocale: "zh-CN", translationLocales: {}, ratings: {} };
 
   let hostEl = null;
   let shadowRoot = null;
@@ -35,12 +39,20 @@
           const url = cfg.serverUrl === "https://lektio-7218.netlify.app" ? DEFAULT_SERVER : cfg.serverUrl;
           serverUrl = (url || DEFAULT_SERVER).replace(/\/+$/, "");
           preferredLang = cfg.lang || "auto";
+          manualTranslateLang = Boolean(cfg.translateLang && cfg.translateLang !== "auto");
           translateLang = cfg.translateLang || cfg.uiLocale || "zh-CN";
         }
       );
-      chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {} }, (res) => {
+      chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {}, [PROFICIENCY_SYNC_KEY]: null }, (res) => {
         if (chrome?.runtime?.lastError || !res) return;
         vocabCache = res[VOCAB_CACHE_KEY] && typeof res[VOCAB_CACHE_KEY] === "object" ? res[VOCAB_CACHE_KEY] : {};
+        if (res[PROFICIENCY_SYNC_KEY] && typeof res[PROFICIENCY_SYNC_KEY] === "object") {
+          profSync = {
+            uiLocale: res[PROFICIENCY_SYNC_KEY].uiLocale || "zh-CN",
+            translationLocales: res[PROFICIENCY_SYNC_KEY].translationLocales || {},
+            ratings: res[PROFICIENCY_SYNC_KEY].ratings || {},
+          };
+        }
       });
     } catch {
       // ignore
@@ -54,12 +66,25 @@
       if (area === "sync") {
         if (changes.webLookupEnabled) webLookupEnabled = changes.webLookupEnabled.newValue !== false;
         if (changes.lang?.newValue) preferredLang = changes.lang.newValue;
-        if (changes.translateLang?.newValue) translateLang = changes.translateLang.newValue;
+        if (changes.translateLang?.newValue !== undefined) {
+          manualTranslateLang = Boolean(changes.translateLang.newValue && changes.translateLang.newValue !== "auto");
+          translateLang = changes.translateLang.newValue || profSync.uiLocale || "zh-CN";
+        }
         if (changes.serverUrl?.newValue) serverUrl = String(changes.serverUrl.newValue).replace(/\/+$/, "");
         if (!webLookupEnabled) hideAll();
       }
-      if (area === "local" && changes[VOCAB_CACHE_KEY]?.newValue) {
-        vocabCache = changes[VOCAB_CACHE_KEY].newValue || {};
+      if (area === "local") {
+        if (changes[VOCAB_CACHE_KEY]?.newValue) {
+          vocabCache = changes[VOCAB_CACHE_KEY].newValue || {};
+        }
+        if (changes[PROFICIENCY_SYNC_KEY]?.newValue) {
+          const next = changes[PROFICIENCY_SYNC_KEY].newValue;
+          profSync = {
+            uiLocale: next.uiLocale || "zh-CN",
+            translationLocales: next.translationLocales || {},
+            ratings: next.ratings || {},
+          };
+        }
       }
     });
   } catch {
@@ -93,6 +118,29 @@
     const bucket = vocabCache[lang] || vocabCache[lang.split("-")[0]];
     const st = bucket?.words?.[norm];
     return st === undefined || st === null ? 0 : Number(st);
+  }
+
+  function resolveLookupLocaleParams(targetLang) {
+    const shortLang = String(targetLang || "en").split("-")[0].toLowerCase();
+    const nativeLocale = profSync.uiLocale || translateLang || "zh-CN";
+    const explicitLocale = profSync.translationLocales?.[shortLang];
+    if (explicitLocale) {
+      return { uiLocale: explicitLocale };
+    }
+    if (manualTranslateLang && translateLang && translateLang !== "auto") {
+      return { uiLocale: translateLang };
+    }
+    const enRating = Number(profSync.ratings?.en || 0);
+    const isNativeEn = String(nativeLocale).toLowerCase().startsWith("en");
+    if (!isNativeEn && BRIDGE_TARGET_LANGS.has(shortLang) && enRating >= 1500) {
+      return {
+        uiLocale: "en",
+        fallbackLocale: nativeLocale,
+        bridgeLangCode: "en",
+        bridgeRating: enRating,
+      };
+    }
+    return { uiLocale: nativeLocale };
   }
 
   function statusLabel(st) {
@@ -345,13 +393,30 @@
     };
 
     try {
+      const localeParams = resolveLookupLocaleParams(lang);
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        const mEl = cardEl.querySelector('[data-role="meaning"]');
+        if (mEl) mEl.textContent = "查询超时，请稍后重试";
+      }, 10000);
       chrome.runtime.sendMessage(
         {
           type: "LEKTIO_API_POST",
           url: `${serverUrl}/api/lookup`,
-          body: { term, sentence, targetLang: lang, uiLocale: translateLang, mode: "fast" },
+          body: {
+            term,
+            sentence,
+            targetLang: lang,
+            lookupMode: "ai",
+            ...localeParams,
+          },
         },
         (resp) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
           const mEl = cardEl.querySelector('[data-role="meaning"]');
           const pEl = cardEl.querySelector('[data-role="phon"]');
           const eEl = cardEl.querySelector('[data-role="extra"]');

@@ -629,6 +629,18 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
             >
               {lineageLabel}
             </Link>
+            <Link
+              href="/test"
+              className="text-slate-500 hover:text-emerald-600 transition-colors font-medium whitespace-nowrap"
+            >
+              {isZh ? "10秒测分" : "10s Test"}
+            </Link>
+            <Link
+              href="/books"
+              className="text-slate-500 hover:text-emerald-600 transition-colors font-medium whitespace-nowrap"
+            >
+              {isZh ? "公开书单" : "Books"}
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2.5 sm:gap-3">
@@ -775,6 +787,12 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
               >
                 {t.heroCtaSecondary}
               </button>
+              <Link
+                href="/test"
+                className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800 px-3 py-2 transition-colors whitespace-nowrap"
+              >
+                {isZh ? "10 秒测分领书单 →" : "10s Placement Test →"}
+              </Link>
             </div>
 
             {/* Clean Language Chips */}

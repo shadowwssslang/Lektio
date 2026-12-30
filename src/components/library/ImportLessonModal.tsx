@@ -883,7 +883,7 @@ export function ImportLessonModal({
               {/* Free Browser Extension Download Card (Chrome / Edge, zero store fee) */}
               <div className="rounded-2xl border border-stone-200/90 bg-stone-50/80 p-4 space-y-3">
                 <div className="text-xs font-extrabold text-stone-900 flex items-center gap-2 flex-wrap">
-                  <span>Lektio 浏览器扩展（Chrome / Edge 免费版 v2.7.3）</span>
+                  <span>Lektio 浏览器扩展（Chrome / Edge 免费版 v2.7.4）</span>
                   <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                     YouTube 多语言字幕侧栏 & 双向词库同步 · 一键导入精读
                   </span>
@@ -910,11 +910,11 @@ export function ImportLessonModal({
                     </div>
                     <a
                       href="/downloads/Lektio-Companion-latest.zip"
-                      download="Lektio-Companion-v2.7.3.zip"
+                      download="Lektio-Companion-v2.7.4.zip"
                       className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-bold transition whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      下载插件文件包 v2.7.3 (.zip)
+                      下载插件文件包 v2.7.4 (.zip)
                     </a>
                   </div>
 

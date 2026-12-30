@@ -1,5 +1,6 @@
 (() => {
   const VOCAB_CACHE_KEY = "lektio_vocab_cache_v2";
+  const PROFICIENCY_SYNC_KEY = "lektio_proficiency_sync_v1";
   const PROFILE_KEY = "lektio_profile_snapshot_v1";
   const DEMO_VOCAB_KEY = "lingflow_demo_vocab_v1";
 
@@ -50,6 +51,29 @@
     const activeLang = profile?.active_target_lang || "en";
     const uiLocale = profile?.ui_locale || "zh-CN";
     const userId = profile?.id || "";
+    const translationLocales =
+      profile?.translation_locales && typeof profile.translation_locales === "object"
+        ? profile.translation_locales
+        : {};
+
+    // Extract per-language 1000-2000 proficiency ratings (`lektio_proficiency_v2_${userId}_${lang}`)
+    const ratings = {};
+    const profPrefix = "lektio_proficiency_v2_";
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k || !k.startsWith(profPrefix)) continue;
+      const suffix = k.slice(profPrefix.length);
+      const lastUnderscore = suffix.lastIndexOf("_");
+      if (lastUnderscore < 0) continue;
+      const recUserId = suffix.slice(0, lastUnderscore);
+      const lang = suffix.slice(lastUnderscore + 1).toLowerCase();
+      if (userId && recUserId !== userId) continue;
+      const rec = safeParse(window.localStorage.getItem(k));
+      const readingRating = Number(rec?.state?.readingRating);
+      if (Number.isFinite(readingRating) && readingRating >= 1000 && readingRating <= 2000) {
+        ratings[lang] = Math.round(readingRating);
+      }
+    }
 
     // 1. Primary: Lektio SWR library snapshots (`lektio_lib_snap_v1_${userId}_${lang}`)
     const candidates = [];
@@ -107,7 +131,15 @@
       }
     }
 
-    return { byLang, snapSavedAtByLang, activeLang, uiLocale, userId };
+    return {
+      byLang,
+      snapSavedAtByLang,
+      activeLang,
+      uiLocale,
+      userId,
+      translationLocales,
+      ratings,
+    };
   }
 
   const PENDING_SYNC_KEY = "lektio_pending_vocab_sync_v1";
@@ -150,8 +182,31 @@
 
   function syncNow(showToastFlag = false) {
     if (!hasExtensionContext()) return;
-    const { byLang, snapSavedAtByLang, activeLang, uiLocale, userId } = extractVocabFromLocalStorage();
+    const {
+      byLang,
+      snapSavedAtByLang,
+      activeLang,
+      uiLocale,
+      userId,
+      translationLocales,
+      ratings,
+    } = extractVocabFromLocalStorage();
     const langs = Object.keys(byLang);
+
+    // Persist proficiency & translation locale snapshot even if vocab map is empty
+    try {
+      chrome.storage.local.set({
+        [PROFICIENCY_SYNC_KEY]: {
+          userId,
+          uiLocale,
+          translationLocales,
+          ratings,
+          syncedAt: Date.now(),
+        },
+      });
+    } catch {
+      // extension reloaded; ignore
+    }
 
     try {
       chrome.storage.local.get({ [VOCAB_CACHE_KEY]: {}, [PENDING_SYNC_KEY]: {}, [RECENT_YT_EDITS_KEY]: {} }, async (res) => {
@@ -229,7 +284,12 @@
     if (document.visibilityState === "visible") syncNow(false);
   });
   window.addEventListener("storage", (e) => {
-    if (e.key && (e.key.startsWith("lektio_lib_snap_v1_") || e.key === PROFILE_KEY)) {
+    if (
+      e.key &&
+      (e.key.startsWith("lektio_lib_snap_v1_") ||
+        e.key.startsWith("lektio_proficiency_v2_") ||
+        e.key === PROFILE_KEY)
+    ) {
       syncNow(true);
     }
   });
