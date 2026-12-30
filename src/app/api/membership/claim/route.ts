@@ -1,11 +1,20 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { CODE_PLANS, LIFETIME_EARLY_BIRD_CAP, type CodePlanKey } from "@/lib/plan";
+import { sendServerAlert } from "@/lib/serverAlert";
 import {
   getRequestAuthContext,
   rateLimit,
   verifyAllowedOrigin,
 } from "@/lib/supabase/server";
+
+function maskEmailPrefix(email: string): string {
+  const clean = email.trim();
+  if (!clean) return "未知邮箱";
+  const [local, domain] = clean.split("@");
+  const prefix = (local || "").slice(0, 2);
+  return domain ? `${prefix}***@${domain}` : `${prefix}***`;
+}
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -24,6 +33,13 @@ export async function GET(req: NextRequest) {
 
   const adminClient = getServiceClient();
   if (!adminClient) {
+    after(() =>
+      sendServerAlert({
+        title: "⚠️ 付款核验接口 503",
+        body: "route: GET /api/membership/claim\nstatus: 503\nreason: SUPABASE_SERVICE_ROLE_KEY 未配置",
+        dedupeKey: "membership-claim-503",
+      })
+    );
     return NextResponse.json(
       { error: "服务端尚未配置 SUPABASE_SERVICE_ROLE_KEY" },
       { status: 503 }
@@ -45,6 +61,13 @@ export async function GET(req: NextRequest) {
   ]);
 
   if (claimsRes.error) {
+    after(() =>
+      sendServerAlert({
+        title: "🚨 付款核验查询失败 500",
+        body: `route: GET /api/membership/claim\nstatus: 500\nerror: ${claimsRes.error.message.slice(0, 180)}`,
+        dedupeKey: "membership-claim-get-500",
+      })
+    );
     return NextResponse.json({ error: claimsRes.error.message }, { status: 500 });
   }
 
@@ -83,6 +106,13 @@ export async function POST(req: NextRequest) {
 
   const adminClient = getServiceClient();
   if (!adminClient) {
+    after(() =>
+      sendServerAlert({
+        title: "⚠️ 付款核验接口 503",
+        body: "route: POST /api/membership/claim\nstatus: 503\nreason: SUPABASE_SERVICE_ROLE_KEY 未配置",
+        dedupeKey: "membership-claim-503",
+      })
+    );
     return NextResponse.json(
       { error: "服务端尚未配置 SUPABASE_SERVICE_ROLE_KEY" },
       { status: 503 }
@@ -150,11 +180,31 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error) {
+    after(() =>
+      sendServerAlert({
+        title: "🚨 付款核验提交失败 500",
+        body: `route: POST /api/membership/claim\nstatus: 500\nerror: ${error.message.slice(0, 180)}`,
+        dedupeKey: "membership-claim-post-500",
+      })
+    );
     return NextResponse.json(
       { error: `提交失败：${error.message}` },
       { status: 500 }
     );
   }
+
+  after(() =>
+    sendServerAlert({
+      title: "💰 新付款待核验",
+      body: [
+        `档位: ${spec.key}`,
+        `金额: ¥${spec.priceCny}`,
+        `用户: ${maskEmailPrefix(email)}`,
+        `备注: ${payerNote || "（无）"}`,
+      ].join("\n"),
+      bypassDedupe: true,
+    })
+  );
 
   return NextResponse.json({
     ok: true,

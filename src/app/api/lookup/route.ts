@@ -34,6 +34,7 @@ import {
   type ZipfTable,
 } from "@/lib/proficiencyShared";
 import { normalizeTerm } from "@/lib/tokenizer";
+import { sendServerAlert } from "@/lib/serverAlert";
 import { LookupResult } from "@/lib/types";
 import {
   consumeServerQuota,
@@ -1162,7 +1163,19 @@ export async function POST(req: NextRequest) {
             response_format: { type: "json_object" },
           }),
         });
-        if (!aiFetch.ok) return null;
+        if (!aiFetch.ok) {
+          if (!byokKey) {
+            const upstreamStatus = aiFetch.status;
+            after(() =>
+              sendServerAlert({
+                title: "🚨 查词 AI 上游报错",
+                body: `route: POST /api/lookup\nstatus: ${upstreamStatus}\nmodel: ${effectiveModel}\nlang: ${targetLang}`,
+                dedupeKey: "lookup-upstream",
+              })
+            );
+          }
+          return null;
+        }
         const data = await aiFetch.json();
         const raw = String(data?.choices?.[0]?.message?.content || "{}")
           .replace(/^```json\s*|\s*```$/g, "")
@@ -1323,7 +1336,18 @@ export async function POST(req: NextRequest) {
           );
         }
         return resultObj;
-      } catch {
+      } catch (aiErr) {
+        if (!byokKey) {
+          const reason =
+            aiErr instanceof Error ? `${aiErr.name}: ${aiErr.message}` : String(aiErr);
+          after(() =>
+            sendServerAlert({
+              title: "🚨 查词 AI 上游超时/失败",
+              body: `route: POST /api/lookup\nmodel: ${effectiveModel}\nerror: ${reason.slice(0, 180)}`,
+              dedupeKey: "lookup-upstream",
+            })
+          );
+        }
         return null;
       }
     };
@@ -1442,6 +1466,14 @@ export async function POST(req: NextRequest) {
     } satisfies LookupResult);
   } catch (err) {
     console.error("Lookup error:", err);
+    const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    after(() =>
+      sendServerAlert({
+        title: "🚨 查词接口 500 异常",
+        body: `route: POST /api/lookup\nstatus: 500\nerror: ${reason.slice(0, 180)}`,
+        dedupeKey: "lookup-500",
+      })
+    );
     return NextResponse.json({ error: "Lookup failed" }, { status: 500 });
   }
 }

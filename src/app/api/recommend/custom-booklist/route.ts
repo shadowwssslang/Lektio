@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { ratingToApproxLexileRange } from "@/lib/externalBookRecommender";
 import { ratingToCefr } from "@/lib/proficiencyShared";
+import { sendServerAlert } from "@/lib/serverAlert";
 import {
   getRequestAuthContext,
   rateLimit,
@@ -120,6 +121,14 @@ Schema: {"books":[{"title":"Real Title","author":"Author","cefr":"B2","whyGood":
     });
 
     if (!res.ok) {
+      const upstreamStatus = res.status;
+      after(() =>
+        sendServerAlert({
+          title: "🚨 定制书单上游报错 502",
+          body: `route: POST /api/recommend/custom-booklist\nstatus: ${upstreamStatus}\nmodel: ${model}`,
+          dedupeKey: "custom-booklist",
+        })
+      );
       return NextResponse.json({ error: "书单生成失败，请稍后重试" }, { status: 502 });
     }
     const data = await res.json();
@@ -146,11 +155,26 @@ Schema: {"books":[{"title":"Real Title","author":"Author","cefr":"B2","whyGood":
       : [];
 
     if (list.length === 0) {
+      after(() =>
+        sendServerAlert({
+          title: "⚠️ 定制书单返回为空 502",
+          body: `route: POST /api/recommend/custom-booklist\nstatus: 502\nmodel: ${model}`,
+          dedupeKey: "custom-booklist",
+        })
+      );
       return NextResponse.json({ error: "未生成有效书目，请换个关键词试试" }, { status: 502 });
     }
 
     return NextResponse.json({ ok: true, topic, books: list });
-  } catch {
+  } catch (err) {
+    const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    after(() =>
+      sendServerAlert({
+        title: "🚨 定制书单上游超时 504",
+        body: `route: POST /api/recommend/custom-booklist\nstatus: 504\nerror: ${reason.slice(0, 180)}`,
+        dedupeKey: "custom-booklist",
+      })
+    );
     return NextResponse.json({ error: "定制请求超时，请稍后重试" }, { status: 504 });
   }
 }
