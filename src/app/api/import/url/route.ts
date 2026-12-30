@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkFreeImportLimit } from "@/lib/importQuota";
 
 function decodeHtmlEntities(str: string): string {
   return str
@@ -148,6 +149,14 @@ export async function POST(req: NextRequest) {
     }
     if (isBlockedPrivateHost(parsed.hostname)) {
       return NextResponse.json({ error: "Private or local network URLs are not allowed." }, { status: 400 });
+    }
+
+    const quota = await checkFreeImportLimit(req);
+    if (!quota.allowed) {
+      return NextResponse.json(
+        { error: quota.reason, code: "FREE_IMPORT_LIMIT" },
+        { status: 403 }
+      );
     }
 
     const controller = new AbortController();

@@ -143,7 +143,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       },
       {
         q: "免费版和会员版有什么区别？需要邀请码吗？",
-        a: "不需要邀请码，注册即可免费使用全部公共分级课程、精准语音同步与免费词典查词，并每天附赠 20 次 AI 深度语境查词体验；如需无限 AI 深度查词、AI 句意翻译与个人导入音频的云端精准对齐，可在设置中升级会员或配置自己的 API Key。",
+        a: "不需要邀请码，注册即可免费使用全部公共分级课程、精准语音同步与免费词典查词，并每天附赠 10 次 AI 深度语境查词体验；如需无限 AI 深度查词、AI 句意翻译与个人导入音频的云端精准对齐，可在设置中升级会员或配置自己的 API Key。",
       },
     ],
     closingHeading: "今天就打开一篇，轻松读上二十分钟。",
@@ -225,7 +225,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       },
       {
         q: "免費版和會員版有什麼區別？需要邀請碼嗎？",
-        a: "不需要邀請碼，註冊即可免費使用全部公共分級課程、精準語音同步與免費詞典查詞，並每天附贈 20 次 AI 深度語境查詞體驗；如需無限 AI 深度查詞、AI 句意翻譯與個人匯入音訊的雲端精準對齊，可在設定中升級會員或填寫自己的 API Key。",
+        a: "不需要邀請碼，註冊即可免費使用全部公共分級課程、精準語音同步與免費詞典查詞，並每天附贈 10 次 AI 深度語境查詞體驗；如需無限 AI 深度查詞、AI 句意翻譯與個人匯入音訊的雲端精準對齊，可在設定中升級會員或填寫自己的 API Key。",
       },
     ],
     closingHeading: "今天就打開一篇，輕鬆讀上二十分鐘。",
@@ -307,7 +307,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       },
       {
         q: "Is Lektio free to use? Do I need an invite code?",
-        a: "No invite code needed. Sign up for free to access the full public library, exact audio sync on public courses, free dictionary lookup, and 20 daily AI contextual lookups—or upgrade to Pro / bring your own API key for unlimited AI lookup and cloud alignment on personal imports.",
+        a: "No invite code needed. Sign up for free to access the full public library, exact audio sync on public courses, free dictionary lookup, and 10 daily AI contextual lookups—or upgrade to Pro / bring your own API key for unlimited AI lookup and cloud alignment on personal imports.",
       },
     ],
     closingHeading: "Pick something fun. Read for twenty minutes today.",
@@ -459,7 +459,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       },
       {
         q: "¿Es gratis? ¿Necesito un código de invitación?",
-        a: "No necesitas invitación. Regístrate gratis para leer toda la biblioteca pública con diccionario gratuito y 20 consultas diarias de IA en contexto.",
+        a: "No necesitas invitación. Regístrate gratis para leer toda la biblioteca pública con diccionario gratuito y 10 consultas diarias de IA en contexto.",
       },
     ],
     closingHeading: "Elige algo que te atrape y lee veinte minutos hoy.",

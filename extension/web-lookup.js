@@ -14,7 +14,7 @@
   let translateLang = "zh-CN";
   let manualTranslateLang = false;
   let vocabCache = {};
-  let profSync = { uiLocale: "zh-CN", translationLocales: {}, ratings: {} };
+  let profSync = { uiLocale: "zh-CN", translationLocales: {}, ratings: {}, isPro: false };
 
   let hostEl = null;
   let shadowRoot = null;
@@ -51,6 +51,7 @@
             uiLocale: res[PROFICIENCY_SYNC_KEY].uiLocale || "zh-CN",
             translationLocales: res[PROFICIENCY_SYNC_KEY].translationLocales || {},
             ratings: res[PROFICIENCY_SYNC_KEY].ratings || {},
+            isPro: Boolean(res[PROFICIENCY_SYNC_KEY].isPro),
           };
         }
       });
@@ -83,6 +84,7 @@
             uiLocale: next.uiLocale || "zh-CN",
             translationLocales: next.translationLocales || {},
             ratings: next.ratings || {},
+            isPro: Boolean(next.isPro),
           };
         }
       }
@@ -384,10 +386,20 @@
     cardEl.querySelector('[data-role="close"]').onclick = () => hideAll();
     cardEl.querySelector('[data-role="speak"]').onclick = () => speak(term, lang);
     cardEl.querySelector('[data-role="learn"]').onclick = () => {
+      if (!profSync.isPro) {
+        const eEl = cardEl.querySelector('[data-role="extra"]');
+        if (eEl) eEl.innerHTML = `实时词库同步为 Pro 专属 · <a href="${serverUrl}/?tab=settings" target="_blank" rel="noopener" style="color:#059669;font-weight:700;">了解会员 →</a>`;
+        return;
+      }
       saveStatus(term, lang, 1, fetchedMeaning, fetchedPhonetic, sentence);
       updateBadge(1);
     };
     cardEl.querySelector('[data-role="known"]').onclick = () => {
+      if (!profSync.isPro) {
+        const eEl = cardEl.querySelector('[data-role="extra"]');
+        if (eEl) eEl.innerHTML = `实时词库同步为 Pro 专属 · <a href="${serverUrl}/?tab=settings" target="_blank" rel="noopener" style="color:#059669;font-weight:700;">了解会员 →</a>`;
+        return;
+      }
       saveStatus(term, lang, 5, fetchedMeaning, fetchedPhonetic, sentence);
       updateBadge(5);
     };

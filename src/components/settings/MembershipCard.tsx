@@ -61,7 +61,9 @@ export function MembershipCard({ profile, isZh, onActivated }: MembershipCardPro
 
   // Payment QR modal state
   const [payModalOpen, setPayModalOpen] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState<CodePlanKey>("M1");
+  const [selectedPlan, setSelectedPlan] = useState<CodePlanKey>("Y1");
+  const [lifetimeSeatsRemaining, setLifetimeSeatsRemaining] = useState<number | null>(null);
+  const [lifetimeSeatsCap, setLifetimeSeatsCap] = useState<number>(50);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
   const [payerNote, setPayerNote] = useState("");
@@ -102,6 +104,12 @@ export function MembershipCard({ profile, isZh, onActivated }: MembershipCardPro
       setPendingClaim(
         json.pendingClaim ? (json.pendingClaim as PendingClaimInfo) : null
       );
+      if (typeof json.lifetimeSeatsRemaining === "number") {
+        setLifetimeSeatsRemaining(json.lifetimeSeatsRemaining);
+      }
+      if (typeof json.lifetimeSeatsCap === "number") {
+        setLifetimeSeatsCap(json.lifetimeSeatsCap);
+      }
     } catch {
       // silent
     }
@@ -418,7 +426,8 @@ export function MembershipCard({ profile, isZh, onActivated }: MembershipCardPro
                 <div className={`font-semibold ${theme.headingText}`}>
                   {isZh ? "免费版" : "Free"}
                 </div>
-                <div>{isZh ? "• 每日 20 次语境查词" : "• 20 contextual lookups/day"}</div>
+                <div>{isZh ? "• 每日 10 次语境查词" : "• 10 contextual lookups/day"}</div>
+                <div>{isZh ? "• 个人导入累计 5 篇" : "• Up to 5 personal imports"}</div>
                 <div>{isZh ? "• 薄荷绿 / 珊瑚橙 / 电光靛主题" : "• 3 light themes included"}</div>
                 <div>{isZh ? "• 支持自带 API 与纯词典模式" : "• BYOK & free dictionary mode"}</div>
               </div>
@@ -516,6 +525,8 @@ export function MembershipCard({ profile, isZh, onActivated }: MembershipCardPro
               <div className="grid grid-cols-5 gap-1.5">
                 {CODE_PLAN_LIST.map((p) => {
                   const active = selectedPlan === p.key;
+                  const isRecommended = p.key === "Y1";
+                  const isLtSoldOut = p.key === "LT" && lifetimeSeatsRemaining === 0;
                   const shortLabel =
                     p.key === "M1"
                       ? isZh ? "月卡" : "1M"
@@ -530,8 +541,9 @@ export function MembershipCard({ profile, isZh, onActivated }: MembershipCardPro
                     <button
                       key={p.key}
                       type="button"
+                      disabled={isLtSoldOut}
                       onClick={() => setSelectedPlan(p.key)}
-                      className={`py-2 px-1 rounded-xl border text-center transition cursor-pointer ${
+                      className={`relative py-2 px-1 rounded-xl border text-center transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         active
                           ? isDark
                             ? "border-[#2DD4BF] bg-[#132C36] text-[#5EEAD4]"
@@ -541,14 +553,37 @@ export function MembershipCard({ profile, isZh, onActivated }: MembershipCardPro
                           : "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300"
                       }`}
                     >
+                      {isRecommended && (
+                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1.5 py-0 rounded-full bg-emerald-500 text-white text-[9px] font-bold whitespace-nowrap">
+                          {isZh ? "推荐" : "Best"}
+                        </span>
+                      )}
                       <div className="text-[11px] font-semibold">{shortLabel}</div>
                       <div className="text-[12px] font-bold tabular-nums mt-0.5">
-                        ¥{p.priceCny}
+                        {isLtSoldOut ? (isZh ? "已售罄" : "Full") : `¥${p.priceCny}`}
                       </div>
                     </button>
                   );
                 })}
               </div>
+
+              {selectedPlan === "LT" && (
+                <div
+                  className={`rounded-xl px-3 py-2 text-[11.5px] font-semibold text-center ${
+                    lifetimeSeatsRemaining === 0
+                      ? "bg-rose-500/10 text-rose-600"
+                      : "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                  }`}
+                >
+                  {lifetimeSeatsRemaining === 0
+                    ? isZh
+                      ? `早鸟永久 ${lifetimeSeatsCap} 席已售罄，建议选择年卡 ¥149`
+                      : `Early-bird Lifetime (${lifetimeSeatsCap} seats) is sold out`
+                    : isZh
+                    ? `早鸟限量 · 仅剩 ${lifetimeSeatsRemaining ?? lifetimeSeatsCap} / ${lifetimeSeatsCap} 席`
+                    : `Early-bird · ${lifetimeSeatsRemaining ?? lifetimeSeatsCap} / ${lifetimeSeatsCap} seats left`}
+                </div>
+              )}
 
               {/* Alipay QR Display (Auth-gated, never stored in public/) */}
               <div
@@ -623,20 +658,34 @@ export function MembershipCard({ profile, isZh, onActivated }: MembershipCardPro
 
                 <button
                   type="submit"
-                  disabled={claimSubmitting}
+                  disabled={
+                    claimSubmitting ||
+                    (selectedPlan === "LT" && lifetimeSeatsRemaining === 0)
+                  }
                   className={`w-full h-9.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition disabled:opacity-60 ${theme.primaryBtn}`}
                 >
                   {claimSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  {isZh ? "我已付款，提交核验" : "I've Paid — Submit for Review"}
+                  {selectedPlan === "LT" && lifetimeSeatsRemaining === 0
+                    ? isZh
+                      ? "早鸟永久已售罄"
+                      : "Sold Out"
+                    : isZh
+                    ? "我已付款，提交核验"
+                    : "I've Paid — Submit for Review"}
                 </button>
               </form>
 
               {/* Fallback Contact Footer */}
-              <p className={`text-center text-[11px] leading-relaxed ${theme.mutedText}`}>
-                {isZh
-                  ? `急用或超 1 小时未收到开通提示，可联系 ${fallbackContact} 备注 Lektio`
-                  : `Need urgent activation? Contact ${fallbackContact} (note: Lektio)`}
-              </p>
+              <div className={`text-center text-[11px] leading-relaxed space-y-1 ${theme.mutedText}`}>
+                <p>
+                  {isZh
+                    ? `急用或超 1 小时未收到开通提示，可联系 ${fallbackContact} 备注 Lektio`
+                    : `Need urgent activation? Contact ${fallbackContact} (note: Lektio)`}
+                </p>
+                <p className="opacity-75">
+                  {isZh ? "限本人日常正常学习使用" : "For personal everyday learning use only"}
+                </p>
+              </div>
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { CODE_PLANS, type CodePlanKey } from "@/lib/plan";
+import { CODE_PLANS, LIFETIME_EARLY_BIRD_CAP, type CodePlanKey } from "@/lib/plan";
 import {
   getRequestAuthContext,
   rateLimit,
@@ -30,25 +30,37 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const { data, error } = await adminClient
-    .from("pro_payment_claims")
-    .select("id, plan_code, tier, duration_days, amount_cny, payer_note, status, redeemed_code, created_at, reviewed_at")
-    .eq("user_id", auth.userId)
-    .order("created_at", { ascending: false })
-    .limit(5);
+  const [claimsRes, lifetimeCountRes] = await Promise.all([
+    adminClient
+      .from("pro_payment_claims")
+      .select("id, plan_code, tier, duration_days, amount_cny, payer_note, status, redeemed_code, created_at, reviewed_at")
+      .eq("user_id", auth.userId)
+      .order("created_at", { ascending: false })
+      .limit(5),
+    adminClient
+      .from("user_profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("plan_tier", "lifetime")
+      .neq("role", "admin"),
+  ]);
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (claimsRes.error) {
+    return NextResponse.json({ error: claimsRes.error.message }, { status: 500 });
   }
 
-  const list = Array.isArray(data) ? data : [];
+  const list = Array.isArray(claimsRes.data) ? claimsRes.data : [];
   const pendingClaim =
     list.find((r) => (r as { status?: string }).status === "pending") || null;
+  const lifetimeSeatsUsed = Number(lifetimeCountRes.count || 0);
+  const lifetimeSeatsRemaining = Math.max(0, LIFETIME_EARLY_BIRD_CAP - lifetimeSeatsUsed);
 
   return NextResponse.json({
     ok: true,
     pendingClaim,
     claims: list,
+    lifetimeSeatsUsed,
+    lifetimeSeatsCap: LIFETIME_EARLY_BIRD_CAP,
+    lifetimeSeatsRemaining,
   });
 }
 
@@ -90,6 +102,20 @@ export async function POST(req: NextRequest) {
   }
   const spec = CODE_PLANS[planCode];
   const payerNote = String(body.payerNote || "").trim().slice(0, 120);
+
+  if (planCode === "LT") {
+    const { count: ltUsed } = await adminClient
+      .from("user_profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("plan_tier", "lifetime")
+      .neq("role", "admin");
+    if ((ltUsed || 0) >= LIFETIME_EARLY_BIRD_CAP) {
+      return NextResponse.json(
+        { error: `早鸟永久会员 ${LIFETIME_EARLY_BIRD_CAP} 席已售罄，可选择年卡 ¥149 开通 Pro` },
+        { status: 409 }
+      );
+    }
+  }
 
   // Guard against spamming duplicate pending claims (allow up to 2 pending per user)
   const { count: pendingCount } = await adminClient

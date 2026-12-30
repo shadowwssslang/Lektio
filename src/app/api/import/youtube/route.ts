@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkFreeImportLimit } from "@/lib/importQuota";
 
 function extractVideoId(input: string): string | null {
   const trimmed = input.trim();
@@ -196,6 +197,14 @@ export async function POST(req: NextRequest) {
             "No subtitles/captions found for this YouTube video. Try another video with CC enabled or use the browser extension.",
         },
         { status: 404 }
+      );
+    }
+
+    const quota = await checkFreeImportLimit(req);
+    if (!quota.allowed) {
+      return NextResponse.json(
+        { error: quota.reason, code: "FREE_IMPORT_LIMIT" },
+        { status: 403 }
       );
     }
 

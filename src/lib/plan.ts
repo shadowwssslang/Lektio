@@ -62,6 +62,13 @@ export const CODE_PLAN_LIST: CodePlanSpec[] = [
   CODE_PLANS.LT,
 ];
 
+/** Early-bird cap for lifetime memberships (excludes admin role). */
+export const LIFETIME_EARLY_BIRD_CAP = 50;
+/** Daily free contextual AI lookup allowance. */
+export const FREE_DAILY_AI_LOOKUP_LIMIT = 10;
+/** Cumulative free personal imports (URL / YouTube / EPUB). */
+export const FREE_IMPORT_LIMIT = 5;
+
 /** Pro-only UI themes (Mint, Coral, Indigo remain free for everyone) */
 export const PRO_ONLY_THEMES = new Set<string>(["midnight"]);
 

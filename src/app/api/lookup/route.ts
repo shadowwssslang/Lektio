@@ -689,7 +689,7 @@ function getLemmaCandidates(langBase: string, norm: string): string[] {
   return out;
 }
 
-const FREE_V35_DAILY_LIMIT = 20;
+const FREE_V35_DAILY_LIMIT = 10;
 
 function toFreeDictGoogleLang(code: string): string {
   if (code === "zh-CN") return "zh-CN";

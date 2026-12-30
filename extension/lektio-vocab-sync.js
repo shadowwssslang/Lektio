@@ -1,4 +1,10 @@
 (() => {
+  const EXT_VERSION = "2.7.4";
+  try {
+    document.documentElement.dataset.lektioExtVersion = EXT_VERSION;
+  } catch {
+    // ignore
+  }
   const VOCAB_CACHE_KEY = "lektio_vocab_cache_v2";
   const PROFICIENCY_SYNC_KEY = "lektio_proficiency_sync_v1";
   const PROFILE_KEY = "lektio_profile_snapshot_v1";
@@ -55,6 +61,14 @@
       profile?.translation_locales && typeof profile.translation_locales === "object"
         ? profile.translation_locales
         : {};
+    const planTier = String(profile?.plan_tier || "free");
+    const planExpiresAt = profile?.plan_expires_at || null;
+    const role = String(profile?.role || "user");
+    const isExpired =
+      planTier === "pro" && planExpiresAt && Number.isFinite(Date.parse(planExpiresAt))
+        ? Date.parse(planExpiresAt) <= Date.now()
+        : false;
+    const isPro = role === "admin" || planTier === "lifetime" || (planTier === "pro" && !isExpired);
 
     // Extract per-language 1000-2000 proficiency ratings (`lektio_proficiency_v2_${userId}_${lang}`)
     const ratings = {};
@@ -139,6 +153,10 @@
       userId,
       translationLocales,
       ratings,
+      planTier,
+      planExpiresAt,
+      role,
+      isPro,
     };
   }
 
@@ -190,6 +208,10 @@
       userId,
       translationLocales,
       ratings,
+      planTier,
+      planExpiresAt,
+      role,
+      isPro,
     } = extractVocabFromLocalStorage();
     const langs = Object.keys(byLang);
 
@@ -201,6 +223,11 @@
           uiLocale,
           translationLocales,
           ratings,
+          planTier,
+          planExpiresAt,
+          role,
+          isPro,
+          extVersion: EXT_VERSION,
           syncedAt: Date.now(),
         },
       });

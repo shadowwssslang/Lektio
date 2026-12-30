@@ -139,6 +139,9 @@ export function YouTubeShelf({
   }
 
   const shown = expanded ? filtered.slice(0, 24) : filtered.slice(0, 4);
+  const extInstalled =
+    typeof document !== "undefined" &&
+    Boolean(document.documentElement?.dataset?.lektioExtVersion);
 
   if (!loading && shown.length === 0 && !expanded) return null;
 
@@ -154,16 +157,29 @@ export function YouTubeShelf({
           </p>
         </div>
 
-        {onSeeAll && !expanded && (
-          <button
-            type="button"
-            onClick={onSeeAll}
-            className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.accentText}`}
-          >
-            {t.seeAll} ({filtered.length})
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {!extInstalled && (
+            <a
+              href="/downloads/Lektio-Companion-latest.zip"
+              download="Lektio-Companion-v2.7.4.zip"
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer whitespace-nowrap ${theme.chipInactive}`}
+            >
+              {uiLocale?.startsWith("zh") !== false
+                ? "安装 YouTube 字幕伴侣"
+                : "Get YouTube Companion"}
+            </a>
+          )}
+          {onSeeAll && !expanded && (
+            <button
+              type="button"
+              onClick={onSeeAll}
+              className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.accentText}`}
+            >
+              {t.seeAll} ({filtered.length})
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {channels.length > 0 && (
