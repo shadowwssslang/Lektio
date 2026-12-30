@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { resolveEffectivePlan } from "@/lib/plan";
+import { ratingToCefr } from "@/lib/proficiencyShared";
 import { getRequestAuthContext } from "@/lib/supabase/server";
 
 function generateReadablePassword(): string {
@@ -119,7 +120,9 @@ export interface AdminMemberItem {
   plan_tier: "free" | "pro" | "lifetime";
   in_shared: boolean;
   last_sign_in_at: string | null;
+  last_active_at: string | null;
   languages: string[];
+  proficiencies: Record<string, { rating: number; cefr: string }>;
   vocab_count: number;
   words_read: number;
   streak_days: number;
@@ -171,8 +174,10 @@ function sortAdminMembers(list: AdminMemberItem[]): AdminMemberItem[] {
     const ra = memberTierRank(a);
     const rb = memberTierRank(b);
     if (ra !== rb) return ra - rb;
-    const ta = a.last_sign_in_at ? Date.parse(a.last_sign_in_at) : 0;
-    const tb = b.last_sign_in_at ? Date.parse(b.last_sign_in_at) : 0;
+    const aActive = a.last_active_at || a.last_sign_in_at;
+    const bActive = b.last_active_at || b.last_sign_in_at;
+    const ta = aActive ? Date.parse(aActive) : 0;
+    const tb = bActive ? Date.parse(bActive) : 0;
     if (ta !== tb) return tb - ta;
     const ca = a.created_at ? Date.parse(a.created_at) : 0;
     const cb = b.created_at ? Date.parse(b.created_at) : 0;
@@ -283,7 +288,19 @@ export async function GET(req: NextRequest) {
     const streakDaysMap = new Map<string, number>();
     const langsMap = new Map<string, Set<string>>();
     const aiLookup7dMap = new Map<string, number>();
+    const proficienciesMap = new Map<string, Record<string, { rating: number; cefr: string }>>();
+    const profLastActiveMap = new Map<string, string>();
     let hasAiUsageTable = false;
+
+    const pickLatestIso = (current: string | null | undefined, candidate: string | null | undefined): string | null => {
+      if (!candidate) return current || null;
+      const candTs = Date.parse(candidate);
+      if (Number.isNaN(candTs)) return current || null;
+      if (!current) return candidate;
+      const currTs = Date.parse(current);
+      if (Number.isNaN(currTs) || candTs > currTs) return candidate;
+      return current;
+    };
 
     const ensureLangSet = (uid: string) => {
       let s = langsMap.get(uid);
@@ -427,6 +444,43 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    if (userIds.length > 0) {
+      try {
+        const profRes = await db
+          .from("user_proficiency")
+          .select("user_id, language_code, reading_rating, last_active_at, updated_at")
+          .in("user_id", userIds);
+
+        if (!profRes.error && Array.isArray(profRes.data)) {
+          type ProfRow = {
+            user_id: string;
+            language_code?: string | null;
+            reading_rating?: number | string | null;
+            last_active_at?: string | null;
+            updated_at?: string | null;
+          };
+          for (const r of profRes.data as ProfRow[]) {
+            if (!r.user_id) continue;
+            const tag = normalizeLangTag(r.language_code);
+            if (tag) {
+              ensureLangSet(r.user_id).add(tag);
+              const rating = Math.round(Number(r.reading_rating) || 1050);
+              const map = proficienciesMap.get(r.user_id) || {};
+              map[tag] = { rating, cefr: ratingToCefr(rating) };
+              proficienciesMap.set(r.user_id, map);
+            }
+            const latest = pickLatestIso(
+              profLastActiveMap.get(r.user_id),
+              pickLatestIso(r.last_active_at, r.updated_at)
+            );
+            if (latest) profLastActiveMap.set(r.user_id, latest);
+          }
+        }
+      } catch {
+        // Safely degrade if user_proficiency is unavailable
+      }
+    }
+
     const memberPlans: Record<string, "free" | "pro" | "lifetime"> = {};
     const members: AdminMemberItem[] = profileRows.map((row) => {
       const rawPlan =
@@ -443,6 +497,10 @@ export async function GET(req: NextRequest) {
 
       const authMeta = authMetaMap.get(row.id);
       const langs = Array.from(langsMap.get(row.id) || []).sort();
+      const lastActiveAt = pickLatestIso(
+        authMeta?.last_sign_in_at || null,
+        profLastActiveMap.get(row.id) || null
+      );
 
       return {
         id: row.id,
@@ -454,7 +512,9 @@ export async function GET(req: NextRequest) {
         plan_tier: planTier,
         in_shared: role === "admin" || sharedSet.has(row.id),
         last_sign_in_at: authMeta?.last_sign_in_at || null,
+        last_active_at: lastActiveAt,
         languages: langs,
+        proficiencies: proficienciesMap.get(row.id) || {},
         vocab_count: vocabCountMap.get(row.id) || 0,
         words_read: wordsReadMap.get(row.id) || 0,
         streak_days: streakDaysMap.get(row.id) || 0,

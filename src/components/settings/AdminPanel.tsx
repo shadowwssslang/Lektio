@@ -18,7 +18,9 @@ interface MemberRow {
   plan_tier?: PlanTier;
   in_shared?: boolean;
   last_sign_in_at?: string | null;
+  last_active_at?: string | null;
   languages?: string[];
+  proficiencies?: Record<string, { rating: number; cefr: string }>;
   vocab_count?: number;
   words_read?: number;
   streak_days?: number;
@@ -106,8 +108,10 @@ function sortMembers(
     const ra = tierRank(a.role, planA);
     const rb = tierRank(b.role, planB);
     if (ra !== rb) return ra - rb;
-    const ta = a.last_sign_in_at ? Date.parse(a.last_sign_in_at) : 0;
-    const tb = b.last_sign_in_at ? Date.parse(b.last_sign_in_at) : 0;
+    const aActive = a.last_active_at || a.last_sign_in_at;
+    const bActive = b.last_active_at || b.last_sign_in_at;
+    const ta = aActive ? Date.parse(aActive) : 0;
+    const tb = bActive ? Date.parse(bActive) : 0;
     if (ta !== tb) return tb - ta;
     const ca = a.created_at ? Date.parse(a.created_at) : 0;
     const cb = b.created_at ? Date.parse(b.created_at) : 0;
@@ -209,13 +213,16 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
   }, [profile.id, s.adminLoadFailed]);
 
   useEffect(() => {
-    const cached = readAdminCache(profile.id);
-    if (cached) {
-      setMembers(cached.members);
-      setSharedMemberIds(new Set(cached.sharedMemberIds));
-      setMemberPlans(cached.memberPlans);
-    }
-    void loadData();
+    const timer = window.setTimeout(() => {
+      const cached = readAdminCache(profile.id);
+      if (cached) {
+        setMembers(cached.members);
+        setSharedMemberIds(new Set(cached.sharedMemberIds));
+        setMemberPlans(cached.memberPlans);
+      }
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [profile.id, loadData]);
 
   async function callAdminMembersApi(payload: Record<string, unknown>) {
@@ -451,13 +458,14 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
             const streakDays = m.streak_days ?? 0;
             const vocabCount = m.vocab_count ?? 0;
             const aiLookups7d = typeof m.ai_lookups_7d === "number" ? m.ai_lookups_7d : null;
+            const lastActiveIso = m.last_active_at || m.last_sign_in_at;
             const loginTitle = zh
-              ? `注册时间：${formatFullDateTime(m.created_at, true)}\n最近登录：${formatFullDateTime(m.last_sign_in_at, true)}`
-              : `Joined: ${formatFullDateTime(m.created_at, false)}\nLast sign-in: ${formatFullDateTime(m.last_sign_in_at, false)}`;
-            const loginText = m.last_sign_in_at
+              ? `注册时间：${formatFullDateTime(m.created_at, true)}\n最近登录：${formatFullDateTime(m.last_sign_in_at, true)}\n最近活跃：${formatFullDateTime(lastActiveIso, true)}`
+              : `Joined: ${formatFullDateTime(m.created_at, false)}\nLast sign-in: ${formatFullDateTime(m.last_sign_in_at, false)}\nLast active: ${formatFullDateTime(lastActiveIso, false)}`;
+            const loginText = lastActiveIso
               ? zh
-                ? `最近登录：${formatRelativeTime(m.last_sign_in_at, true)}`
-                : `Last login: ${formatRelativeTime(m.last_sign_in_at, false)}`
+                ? `最近活跃：${formatRelativeTime(lastActiveIso, true)}`
+                : `Last active: ${formatRelativeTime(lastActiveIso, false)}`
               : zh
               ? "从未登录"
               : "Never signed in";
@@ -506,14 +514,18 @@ export function AdminPanel({ profile, uiLocale, isZh }: AdminPanelProps) {
                         admin
                       </span>
                     )}
-                    {langs.map((langCode) => (
-                      <span
-                        key={langCode}
-                        className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0"
-                      >
-                        {langCode}
-                      </span>
-                    ))}
+                    {langs.map((langCode) => {
+                      const prof = m.proficiencies?.[langCode];
+                      return (
+                        <span
+                          key={langCode}
+                          title={prof ? `${langCode} · ${prof.cefr} (${prof.rating})` : langCode}
+                          className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0"
+                        >
+                          {prof ? `${langCode} ${prof.cefr}` : langCode}
+                        </span>
+                      );
+                    })}
                   </div>
 
                   {/* Line 2: Email */}

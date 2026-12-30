@@ -22,6 +22,7 @@ const CARD_CLASS =
 
 export function RedemptionCodesSection({ zh = true }: { zh?: boolean }) {
   const [codes, setCodes] = useState<RedemptionCodeRow[]>([]);
+  const [showUsed, setShowUsed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [revokingCode, setRevokingCode] = useState<string | null>(null);
@@ -62,7 +63,10 @@ export function RedemptionCodesSection({ zh = true }: { zh?: boolean }) {
   }, [getToken]);
 
   useEffect(() => {
-    void loadCodes();
+    const timer = window.setTimeout(() => {
+      void loadCodes();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadCodes]);
 
   async function handleGenerate(e: React.FormEvent) {
@@ -142,6 +146,8 @@ export function RedemptionCodesSection({ zh = true }: { zh?: boolean }) {
 
   const activeCount = codes.filter((c) => c.status === "active").length;
   const redeemedCount = codes.filter((c) => c.status === "redeemed").length;
+  const usedCount = codes.length - activeCount;
+  const visibleCodes = showUsed ? codes : codes.filter((c) => c.status === "active");
 
   return (
     <div className={`${CARD_CLASS} overflow-hidden`}>
@@ -162,15 +168,32 @@ export function RedemptionCodesSection({ zh = true }: { zh?: boolean }) {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadCodes()}
-          disabled={loading}
-          className="h-8.5 px-3 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-          {zh ? "刷新" : "Refresh"}
-        </button>
+        <div className="flex items-center gap-2">
+          {usedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowUsed((v) => !v)}
+              className="h-8.5 px-3 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 inline-flex items-center transition cursor-pointer"
+            >
+              {showUsed
+                ? zh
+                  ? "隐藏已用"
+                  : "Hide used"
+                : zh
+                ? `显示已用 (${usedCount})`
+                : `Show used (${usedCount})`}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void loadCodes()}
+            disabled={loading}
+            className="h-8.5 px-3 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            {zh ? "刷新" : "Refresh"}
+          </button>
+        </div>
       </div>
 
       {/* Generator Form */}
@@ -251,13 +274,19 @@ export function RedemptionCodesSection({ zh = true }: { zh?: boolean }) {
 
       {/* Codes List */}
       <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
-        {codes.length === 0 && !loading && (
+        {visibleCodes.length === 0 && !loading && (
           <div className="px-6 py-8 text-center text-xs text-slate-400">
-            {zh ? "暂无兑换码，上方选择档位即可一键批量生成。" : "No redemption codes yet."}
+            {codes.length > 0 && !showUsed
+              ? zh
+                ? `暂无未使用的兑换码（已隐藏 ${usedCount} 个已用记录）`
+                : `No active codes (${usedCount} used/revoked hidden)`
+              : zh
+              ? "暂无兑换码，上方选择档位即可一键批量生成。"
+              : "No redemption codes yet."}
           </div>
         )}
 
-        {codes.map((row) => {
+        {visibleCodes.map((row) => {
           const spec = CODE_PLANS[inferPlanKeyFromRow(row.tier, row.duration_days)];
           const copied = copiedCode === row.code;
           const isRevoking = revokingCode === row.code;
