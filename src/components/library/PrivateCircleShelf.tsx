@@ -246,18 +246,29 @@ export function PrivateCircleShelf({
       if (cloudRows.length > 0 || persist) {
         cloudLoadedRef.current = true;
       }
-      const seenTitles = new Set(cloudRows.map((r) => r.title.trim().toLowerCase()));
-      const packCourses: CircleCourseRecord[] = packList
-        .filter((pc) => !seenTitles.has(pc.title.trim().toLowerCase()))
-        .map((pc) => ({
-          ...pc,
-          id: pc.slug,
-          circle_id: activeCircle.id,
-          uploader_id: "club-curated",
-          uploader_name: pc.author || "Lektio Club",
-          created_at: new Date().toISOString(),
-        }));
-      const mergedRows = [...cloudRows, ...packCourses];
+      const mergedByTitle = new Map<string, CircleCourseRecord>();
+      for (const r of cloudRows) {
+        const key = r.title.trim().toLowerCase();
+        const prev = mergedByTitle.get(key);
+        if (!prev || (r.chapters?.length || 0) > (prev.chapters?.length || 0)) {
+          mergedByTitle.set(key, r);
+        }
+      }
+      for (const pc of packList) {
+        const key = pc.title.trim().toLowerCase();
+        const prev = mergedByTitle.get(key);
+        if (!prev || (pc.chapters?.length || 0) > (prev.chapters?.length || 0)) {
+          mergedByTitle.set(key, {
+            ...pc,
+            id: pc.slug,
+            circle_id: activeCircle.id,
+            uploader_id: "club-curated",
+            uploader_name: pc.author || "Lektio Club",
+            created_at: prev?.created_at || new Date().toISOString(),
+          });
+        }
+      }
+      const mergedRows = Array.from(mergedByTitle.values());
       setCourses(mergedRows);
       onCircleStateChange?.({
         activeCircle,
