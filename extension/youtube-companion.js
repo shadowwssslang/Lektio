@@ -549,14 +549,39 @@
   const PERSIST_LOOKUP_KEY = "lektio_lookup_cache_v1";
   const PROFICIENCY_SYNC_KEY = "lektio_proficiency_sync_v1";
   const YT_BRIDGE_TARGET_LANGS = new Set(["es", "it", "fr", "pt", "de", "nl", "sv", "ro", "ca"]);
-  let ytProfSync = { uiLocale: "zh-CN", translationLocales: {}, ratings: {} };
+  let ytProfSync = {
+    uiLocale: "zh-CN",
+    translationLocales: {},
+    ratings: {},
+    isPro: false,
+    planTier: "free",
+    planExpiresAt: null,
+    role: null,
+  };
+  function computeYtIsPro(obj) {
+    if (!obj || typeof obj !== "object") return false;
+    if (obj.isPro === true) return true;
+    if (obj.role === "admin") return true;
+    const tier = String(obj.planTier || "").toLowerCase();
+    if (tier === "lifetime") return true;
+    if (tier === "pro") {
+      if (!obj.planExpiresAt) return true;
+      return Date.parse(String(obj.planExpiresAt)) > Date.now();
+    }
+    return false;
+  }
   try {
     chrome?.storage?.local?.get({ [PROFICIENCY_SYNC_KEY]: null }, (res) => {
       if (res?.[PROFICIENCY_SYNC_KEY] && typeof res[PROFICIENCY_SYNC_KEY] === "object") {
+        const s = res[PROFICIENCY_SYNC_KEY];
         ytProfSync = {
-          uiLocale: res[PROFICIENCY_SYNC_KEY].uiLocale || "zh-CN",
-          translationLocales: res[PROFICIENCY_SYNC_KEY].translationLocales || {},
-          ratings: res[PROFICIENCY_SYNC_KEY].ratings || {},
+          uiLocale: s.uiLocale || "zh-CN",
+          translationLocales: s.translationLocales || {},
+          ratings: s.ratings || {},
+          planTier: s.planTier || "free",
+          planExpiresAt: s.planExpiresAt || null,
+          role: s.role || null,
+          isPro: computeYtIsPro(s),
         };
       }
     });
@@ -567,6 +592,10 @@
           uiLocale: next.uiLocale || "zh-CN",
           translationLocales: next.translationLocales || {},
           ratings: next.ratings || {},
+          planTier: next.planTier || "free",
+          planExpiresAt: next.planExpiresAt || null,
+          role: next.role || null,
+          isPro: computeYtIsPro(next),
         };
       }
     });
@@ -3439,10 +3468,105 @@
         currentCueIdx = found;
         renderActiveSubtitle(true);
         highlightSidebarRow(found);
+        scheduleYtWindowPrewarm(found);
       } else if (blindMode) {
         renderActiveSubtitle(false);
       }
     }, 150);
+  }
+
+  let ytWindowPrewarmToken = 0;
+  function stopYtWindowPrewarm() {
+    ytWindowPrewarmToken++;
+    if (prewarmTimer) {
+      clearTimeout(prewarmTimer);
+      prewarmTimer = null;
+    }
+  }
+
+  function scheduleYtWindowPrewarm(cueIdx) {
+    stopYtWindowPrewarm();
+    if (!ytProfSync.isPro) return;
+    if (document.hidden || cueIdx < 0 || !currentVideoId || cues.length === 0) return;
+    const video = getVideoEl();
+    if (!video || video.paused) return;
+
+    const myToken = ytWindowPrewarmToken;
+    const targetVid = currentVideoId;
+    prewarmTimer = setTimeout(() => {
+      prewarmTimer = null;
+      if (myToken !== ytWindowPrewarmToken || document.hidden || currentVideoId !== targetVid) return;
+      const vNow = getVideoEl();
+      if (!vNow || vNow.paused) return;
+
+      getCachedConfig()
+        .then((cfg) => {
+          if (myToken !== ytWindowPrewarmToken || cfg.lookupMode === "dictionary") return;
+          if (!ytProfSync.isPro) return;
+
+          const windowCues = cues.slice(cueIdx, cueIdx + 4);
+          const seen = new Set();
+          const queue = [];
+          for (const cue of windowCues) {
+            const spokenOnly = String(cue?.text || "").replace(/\[[^\]]+\]|♪[^♪]*♪/g, " ");
+            const toks = segmentSpokenTokens(spokenOnly, currentLang);
+            for (const item of toks) {
+              if (!item.isWord) continue;
+              const word = String(item.text || "").trim();
+              const norm = normalizeWord(word);
+              if (!norm || norm.length < 3 || seen.has(norm) || SIMPLE_STOPWORDS.has(norm)) continue;
+              const st = getWordStatus(norm);
+              // Only uncached blue (0) or learning yellow (1-4) words
+              if (st !== 0 && (st < 1 || st > 4)) continue;
+              const key = wordCacheKey(word);
+              if (lookupCache.has(key) || inFlightLookups.has(key)) continue;
+              seen.add(norm);
+              queue.push({ term: word, sentence: spokenOnly.trim() });
+              if (queue.length >= 6) break;
+            }
+            if (queue.length >= 6) break;
+          }
+          if (queue.length === 0) return;
+
+          let cursor = 0;
+          let rateLimited = false;
+          const isStillActive = () => {
+            if (myToken !== ytWindowPrewarmToken || rateLimited) return false;
+            if (document.hidden || currentVideoId !== targetVid) return false;
+            const vCheck = getVideoEl();
+            return Boolean(vCheck && !vCheck.paused);
+          };
+
+          const runWorker = async () => {
+            while (isStillActive() && cursor < queue.length) {
+              const item = queue[cursor++];
+              if (!item) break;
+              try {
+                await fetchWordLookupCached(item.term, item.sentence, false);
+              } catch (err) {
+                if (String(err?.message || "").includes("429")) {
+                  rateLimited = true;
+                  break;
+                }
+              }
+              if (isStillActive() && cursor < queue.length) {
+                await new Promise((r) => setTimeout(r, 300));
+              }
+            }
+          };
+          void Promise.all([runWorker(), runWorker()]);
+        })
+        .catch(() => {});
+    }, 550);
+  }
+
+  try {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopYtWindowPrewarm();
+      else if (currentCueIdx >= 0) scheduleYtWindowPrewarm(currentCueIdx);
+    });
+  } catch {
+    // ignore
   }
 
   /* ---------- Video Lifecycle & Bridge Communication ---------- */
@@ -3466,6 +3590,7 @@
     refreshActiveVocabMap();
     currentCueIdx = -1;
     lastAutoPausedIdx = -1;
+    stopYtWindowPrewarm();
     loopCue = false;
     loopCueIdx = -1;
     subtitleOffsetSec = 0;
@@ -3603,6 +3728,7 @@
 
     void flushYouTubeListeningChunk(400, 30);
     currentVideoId = vid;
+    stopYtWindowPrewarm();
     currentVideoTitle = "";
     availableTracks = [];
     cues = [];
@@ -3614,6 +3740,7 @@
     ytChunkLookups.clear();
     currentCueIdx = -1;
     lastAutoPausedIdx = -1;
+    stopYtWindowPrewarm();
     lastDomCaption = "";
     closePopup();
 

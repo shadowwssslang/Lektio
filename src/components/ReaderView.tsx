@@ -3058,24 +3058,86 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     };
   }, [activeSentenceIdx, enAccent, fetchAndCacheTtsUrl, fetchDictionaryWordAudioUrl, lesson.id, lesson.language_code, normalizeWordForTts, pageIdx, pages, voiceId]);
 
-  // Background AI lookup pre-warmer: STRICTLY gated to paid (Pro/Lifetime) or BYOK users
-  // so free users' daily 20-lookup quota is NEVER burned silently. Pre-fetches up to 4
-  // uncached blue words in the active sentence into client lookupCache only (never writes
-  // user_vocab, never changes blue status, never triggers UI popups or toasts).
+  // Track tab visibility & top-visible sentence index in scroll mode for rolling-window prewarm.
+  const [isTabVisible, setIsTabVisible] = useState(true);
+  const [scrollAnchorIdx, setScrollAnchorIdx] = useState(0);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVis = () => setIsTabVisible(document.visibilityState === "visible");
+    onVis();
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  useEffect(() => {
+    if (mode === "page" || typeof window === "undefined") return;
+    let rafId: number | null = null;
+    const measureAnchor = () => {
+      rafId = null;
+      const nodes = document.querySelectorAll<HTMLElement>("[data-sentence-idx]");
+      let bestIdx: number | null = null;
+      for (const el of nodes) {
+        const rect = el.getBoundingClientRect();
+        if (rect.bottom > 80 && rect.top < window.innerHeight * 0.85) {
+          const parsed = Number(el.dataset.sentenceIdx);
+          if (Number.isFinite(parsed) && parsed >= 0) {
+            bestIdx = parsed;
+            break;
+          }
+        }
+      }
+      if (bestIdx !== null) {
+        setScrollAnchorIdx((prev) => (prev === bestIdx ? prev : bestIdx));
+      }
+    };
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(measureAnchor);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [mode, lesson.id, sentences.length]);
+
+  // Background AI lookup pre-warmer (rolling window): STRICTLY gated to paid (Pro/Lifetime/Admin)
+  // or BYOK users so free users' daily lookup quota is NEVER burned silently.
+  // - Page mode: current page (up to 14 words).
+  // - Scroll mode: anchor sentence + next 10 sentences (up to 14 words).
+  // Targets uncached blue words (0) + yellow learning words missing meaning (1-4), skipping autoIgnoredNames.
   useEffect(() => {
     const canSilentPrewarm =
       customAiCfg.lookupMode !== "dictionary" &&
       (isEffectivePaidPlan(profile.plan_tier, profile.plan_expires_at, profile.role) ||
         isCustomAiReady(customAiCfg));
-    if (!canSilentPrewarm) return;
+    if (!canSilentPrewarm || !isTabVisible) return;
 
-    const pageSents = pages[pageIdx] ?? [];
-    if (pageSents.length === 0) return;
-    const activeSent =
-      pageSents.find((s) => s.index === activeSentenceIdx) ?? pageSents[0];
-    if (!activeSent) return;
+    let windowSents = [] as typeof sentences;
+    if (mode === "page") {
+      const pageSents = pages[pageIdx] ?? [];
+      if (pageSents.length === 0) return;
+      const startPos = pageSents.findIndex((s) => s.index === activeSentenceIdx);
+      windowSents =
+        startPos > 0
+          ? [...pageSents.slice(startPos), ...pageSents.slice(0, startPos)]
+          : pageSents;
+    } else {
+      if (sentences.length === 0) return;
+      const anchor =
+        Boolean(playingKey) && activeSentenceIdx >= 0
+          ? activeSentenceIdx
+          : Math.max(0, scrollAnchorIdx);
+      const startPos = sentences.findIndex((s) => s.index >= anchor);
+      const resolvedStart = startPos >= 0 ? startPos : 0;
+      windowSents = sentences.slice(resolvedStart, resolvedStart + 11);
+    }
+    if (windowSents.length === 0) return;
 
     let cancelled = false;
+    let rateLimited = false;
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
       if (cancelled) return;
@@ -3085,18 +3147,26 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       const seen = new Set<string>();
       const queue: { term: string; norm: string; sentenceText: string }[] = [];
 
-      for (const tok of activeSent.tokens) {
-        if (!tok.isWordLike || tok.text.length > 40) continue;
-        const norm = tok.normalized;
-        if (!norm || seen.has(norm)) continue;
-        const existing = vocabMapRef.current[norm];
-        // Only pre-warm blue (unseen) words without a saved meaning
-        if (existing && (existing.status !== 0 || existing.meaning)) continue;
-        const cached = getCachedLookup(lang, norm, activeSent.text, targetLookupLocale);
-        if (cached && cached.source === "ai") continue;
-        seen.add(norm);
-        queue.push({ term: tok.text.trim(), norm, sentenceText: activeSent.text });
-        if (queue.length >= 4) break;
+      for (const sent of windowSents) {
+        for (const tok of sent.tokens) {
+          if (!tok.isWordLike || tok.text.length > 40) continue;
+          const norm = tok.normalized;
+          if (!norm || seen.has(norm) || autoIgnoredNames.has(norm)) continue;
+          const existing = vocabMapRef.current[norm];
+          const isBlue = !existing || existing.status === 0;
+          const isYellowMissingMeaning =
+            Boolean(existing) &&
+            existing.status >= 1 &&
+            existing.status <= 4 &&
+            !String(existing.meaning || "").trim();
+          if (!isBlue && !isYellowMissingMeaning) continue;
+          const cached = getCachedLookup(lang, norm, sent.text, targetLookupLocale);
+          if (cached && cached.source === "ai") continue;
+          seen.add(norm);
+          queue.push({ term: tok.text.trim(), norm, sentenceText: sent.text });
+          if (queue.length >= 14) break;
+        }
+        if (queue.length >= 14) break;
       }
       if (queue.length === 0) return;
 
@@ -3104,7 +3174,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       const promptTemplate = resolveActivePromptTemplate(customAiCfg);
       let cursor = 0;
       const runWorker = async () => {
-        while (!cancelled && cursor < queue.length) {
+        while (!cancelled && !rateLimited && cursor < queue.length) {
           const item = queue[cursor++];
           if (!item) break;
           try {
@@ -3130,6 +3200,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                   : undefined,
               }),
             });
+            if (res.status === 429) {
+              rateLimited = true;
+              break;
+            }
             if (!res.ok || cancelled) continue;
             const data: LookupResult = await res.json();
             if (data.source === "ai" && data.meaning) {
@@ -3137,6 +3211,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             }
           } catch {
             // silent background pre-warm miss
+          }
+          if (!cancelled && !rateLimited && cursor < queue.length) {
+            await new Promise<void>((r) => setTimeout(r, 250));
           }
         }
       };
@@ -3150,13 +3227,19 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     };
   }, [
     activeSentenceIdx,
+    autoIgnoredNames,
     customAiCfg,
+    isTabVisible,
     lesson.id,
     lesson.language_code,
     lookupLocaleOverride,
+    mode,
     pageIdx,
     pages,
+    playingKey,
     profile,
+    scrollAnchorIdx,
+    sentences,
   ]);
 
   const playNativeTTS = useCallback(

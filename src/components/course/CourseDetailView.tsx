@@ -28,7 +28,12 @@ import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
 import { getReaderStrings } from "@/lib/i18n-reader";
 import { getLanguageConfig } from "@/lib/languages";
-import { computeCourseQuickStats } from "@/lib/quickMetrics";
+import { computeCourseQuickStats, pickRepresentativeChapterIndices } from "@/lib/quickMetrics";
+import {
+  loadZipfTableBrowser,
+  ratingToScaleTier,
+  type ZipfTable,
+} from "@/lib/proficiencyShared";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import {
   buildCourseSourceUrl,
@@ -54,6 +59,44 @@ interface CourseDetailViewProps {
   backLabel?: string;
 }
 
+function estimateShortLevelFromZipf(
+  text: string,
+  zipf: ZipfTable | null,
+  bcp47: string
+): string | null {
+  if (!zipf || !text || text.trim().length < 80) return null;
+  const sample = text.trim().slice(0, 3600);
+  const blocks = tokenizeText(sample, bcp47);
+  const scores: number[] = [];
+  const seen = new Set<string>();
+  for (const b of blocks) {
+    for (const tok of b.tokens) {
+      if (!tok.isWordLike) continue;
+      const w = tok.normalized;
+      if (!w || w.length < 3 || seen.has(w)) continue;
+      seen.add(w);
+      const z = zipf.map.get(w);
+      if (typeof z === "number") scores.push(z);
+    }
+  }
+  if (scores.length < 20) return null;
+  scores.sort((a, b) => a - b);
+  const p15 = scores[Math.floor(scores.length * 0.15)];
+  const span = Math.max(0.5, zipf.zA1 - zipf.zC2);
+  const normDiff = (zipf.zA1 - p15) / span; // 0 ≈ A1, 1 ≈ C2
+  const estRating = Math.max(1000, Math.min(2000, Math.round(1075 + normDiff * 850)));
+  const tier = ratingToScaleTier(estRating);
+  const shortMap: Record<string, string> = {
+    A1: "Beg 1",
+    A2: "Beg 2",
+    B1: "Int 1",
+    B2: "Int 2",
+    C1: "Adv 1",
+    C2: "Adv 2",
+  };
+  return shortMap[tier.cefr] || null;
+}
+
 export function CourseDetailView({
   profile,
   courseKey,
@@ -73,6 +116,7 @@ export function CourseDetailView({
   const [courseError, setCourseError] = useState("");
   const [existingLessons, setExistingLessons] = useState<Lesson[]>([]);
   const [vocabMap, setVocabMap] = useState<Record<string, VocabItem>>({});
+  const [zipfTable, setZipfTable] = useState<ZipfTable | null>(null);
   const [query, setQuery] = useState("");
   const [chapterFilter, setChapterFilter] = useState<"all" | "added">("all");
   const [openingNum, setOpeningNum] = useState<string | null>(null);
@@ -293,6 +337,16 @@ export function CourseDetailView({
     };
   }, [profile.id, langCode, courseKey, r.courseNotFound]);
 
+  useEffect(() => {
+    let active = true;
+    void loadZipfTableBrowser(langCode).then((tbl) => {
+      if (active) setZipfTable(tbl);
+    });
+    return () => {
+      active = false;
+    };
+  }, [langCode]);
+
   const chapters = useMemo(() => {
     const raw = course?.chapters || [];
     if (raw.length <= 1) return raw;
@@ -335,7 +389,7 @@ export function CourseDetailView({
       ];
     }
     return deduped;
-  }, [course, langConfig.bcp47]);
+  }, [course, langConfig]);
 
   const addedChapterNums = useMemo(() => {
     const set = new Set<string>();
@@ -365,7 +419,6 @@ export function CourseDetailView({
 
   const courseStats = useMemo(() => {
     let totalWords = 0;
-    const uniqueAll = new Set<string>();
     const uniqueNew = new Set<string>();
     const uniqueLingq = new Set<string>();
     const uniqueKnown = new Set<string>();
@@ -406,7 +459,6 @@ export function CourseDetailView({
           seenWordInSentence = true;
           sTotal++;
           totalWords++;
-          uniqueAll.add(tok.normalized);
 
           let status = vocabMap[tok.normalized]?.status;
           if (typeof status !== "number" && (tok.normalized.endsWith("'s") || tok.normalized.endsWith("’s"))) {
@@ -456,7 +508,7 @@ export function CourseDetailView({
     const totalTokDenom = Math.max(1, totalNewTokens + totalLingqTokens + totalKnownTokens);
     return {
       totalWords,
-      uniqueWords: uniqueAll.size,
+      uniqueWords: uniqueNew.size + uniqueLingq.size + uniqueKnown.size,
       newWords: uniqueNew.size,
       newPct: Math.round((totalNewTokens / totalTokDenom) * 1000) / 10,
       lingqs: uniqueLingq.size,
@@ -467,6 +519,16 @@ export function CourseDetailView({
       perChapter,
     };
   }, [chapters, langConfig.bcp47, vocabMap]);
+
+  const estimatedCourseLevel = useMemo(() => {
+    if (!zipfTable || chapters.length === 0) return null;
+    const picks = pickRepresentativeChapterIndices(chapters);
+    const sample = picks
+      .map((i) => (chapters[i]?.content || "").trim().slice(0, 1400))
+      .filter(Boolean)
+      .join("\n");
+    return estimateShortLevelFromZipf(sample, zipfTable, langConfig.bcp47);
+  }, [chapters, langConfig.bcp47, zipfTable]);
 
   const filteredChapters = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -677,6 +739,10 @@ export function CourseDetailView({
 
   const heroCover = getEditorialCover(`course-hero-${course.slug}-${langCode}`);
   const isSweetSpot = courseStats.unknownTotalPct >= 3 && courseStats.unknownTotalPct <= 10;
+  const allChaptersRead = chapters.length > 0 && addedChapterNums.size === chapters.length;
+  const isZh = profile.ui_locale.toLowerCase().startsWith("zh");
+  const displayCourseLevel = estimatedCourseLevel || course.shortLevel;
+  const primaryChapter = allChaptersRead ? chapters[0] : resumeChapter;
 
   return (
     <div className="min-h-screen bg-[#fafaf9] text-stone-900 pb-16">
@@ -711,7 +777,7 @@ export function CourseDetailView({
           <div className="flex items-center gap-2 shrink-0">
             <GlobalLanguageSwitcher profile={profile} activeLangCode={langCode} />
             <span className="px-2.5 py-1 rounded-full bg-stone-900 text-white text-[11px] font-bold">
-              {course.shortLevel}
+              {displayCourseLevel}
             </span>
           </div>
         </div>
@@ -776,7 +842,7 @@ export function CourseDetailView({
                   <span className="opacity-40">•</span>
                   <span className="inline-flex items-center gap-1">
                     <BarChart2 className="w-3.5 h-3.5" />
-                    {course.shortLevel}
+                    {displayCourseLevel}
                   </span>
                   {addedChapterNums.size > 0 && (
                     <>
@@ -791,19 +857,23 @@ export function CourseDetailView({
 
               <button
                 type="button"
-                disabled={openingNum !== null || !resumeChapter}
-                onClick={() => resumeChapter && handleOpenChapter(resumeChapter)}
+                disabled={openingNum !== null || !primaryChapter}
+                onClick={() => primaryChapter && handleOpenChapter(primaryChapter)}
                 className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-stone-950 text-xs sm:text-sm font-bold shadow-md transition cursor-pointer shrink-0"
               >
-                {openingNum !== null && openingNum === resumeChapter?.num ? (
+                {openingNum !== null && openingNum === primaryChapter?.num ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <Play className="w-4 h-4 fill-current" />
                 )}
                 <span>
-                  {addedChapterNums.size > 0
-                    ? r.courseContinueChapter(resumeChapter?.num ?? 1)
-                    : r.courseStartChapter1}
+                  {allChaptersRead
+                    ? isZh
+                      ? "重新阅读 · 第 1 章"
+                      : "Re-read · Chapter 1"
+                    : addedChapterNums.size > 0
+                      ? r.courseContinueChapter(resumeChapter?.num ?? 1)
+                      : r.courseStartChapter1}
                 </span>
               </button>
             </div>
@@ -846,12 +916,18 @@ export function CourseDetailView({
                 </span>
               </div>
             </div>
-            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/60 px-4 py-3">
+            <div
+              className="rounded-xl bg-emerald-50/70 border border-emerald-200/60 px-4 py-3"
+              title={isZh ? "生词率按全文词次（token）计算，忽略已排除词与句中专有名词" : "Percentages are calculated by total token occurrences"}
+            >
               <div className="text-[11px] font-semibold text-emerald-700">
                 {r.courseStatTotalUnknown}
               </div>
-              <div className="text-xl font-black text-emerald-950 mt-0.5 tabular-nums">
-                Σ {courseStats.unknownTotalPct}%
+              <div className="text-xl font-black text-emerald-950 mt-0.5 tabular-nums flex items-baseline gap-1.5">
+                <span>Σ {courseStats.unknownTotalPct}%</span>
+                <span className="text-[10px] font-medium text-emerald-700/80">
+                  {isZh ? "按词次" : "tokens"}
+                </span>
               </div>
             </div>
           </div>
@@ -1008,7 +1084,11 @@ export function CourseDetailView({
                             </span>
                           )}
                           <span className="text-stone-300">·</span>
-                          <span>{ch.shortLevel || course.shortLevel}</span>
+                          <span>
+                            {estimateShortLevelFromZipf(ch.content || "", zipfTable, langConfig.bcp47) ||
+                              ch.shortLevel ||
+                              displayCourseLevel}
+                          </span>
                           {ch.likes ? (
                             <>
                               <span className="text-stone-300">·</span>
