@@ -83,19 +83,19 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     heroLine1: "在语言本身的声音里，",
     heroLine2: "重读世界。",
     heroSub:
-      "不背枯燥词表，不做低龄闯关。把分级视频、图文故事、播客与原版书收进一个现代、好玩又顺手的阅读空间，在真实语境里自然习得任何一门你想读懂的语言。",
+      "不背枯燥词表，不做低龄闯关。把分级短片、迷你故事、母语播客与原版书收进一个现代、好玩又顺手的阅读空间，在真实语境里自然习得任何一门你想读懂的语言。",
     heroCtaPrimary: "免费开始阅读",
     heroCtaSecondary: "已有账号，直接登录",
     libraryKicker: "MULTIMEDIA LIBRARY · 按阶段切换媒介",
     libraryHeading: "不同阶段，需要不同比例的画面、声音与文字。",
     librarySub:
-      "告别从零起步就硬啃纯文字书的挫败感。Lektio 用统一的画廊比例收纳实景短片、成人图文、母语播客与原版长篇，让过渡平滑自然。",
+      "告别从零起步就硬啃纯文字书的挫败感。Lektio 用统一的画廊比例收纳实景短片、分级迷你故事、母语播客与原版长篇，让过渡平滑自然。",
     stages: [
       {
         stage: "STAGE I · 0 → BEGINNER 2",
-        format: "16:9 实景视频 · 3:4 成人向图文",
+        format: "16:9 YouTube 实景短片 · 分级迷你故事",
         title: "先建立声音、画面与意思的直觉",
-        desc: "在起步期，用真实生活短片与现代成人向图文故事绕过翻译依赖，轻松跨过最初的静音墙。",
+        desc: "在起步期，用真实生活短片与原声逐句跟读的分级迷你故事绕过翻译依赖，轻松跨过最初的静音墙。",
       },
       {
         stage: "STAGE II · BEG 2 → INT 2",
@@ -118,7 +118,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       "最开始我也和大多数人一样，老老实实背单词、记语法。可背了就忘，尤其是背多了以后，每天打开软件，待复习的数字越滚越大，前面背过的词一到真文章里还是认不出来。那种“明明很努力，却好像一直原地打转”的感觉，真的让人非常焦虑。",
       "后来我实在忍不住，跑去网上到处找别的方法，想知道是不是我哪里学错了。就是那时候，我刷到了罗肖尼。听他把二语习得和“可理解输入”讲回人话，我才第一次反应过来：原来不是我记性差，是光靠孤立背词和抠语法，本来就很容易卡死。",
       "顺着这条线，我又认识了 Steve Kaufmann，开始用 LingQ 边听边读真正感兴趣的内容。第一次不靠查遍全篇、顺顺当当读完一整篇外语故事时，心里那种松一口气的感觉，至今记得。",
-      "只是用得久了，我也慢慢生出一点小执念：想要一个更现代、更轻快、也更好玩的外语阅读器——可以按心情切换多套风格主题，不塞满半屏例句和术语，把分级短片、成人图文、播客、原版书和一秒看懂的 2–8 字语境查词收在一起。这就是 Lektio 的由来。",
+      "只是用得久了，我也慢慢生出一点小执念：想要一个更现代、更轻快、也更好玩的外语阅读器——可以按心情切换多套风格主题，不塞满半屏例句和术语，把分级短片、迷你故事、播客、原版书和一秒看懂的 2–8 字语境查词收在一起。这就是 Lektio 的由来。",
       "现在 Lektio 已经开放免费注册，点开就能直接开始读。如果你想看这段经历里一路照亮我的人、对 LingQ 的致谢，以及背后 8 项实证实验的原文出处，可以翻到旁边的《致谢与谱系》。",
     ],
     manifestoSign: "— Lektio 发起人手记 · 2026",
@@ -127,7 +127,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     faqs: [
       {
         q: "Lektio 和普通背单词软件有什么不同？",
-        a: "普通背词软件把单词从句子里拽出来反复刷卡，考完转头就忘。Lektio 始终让你在完整的视频、图文、播客或原版书语境里阅读和聆听，通过不同日子、不同文章里的真实相遇，让词义和语感自然长出来。",
+        a: "普通背词软件把单词从句子里拽出来反复刷卡，考完转头就忘。Lektio 始终让你在完整的视频、故事、播客或原版书语境里阅读和聆听，通过不同日子、不同文章里的真实相遇，让词义和语感自然长出来。",
       },
       {
         q: "这些方法真的有科学依据吗？还是只是个人感觉？",
@@ -135,7 +135,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       },
       {
         q: "零基础成年人能用吗？会不会一上来全是密密麻麻的字？",
-        a: "完全可以。入门阶段并非硬啃纯文字书，而是从 16:9 视觉短片、3:4 成人向图文故事与短对话起步，先让耳朵和画面建立直觉，再顺滑过渡到播客与原版长篇。",
+        a: "完全可以。入门阶段并非硬啃纯文字书，而是从 16:9 实景短片与原声逐句跟读的分级迷你故事起步，先让耳朵和画面建立直觉，再顺滑过渡到播客与原版长篇。",
       },
       {
         q: "每天要学多久才能感受到明显变化？",
@@ -165,19 +165,19 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     heroLine1: "在語言本身的聲音裡，",
     heroLine2: "重讀世界。",
     heroSub:
-      "不背枯燥字表，不做低齡闖關。把分級影片、圖文故事、Podcast 與原版書收進一個現代、好玩又順手的閱讀空間，在真實語境裡自然習得任何一門你想讀懂的語言。",
+      "不背枯燥字表，不做低齡闖關。把分級短片、迷你故事、母語 Podcast 與原版書收進一個現代、好玩又順手的閱讀空間，在真實語境裡自然習得任何一門你想讀懂的語言。",
     heroCtaPrimary: "免費開始閱讀",
     heroCtaSecondary: "已有帳號，直接登入",
     libraryKicker: "MULTIMEDIA LIBRARY · 按階段切換媒介",
     libraryHeading: "不同階段，需要不同比例的畫面、聲音與文字。",
     librarySub:
-      "Lektio 用統一的畫廊比例收納實景短片、成人圖文、母語 Podcast 與原版長篇，讓從零到原版的過渡平滑自然。",
+      "Lektio 用統一的畫廊比例收納實景短片、分級迷你故事、母語 Podcast 與原版長篇，讓從零到原版的過渡平滑自然。",
     stages: [
       {
         stage: "STAGE I · 0 → BEGINNER 2",
-        format: "16:9 實景影片 · 3:4 成人向圖文",
+        format: "16:9 YouTube 實景短片 · 分級迷你故事",
         title: "先建立聲音、畫面與意思的直覺",
-        desc: "在起步期，用真實生活短片與現代成人向圖文故事繞過翻譯依賴，輕鬆跨過最初的靜音牆。",
+        desc: "在起步期，用真實生活短片與原聲逐句跟讀的分級迷你故事繞過翻譯依賴，輕鬆跨過最初的靜音牆。",
       },
       {
         stage: "STAGE II · BEG 2 → INT 2",
@@ -200,7 +200,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       "最開始我也和大多數人一樣，老老實實背單字、記文法。可背了就忘，尤其是背多了以後，每天打開軟體，待複習的數字越滾越大，前面背過的詞一到真文章裡還是認不出來。那種「明明很努力，卻好像一直原地打轉」的感覺，真的讓人非常焦慮。",
       "後來我實在忍不住，跑去網上到處找別的方法，想知道是不是我哪裡學錯了。就是那時候，我刷到了羅肖尼。聽他把二語習得和「可理解輸入」講回人話，我才第一次反應過來：原來不是我記性差，是光靠孤立背詞和摳文法，本來就很容易卡死。",
       "順著這條線，我又認識了 Steve Kaufmann，開始用 LingQ 邊聽邊讀真正感興趣的內容。第一次不靠查遍全篇、順順當當讀完一整篇外語故事時，心裡那種鬆一口氣的感覺，至今記得。",
-      "只是用得久了，我也慢慢生出一點小執念：想要一個更現代、更輕快、也更好玩的外語閱讀器——可以按心情切換多套風格主題，不塞滿半屏例句和術語，把分級短片、成人圖文、Podcast、原版書和一秒看懂的 2–8 字語境查詞收在一起。這就是 Lektio 的由來。",
+      "只是用得久了，我也慢慢生出一點小執念：想要一個更現代、更輕快、也更好玩的外語閱讀器——可以按心情切換多套風格主題，不塞滿半屏例句和術語，把分級短片、迷你故事、Podcast、原版書和一秒看懂的 2–8 字語境查詞收在一起。這就是 Lektio 的由來。",
       "現在 Lektio 已經開放免費註冊，點開就能直接開始讀。如果你想看這段經歷裡一路照亮我的人、對 LingQ 的致謝，以及背後 8 項實證實驗的原文出處，可以翻到旁邊的《致謝與譜系》。",
     ],
     manifestoSign: "— Lektio 發起人手記 · 2026",
@@ -209,7 +209,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     faqs: [
       {
         q: "Lektio 和普通背單字軟體有什麼不同？",
-        a: "普通背詞軟體把單字從句子裡拽出來反覆刷卡，考完轉頭就忘。Lektio 始終讓你在完整的影片、圖文、Podcast 或原版書語境裡閱讀和聆聽，透過不同日子、不同文章裡的真實相遇，讓詞義和語感自然長出來。",
+        a: "普通背詞軟體把單字從句子裡拽出來反覆刷卡，考完轉頭就忘。Lektio 始終讓你在完整的影片、故事、Podcast 或原版書語境裡閱讀和聆聽，透過不同日子、不同文章裡的真實相遇，讓詞義和語感自然長出來。",
       },
       {
         q: "這些方法真的有科學依據嗎？還是只是個人感覺？",
@@ -217,7 +217,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       },
       {
         q: "零基礎成年人能用嗎？會不會一上來全是密密麻麻的字？",
-        a: "完全可以。入門階段並非硬啃純文字書，而是從 16:9 視覺短片、3:4 成人向圖文故事與短對話起步，先讓耳朵和畫面建立直覺，再順滑過渡到 Podcast 與原版長篇。",
+        a: "完全可以。入門階段並非硬啃純文字書，而是從 16:9 實景短片與原聲逐句跟讀的分級迷你故事起步，先讓耳朵和畫面建立直覺，再順滑過渡到 Podcast 與原版長篇。",
       },
       {
         q: "每天要學多久才能感受到明顯變化？",
@@ -247,19 +247,19 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     heroLine1: "Read the world again,",
     heroLine2: "in its own voice.",
     heroSub:
-      "No isolated flashcards. No childish drills. Graded films, adult visual stories, podcasts, and unabridged books in one crisp, modern reading space—with themes you actually enjoy opening every day.",
+      "No isolated flashcards. No childish drills. Graded short videos, mini-stories with synced audio, podcasts, and unabridged books in one crisp, modern reading space—with themes you actually enjoy opening every day.",
     heroCtaPrimary: "Start Reading Free",
     heroCtaSecondary: "Sign In",
     libraryKicker: "MULTIMEDIA LIBRARY · STAGED BY MEDIUM",
     libraryHeading: "Switch mediums as you grow, instead of forcing one booklist.",
     librarySub:
-      "Each stage calls for a different balance of visuals, voice, and prose. Lektio curates video, illustrated stories, podcasts, and books in one clean, lively gallery.",
+      "Each stage calls for a different balance of visuals, voice, and prose. Lektio curates real-world videos, graded mini-stories, podcasts, and books in one clean, lively gallery.",
     stages: [
       {
         stage: "STAGE I · 0 → BEGINNER 2",
-        format: "16:9 Film · 3:4 Adult Visual Stories",
-        title: "Build direct intuition from sound and image",
-        desc: "Start with real-world short films and adult illustrated stories instead of childish drills, crossing the early silent barrier smoothly.",
+        format: "16:9 YouTube Shorts · Graded Mini-Stories",
+        title: "Build direct intuition from sound and context",
+        desc: "Start with real-world short videos and sentence-synced graded mini-stories instead of childish drills, crossing the early silent barrier smoothly.",
       },
       {
         stage: "STAGE II · BEG 2 → INT 2",
@@ -282,7 +282,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       "At the beginning, I did what almost everyone does: memorized word lists and drilled grammar rules. The harder part was forgetting them—especially once the pile grew huge. Every day the review count climbed higher, yet real articles still felt opaque. Working that hard while feeling stuck was genuinely exhausting and anxious.",
       "Eventually I went searching online to figure out what I was doing wrong. That is when I stumbled onto Shawney (罗肖尼). Hearing him explain second-language acquisition and comprehensible input in plain language clicked immediately: maybe the problem wasn't my memory at all.",
       "Following that thread led me to Steve Kaufmann and LingQ, where I started reading and listening to things I actually cared about. Finishing my first full foreign-language story without looking up every word felt like coming up for air.",
-      "Over time, a few preferences sharpened: I wanted a fresher, more enjoyable reader with switchable themes, zero half-screen dictionary jargon, graded films, adult visual stories, podcasts, unabridged books, and crisp 2–8 character contextual lookup. That became Lektio.",
+      "Over time, a few preferences sharpened: I wanted a fresher, more enjoyable reader with switchable themes, zero half-screen dictionary jargon, graded videos, mini-stories, podcasts, unabridged books, and crisp 2–8 character contextual lookup. That became Lektio.",
       "Lektio is now open for free registration—jump right in and start reading. For the full story, our thank-you to LingQ, and links to the eight empirical studies behind it, visit Acknowledgements & Lineage.",
     ],
     manifestoSign: "— Founder's Note · 2026",
@@ -291,7 +291,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     faqs: [
       {
         q: "How is Lektio different from flashcard apps?",
-        a: "Flashcards pull words out of context. Lektio keeps every word inside real films, stories, podcasts, and books so meaning and cadence grow naturally across repeated encounters.",
+        a: "Flashcards pull words out of context. Lektio keeps every word inside real videos, stories, podcasts, and books so meaning and cadence grow naturally across repeated encounters.",
       },
       {
         q: "Is there real research behind this, or just personal taste?",
@@ -299,7 +299,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       },
       {
         q: "Can an absolute adult beginner start here?",
-        a: "Yes. Early stages lead with 16:9 visual shorts and 3:4 adult illustrated stories rather than walls of dense text.",
+        a: "Yes. Early stages lead with 16:9 real-world short videos and sentence-synced graded mini-stories rather than walls of dense text.",
       },
       {
         q: "How much daily time does it take to feel real progress?",
@@ -329,7 +329,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     heroLine1: "その言葉の声のままで、",
     heroLine2: "世界を読み直す。",
     heroSub:
-      "単調な単語帳も、子ども向けの反復ドリルもありません。段階別の映像、ビジュアル物語、ポッドキャスト、原書をモダンで心地よい空間に収め、あらゆる言語を自然な文脈で身につけます。",
+      "単調な単語帳も、子ども向けの反復ドリルもありません。段階別の映像、音声同期ミニストーリー、ポッドキャスト、原書をモダンで心地よい空間に収め、あらゆる言語を自然な文脈で身につけます。",
     heroCtaPrimary: "無料で読み始める",
     heroCtaSecondary: "ログイン",
     libraryKicker: "MULTIMEDIA LIBRARY · 段階別マルチメディア書斎",
@@ -339,9 +339,9 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     stages: [
       {
         stage: "STAGE I · 0 → BEGINNER 2",
-        format: "16:9 映像 · 3:4 大人向けビジュアル物語",
+        format: "16:9 YouTube 映像 · 段階別ミニストーリー",
         title: "まず音と映像から直感を育てる",
-        desc: "入門期は翻訳に頼らず、リアルな短編映像と大人向けビジュアル物語で最初の壁を軽やかに越えます。",
+        desc: "入門期は翻訳に頼らず、リアルな短編映像と文単位で音声同期する段階別ミニストーリーで最初の壁を軽やかに越えます。",
       },
       {
         stage: "STAGE II · BEG 2 → INT 2",
@@ -375,7 +375,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       },
       {
         q: "まったくの初心者でも使えますか？",
-        a: "はい。最初は 16:9 の映像や 3:4 の大人向けビジュアル物語から始められます。",
+        a: "はい。最初は 16:9 の短編映像や、文単位の音声同期付き段階別ミニストーリーから始められます。",
       },
       {
         q: "1日にどれくらい続ければ変化を感じられますか？",
@@ -405,7 +405,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     heroLine1: "Vuelve a leer el mundo,",
     heroLine2: "en su propia voz.",
     heroSub:
-      "Sin listas interminables ni ejercicios infantiles. Videos graduados, historias visuales, pódcasts y libros originales en un espacio moderno, ágil y divertido para cualquier idioma.",
+      "Sin listas interminables ni ejercicios infantiles. Videos graduados, minihistorias con audio sincronizado, pódcasts y libros originales en un espacio moderno, ágil y divertido para cualquier idioma.",
     heroCtaPrimary: "Empieza gratis",
     heroCtaSecondary: "Iniciar sesión",
     libraryKicker: "MULTIMEDIA LIBRARY · PROGRESIÓN POR FORMATO",
@@ -415,9 +415,9 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     stages: [
       {
         stage: "STAGE I · 0 → BEGINNER 2",
-        format: "Video 16:9 · Relatos visuales 3:4",
+        format: "Video 16:9 · Minihistorias graduadas",
         title: "Crea intuición directa con sonido e imagen",
-        desc: "Empieza con cortos reales e historias visuales adultas para superar la barrera inicial sin traducciones mecánicas.",
+        desc: "Empieza con cortos reales y minihistorias graduadas con audio sincronizado frase a frase para superar la barrera inicial sin traducciones mecánicas.",
       },
       {
         stage: "STAGE II · BEG 2 → INT 2",
@@ -438,7 +438,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
     manifestoPullQuote: "«Un espacio de lectura moderno, ligero y multitema que da gusto abrir cada día.»",
     manifestoParas: [
       "Muchas aplicaciones de idiomas caen en dos extremos: ejercicios repetitivos o plataformas recargadas con interfaces envejecidas.",
-      "Lektio nació para ofrecernos un espacio moderno y divertido donde reunir videos, relatos visuales, pódcasts, libros y léxico personal para cualquier idioma.",
+      "Lektio nació para ofrecernos un espacio moderno y divertido donde reunir videos, minihistorias con audio, pódcasts, libros y léxico personal para cualquier idioma.",
       "Hoy está abierto con registro gratuito para que puedas entrar y leer desde el primer minuto.",
     ],
     manifestoSign: "— Nota del fundador · 2026",
@@ -451,7 +451,7 @@ const COPY: Record<CopyPackKey, LandingCopy> = {
       },
       {
         q: "¿Puedo empezar desde cero siendo adulto?",
-        a: "Sí. Las primeras etapas utilizan video 16:9 e historias visuales 3:4 pensadas para adultos.",
+        a: "Sí. Las primeras etapas utilizan video 16:9 y minihistorias graduadas con audio sincronizado frase a frase.",
       },
       {
         q: "¿Cuánto tiempo al día necesito?",
@@ -895,7 +895,7 @@ export default function LandingView({ onOpenAuth }: LandingViewProps) {
                   <div className="w-[36%] -ml-7 mt-7 aspect-[3/4] rounded-[2px] overflow-hidden bg-white p-1 shadow-xl rotate-[8deg] z-10 border border-stone-200">
                     <img
                       src="/covers/hero-kyoto-quiet.jpg"
-                      alt="Kyoto visual story"
+                      alt="Graded mini-story cover"
                       className="w-full h-full object-cover"
                     />
                   </div>
