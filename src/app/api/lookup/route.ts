@@ -913,7 +913,7 @@ export async function POST(req: NextRequest) {
     // Parallelize paid-plan resolution (60s in-memory TTL) + single-SQL bilingual lookup_cache read.
     const isProperCandidate = !noCache && isMidSentenceProperNounOrBrand(term, sentence);
     const [isPaidUser, cachedRowsMap, fastProper] = await Promise.all([
-      resolveServerPaidStatus(ctx, 400),
+      resolveServerPaidStatus(ctx, 1200),
       !noCache
         ? withBudget(
             readLookupCacheRows(

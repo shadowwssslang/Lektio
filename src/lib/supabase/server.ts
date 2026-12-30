@@ -69,10 +69,18 @@ export async function resolveServerPaidStatus(
       } | null;
     })();
 
+    const TIMEOUT_SENTINEL = Symbol("timeout");
     const row = await Promise.race([
       queryPromise,
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+      new Promise<typeof TIMEOUT_SENTINEL>((resolve) =>
+        setTimeout(() => resolve(TIMEOUT_SENTINEL), timeoutMs)
+      ),
     ]);
+
+    // Never poison the 60s cache with `paid: false` when Supabase simply timed out.
+    if (row === TIMEOUT_SENTINEL) {
+      return cached ? cached.paid : false;
+    }
 
     const effectiveExpiresAt =
       row && "plan_expires_at" in row && row.plan_expires_at !== undefined
