@@ -247,6 +247,8 @@ export function shouldShowMicroHint(params: {
   if (params.vocabStatus !== undefined && params.vocabStatus >= 1 && params.vocabStatus <= 4) {
     return true;
   }
+  if (params.microHintLevel === 3) return true;
+  if (params.microHintLevel >= 2 && params.userReadingRating < 1150) return true;
   if (params.wordZipf === null) return params.microHintLevel >= 2;
 
   const zA1 = params.zA1 ?? 5.08;
