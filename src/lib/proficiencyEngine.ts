@@ -1095,6 +1095,8 @@ export function settleReadingChunk(
 // 7. One-Time LingQ Wash & Initial Rating Estimator + Concrete Blindspot Detector
 // ============================================================================
 
+export { parseLingqExportText } from "./proficiencyShared";
+
 export const CONCRETE_BLINDSPOT_DOMAINS: Record<string, readonly string[]> = {
   "蔬果食材": [
     "cucumber", "eggplant", "spinach", "broccoli", "celery", "garlic", "onion",
@@ -1128,13 +1130,84 @@ export const CONCRETE_BLINDSPOT_DOMAINS: Record<string, readonly string[]> = {
   ],
 };
 
-export function detectBlindspotDomainForWord(word: string): string | null {
+export const BLINDSPOT_SEEDS_BY_LANG: Record<string, Record<string, readonly string[]>> = {
+  en: CONCRETE_BLINDSPOT_DOMAINS,
+  es: {
+    "蔬果食材": [
+      "pepino", "berenjena", "espinaca", "brócoli", "apio", "ajo", "cebolla",
+      "repollo", "rábano", "calabaza", "lechuga", "perejil", "jengibre", "aguacate",
+      "calabacín", "coliflor",
+    ],
+    "动物昆虫": [
+      "ardilla", "erizo", "cucaracha", "mosquito", "libélula", "oruga",
+      "escarabajo", "paloma", "gorrión", "búho", "rana", "tortuga",
+      "langosta", "cangrejo", "mariposa", "avispa",
+    ],
+    "居家厨具": [
+      "espátula", "colador", "tetera", "servilleta", "escoba", "fregona",
+      "destornillador", "martillo", "cortina", "grifo", "fregadero", "sartén",
+      "batidor", "cucharón", "delantal", "rallador",
+    ],
+    "心理情绪": [
+      "ansiedad", "empatía", "resiliencia", "frustración", "resentimiento", "nostalgia",
+      "gratitud", "vulnerabilidad", "compasión", "apatía", "melancolía", "agotamiento",
+      "envidia", "remordimiento",
+    ],
+    "人体医疗": [
+      "síntoma", "alergia", "migraña", "fatiga", "inflamación", "antibiótico",
+      "receta", "diagnóstico", "vacuna", "náusea", "esguince", "moretón",
+      "colesterol", "insomnio",
+    ],
+    "商业财经": [
+      "ingresos", "dividendo", "inflación", "adquisición", "cartera", "garantía",
+      "depreciación", "margen", "valoración", "auditoría", "arancel", "subsidio",
+      "recesión", "liquidez",
+    ],
+  },
+  it: {
+    "蔬果食材": [
+      "cetriolo", "melanzana", "spinaci", "broccoli", "sedano", "aglio", "cipolla",
+      "cavolo", "ravanello", "zucca", "lattuga", "prezzemolo", "zenzero", "avocado",
+      "zucchina", "cavolfiore",
+    ],
+    "动物昆虫": [
+      "scoiattolo", "riccio", "scarafaggio", "zanzara", "libellula", "bruco",
+      "scarabeo", "piccione", "passero", "gufo", "rana", "tartaruga",
+      "aragosta", "granchio", "farfalla", "vespa",
+    ],
+    "居家厨具": [
+      "spatola", "scolapasta", "bollitore", "tovagliolo", "scopa", "mocio",
+      "cacciavite", "martello", "tenda", "rubinetto", "lavello", "padella",
+      "frusta", "mestolo", "grembiule", "grattugia",
+    ],
+    "心理情绪": [
+      "ansia", "empatia", "resilienza", "frustrazione", "risentimento", "nostalgia",
+      "gratitudine", "vulnerabilità", "compassione", "apatia", "malinconia", "esaurimento",
+      "invidia", "rimorso",
+    ],
+    "人体医疗": [
+      "sintomo", "allergia", "emicrania", "affaticamento", "infiammazione", "antibiotico",
+      "prescrizione", "diagnosi", "vaccino", "nausea", "distorsione", "livido",
+      "colesterolo", "insonnia",
+    ],
+    "商业财经": [
+      "ricavi", "dividendo", "inflazione", "acquisizione", "portafoglio", "garanzia",
+      "ammortamento", "margine", "valutazione", "revisione", "dazio", "sussidio",
+      "recessione", "liquidità",
+    ],
+  },
+};
+
+export function detectBlindspotDomainForWord(word: string, langCode = "en"): string | null {
   const norm = String(word || "")
+    .normalize("NFC")
     .toLowerCase()
-    .replace(/[^a-z'-]/g, "")
+    .replace(/[^\p{L}'-]/gu, "")
     .trim();
   if (!norm || norm.length < 3) return null;
-  for (const [domain, words] of Object.entries(CONCRETE_BLINDSPOT_DOMAINS)) {
+  const shortLang = String(langCode || "en").split(/[-_]/)[0].toLowerCase();
+  const table = BLINDSPOT_SEEDS_BY_LANG[shortLang] || BLINDSPOT_SEEDS_BY_LANG.en;
+  for (const [domain, words] of Object.entries(table)) {
     if (words.includes(norm)) return domain;
   }
   return null;
@@ -1146,22 +1219,6 @@ export function detectBlindspotDomainForWord(word: string): string | null {
  * against the offline Zipf table, estimates initial Lektio Reading Rating, and flags
  * adult concrete-vocabulary blindspots (A1/A2 everyday nouns missing despite B2/C1 rating).
  */
-/**
- * Parse a LingQ text/CSV export (supports one-word-per-line, comma/semicolon-separated lines,
- * and skips `#` / `##` header comment lines while preserving NBSP so dirty glued tokens are caught).
- */
-export function parseLingqExportText(rawText: string): string[] {
-  const out: string[] = [];
-  for (const line of String(rawText || "").split(/\r?\n/)) {
-    const trimmed = line.replace(/^[ \t]+|[ \t]+$/g, "");
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    for (const part of trimmed.split(/[,;]+/)) {
-      const token = part.replace(/^[ \t]+|[ \t]+$/g, "");
-      if (token) out.push(token);
-    }
-  }
-  return out;
-}
 
 export function washLingqWordList(
   rawWords: readonly string[],

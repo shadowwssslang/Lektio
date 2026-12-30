@@ -163,8 +163,11 @@ export default function LibraryView({
     const sp = new URLSearchParams(window.location.search);
     const reqSettings = sp.get("settings");
     if (reqSettings === "account" || reqSettings === "ai" || (reqSettings === "admin" && profile.role === "admin")) {
-      setSettingsInitialTab(reqSettings);
-      setActiveNav("settings");
+      const id = window.requestAnimationFrame(() => {
+        setSettingsInitialTab(reqSettings);
+        setActiveNav("settings");
+      });
+      return () => window.cancelAnimationFrame(id);
     }
   }, [profile.role]);
   const [statsInitialMetric, setStatsInitialMetric] = useState<TrendMetricId | undefined>(undefined);
@@ -186,13 +189,16 @@ export default function LibraryView({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (profile.onboarding_done === false) {
-      setOnboardV2Open(true);
-      setShowLevelNotice(false);
-      return;
-    }
-    const dismissedKey = `lektio_notice_level_v2_dismissed_${profile.id}`;
-    setShowLevelNotice(window.localStorage.getItem(dismissedKey) !== "1");
+    const id = window.requestAnimationFrame(() => {
+      if (profile.onboarding_done === false) {
+        setOnboardV2Open(true);
+        setShowLevelNotice(false);
+        return;
+      }
+      const dismissedKey = `lektio_notice_level_v2_dismissed_${profile.id}`;
+      setShowLevelNotice(window.localStorage.getItem(dismissedKey) !== "1");
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [profile.id, profile.onboarding_done]);
 
   const filterStorageKey = `lingflow_lib_filters_${profile.id}_${profile.active_target_lang}`;
@@ -206,19 +212,22 @@ export default function LibraryView({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const raw = window.localStorage.getItem(dismissedContinueStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setDismissedContinueKeys(new Set(parsed.filter((x): x is string => typeof x === "string")));
-          return;
+    const id = window.requestAnimationFrame(() => {
+      try {
+        const raw = window.localStorage.getItem(dismissedContinueStorageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setDismissedContinueKeys(new Set(parsed.filter((x): x is string => typeof x === "string")));
+            return;
+          }
         }
+        setDismissedContinueKeys(new Set());
+      } catch {
+        setDismissedContinueKeys(new Set());
       }
-      setDismissedContinueKeys(new Set());
-    } catch {
-      setDismissedContinueKeys(new Set());
-    }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [dismissedContinueStorageKey]);
 
   const handleDismissContinueKey = useCallback(
@@ -252,19 +261,22 @@ export default function LibraryView({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const raw = window.localStorage.getItem(pinStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setPinnedShelves(parsed.filter((x): x is ShelfId => DEFAULT_SHELF_ORDER.includes(x)));
-          return;
+    const id = window.requestAnimationFrame(() => {
+      try {
+        const raw = window.localStorage.getItem(pinStorageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setPinnedShelves(parsed.filter((x): x is ShelfId => DEFAULT_SHELF_ORDER.includes(x)));
+            return;
+          }
         }
+        setPinnedShelves([]);
+      } catch {
+        setPinnedShelves([]);
       }
-      setPinnedShelves([]);
-    } catch {
-      setPinnedShelves([]);
-    }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [pinStorageKey]);
 
   function savePinnedShelves(next: ShelfId[]) {
@@ -298,19 +310,22 @@ export default function LibraryView({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const raw = window.localStorage.getItem(hiddenShelvesStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setHiddenShelves(parsed.filter((x): x is ShelfId => DEFAULT_SHELF_ORDER.includes(x)));
-          return;
+    const id = window.requestAnimationFrame(() => {
+      try {
+        const raw = window.localStorage.getItem(hiddenShelvesStorageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setHiddenShelves(parsed.filter((x): x is ShelfId => DEFAULT_SHELF_ORDER.includes(x)));
+            return;
+          }
         }
+        setHiddenShelves([]);
+      } catch {
+        setHiddenShelves([]);
       }
-      setHiddenShelves([]);
-    } catch {
-      setHiddenShelves([]);
-    }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [hiddenShelvesStorageKey]);
 
   function saveHiddenShelves(next: ShelfId[]) {
@@ -339,24 +354,27 @@ export default function LibraryView({
   // Restore saved difficultyZone & icebreaker override per (user, target language)
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      setIcebreakerDismissed(window.localStorage.getItem(icebreakerDismissKey) === "1");
-    } catch {
-      setIcebreakerDismissed(false);
-    }
-    try {
-      const raw = window.localStorage.getItem(filterStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as {
-          difficultyZone?: DifficultyZoneId;
-          customRange?: { min: number; max: number };
-        };
-        if (parsed.difficultyZone) setDifficultyZone(parsed.difficultyZone);
-        if (parsed.customRange) setCustomRange(parsed.customRange);
+    const id = window.requestAnimationFrame(() => {
+      try {
+        setIcebreakerDismissed(window.localStorage.getItem(icebreakerDismissKey) === "1");
+      } catch {
+        setIcebreakerDismissed(false);
       }
-    } catch {
-      // ignore malformed storage
-    }
+      try {
+        const raw = window.localStorage.getItem(filterStorageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as {
+            difficultyZone?: DifficultyZoneId;
+            customRange?: { min: number; max: number };
+          };
+          if (parsed.difficultyZone) setDifficultyZone(parsed.difficultyZone);
+          if (parsed.customRange) setCustomRange(parsed.customRange);
+        }
+      } catch {
+        // ignore malformed storage
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [filterStorageKey, icebreakerDismissKey]);
 
   // Load Step 2 local-first FSRS-6 cards, Output Pocket, and Today 1+2 progress
@@ -453,31 +471,33 @@ export default function LibraryView({
   // Sync cached circle & imported summaries whenever user/lang changes
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const rawCount = window.localStorage.getItem(
-        `lektio_circle_count_v1_${profile.id}_${profile.active_target_lang}`
-      );
-      const n = rawCount ? Number(rawCount) : NaN;
-      setCircleTotalCount(Number.isFinite(n) && n >= 0 ? n : null);
-      setCachedCircleLabel(
-        window.localStorage.getItem(
-          `lektio_circle_label_v1_${profile.id}_${profile.active_target_lang}`
-        ) || null
-      );
-      const rawImp = window.localStorage.getItem(
-        `lektio_imported_summary_v1_${profile.id}_${profile.active_target_lang}`
-      );
-      setImportedSummary(rawImp ? (JSON.parse(rawImp) as { courses: number; units: number }) : null);
-    } catch {
-      // ignore storage errors
-    }
+    const id = window.requestAnimationFrame(() => {
+      try {
+        const rawCount = window.localStorage.getItem(
+          `lektio_circle_count_v1_${profile.id}_${profile.active_target_lang}`
+        );
+        const n = rawCount ? Number(rawCount) : NaN;
+        setCircleTotalCount(Number.isFinite(n) && n >= 0 ? n : null);
+        setCachedCircleLabel(
+          window.localStorage.getItem(
+            `lektio_circle_label_v1_${profile.id}_${profile.active_target_lang}`
+          ) || null
+        );
+        const rawImp = window.localStorage.getItem(
+          `lektio_imported_summary_v1_${profile.id}_${profile.active_target_lang}`
+        );
+        setImportedSummary(rawImp ? (JSON.parse(rawImp) as { courses: number; units: number }) : null);
+      } catch {
+        // ignore storage errors
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [profile.id, profile.active_target_lang]);
 
   useEffect(() => {
     const circleId = activeCircle?.id;
     if (!circleId) return;
     if (activeCircle?.name && typeof window !== "undefined") {
-      setCachedCircleLabel(activeCircle.name);
       try {
         window.localStorage.setItem(
           `lektio_circle_label_v1_${profile.id}_${profile.active_target_lang}`,
@@ -488,6 +508,11 @@ export default function LibraryView({
       }
     }
     let cancelled = false;
+    const rafId = activeCircle?.name
+      ? window.requestAnimationFrame(() => {
+          if (!cancelled) setCachedCircleLabel(activeCircle.name);
+        })
+      : 0;
     countCircleBooks(circleId, profile.active_target_lang)
       .then((n) => {
         if (cancelled) return;
@@ -508,6 +533,7 @@ export default function LibraryView({
       });
     return () => {
       cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [activeCircle?.id, activeCircle?.name, profile.id, profile.active_target_lang, circleRefreshTick]);
   const [sharingCourseSlug, setSharingCourseSlug] = useState<string | null>(null);
@@ -524,30 +550,33 @@ export default function LibraryView({
   useEffect(() => {
     let active = true;
 
-    // 1. Instant 0ms paint from local snapshot (SWR) so reload never waits on cloud roundtrips
+    // 1. Instant paint from local snapshot (SWR) inside an animation frame so reload never blocks render
     const snap = readLibrarySnapshot(profile.id, profile.active_target_lang);
-    if (snap) {
-      setLessons(snap.lessons);
-      const hydratedVocab: Record<string, VocabItem> = {};
-      for (const [norm, st] of Object.entries(snap.vocabStatusMap)) {
-        hydratedVocab[norm] = {
-          language_code: profile.active_target_lang,
-          term: norm,
-          normalized_term: norm,
-          status: st,
-          meaning: "",
-          phonetic: "",
-          context_sentence: "",
-        };
+    const snapRaf = window.requestAnimationFrame(() => {
+      if (!active) return;
+      if (snap) {
+        setLessons(snap.lessons);
+        const hydratedVocab: Record<string, VocabItem> = {};
+        for (const [norm, st] of Object.entries(snap.vocabStatusMap)) {
+          hydratedVocab[norm] = {
+            language_code: profile.active_target_lang,
+            term: norm,
+            normalized_term: norm,
+            status: st,
+            meaning: "",
+            phonetic: "",
+            context_sentence: "",
+          };
+        }
+        setVocabMap(hydratedVocab);
+        setSavedCourses(listSavedCourses(profile.id, profile.active_target_lang));
+        setActivity(getActivityStats(profile.id, profile.active_target_lang));
+        setSelectedAccent(activeLang.voices[0]?.label || "");
+        setLoading(false);
+      } else {
+        setLoading(true);
       }
-      setVocabMap(hydratedVocab);
-      setSavedCourses(listSavedCourses(profile.id, profile.active_target_lang));
-      setActivity(getActivityStats(profile.id, profile.active_target_lang));
-      setSelectedAccent(activeLang.voices[0]?.label || "");
-      setLoading(false);
-    } else {
-      setLoading(true);
-    }
+    });
 
     // 2. Decoupled concurrent cloud sync: paint lessons immediately without waiting on 9,000+ vocab rows
     async function load() {
@@ -634,6 +663,7 @@ export default function LibraryView({
     load();
     return () => {
       active = false;
+      window.cancelAnimationFrame(snapRaf);
     };
   }, [profile.id, profile.active_target_lang, activeLang.voices]);
 

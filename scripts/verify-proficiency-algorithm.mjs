@@ -204,7 +204,41 @@ function run() {
     passed++;
   }
 
-  console.log(`\nSummary: ${passed}/6 assertions passed.`);
+  // 7. ES/IT Unicode-accented blindspot detection + booklist match
+  {
+    const esFood = ["brócoli", "rábano", "calabacín"].map((w) =>
+      engine.detectBlindspotDomainForWord(w, "es")
+    );
+    assert.deepEqual(esFood, ["蔬果食材", "蔬果食材", "蔬果食材"]);
+    const esMed = ["síntoma", "migraña", "diagnóstico"].map((w) =>
+      engine.detectBlindspotDomainForWord(w, "es")
+    );
+    assert.deepEqual(esMed, ["人体医疗", "人体医疗", "人体医疗"]);
+    const itPsych = ["vulnerabilità", "malinconia", "empatia"].map((w) =>
+      engine.detectBlindspotDomainForWord(w, "it")
+    );
+    assert.deepEqual(itPsych, ["心理情绪", "心理情绪", "心理情绪"]);
+    const esRecs = extRec.getExternalBookRecommendations({
+      lang: "es",
+      rating: 1490,
+      concreteBlindspots: ["蔬果食材"],
+      mode: "blindspot",
+      limit: 3,
+    });
+    assert.ok(esRecs.length > 0 && esRecs[0].matchedBlindspots.includes("蔬果食材"), "ES recommender must match 蔬果食材");
+    const itRecs = extRec.getExternalBookRecommendations({
+      lang: "it",
+      rating: 1520,
+      concreteBlindspots: ["心理情绪"],
+      mode: "blindspot",
+      limit: 3,
+    });
+    assert.ok(itRecs.length > 0 && itRecs[0].matchedBlindspots.includes("心理情绪"), "IT recommender must match 心理情绪");
+    console.log(`[PASS] #7 ES/IT accented blindspots match -> ES:"${esRecs[0].book.title}", IT:"${itRecs[0].book.title}"`);
+    passed++;
+  }
+
+  console.log(`\nSummary: ${passed}/7 assertions passed.`);
 }
 
 run();

@@ -37,34 +37,37 @@ export default function AuthView({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const modeParam = (params.get("mode") || "").trim().toLowerCase();
-    if (modeParam === "signup" || modeParam === "signin") {
-      setMode(modeParam);
-    }
-    const langParam = (params.get("lang") || "").trim().toLowerCase();
-    if (langParam && TARGET_LANGUAGES.some((l) => l.code === langParam)) {
-      setFirstTargetLang(langParam);
-    }
-    const code = params.get("invite");
-    if (code && code.trim()) {
-      setInviteCode(code.trim().toUpperCase());
-      setInviteFromUrl(true);
-      setMode("signup");
-    }
-    const emailParam = params.get("email");
-    if (emailParam && emailParam.trim()) {
-      setEmail(emailParam.trim());
-    } else {
-      try {
-        const saved = localStorage.getItem(LAST_REQUEST_EMAIL_KEY);
-        if (saved && saved.trim()) {
-          setEmail(saved.trim());
-        }
-      } catch {
-        // ignore storage errors
+    const id = window.requestAnimationFrame(() => {
+      const params = new URLSearchParams(window.location.search);
+      const modeParam = (params.get("mode") || "").trim().toLowerCase();
+      if (modeParam === "signup" || modeParam === "signin") {
+        setMode(modeParam);
       }
-    }
+      const langParam = (params.get("lang") || "").trim().toLowerCase();
+      if (langParam && TARGET_LANGUAGES.some((l) => l.code === langParam)) {
+        setFirstTargetLang(langParam);
+      }
+      const code = params.get("invite");
+      if (code && code.trim()) {
+        setInviteCode(code.trim().toUpperCase());
+        setInviteFromUrl(true);
+        setMode("signup");
+      }
+      const emailParam = params.get("email");
+      if (emailParam && emailParam.trim()) {
+        setEmail(emailParam.trim());
+      } else {
+        try {
+          const saved = localStorage.getItem(LAST_REQUEST_EMAIL_KEY);
+          if (saved && saved.trim()) {
+            setEmail(saved.trim());
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, []);
 
   const t = getUIStrings(uiLocale);

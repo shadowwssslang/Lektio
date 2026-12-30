@@ -183,7 +183,8 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
   useEffect(() => {
-    setProfile(initialProfile);
+    const id = window.requestAnimationFrame(() => setProfile(initialProfile));
+    return () => window.cancelAnimationFrame(id);
   }, [initialProfile]);
   const t = getUIStrings(profile.ui_locale);
   const r = getReaderStrings(profile.ui_locale);
@@ -195,15 +196,25 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const [switchingChapter, setSwitchingChapter] = useState(false);
 
   useEffect(() => {
-    if (!courseRef) {
-      setCourseContext(null);
-      return;
-    }
     let cancelled = false;
+    if (!courseRef) {
+      const id = window.requestAnimationFrame(() => {
+        if (!cancelled) setCourseContext(null);
+      });
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(id);
+      };
+    }
     const saved = getSavedCourse(profile.id, lesson.language_code, courseRef.courseSlug);
     if (saved) {
-      setCourseContext(saved);
-      return;
+      const id = window.requestAnimationFrame(() => {
+        if (!cancelled) setCourseContext(saved);
+      });
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(id);
+      };
     }
     void ensurePreloadedCatalog(lesson.language_code).then(() => {
       if (cancelled) return;
@@ -286,11 +297,18 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             sentenceReadings?: Record<number, Record<string, string>>;
           };
           if (parsed?.readings && Object.keys(parsed.readings).length > 0) {
-            setJaFurigana({
-              readings: parsed.readings,
-              sentenceReadings: parsed.sentenceReadings || {},
+            const id = window.requestAnimationFrame(() => {
+              if (active) {
+                setJaFurigana({
+                  readings: parsed.readings || {},
+                  sentenceReadings: parsed.sentenceReadings || {},
+                });
+              }
             });
-            return;
+            return () => {
+              active = false;
+              window.cancelAnimationFrame(id);
+            };
           }
         }
       } catch {
@@ -370,12 +388,15 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     sessionStartedAtRef.current = Date.now();
     usedScriptAidRef.current = false;
     const aidState = loadScriptAidState(profile.id, lesson.language_code);
-    if (aidState.suppressed) {
-      setAppearance((prev) =>
-        prev.showRubyAnnotation ? { ...prev, showRubyAnnotation: false } : prev
-      );
-    }
+    const aidRaf = aidState.suppressed
+      ? window.requestAnimationFrame(() => {
+          setAppearance((prev) =>
+            prev.showRubyAnnotation ? { ...prev, showRubyAnnotation: false } : prev
+          );
+        })
+      : 0;
     return () => {
+      if (aidRaf) window.cancelAnimationFrame(aidRaf);
       const stayedMs = Date.now() - sessionStartedAtRef.current;
       sendReadingEvent({
         event_type: "session_end",
@@ -818,24 +839,27 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   }, [mode]);
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const raw = window.localStorage.getItem(READER_LAST_MODE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { lessonId?: unknown; mode?: unknown };
-        const validMode =
-          parsed?.mode === "scroll" ||
-          parsed?.mode === "page" ||
-          parsed?.mode === "sentence";
-        if (parsed?.lessonId === lesson.id && validMode) {
-          setMode(parsed.mode as ReaderMode);
-          return;
+    const id = window.requestAnimationFrame(() => {
+      try {
+        const raw = window.localStorage.getItem(READER_LAST_MODE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { lessonId?: unknown; mode?: unknown };
+          const validMode =
+            parsed?.mode === "scroll" ||
+            parsed?.mode === "page" ||
+            parsed?.mode === "sentence";
+          if (parsed?.lessonId === lesson.id && validMode) {
+            setMode(parsed.mode as ReaderMode);
+            return;
+          }
         }
+        setMode("scroll");
+        window.localStorage.removeItem(READER_LAST_MODE_KEY);
+      } catch {
+        setMode("scroll");
       }
-      setMode("scroll");
-      window.localStorage.removeItem(READER_LAST_MODE_KEY);
-    } catch {
-      setMode("scroll");
-    }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [lesson.id]);
   const handleModeChange = useCallback(
     (nextMode: ReaderMode) => {
@@ -864,13 +888,16 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const [showReaderGuide, setShowReaderGuide] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      if (!window.localStorage.getItem("lektio_reader_guide_seen_v1")) {
-        setShowReaderGuide(true);
+    const id = window.requestAnimationFrame(() => {
+      try {
+        if (!window.localStorage.getItem("lektio_reader_guide_seen_v1")) {
+          setShowReaderGuide(true);
+        }
+      } catch {
+        // ignore storage errors
       }
-    } catch {
-      // ignore storage errors
-    }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, []);
   const dismissReaderGuide = useCallback(() => {
     setShowReaderGuide(false);
@@ -1153,9 +1180,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     lessonLookedUpSetRef.current.clear();
     lastActivityAtRef.current = Date.now();
     lessonDTextRef.current = cefrToDefaultRating("B1");
-    setLessonDText(null);
-
     let cancelled = false;
+    const resetRaf = window.requestAnimationFrame(() => {
+      if (!cancelled) setLessonDText(null);
+    });
     void loadZipfTableBrowser(lesson.language_code).then((zipfTable) => {
       if (cancelled || !zipfTable) return;
       setZipfTableState(zipfTable);
@@ -1180,6 +1208,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     }
     return () => {
       cancelled = true;
+      window.cancelAnimationFrame(resetRaf);
       if (pendingLookupTimerRef.current) {
         clearTimeout(pendingLookupTimerRef.current);
         pendingLookupTimerRef.current = null;
@@ -1289,7 +1318,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   );
 
   useEffect(() => {
-    setPageIdx((p) => Math.min(p, Math.max(0, totalPages - 1)));
+    const id = window.requestAnimationFrame(() => {
+      setPageIdx((p) => Math.min(p, Math.max(0, totalPages - 1)));
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [totalPages]);
 
   function goToPage(nextIdx: number) {
@@ -1396,10 +1428,13 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const [quoteVersion, setQuoteVersion] = useState(0);
 
   useEffect(() => {
-    setAudioSyncCal(loadAudioSyncCalibration(lesson.id));
-    setSentenceTimestamps(null);
+    const id = window.requestAnimationFrame(() => {
+      setAudioSyncCal(loadAudioSyncCalibration(lesson.id));
+      setSentenceTimestamps(null);
+    });
     recordLessonOpened(profile.id, lesson.id);
     promoteLessonInLibrarySnapshot(profile.id, lesson);
+    return () => window.cancelAnimationFrame(id);
   }, [profile.id, lesson]);
   const [voiceId, setVoiceId] = useState(
     lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural"
@@ -1414,26 +1449,29 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const savedVoice = window.localStorage.getItem(voiceStorageKey);
-      const resolvedVoice =
-        savedVoice && langConfig.voices.some((v) => v.id === savedVoice)
-          ? savedVoice
-          : lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural";
-      setVoiceId(resolvedVoice);
-      const savedAccent = window.localStorage.getItem(enAccentStorageKey);
-      if (savedAccent === "US" || savedAccent === "UK") {
-        setEnAccent(savedAccent);
-      } else {
-        setEnAccent(resolvedVoice.startsWith("en-GB") ? "UK" : "US");
+    const id = window.requestAnimationFrame(() => {
+      try {
+        const savedVoice = window.localStorage.getItem(voiceStorageKey);
+        const resolvedVoice =
+          savedVoice && langConfig.voices.some((v) => v.id === savedVoice)
+            ? savedVoice
+            : lesson.voice_id || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural";
+        setVoiceId(resolvedVoice);
+        const savedAccent = window.localStorage.getItem(enAccentStorageKey);
+        if (savedAccent === "US" || savedAccent === "UK") {
+          setEnAccent(savedAccent);
+        } else {
+          setEnAccent(resolvedVoice.startsWith("en-GB") ? "UK" : "US");
+        }
+        const savedVol = Number(window.localStorage.getItem(wordVolumeStorageKey));
+        if (Number.isFinite(savedVol) && savedVol >= 0.15 && savedVol <= 1) {
+          setWordVolume(savedVol);
+        }
+      } catch {
+        // ignore storage errors
       }
-      const savedVol = Number(window.localStorage.getItem(wordVolumeStorageKey));
-      if (Number.isFinite(savedVol) && savedVol >= 0.15 && savedVol <= 1) {
-        setWordVolume(savedVol);
-      }
-    } catch {
-      // ignore storage errors
-    }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [voiceStorageKey, lesson.voice_id, langConfig.voices]);
 
   const handleChangeEnAccent = useCallback((nextAccent: "US" | "UK") => {
@@ -1497,38 +1535,41 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     if (typeof window === "undefined") return;
     posRestoredRef.current = false;
     pendingAudioRestoreRef.current = null;
-    try {
-      const raw = window.localStorage.getItem(readerPosKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as {
-          pageIdx?: number;
-          activeSentenceIdx?: number;
-          audioTime?: number;
-        };
-        if (typeof parsed.pageIdx === "number" && parsed.pageIdx >= 0) {
-          setPageIdx(Math.min(parsed.pageIdx, Math.max(0, totalPages - 1)));
-        }
-        if (typeof parsed.activeSentenceIdx === "number" && parsed.activeSentenceIdx >= 0) {
-          setActiveSentenceIdx(Math.min(parsed.activeSentenceIdx, Math.max(0, sentences.length - 1)));
-        }
-        if (typeof parsed.audioTime === "number" && Number.isFinite(parsed.audioTime) && parsed.audioTime > 0) {
-          const el = chapterAudioRef.current;
-          if (el && el.readyState >= 1 && Number.isFinite(el.duration) && el.duration > 0) {
-            const clamped = Math.min(parsed.audioTime, Math.max(0, el.duration - 0.5));
-            el.currentTime = clamped;
-            setChapterCurrentTime(clamped);
-          } else {
-            pendingAudioRestoreRef.current = parsed.audioTime;
-            setChapterCurrentTime(parsed.audioTime);
+    const id = window.requestAnimationFrame(() => {
+      try {
+        const raw = window.localStorage.getItem(readerPosKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as {
+            pageIdx?: number;
+            activeSentenceIdx?: number;
+            audioTime?: number;
+          };
+          if (typeof parsed.pageIdx === "number" && parsed.pageIdx >= 0) {
+            setPageIdx(Math.min(parsed.pageIdx, Math.max(0, totalPages - 1)));
           }
-          lastSavedPosRef.current.audioTime = parsed.audioTime;
+          if (typeof parsed.activeSentenceIdx === "number" && parsed.activeSentenceIdx >= 0) {
+            setActiveSentenceIdx(Math.min(parsed.activeSentenceIdx, Math.max(0, sentences.length - 1)));
+          }
+          if (typeof parsed.audioTime === "number" && Number.isFinite(parsed.audioTime) && parsed.audioTime > 0) {
+            const el = chapterAudioRef.current;
+            if (el && el.readyState >= 1 && Number.isFinite(el.duration) && el.duration > 0) {
+              const clamped = Math.min(parsed.audioTime, Math.max(0, el.duration - 0.5));
+              el.currentTime = clamped;
+              setChapterCurrentTime(clamped);
+            } else {
+              pendingAudioRestoreRef.current = parsed.audioTime;
+              setChapterCurrentTime(parsed.audioTime);
+            }
+            lastSavedPosRef.current.audioTime = parsed.audioTime;
+          }
         }
+      } catch {
+        // ignore
+      } finally {
+        posRestoredRef.current = true;
       }
-    } catch {
-      // ignore
-    } finally {
-      posRestoredRef.current = true;
-    }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [readerPosKey, totalPages, sentences.length]);
 
   const readSavedVocabNote = useCallback(
@@ -1960,8 +2001,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       : effectiveAudioUrl;
 
   useEffect(() => {
-    setAudioProxyFallback(false);
     pendingAutoPlayAfterProxyRef.current = false;
+    const id = window.requestAnimationFrame(() => setAudioProxyFallback(false));
+    return () => window.cancelAnimationFrame(id);
   }, [effectiveAudioUrl]);
 
   const audioTimeBucket = Math.floor(chapterCurrentTime / 2);
@@ -2149,9 +2191,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   }, [mode, hasActiveAudioPosition, pages, activeSentenceIdx, pageIdx]);
 
   useEffect(() => {
-    computeSyncPillDir();
+    const initRaf = window.requestAnimationFrame(() => computeSyncPillDir());
     const container = textScrollRef.current;
-    if (!container) return;
+    if (!container) return () => window.cancelAnimationFrame(initRaf);
     let rafId: number | null = null;
     const onScrollOrResize = () => {
       if (rafId !== null) return;
@@ -2163,6 +2205,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     container.addEventListener("scroll", onScrollOrResize, { passive: true });
     window.addEventListener("resize", onScrollOrResize, { passive: true });
     return () => {
+      window.cancelAnimationFrame(initRaf);
       container.removeEventListener("scroll", onScrollOrResize);
       window.removeEventListener("resize", onScrollOrResize);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
@@ -2229,8 +2272,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
 
   useEffect(() => {
     const loaded = loadReaderAppearance();
-    setAppearance(loaded);
     document.documentElement.setAttribute("data-paper", loaded.paperTheme);
+    const id = window.requestAnimationFrame(() => setAppearance(loaded));
+    return () => window.cancelAnimationFrame(id);
   }, []);
 
   useEffect(() => {
@@ -2255,7 +2299,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   useEffect(() => {
     let mounted = true;
     autoPreprocessTriggeredRef.current = false;
-    setVocabLoaded(false);
+    const resetRaf = window.requestAnimationFrame(() => {
+      if (mounted) setVocabLoaded(false);
+    });
     getVocabMap(profile.id, lesson.language_code).then((map) => {
       if (!mounted) return;
       // [#5] Merge cloud map without clobbering optimistic writes performed during initial fetch.
@@ -2276,6 +2322,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     });
     return () => {
       mounted = false;
+      window.cancelAnimationFrame(resetRaf);
       preprocessAbortRef.current?.abort();
       stopAudio();
     };
@@ -2594,17 +2641,20 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   // Auto-run V2.0 preprocessing on lesson open when configured & within safe auto-run limit
   useEffect(() => {
     if (!vocabLoaded || autoPreprocessTriggeredRef.current) return;
-    const cfg = loadCustomAiConfig();
-    setCustomAiCfg(cfg);
-    if (
-      isCustomAiReady(cfg) &&
-      cfg.autoPreprocessLesson &&
-      pendingPreprocessQueue.length > 0 &&
-      pendingPreprocessQueue.length <= (cfg.autoPreprocessLimit || 40)
-    ) {
-      autoPreprocessTriggeredRef.current = true;
-      startLessonV2Preprocess();
-    }
+    const id = window.requestAnimationFrame(() => {
+      const cfg = loadCustomAiConfig();
+      setCustomAiCfg(cfg);
+      if (
+        isCustomAiReady(cfg) &&
+        cfg.autoPreprocessLesson &&
+        pendingPreprocessQueue.length > 0 &&
+        pendingPreprocessQueue.length <= (cfg.autoPreprocessLimit || 40)
+      ) {
+        autoPreprocessTriggeredRef.current = true;
+        startLessonV2Preprocess();
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, [vocabLoaded, pendingPreprocessQueue.length, startLessonV2Preprocess]);
 
   async function handleAiLessonTransform(modeType: "simplify" | "regenerate") {
@@ -4265,11 +4315,16 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
 
   // Auto-load cached exact sentence timestamps (if pre-aligned via Whisper)
   useEffect(() => {
-    if (!effectiveAudioUrl || sentences.length === 0) {
-      setSentenceTimestamps(null);
-      return;
-    }
     let cancelled = false;
+    if (!effectiveAudioUrl || sentences.length === 0) {
+      const id = window.requestAnimationFrame(() => {
+        if (!cancelled) setSentenceTimestamps(null);
+      });
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(id);
+      };
+    }
     fetch("/api/audio/align", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -4644,16 +4699,14 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   // Track text reading progress for the hairline bottom bar in pure-text mode
   useEffect(() => {
     if (mode === "page") {
-      setReadingProgressPct(
-        totalPages <= 1 ? 100 : Math.round(((pageIdx + 1) / totalPages) * 100)
-      );
-      return;
+      const nextPct = totalPages <= 1 ? 100 : Math.round(((pageIdx + 1) / totalPages) * 100);
+      const id = window.requestAnimationFrame(() => setReadingProgressPct(nextPct));
+      return () => window.cancelAnimationFrame(id);
     }
     if (mode === "sentence") {
-      setReadingProgressPct(
-        Math.round(((activeSentenceIdx + 1) / Math.max(1, sentences.length)) * 100)
-      );
-      return;
+      const nextPct = Math.round(((activeSentenceIdx + 1) / Math.max(1, sentences.length)) * 100);
+      const id = window.requestAnimationFrame(() => setReadingProgressPct(nextPct));
+      return () => window.cancelAnimationFrame(id);
     }
     const el = textScrollRef.current;
     if (!el) return;
@@ -4678,7 +4731,8 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
 
   useEffect(() => {
     lessonStartedAtRef.current = Date.now();
-    setLessonCompleteSummary(null);
+    const id = window.requestAnimationFrame(() => setLessonCompleteSummary(null));
+    return () => window.cancelAnimationFrame(id);
   }, [lesson.id]);
 
   function handleChangeBlueWordFinishAction(nextAction: BlueWordFinishAction) {

@@ -170,7 +170,7 @@ export function recordLookupBlindspotSignal(
   normalizedWord: string
 ): { domain: string | null; promoted: boolean } {
   if (typeof window === "undefined") return { domain: null, promoted: false };
-  const domain = detectBlindspotDomainForWord(normalizedWord);
+  const domain = detectBlindspotDomainForWord(normalizedWord, langCode);
   if (!domain) return { domain: null, promoted: false };
 
   const word = normalizedWord.toLowerCase().trim();
