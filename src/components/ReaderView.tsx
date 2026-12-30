@@ -1664,6 +1664,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         if (!tok.isWordLike) continue;
         const norm = tok.normalized;
         if (!norm || norm.length < 4 || /^\d+$/.test(norm)) continue;
+        if (autoIgnoredNames.has(norm)) continue;
         const st = vocabMap[norm]?.status ?? 0;
         if (st === 5 || st === -1) continue;
         const prev = freq.get(norm);
@@ -1677,7 +1678,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     return Array.from(freq.values())
       .sort((a, b) => (b.count !== a.count ? b.count - a.count : b.norm.length - a.norm.length))
       .slice(0, 5);
-  }, [sentences, vocabMap]);
+  }, [sentences, vocabMap, autoIgnoredNames]);
   const userPhraseTrie = useMemo(() => buildUserPhraseTrie(vocabMap), [vocabMap]);
   const sentencePhrasesByIdx = useMemo(() => {
     const byIdx = new Map<number, ReturnType<typeof detectSentencePhrases>>();

@@ -515,26 +515,29 @@ export function buildAutoIgnoredProperNames(
       if (!isTitleCaseToken(currRaw)) continue;
       if (ROMAN_NUMERAL_RE.test(currRaw)) continue;
 
-      // (d) Sentence-initial standalone name followed by comma + biographical appositive:
-      // e.g. `Gertrude, his wife.`, `Lizzie, his daughter, married to...`
-      if (k === 0 && wordIndices.length >= 2) {
-        const nextIdx = wordIndices[1];
-        const nextRaw = tokens[nextIdx].text.trim().toLowerCase();
+      // (d) Sentence-initial standalone name followed by comma + biographical appositive
+      //     OR speaker label colon (`Beth: ...`, `Neil: ...`).
+      if (k === 0) {
+        const nextWordIdx = wordIndices.length >= 2 ? wordIndices[1] : tokens.length;
         const gapAfter = tokens
-          .slice(currIdx + 1, nextIdx)
+          .slice(currIdx + 1, nextWordIdx)
           .map((t) => t.text)
           .join("");
-        if (
-          gapAfter.includes(",") &&
-          APPOSITIVE_FOLLOWERS.has(nextRaw) &&
-          canHideInStrongNameContext(currBase)
-        ) {
+        if (/^[\s\u00a0]*[:：]/.test(gapAfter) && canHideInStrongNameContext(currBase)) {
           addAllNormsForBase(currBase);
+        } else if (wordIndices.length >= 2) {
+          const nextRaw = tokens[nextWordIdx].text.trim().toLowerCase();
+          if (
+            gapAfter.includes(",") &&
+            APPOSITIVE_FOLLOWERS.has(nextRaw) &&
+            canHideInStrongNameContext(currBase)
+          ) {
+            addAllNormsForBase(currBase);
+          }
         }
         continue;
       }
 
-      if (k === 0) continue;
       const prevIdx = wordIndices[k - 1];
       const prev = tokens[prevIdx];
       const prevRaw = prev.text.trim();
@@ -561,6 +564,18 @@ export function buildAutoIgnoredProperNames(
       // Skip across sentence-like boundaries / list separators (keep pure whitespace/hyphen/apostrophe)
       const isTightGap = /^[\s\u00a0'-]*$/.test(betweenText);
       const isHonorificGap = /^[\s.\u00a0]*$/.test(betweenText);
+
+      // (f) Self-introduction pattern: e.g. `I'm Beth`, `I am Neil`
+      if (
+        isTightGap &&
+        (prevBase === "i'm" ||
+          prevBase === "i’m" ||
+          (prevBase === "am" && k >= 2 && tokens[wordIndices[k - 2]].normalized === "i")) &&
+        canHideInStrongNameContext(currBase)
+      ) {
+        addAllNormsForBase(currBase);
+        continue;
+      }
 
       // (b) Preceded by honorific title: e.g. `Lady Bryan`, `Lord Montague`, `Emperor Charles`
       if (prevIsHonorific && isHonorificGap && canHideInStrongNameContext(currBase)) {
