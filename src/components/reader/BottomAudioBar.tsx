@@ -146,22 +146,104 @@ export function BottomAudioBar({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
 
+  const modeMeta: Record<ReaderMode, { label: string; icon: React.ReactNode }> = {
+    scroll: { label: a.scrollMode, icon: <AlignLeft className="w-4 h-4" /> },
+    page: { label: t.pageMode, icon: <BookOpen className="w-4 h-4" /> },
+    sentence: { label: t.sentenceMode, icon: <Subtitles className="w-4 h-4" /> },
+  };
+
+  const readingUtilityControls = (
+    <>
+      {/* Reading mode switcher */}
+      <div className="relative" ref={modeRef}>
+        {modeMenuOpen && (
+          <div
+            style={{
+              backgroundColor: "var(--reader-surface)",
+              color: "var(--reader-ink)",
+              borderColor: "var(--reader-border)",
+              boxShadow: "var(--reader-shadow)",
+            }}
+            className="ling-popup-enter absolute bottom-11 right-0 w-40 rounded-2xl border p-1.5 space-y-0.5 z-50"
+          >
+            {(["scroll", "page", "sentence"] as ReaderMode[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  onModeChange(m);
+                  setModeMenuOpen(false);
+                }}
+                className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-medium cursor-pointer transition ${
+                  mode === m
+                    ? "bg-[var(--reader-surface-2)] font-semibold"
+                    : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)]/60 hover:text-[var(--reader-ink)]"
+                }`}
+              >
+                {modeMeta[m].icon}
+                <span>{modeMeta[m].label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setModeMenuOpen((v) => !v)}
+          title={modeMeta[mode].label}
+          className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition cursor-pointer"
+        >
+          {modeMeta[mode].icon}
+        </button>
+      </div>
+
+      {onOpenShortcuts && (
+        <button
+          type="button"
+          onClick={onOpenShortcuts}
+          title={a.shortcutsTitle}
+          className="hidden md:flex w-8 h-8 rounded-full items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition cursor-pointer"
+        >
+          <Keyboard className="w-4 h-4" />
+        </button>
+      )}
+    </>
+  );
+
   // ============================================================================
-  // PURE-TEXT MODE (No audio): completely hide audio dock; render hairline reading progress
+  // PURE-TEXT MODE (No audio): hairline reading progress + floating utility pill
   // ============================================================================
   if (!hasFullAudio) {
     const pct = Math.min(100, Math.max(0, readingProgressPct));
     return (
-      <div
-        dir="ltr"
-        aria-label={isZh ? "阅读进度" : "Reading progress"}
-        className="fixed bottom-0 inset-x-0 z-30 h-[2px] pointer-events-none bg-[var(--reader-border)]"
-      >
+      <>
         <div
-          className="h-full bg-[var(--reader-accent)] transition-[width] duration-150 ease-out"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
+          dir="ltr"
+          aria-label={isZh ? "阅读进度" : "Reading progress"}
+          className="fixed bottom-0 inset-x-0 z-30 h-[2px] pointer-events-none bg-[var(--reader-border)]"
+        >
+          <div
+            className="h-full bg-[var(--reader-accent)] transition-[width] duration-150 ease-out"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <div
+          dir="ltr"
+          onClick={(e) => e.stopPropagation()}
+          className="fixed bottom-4 right-4 z-30 pb-[env(safe-area-inset-bottom)]"
+        >
+          <div
+            style={{
+              backgroundColor: "var(--reader-surface)",
+              color: "var(--reader-ink)",
+              borderColor: "var(--reader-border)",
+              boxShadow: "var(--reader-shadow)",
+            }}
+            className="flex items-center gap-0.5 rounded-full border p-1 transition-colors"
+          >
+            {readingUtilityControls}
+          </div>
+        </div>
+      </>
     );
   }
 
@@ -169,11 +251,6 @@ export function BottomAudioBar({
   // AUDIO MODE: Full-width hairline progress + 0.75x floor + 0.85x Replay + Listening Lens
   // Explicitly dir="ltr" so transport buttons and progress bar NEVER mirror in RTL languages.
   // ============================================================================
-  const modeMeta: Record<ReaderMode, { label: string; icon: React.ReactNode }> = {
-    scroll: { label: a.scrollMode, icon: <AlignLeft className="w-4 h-4" /> },
-    page: { label: t.pageMode, icon: <BookOpen className="w-4 h-4" /> },
-    sentence: { label: t.sentenceMode, icon: <Subtitles className="w-4 h-4" /> },
-  };
 
   const audioProgressPct =
     audioDuration > 0
@@ -514,58 +591,7 @@ export function BottomAudioBar({
             <span className="hidden sm:inline">{isZh ? "盲听" : "Lens"}</span>
           </button>
 
-          {/* Reading mode switcher */}
-          <div className="relative" ref={modeRef}>
-            {modeMenuOpen && (
-              <div
-                style={{
-                  backgroundColor: "var(--reader-surface)",
-                  color: "var(--reader-ink)",
-                  borderColor: "var(--reader-border)",
-                  boxShadow: "var(--reader-shadow)",
-                }}
-                className="ling-popup-enter absolute bottom-11 right-0 w-40 rounded-2xl border p-1.5 space-y-0.5 z-50"
-              >
-                {(["scroll", "page", "sentence"] as ReaderMode[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => {
-                      onModeChange(m);
-                      setModeMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-medium cursor-pointer transition ${
-                      mode === m
-                        ? "bg-[var(--reader-surface-2)] font-semibold"
-                        : "text-[var(--reader-muted)] hover:bg-[var(--reader-surface-2)]/60 hover:text-[var(--reader-ink)]"
-                    }`}
-                  >
-                    {modeMeta[m].icon}
-                    <span>{modeMeta[m].label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => setModeMenuOpen((v) => !v)}
-              title={modeMeta[mode].label}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition cursor-pointer"
-            >
-              {modeMeta[mode].icon}
-            </button>
-          </div>
-
-          {onOpenShortcuts && (
-            <button
-              type="button"
-              onClick={onOpenShortcuts}
-              title={a.shortcutsTitle}
-              className="hidden md:flex w-8 h-8 rounded-full items-center justify-center text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)] transition cursor-pointer"
-            >
-              <Keyboard className="w-4 h-4" />
-            </button>
-          )}
+          {readingUtilityControls}
         </div>
       </div>
     </footer>
