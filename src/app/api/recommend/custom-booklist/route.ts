@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ratingToApproxLexileRange } from "@/lib/externalBookRecommender";
-import { isEffectivePaidPlan } from "@/lib/plan";
 import { ratingToCefr } from "@/lib/proficiencyShared";
 import {
   getRequestAuthContext,
   rateLimit,
+  resolveServerPaidStatus,
   verifyAllowedOrigin,
 } from "@/lib/supabase/server";
 
@@ -28,27 +28,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "请先登录后使用定制书单功能" }, { status: 401 });
   }
 
-  // Enforce Pro / Lifetime entitlement
-  const appPlan =
-    typeof ctx.appMetadata?.plan_tier === "string"
-      ? ctx.appMetadata.plan_tier
-      : null;
-  const appExpiresAt =
-    typeof ctx.appMetadata?.plan_expires_at === "string"
-      ? ctx.appMetadata.plan_expires_at
-      : null;
-
-  let isPaid = isEffectivePaidPlan(appPlan, appExpiresAt, null);
-  if (!isPaid) {
-    const { data: profileRow } = await ctx.supabase
-      .from("user_profiles")
-      .select("role, plan_tier")
-      .eq("id", ctx.userId)
-      .maybeSingle();
-    isPaid =
-      profileRow?.role === "admin" ||
-      isEffectivePaidPlan(profileRow?.plan_tier, appExpiresAt, profileRow?.role);
-  }
+  const isPaid = await resolveServerPaidStatus(ctx);
   if (!isPaid) {
     return NextResponse.json(
       {

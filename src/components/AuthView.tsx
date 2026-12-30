@@ -38,6 +38,14 @@ export default function AuthView({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
+    const modeParam = (params.get("mode") || "").trim().toLowerCase();
+    if (modeParam === "signup" || modeParam === "signin") {
+      setMode(modeParam);
+    }
+    const langParam = (params.get("lang") || "").trim().toLowerCase();
+    if (langParam && TARGET_LANGUAGES.some((l) => l.code === langParam)) {
+      setFirstTargetLang(langParam);
+    }
     const code = params.get("invite");
     if (code && code.trim()) {
       setInviteCode(code.trim().toUpperCase());

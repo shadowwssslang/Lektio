@@ -5,10 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
-import { isEffectivePaidPlan } from "@/lib/plan";
 import { alignWordsToSentences, type TimedWord } from "@/lib/audioAligner";
 import type { SentenceTimestamp } from "@/lib/audioSync";
-import { getRequestAuthContext, rateLimit } from "@/lib/supabase/server";
+import { getRequestAuthContext, rateLimit, resolveServerPaidStatus } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
 
@@ -437,27 +436,7 @@ export async function POST(request: NextRequest) {
 
   // 2. Live on-demand AI alignment (for personal imported audio) is reserved for paid members (pro / lifetime / admin).
   const ctx = await getRequestAuthContext(request);
-  let isPaidMember = false;
-  if (ctx?.userId) {
-    const appPlan =
-      typeof ctx.appMetadata?.plan_tier === "string"
-        ? ctx.appMetadata.plan_tier
-        : null;
-    const appExpiresAt =
-      typeof ctx.appMetadata?.plan_expires_at === "string"
-        ? ctx.appMetadata.plan_expires_at
-        : null;
-    if (isEffectivePaidPlan(appPlan, appExpiresAt, null)) {
-      isPaidMember = true;
-    } else {
-      const { data: adminRow } = await ctx.supabase
-        .from("user_profiles")
-        .select("role")
-        .eq("id", ctx.userId)
-        .maybeSingle();
-      isPaidMember = adminRow?.role === "admin";
-    }
-  }
+  const isPaidMember = await resolveServerPaidStatus(ctx);
 
   if (!isPaidMember || !ctx?.userId) {
     return NextResponse.json(

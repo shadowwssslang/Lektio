@@ -34,12 +34,12 @@ import {
   type ZipfTable,
 } from "@/lib/proficiencyShared";
 import { normalizeTerm } from "@/lib/tokenizer";
-import { isEffectivePaidPlan } from "@/lib/plan";
 import { LookupResult } from "@/lib/types";
 import {
   consumeServerQuota,
   getRequestAuthContext,
   rateLimit,
+  resolveServerPaidStatus,
   verifyAllowedOrigin,
   type RequestAuthContext,
 } from "@/lib/supabase/server";
@@ -85,25 +85,6 @@ function enforceShortEnglishGloss(
   return { text: truncated, tooLong: stillTooLong };
 }
 
-// Short-TTL in-memory paid plan cache (avoids 150-400ms serial user_profiles lookup on every word click)
-const paidPlanCache = new Map<string, { isPaid: boolean; exp: number }>();
-const PAID_PLAN_TTL_MS = 60_000;
-function getCachedPaidPlan(userId: string): boolean | null {
-  const hit = paidPlanCache.get(userId);
-  if (!hit) return null;
-  if (Date.now() > hit.exp) {
-    paidPlanCache.delete(userId);
-    return null;
-  }
-  return hit.isPaid;
-}
-function setCachedPaidPlan(userId: string, isPaid: boolean) {
-  if (paidPlanCache.size >= 500) {
-    const firstKey = paidPlanCache.keys().next().value;
-    if (firstKey) paidPlanCache.delete(firstKey);
-  }
-  paidPlanCache.set(userId, { isPaid, exp: Date.now() + PAID_PLAN_TTL_MS });
-}
 
 // Lazy singleton loader for the offline English Top-30k Zipf table (<0.1ms per warm lookup)
 let cachedServerEnZipf: ZipfTable | null | undefined;
@@ -927,43 +908,9 @@ export async function POST(req: NextRequest) {
     }
 
     // Parallelize paid-plan resolution (60s in-memory TTL) + single-SQL bilingual lookup_cache read.
-    const resolvePaidPlan = async (): Promise<boolean> => {
-      if (!ctx?.userId) return false;
-      const appPlan =
-        typeof ctx.appMetadata?.plan_tier === "string"
-          ? ctx.appMetadata.plan_tier
-          : null;
-      const appExpiresAt =
-        typeof ctx.appMetadata?.plan_expires_at === "string"
-          ? ctx.appMetadata.plan_expires_at
-          : null;
-      if (isEffectivePaidPlan(appPlan, appExpiresAt, null)) {
-        setCachedPaidPlan(ctx.userId, true);
-        return true;
-      }
-      const memPaid = getCachedPaidPlan(ctx.userId);
-      if (memPaid !== null) return memPaid;
-      const profileRow = await withBudget(
-        Promise.resolve(
-          ctx.supabase
-            .from("user_profiles")
-            .select("role, plan_tier")
-            .eq("id", ctx.userId)
-            .maybeSingle()
-        ).then((r) => r.data as { role?: string; plan_tier?: string } | null),
-        null,
-        400
-      );
-      const paid =
-        profileRow?.role === "admin" ||
-        isEffectivePaidPlan(profileRow?.plan_tier, appExpiresAt, profileRow?.role);
-      setCachedPaidPlan(ctx.userId, paid);
-      return paid;
-    };
-
     const isProperCandidate = !noCache && isMidSentenceProperNounOrBrand(term, sentence);
     const [isPaidUser, cachedRowsMap, fastProper] = await Promise.all([
-      resolvePaidPlan(),
+      resolveServerPaidStatus(ctx, 400),
       !noCache
         ? withBudget(
             readLookupCacheRows(

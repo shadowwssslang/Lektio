@@ -1,4 +1,5 @@
 import { CircleCourseRecord } from "./circles";
+import { levelToTargetRating } from "./proficiencyShared";
 import { computeCourseQuickStats, computeQuickUnknownStats } from "./quickMetrics";
 import { CourseChapter, VocabItem } from "./types";
 
@@ -31,16 +32,7 @@ const BLINDSPOT_PATTERNS: Record<string, RegExp> = {
   "商业财经": /business|money|finance|market|economy|company|startup|work|career|invest|商业|财经|理财/i,
 };
 
-function shortLevelToApproxRating(shortLevel?: string): number {
-  const s = String(shortLevel || "").toLowerCase();
-  if (s.includes("beg 1") || s === "a1") return 1100;
-  if (s.includes("beg 2") || s === "a2") return 1250;
-  if (s.includes("int 1") || s === "b1") return 1420;
-  if (s.includes("int 2") || s === "b2") return 1620;
-  if (s.includes("adv 1") || s === "c1") return 1780;
-  if (s.includes("adv 2") || s === "c2") return 1920;
-  return 1450;
-}
+
 
 export function computeInterestScore(text: string): number {
   let score = 0;
@@ -92,7 +84,7 @@ export function computeForYouScore(
   const useColdStartRating = hasRating && (knownCount < 150 || pct >= 90);
 
   if (useColdStartRating && item.userRating) {
-    const bookRating = shortLevelToApproxRating(item.shortLevel);
+    const bookRating = levelToTargetRating(item.shortLevel);
     const dist = Math.abs(bookRating - item.userRating);
     if (dist <= 100) {
       score += 55 - dist * 0.15;
@@ -121,7 +113,7 @@ export function computeForYouScore(
     }
     // Gentle secondary blend with rating proximity once user has >= 150 known words
     if (hasRating && item.userRating && item.shortLevel) {
-      const dist = Math.abs(shortLevelToApproxRating(item.shortLevel) - item.userRating);
+      const dist = Math.abs(levelToTargetRating(item.shortLevel) - item.userRating);
       if (dist <= 120) score += 10;
     }
   }

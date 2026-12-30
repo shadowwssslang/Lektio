@@ -106,7 +106,7 @@ import {
   clearGuestPlacement,
   loadGuestPlacement,
 } from "@/lib/guestPlacement";
-import { isEffectivePaidPlan } from "@/lib/plan";
+import { countDistinctUserImports, isEffectivePaidPlan } from "@/lib/plan";
 import {
   applyOnboardingFeelingToProficiency,
   isProficiencyAssessed,
@@ -2284,7 +2284,7 @@ export default function LibraryView({
           profile.plan_expires_at,
           profile.role
         )}
-        existingImportCount={lessons.length}
+        existingImportCount={countDistinctUserImports(lessons)}
         t={t}
         onClose={() => setImportModal((s) => ({ ...s, open: false }))}
         onSubmit={handleCreateLesson}

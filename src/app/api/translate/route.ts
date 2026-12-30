@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isEffectivePaidPlan } from "@/lib/plan";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
-import { getRequestAuthContext, rateLimit } from "@/lib/supabase/server";
+import { getRequestAuthContext, rateLimit, resolveServerPaidStatus } from "@/lib/supabase/server";
 
 function getLocaleName(code: string): string {
   return UI_LOCALES.find((l) => l.code === code)?.label ?? "Simplified Chinese";
@@ -37,27 +36,7 @@ export async function POST(req: NextRequest) {
     // 1. Server AI translation is reserved for paid members (pro / lifetime / admin);
     // free and anonymous users go straight to free Google Translate -> MyMemory ($0 AI cost).
     const ctx = await getRequestAuthContext(req);
-    let isPaidUser = false;
-    if (ctx?.userId) {
-      const appPlan =
-        typeof ctx.appMetadata?.plan_tier === "string"
-          ? ctx.appMetadata.plan_tier
-          : null;
-      const appExpiresAt =
-        typeof ctx.appMetadata?.plan_expires_at === "string"
-          ? ctx.appMetadata.plan_expires_at
-          : null;
-      if (isEffectivePaidPlan(appPlan, appExpiresAt, null)) {
-        isPaidUser = true;
-      } else {
-        const { data: adminRow } = await ctx.supabase
-          .from("user_profiles")
-          .select("role")
-          .eq("id", ctx.userId)
-          .maybeSingle();
-        isPaidUser = adminRow?.role === "admin";
-      }
-    }
+    const isPaidUser = await resolveServerPaidStatus(ctx);
     const aiAllowed =
       isPaidUser && Boolean(ctx?.userId) && rateLimit(`translate-ai:${ctx!.userId}`, 120, 10 * 60_000);
     if (aiAllowed && apiKey && !apiKey.includes("your-ai-api-key")) {

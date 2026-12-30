@@ -283,6 +283,20 @@ export function loadZipfTableBrowser(langCode: string): Promise<ZipfTable | null
 }
 
 /**
+ * Canonical mapping from CEFR / shortLevel / human level label to Lektio 1000-2000 target rating.
+ */
+export function levelToTargetRating(level?: string | null): number {
+  const s = String(level || "").trim().toLowerCase();
+  if (s === "a1" || s.includes("beg 1") || s.includes("beginner 1")) return 1100;
+  if (s === "a2" || s.includes("beg 2") || s.includes("beginner 2")) return 1250;
+  if (s === "b1" || s.includes("int 1") || s.includes("intermediate 1")) return 1420;
+  if (s === "b2" || s.includes("int 2") || s.includes("intermediate 2")) return 1620;
+  if (s === "c1" || s.includes("adv 1") || s.includes("advanced 1")) return 1780;
+  if (s === "c2" || s.includes("adv 2") || s.includes("advanced 2")) return 1920;
+  return 1450;
+}
+
+/**
  * Parse a LingQ text/CSV export into raw word tokens before submitting to `/api/proficiency` wash.
  */
 export function parseLingqExportText(rawText: string): string[] {

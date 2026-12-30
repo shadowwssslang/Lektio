@@ -1,9 +1,12 @@
 import {
   clampRating,
+  levelToTargetRating,
   ratingToCefr,
   ratingToScaleTier,
   type CefrBand,
 } from "./proficiencyShared";
+
+export { levelToTargetRating };
 
 export const GUEST_PLACEMENT_KEY = "lektio_guest_placement_v1";
 
@@ -168,36 +171,7 @@ export function clearGuestPlacement(): void {
   }
 }
 
-export function levelToTargetRating(level: string): number {
-  switch (level) {
-    case "Beginner 1":
-    case "Beg 1":
-    case "A1":
-      return 1100;
-    case "Beginner 2":
-    case "Beg 2":
-    case "A2":
-      return 1250;
-    case "Intermediate 1":
-    case "Int 1":
-    case "B1":
-      return 1420;
-    case "Intermediate 2":
-    case "Int 2":
-    case "B2":
-      return 1620;
-    case "Advanced 1":
-    case "Adv 1":
-    case "C1":
-      return 1780;
-    case "Advanced 2":
-    case "Adv 2":
-    case "C2":
-      return 1920;
-    default:
-      return 1450;
-  }
-}
+
 
 export function estimateMatchTag(
   userRating: number | null,

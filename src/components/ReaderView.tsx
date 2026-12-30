@@ -1185,8 +1185,27 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         pendingLookupTimerRef.current = null;
       }
       activeLookupSessionRef.current = null;
+      // Preserve unsettled short-lesson words in cross-lesson buffer on switch/unmount
+      if (chunkWordsRef.current > 0 && chunkWordsRef.current < 400 && chunkActiveSecondsRef.current >= 10) {
+        const audioEl = chapterAudioRef.current;
+        const audioPlaying = Boolean(audioEl && !audioEl.paused && !audioEl.ended);
+        void bufferOrCommitShortChunk(profile.id, lesson.language_code, {
+          mode: audioPlaying ? "both" : "read",
+          dText: lessonDTextRef.current,
+          chunkWordCount: chunkWordsRef.current,
+          wordLookups: chunkLookupsRef.current,
+          sentenceTranslations: chunkSentenceTranslationsRef.current,
+          activeSeconds: chunkActiveSecondsRef.current,
+          playbackRate: audioEl?.playbackRate || 1.0,
+        });
+        chunkWordsRef.current = 0;
+        chunkLookupsRef.current = 0;
+        chunkSentenceTranslationsRef.current = 0;
+        chunkActiveSecondsRef.current = 0;
+        chunkLookedUpSetRef.current.clear();
+      }
     };
-  }, [lesson.id, lesson.language_code, lesson.content]);
+  }, [lesson.id, lesson.language_code, lesson.content, profile.id]);
 
   // 45s idle-guarded active reading/listening heartbeat
   useEffect(() => {
@@ -1243,6 +1262,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
           chunkLookupsRef.current = 0;
           chunkSentenceTranslationsRef.current = 0;
           chunkActiveSecondsRef.current = 0;
+          chunkLookedUpSetRef.current.clear();
         }
         return;
       }

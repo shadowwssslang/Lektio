@@ -140,3 +140,37 @@ export function inferPlanKeyFromRow(
   if (durationDays === 90) return "Q1";
   return "M1";
 }
+
+/**
+ * Single source of truth (client + server) for counting distinct user-imported items:
+ * excludes built-in system courses/wiki/topics, and groups multi-chapter private EPUB/courses
+ * as 1 imported book rather than N chapters.
+ */
+export function countDistinctUserImports(
+  rows: ReadonlyArray<{ id?: string; source_url?: string | null }>
+): number {
+  const keys = new Set<string>();
+  let idx = 0;
+  for (const row of rows) {
+    const url = String(row.source_url || "").trim();
+    if (
+      url.startsWith("lingflow://course/") &&
+      !url.startsWith("lingflow://course/private-")
+    ) {
+      continue;
+    }
+    if (url.startsWith("lingflow://wiki/") || url.startsWith("lingflow://topic/")) {
+      continue;
+    }
+    const privateMatch = url.match(/^lingflow:\/\/(?:private\/|course\/private-)([^/?#]+)/i);
+    if (privateMatch?.[1]) {
+      keys.add(`course:${privateMatch[1].toLowerCase()}`);
+    } else if (url) {
+      keys.add(`url:${url}`);
+    } else {
+      keys.add(`lesson:${row.id || idx}`);
+    }
+    idx += 1;
+  }
+  return keys.size;
+}

@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
       .from("user_profiles")
       .select("id", { count: "exact", head: true })
       .eq("plan_tier", "lifetime")
-      .neq("role", "admin"),
+      .or("role.is.null,role.neq.admin"),
   ]);
 
   if (claimsRes.error) {
@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
       .from("user_profiles")
       .select("id", { count: "exact", head: true })
       .eq("plan_tier", "lifetime")
-      .neq("role", "admin");
+      .or("role.is.null,role.neq.admin");
     if ((ltUsed || 0) >= LIFETIME_EARLY_BIRD_CAP) {
       return NextResponse.json(
         { error: `早鸟永久会员 ${LIFETIME_EARLY_BIRD_CAP} 席已售罄，可选择年卡 ¥149 开通 Pro` },
