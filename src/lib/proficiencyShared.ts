@@ -150,6 +150,49 @@ export const LEKTIO_SCALE_TIERS: readonly ScaleTierInfo[] = [
   { cefr: "C2", level: "Advanced 2", short: "C2", min: 1850, max: 2000 },
 ];
 
+export interface RatingGrowthGuideItem {
+  id: string;
+  zhLabel: string;
+  zhBody: string;
+  enLabel: string;
+  enBody: string;
+}
+
+/**
+ * Plain-language bilingual explanation of how the 1000–2000 rating updates.
+ * Strictly aligned with `src/lib/proficiencyEngine.ts` rules; zero internal jargon.
+ */
+export const RATING_GROWTH_GUIDE_ITEMS: readonly RatingGrowthGuideItem[] = [
+  {
+    id: "when",
+    zhLabel: "结算时机",
+    zhBody: "每有效阅读 ≥400 词或点击「完成本课」自动结算；开启「心流模式」时仅记录输入量，暂停分数波动。",
+    enLabel: "When it updates",
+    enBody: "Updates automatically every ≥400 valid words read or when finishing a lesson; Flow Mode logs volume while pausing rating changes.",
+  },
+  {
+    id: "core",
+    zhLabel: "涨分核心",
+    zhBody: "选择难度接近或略高于当前分（不低于当前分 150 分）的内容，且生词查词率低于 5%，读完即涨分；查词率约 5% 持平。",
+    enLabel: "How to grow",
+    enBody: "Read content near or slightly above your rating (within 150 pts below) with a lookup rate under 5% to climb; ~5% holds steady.",
+  },
+  {
+    id: "guard",
+    zhLabel: "护栏说明",
+    zhBody: "明显偏简单的内容（低于当前分 150+ 分）只用于轻松巩固、不涨分；跳过查词速刷高难内容或长期只刷同一作者（超 3 万词）会放缓涨幅。",
+    enLabel: "Fair guardrails",
+    enBody: "Content 150+ pts below your rating is for easy review (no gain); skimming hard texts without lookups or reading one author past 30k words slows gains.",
+  },
+  {
+    id: "safe",
+    zhLabel: "不掉分保障",
+    zhBody: "暂停阅读不会扣分，仅会在超过 30 天不活跃后缓慢降低「评估准度」。",
+    enLabel: "No decay penalty",
+    enBody: "Taking a break never deducts points; only 30+ days of inactivity slowly lowers estimate accuracy.",
+  },
+];
+
 export function normalizeLangCode(langCode: string): string {
   const short = String(langCode || "en").trim().toLowerCase().split(/[-_]/)[0];
   return short || "en";

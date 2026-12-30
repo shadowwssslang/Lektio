@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useUiTheme } from "@/lib/uiTheme";
 import {
+  RATING_GROWTH_GUIDE_ITEMS,
   ratingToScaleTier,
   type ContentAgeMode,
 } from "@/lib/proficiencyShared";
@@ -732,27 +733,20 @@ export default function ProficiencyPanel({
                 </div>
               </div>
 
-              {/* Section 2: How the score is calculated */}
+              {/* Section 2: How rating grows (shared plain-language rules) */}
               <div className="space-y-2">
                 <h4 className={`text-sm font-bold ${theme.headingText}`}>
-                  {useZhLabels ? "2. 分数是怎么算出来的？" : "2. How Is Your Score Calculated?"}
+                  {useZhLabels ? "2. 分数怎么涨？" : "2. How Does Your Rating Grow?"}
                 </h4>
                 <ul className={`space-y-1.5 list-disc pl-4 ${theme.bodyText}`}>
-                  <li>
-                    {useZhLabels
-                      ? "按真实阅读与听力表现动态更新：每读完一篇课文或听完一段播客/YouTube，系统会对比「内容难度」与你的「查词比例、阅读流畅度」，像国际象棋等级分一样平滑微调。"
-                      : "Dynamic updates from real immersion: after each lesson, podcast, or YouTube session, Lektio compares content difficulty against your lookup rate and reading flow to adjust your rating smoothly."}
-                  </li>
-                  <li>
-                    {useZhLabels
-                      ? "读得越多越准：刚起步时样本少，「评估准确度」较低，分数会快速向你的真实水平靠拢；读满 5–10 篇后趋于稳定，人名、地名等专有名词会自动排除干扰。"
-                      : "Higher accuracy over time: early sessions calibrate quickly with wider steps; after 5–10 sessions your score stabilizes, and proper nouns or noisy tokens are filtered out."}
-                  </li>
-                  <li>
-                    {useZhLabels
-                      ? "阅读与听力双轨独立：两项分数互不干扰；开启「心流模式」时可随时暂停分数波动，只记录阅读字数与听力时长。"
-                      : "Separate reading & listening tracks: both scores evolve independently, and Flow Mode lets you freeze rating changes anytime while still logging volume."}
-                  </li>
+                  {RATING_GROWTH_GUIDE_ITEMS.map((item) => (
+                    <li key={item.id}>
+                      <strong className={theme.headingText}>
+                        {useZhLabels ? `${item.zhLabel}：` : `${item.enLabel}: `}
+                      </strong>
+                      <span>{useZhLabels ? item.zhBody : item.enBody}</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
 

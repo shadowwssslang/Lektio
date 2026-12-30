@@ -5638,6 +5638,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                 lingqsCreated={Math.max(todayStats.lingqs_created, sessionLingqsCreated)}
                 wordsRead={todayStats.words_read}
                 newWordsPassed={todayStats.lexemes_graduated}
+                currentLessonDifficulty={lessonDText}
                 activity={activity}
                 onChangeDailyGoal={(coins) => {
                   setActivity(setDailyGoal(profile.id, lesson.language_code, coins));

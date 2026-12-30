@@ -26,7 +26,10 @@ import {
   recordDailyStat,
   StatsTimeRange,
 } from "@/lib/dailyStats";
-import { ratingToScaleTier } from "@/lib/proficiencyShared";
+import {
+  RATING_GROWTH_GUIDE_ITEMS,
+  ratingToScaleTier,
+} from "@/lib/proficiencyShared";
 import {
   loadProficiencyRecord,
   subscribeProficiencyChanges,
@@ -46,6 +49,7 @@ interface ProgressStatsPopoverProps {
   lingqsCreated: number;
   wordsRead: number;
   newWordsPassed: number;
+  currentLessonDifficulty?: number | null;
   activity: UserActivityStats;
   onChangeDailyGoal: (coins: number) => void;
   onActivityUpdated?: (next: UserActivityStats) => void;
@@ -127,6 +131,7 @@ export function ProgressStatsPopover({
   lingqsCreated,
   wordsRead,
   newWordsPassed,
+  currentLessonDifficulty = null,
   activity,
   onChangeDailyGoal,
   onActivityUpdated,
@@ -142,6 +147,7 @@ export function ProgressStatsPopover({
   const [timeRange, setTimeRange] = useState<StatsTimeRange>("today");
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
   const [goalEditOpen, setGoalEditOpen] = useState(false);
+  const [growthGuideOpen, setGrowthGuideOpen] = useState(false);
   const [metricsExpanded, setMetricsExpanded] = useState(true);
   const [manualEdit, setManualEdit] = useState<"reading" | "listening" | null>(null);
   const [manualInput, setManualInput] = useState("");
@@ -450,16 +456,50 @@ export function ProgressStatsPopover({
             <span className="font-medium">
               {readTier.cefr} {readTier.level}
             </span>
-            <span>
-              {readTier.nextTier
-                ? isZh
-                  ? `距 ${readTier.nextTier.cefr} 还差 ${readTier.remainingToNext} 分`
-                  : `${readTier.remainingToNext} pts to ${readTier.nextTier.cefr}`
-                : isZh
-                  ? "C2 大师阶段"
-                  : "C2 Mastery"}
-            </span>
+            <div className="flex items-center gap-2">
+              <span>
+                {readTier.nextTier
+                  ? isZh
+                    ? `距 ${readTier.nextTier.cefr} 还差 ${readTier.remainingToNext} 分`
+                    : `${readTier.remainingToNext} pts to ${readTier.nextTier.cefr}`
+                  : isZh
+                    ? "C2 大师阶段"
+                    : "C2 Mastery"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setGrowthGuideOpen((v) => !v)}
+                className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer shrink-0"
+              >
+                <span>{isZh ? "分数怎么涨？" : "How rating grows"}</span>
+                <ChevronDown
+                  className={`w-3 h-3 transition-transform duration-150 ${growthGuideOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+            </div>
           </div>
+
+          {typeof currentLessonDifficulty === "number" &&
+            currentLessonDifficulty < profState.readingRating - 150 && (
+              <p className="mt-1.5 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 px-2.5 py-1.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+                {isZh
+                  ? `本篇难度 ${currentLessonDifficulty}，适合轻松巩固（低于当前分 150+，不计涨分）`
+                  : `This text (${currentLessonDifficulty}) is great for easy review (150+ pts below your rating, no gain)`}
+              </p>
+            )}
+
+          {growthGuideOpen && (
+            <ul className="mt-1.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700/80 p-2.5 space-y-1.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+              {RATING_GROWTH_GUIDE_ITEMS.map((item) => (
+                <li key={item.id}>
+                  <strong className="text-slate-800 dark:text-slate-100">
+                    {isZh ? `${item.zhLabel}：` : `${item.enLabel}: `}
+                  </strong>
+                  <span>{isZh ? item.zhBody : item.enBody}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
 
