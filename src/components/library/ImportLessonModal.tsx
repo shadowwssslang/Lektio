@@ -29,6 +29,7 @@ import {
 import { parseEpubToCourse } from "@/lib/epubParser";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
+import { FREE_IMPORT_LIMIT } from "@/lib/plan";
 import { countWords } from "@/lib/tokenizer";
 import { CourseRecord } from "@/lib/types";
 
@@ -37,6 +38,8 @@ interface ImportLessonModalProps {
   initialMode?: "wizard" | "bulk";
   activeLang: LanguageConfig;
   userId?: string;
+  isPaidUser?: boolean;
+  existingImportCount?: number;
   t: UIStrings;
   onClose: () => void;
   onSubmit: (title: string, content: string, sourceUrl?: string) => Promise<void>;
@@ -66,6 +69,8 @@ export function ImportLessonModal({
   initialMode = "wizard",
   activeLang,
   userId,
+  isPaidUser = false,
+  existingImportCount = 0,
   t,
   onClose,
   onSubmit,
@@ -152,9 +157,24 @@ export function ImportLessonModal({
     }
   }
 
+  function guardFreeImportLimit(incomingCount = 1): boolean {
+    if (isPaidUser) return true;
+    if (existingImportCount + incomingCount > FREE_IMPORT_LIMIT) {
+      setImportError(
+        `免费版累计可导入 ${FREE_IMPORT_LIMIT} 篇内容（当前已有 ${existingImportCount} 篇）。升级 Pro 即可解锁无限 EPUB / 网页 / YouTube 导入。`
+      );
+      return false;
+    }
+    return true;
+  }
+
   async function handleEpubChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!guardFreeImportLimit(1)) {
+      e.target.value = "";
+      return;
+    }
     setFetchingRemote(true);
     setImportError("");
     try {
@@ -277,6 +297,7 @@ export function ImportLessonModal({
 
   async function handleStartBatchImport() {
     if (batchFiles.length === 0 || batchRunning) return;
+    if (!guardFreeImportLimit(batchFiles.length)) return;
     setBatchRunning(true);
     setImportError("");
     setBatchSummary(null);
@@ -306,6 +327,7 @@ export function ImportLessonModal({
 
   async function handleFinalImport() {
     if (!title.trim() || !content.trim()) return;
+    if (!guardFreeImportLimit(1)) return;
     setCreating(true);
     try {
       await onSubmit(title, content, sourceUrl);

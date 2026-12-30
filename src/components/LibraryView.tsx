@@ -106,6 +106,7 @@ import {
   clearGuestPlacement,
   loadGuestPlacement,
 } from "@/lib/guestPlacement";
+import { isEffectivePaidPlan } from "@/lib/plan";
 import {
   applyOnboardingFeelingToProficiency,
   isProficiencyAssessed,
@@ -1670,6 +1671,12 @@ export default function LibraryView({
                   customRange={customRange}
                   onChangeDifficultyZone={(zone) => persistFilters({ difficultyZone: zone })}
                   onChangeCustomRange={(range) => persistFilters({ customRange: range })}
+                  isPaidUser={isEffectivePaidPlan(
+                    profile.plan_tier,
+                    profile.plan_expires_at,
+                    profile.role
+                  )}
+                  onOpenImport={() => setImportModal({ open: true, mode: "wizard" })}
                 />
               )}
 
@@ -2272,6 +2279,12 @@ export default function LibraryView({
         initialMode={importModal.mode}
         activeLang={activeLang}
         userId={profile.id}
+        isPaidUser={isEffectivePaidPlan(
+          profile.plan_tier,
+          profile.plan_expires_at,
+          profile.role
+        )}
+        existingImportCount={lessons.length}
         t={t}
         onClose={() => setImportModal((s) => ({ ...s, open: false }))}
         onSubmit={handleCreateLesson}

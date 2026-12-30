@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookOpen, Dices, Flame, Headphones, RefreshCw, Sparkles, X, Zap } from "lucide-react";
 import { getEditorialCover } from "@/components/CountryFlag";
+import { CuratedBooklistSection } from "@/components/library/CuratedBooklistSection";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { estimateDuration } from "@/components/library/LessonCards";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
@@ -77,6 +78,8 @@ interface SmartRecommendViewProps {
   customRange: { min: number; max: number };
   onChangeDifficultyZone: (zone: DifficultyZoneId) => void;
   onChangeCustomRange: (range: { min: number; max: number }) => void;
+  isPaidUser?: boolean;
+  onOpenImport?: () => void;
 }
 
 function scoreText(content: string, bcp47: string, vocabMap: Record<string, VocabItem>) {
@@ -140,6 +143,8 @@ export function SmartRecommendView({
   customRange,
   onChangeDifficultyZone,
   onChangeCustomRange,
+  isPaidUser = false,
+  onOpenImport,
 }: SmartRecommendViewProps) {
   const { theme } = useUiTheme();
   const router = useRouter();
@@ -869,6 +874,17 @@ export function SmartRecommendView({
           </div>
         </div>
       )}
+
+      {/* Curated Modern External Booklist (50% confidence unlock + blindspot targeting) */}
+      <CuratedBooklistSection
+        langCode={activeLang.code}
+        readingRating={loadProficiencyRecord(userId, activeLang.code).state.readingRating}
+        readingConfidence={loadProficiencyRecord(userId, activeLang.code).state.readingConfidence}
+        concreteBlindspots={loadProficiencyRecord(userId, activeLang.code).concreteBlindspots}
+        isZh={isZhLocale}
+        isPaidUser={isPaidUser}
+        onOpenImport={onOpenImport}
+      />
 
     </section>
   );
