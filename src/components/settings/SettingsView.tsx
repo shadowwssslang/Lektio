@@ -531,9 +531,12 @@ export function SettingsView({
   const optedOutLangs = profile.immerse_opted_out_langs ?? [];
 
   useEffect(() => {
-    setAppearance(loadReaderAppearance());
-    setBehavior(loadReaderBehavior());
-    setAiCfg(loadCustomAiConfig());
+    const id = window.requestAnimationFrame(() => {
+      setAppearance(loadReaderAppearance());
+      setBehavior(loadReaderBehavior());
+      setAiCfg(loadCustomAiConfig());
+    });
+    return () => window.cancelAnimationFrame(id);
   }, []);
 
   function patchAiCfg(p: Partial<CustomAiLookupConfig>) {
@@ -1408,8 +1411,8 @@ export function SettingsView({
                             ? "当前账号已解锁无限次语境查词与核心义延伸解析，默认使用 Lektio 自研的语境词义总结提示词，服务端托管无需手动维护。"
                             : "Your account includes unlimited contextual lookups powered by Lektio's built-in contextual word-summary prompt, managed on the server."
                           : useZhLabels
-                            ? "免费登录用户每日提供 20 次云端语境查词（缓存命中不扣次），超出后自动切换为免费多词典；自带 API Key 同样可用 Lektio 自研的语境词义总结提示词。"
-                            : "Free signed-in accounts get 20 cloud contextual lookups/day (cache hits are free). Bring your own key to keep using Lektio's built-in word-summary prompt with no daily cap."}
+                            ? "免费登录用户每日提供 10 次云端语境查词（缓存命中不扣次），超出后自动切换为免费多词典；自带 API Key 同样可用 Lektio 自研的语境词义总结提示词。"
+                            : "Free signed-in accounts get 10 cloud contextual lookups/day (cache hits are free). Bring your own key to keep using Lektio's built-in word-summary prompt with no daily cap."}
                     </p>
                   </div>
 

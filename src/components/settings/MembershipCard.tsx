@@ -318,8 +318,8 @@ export function MembershipCard({ profile, isZh, onActivated }: MembershipCardPro
                           remainingDays !== null ? ` (${remainingDays}d left)` : ""
                         }. Auto-returns to Free on expiry.`
                     : isZh
-                    ? "免费版每日 20 次语境查词，超出可自带 API 或一键切纯词典模式。"
-                    : "Free includes 20 contextual AI lookups/day, BYOK & free dictionary mode."}
+                    ? "免费版每日 10 次语境查词，超出可自带 API 或一键切纯词典模式。"
+                    : "Free includes 10 contextual AI lookups/day, BYOK & free dictionary mode."}
                 </p>
               </div>
             </div>
