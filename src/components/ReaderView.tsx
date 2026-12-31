@@ -2083,17 +2083,71 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const [audioProxyFallback, setAudioProxyFallback] = useState(false);
   const pendingAutoPlayAfterProxyRef = useRef(false);
   const effectiveAudioUrl = lesson.audio_url || generatedAudioUrl;
-  const canProxyAudio = Boolean(effectiveAudioUrl && /^https?:\/\//i.test(effectiveAudioUrl));
+  const { baseAudioUrl, audioClipStart, audioClipEnd, hasAudioClip } = useMemo(() => {
+    if (!effectiveAudioUrl) {
+      return {
+        baseAudioUrl: null as string | null,
+        audioClipStart: 0,
+        audioClipEnd: null as number | null,
+        hasAudioClip: false,
+      };
+    }
+    const match = effectiveAudioUrl.match(/#t=(\d+(?:\.\d+)?)(?:,(\d+(?:\.\d+)?))?$/i);
+    if (!match) {
+      return {
+        baseAudioUrl: effectiveAudioUrl,
+        audioClipStart: 0,
+        audioClipEnd: null as number | null,
+        hasAudioClip: false,
+      };
+    }
+    const startSec = Math.max(0, Number(match[1]) || 0);
+    const parsedEnd = match[2] !== undefined ? Number(match[2]) : NaN;
+    const endSec = Number.isFinite(parsedEnd) && parsedEnd > startSec + 1 ? parsedEnd : null;
+    const stripped = effectiveAudioUrl.slice(0, match.index);
+    return {
+      baseAudioUrl: stripped || effectiveAudioUrl,
+      audioClipStart: startSec,
+      audioClipEnd: endSec,
+      hasAudioClip: startSec > 0 || endSec !== null,
+    };
+  }, [effectiveAudioUrl]);
+  const effectiveAudioSyncCal = useMemo<AudioSyncCalibration>(() => {
+    if (!hasAudioClip) return audioSyncCal;
+    return {
+      ...audioSyncCal,
+      headSec: typeof audioSyncCal.headSec === "number" ? audioSyncCal.headSec : audioClipStart,
+      tailSec:
+        typeof audioSyncCal.tailSec === "number"
+          ? audioSyncCal.tailSec
+          : audioClipEnd !== null
+            ? audioClipEnd
+            : undefined,
+    };
+  }, [audioClipEnd, audioClipStart, audioSyncCal, hasAudioClip]);
+  const clipWindowEnd =
+    audioClipEnd !== null
+      ? chapterDuration > 0
+        ? Math.min(audioClipEnd, chapterDuration)
+        : audioClipEnd
+      : chapterDuration;
+  const displayAudioDuration = hasAudioClip
+    ? Math.max(0, clipWindowEnd - audioClipStart)
+    : chapterDuration;
+  const displayAudioCurrentTime = hasAudioClip
+    ? Math.max(0, Math.min(displayAudioDuration || Infinity, chapterCurrentTime - audioClipStart))
+    : chapterCurrentTime;
+  const canProxyAudio = Boolean(baseAudioUrl && /^https?:\/\//i.test(baseAudioUrl));
   const resolvedAudioSrc =
-    audioProxyFallback && canProxyAudio && effectiveAudioUrl
-      ? `/api/audio/proxy?url=${encodeURIComponent(effectiveAudioUrl)}`
-      : effectiveAudioUrl;
+    audioProxyFallback && canProxyAudio && baseAudioUrl
+      ? `/api/audio/proxy?url=${encodeURIComponent(baseAudioUrl)}`
+      : baseAudioUrl;
 
   useEffect(() => {
     pendingAutoPlayAfterProxyRef.current = false;
     const id = window.requestAnimationFrame(() => setAudioProxyFallback(false));
     return () => window.cancelAnimationFrame(id);
-  }, [effectiveAudioUrl]);
+  }, [baseAudioUrl]);
 
   const audioTimeBucket = Math.floor(chapterCurrentTime / 2);
 
@@ -4186,11 +4240,12 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
 
   const resolveSentenceRange = useCallback(
     (idx: number, dur: number): { startSec: number; endSec: number } => {
+      const boundEnd = audioClipEnd !== null ? Math.min(dur, audioClipEnd) : dur;
       const startSec = resolveTimeForSentence(
         idx,
         dur,
         sentenceAudioMap,
-        audioSyncCal,
+        effectiveAudioSyncCal,
         sentenceTimestamps
       );
       let endSec =
@@ -4199,10 +4254,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
               idx + 1,
               dur,
               sentenceAudioMap,
-              audioSyncCal,
+              effectiveAudioSyncCal,
               sentenceTimestamps
             )
-          : dur;
+          : boundEnd;
       if (sentenceTimestamps && sentenceTimestamps.length === sentences.length) {
         const ts = sentenceTimestamps[idx];
         const rawEnd =
@@ -4212,18 +4267,18 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
               ? ts.end
               : undefined;
         if (rawEnd !== undefined) {
-          const calibratedEnd = Math.min(dur, Math.max(0, rawEnd + (audioSyncCal.offsetSec || 0)));
+          const calibratedEnd = Math.min(boundEnd, Math.max(audioClipStart, rawEnd + (effectiveAudioSyncCal.offsetSec || 0)));
           if (calibratedEnd > startSec + 0.15) {
             endSec = calibratedEnd;
           }
         }
       }
       if (endSec <= startSec + 0.15) {
-        endSec = dur;
+        endSec = boundEnd;
       }
       return { startSec, endSec };
     },
-    [audioSyncCal, sentenceAudioMap, sentenceTimestamps, sentences.length]
+    [audioClipEnd, audioClipStart, effectiveAudioSyncCal, sentenceAudioMap, sentenceTimestamps, sentences.length]
   );
 
   const playSingleSentence = useCallback(
@@ -4305,6 +4360,14 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
           audioRef.current.pause();
           setPlayingKey(null);
         }
+        if (
+          hasAudioClip &&
+          (el.currentTime < audioClipStart - 0.5 ||
+            (audioClipEnd !== null && el.currentTime >= audioClipEnd - 0.25))
+        ) {
+          el.currentTime = audioClipStart;
+          setChapterCurrentTime(audioClipStart);
+        }
         el.playbackRate = playbackRate;
         el.play().catch(() => {
           if (!audioProxyFallback && canProxyAudio) {
@@ -4332,14 +4395,15 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     const key = `sent-${cur.index}`;
     if (playingKey === key) stopAudio();
     else playNativeTTS(cur.text, key, { allowLoop: true, sentenceIndex: cur.index });
-  }, [activeSentenceIdx, audioProxyFallback, canProxyAudio, effectiveAudioUrl, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, profile.ui_locale, sentences, showToast, stopAudio]);
+  }, [activeSentenceIdx, audioClipEnd, audioClipStart, audioProxyFallback, canProxyAudio, effectiveAudioUrl, hasAudioClip, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, profile.ui_locale, sentences, showToast, stopAudio]);
 
   const seekPrimaryAudio = useCallback(
     (deltaSec: number) => {
       if (effectiveAudioUrl && chapterAudioRef.current) {
         const el = chapterAudioRef.current;
         const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 99999;
-        const next = Math.min(dur, Math.max(0, el.currentTime + deltaSec));
+        const maxBound = audioClipEnd !== null ? Math.min(dur, audioClipEnd) : dur;
+        const next = Math.min(maxBound, Math.max(audioClipStart, el.currentTime + deltaSec));
         el.currentTime = next;
         setChapterCurrentTime(next);
         return;
@@ -4351,7 +4415,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         setActiveSentenceIdx((i) => Math.min(sentences.length - 1, i + 1));
       }
     },
-    [effectiveAudioUrl, sentences.length, stopAudio]
+    [audioClipEnd, audioClipStart, effectiveAudioUrl, sentences.length, stopAudio]
   );
 
   const jumpToSentence = useCallback(
@@ -4372,7 +4436,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             clamped,
             dur,
             sentenceAudioMap,
-            audioSyncCal,
+            effectiveAudioSyncCal,
             sentenceTimestamps
           );
           el.currentTime = targetSec;
@@ -4401,7 +4465,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         });
       }
     },
-    [audioSyncCal, chapterDuration, effectiveAudioUrl, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, sentenceAudioMap, sentenceTimestamps, sentences]
+    [chapterDuration, effectiveAudioSyncCal, effectiveAudioUrl, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, sentenceAudioMap, sentenceTimestamps, sentences]
   );
 
   const handleNudgeAudioOffset = useCallback(
@@ -4685,11 +4749,12 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       const el = chapterAudioRef.current;
       const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
       if (dur > 0) {
+        const boundEnd = audioClipEnd !== null ? Math.min(dur, audioClipEnd) : dur;
         const startSec = resolveTimeForSentence(
           activeSentenceIdx,
           dur,
           sentenceAudioMap,
-          audioSyncCal,
+          effectiveAudioSyncCal,
           sentenceTimestamps
         );
         const endSec =
@@ -4698,10 +4763,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                 activeSentenceIdx + 1,
                 dur,
                 sentenceAudioMap,
-                audioSyncCal,
+                effectiveAudioSyncCal,
                 sentenceTimestamps
               )
-            : dur;
+            : boundEnd;
         if (audioRef.current) {
           audioRef.current.pause();
           setPlayingKey(null);
@@ -4738,8 +4803,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     });
   }, [
     activeSentenceIdx,
-    audioSyncCal,
+    audioClipEnd,
     chapterDuration,
+    effectiveAudioSyncCal,
     effectiveAudioUrl,
     playbackRate,
     playNativeTTS,
@@ -5953,13 +6019,25 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             }}
             onCanPlay={(e) => {
               const dur = e.currentTarget.duration;
+              const maxBound = audioClipEnd !== null ? Math.min(dur, audioClipEnd) : dur;
               if (pendingAudioRestoreRef.current !== null && Number.isFinite(dur) && dur > 0) {
-                const target = Math.min(pendingAudioRestoreRef.current, Math.max(0, dur - 0.5));
+                const target = Math.max(
+                  audioClipStart,
+                  Math.min(pendingAudioRestoreRef.current, Math.max(audioClipStart, maxBound - 0.5))
+                );
                 if (Math.abs(e.currentTarget.currentTime - target) > 1.2) {
                   e.currentTarget.currentTime = target;
                 }
                 setChapterCurrentTime(target);
                 pendingAudioRestoreRef.current = null;
+              } else if (
+                audioClipStart > 0 &&
+                Number.isFinite(dur) &&
+                dur > audioClipStart &&
+                e.currentTarget.currentTime < audioClipStart - 0.5
+              ) {
+                e.currentTarget.currentTime = audioClipStart;
+                setChapterCurrentTime(audioClipStart);
               }
               if (pendingAutoPlayAfterProxyRef.current) {
                 pendingAutoPlayAfterProxyRef.current = false;
@@ -5978,8 +6056,12 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
               const dur = e.currentTarget.duration;
               if (Number.isFinite(dur) && dur > 0) {
                 setChapterDuration(dur);
+                const maxBound = audioClipEnd !== null ? Math.min(dur, audioClipEnd) : dur;
                 if (pendingAudioRestoreRef.current !== null) {
-                  const target = Math.min(pendingAudioRestoreRef.current, Math.max(0, dur - 0.5));
+                  const target = Math.max(
+                    audioClipStart,
+                    Math.min(pendingAudioRestoreRef.current, Math.max(audioClipStart, maxBound - 0.5))
+                  );
                   try {
                     e.currentTarget.currentTime = target;
                   } catch {
@@ -5989,12 +6071,28 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                   if (e.currentTarget.readyState >= 2 && Math.abs(e.currentTarget.currentTime - target) < 2) {
                     pendingAudioRestoreRef.current = null;
                   }
+                } else if (audioClipStart > 0 && dur > audioClipStart && e.currentTarget.currentTime < audioClipStart - 0.5) {
+                  try {
+                    e.currentTarget.currentTime = audioClipStart;
+                  } catch {
+                    // Retry in onCanPlay
+                  }
+                  setChapterCurrentTime(audioClipStart);
                 }
               }
             }}
             onTimeUpdate={(e) => {
               const el = e.currentTarget;
               const curTime = el.currentTime;
+              // Auto-stop at virtual clip end (#t=start,end)
+              if (audioClipEnd !== null && curTime >= audioClipEnd) {
+                slowReplayStopAtRef.current = null;
+                sentenceStopAtRef.current = null;
+                el.pause();
+                el.currentTime = audioClipEnd;
+                setChapterCurrentTime(audioClipEnd);
+                return;
+              }
               // Auto-stop independent 0.85x sentence replay at sentence end
               if (slowReplayStopAtRef.current !== null && curTime >= slowReplayStopAtRef.current) {
                 slowReplayStopAtRef.current = null;
@@ -6038,7 +6136,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                   curTime,
                   dur,
                   sentenceAudioMap,
-                  audioSyncCal,
+                  effectiveAudioSyncCal,
                   sentenceTimestamps
                 );
                 setActiveSentenceIdx((prev) => (prev === lo ? prev : lo));
@@ -7176,8 +7274,8 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         listeningLens={listeningLens}
         activeSentenceIdx={activeSentenceIdx}
         totalSentences={sentences.length}
-        audioCurrentTime={hasFullAudio ? chapterCurrentTime : audioCurrentTime}
-        audioDuration={hasFullAudio ? chapterDuration : audioDuration}
+        audioCurrentTime={hasFullAudio ? displayAudioCurrentTime : audioCurrentTime}
+        audioDuration={hasFullAudio ? displayAudioDuration : audioDuration}
         readingProgressPct={readingProgressPct}
         isPlaying={hasFullAudio ? chapterPlaying : playingKey === activeSentenceKey}
         isLoading={!hasFullAudio && audioLoadingKey === activeSentenceKey}
@@ -7205,8 +7303,11 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         onTogglePlay={togglePrimaryAudio}
         onSeek={(sec) => {
           if (chapterAudioRef.current) {
-            chapterAudioRef.current.currentTime = sec;
-            setChapterCurrentTime(sec);
+            const targetSec = hasAudioClip
+              ? Math.min(clipWindowEnd || Infinity, Math.max(audioClipStart, audioClipStart + sec))
+              : sec;
+            chapterAudioRef.current.currentTime = targetSec;
+            setChapterCurrentTime(targetSec);
           }
         }}
         onNudgeAudioOffset={handleNudgeAudioOffset}
