@@ -185,30 +185,47 @@ interface SlicedAudioBuffer {
   sliceOffsetSec: number;
 }
 
-function inferAudioExt(contentType: string): string {
-  if (contentType.includes("mp4") || contentType.includes("m4a")) return "m4a";
-  if (contentType.includes("wav")) return "wav";
-  if (contentType.includes("ogg")) return "ogg";
-  return "mp3";
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+function normalizeAudioMime(rawCt: string, audioUrl: string): { contentType: string; ext: string } {
+  const ct = (rawCt || "").toLowerCase().split(";")[0].trim();
+  if (ct.includes("mp4") || ct.includes("m4a")) return { contentType: "audio/mp4", ext: "m4a" };
+  if (ct.includes("wav")) return { contentType: "audio/wav", ext: "wav" };
+  if (ct.includes("ogg")) return { contentType: "audio/ogg", ext: "ogg" };
+  if (ct.startsWith("audio/")) return { contentType: ct, ext: ct.includes("mpeg") ? "mp3" : "mp3" };
+  // Fall back to URL extension when upstream sends generic `binary/octet-stream` or `application/octet-stream`
+  const lowerUrl = (audioUrl || "").toLowerCase().split("?")[0].split("#")[0];
+  if (lowerUrl.endsWith(".m4a") || lowerUrl.endsWith(".mp4")) return { contentType: "audio/mp4", ext: "m4a" };
+  if (lowerUrl.endsWith(".wav")) return { contentType: "audio/wav", ext: "wav" };
+  if (lowerUrl.endsWith(".ogg")) return { contentType: "audio/ogg", ext: "ogg" };
+  return { contentType: "audio/mpeg", ext: "mp3" };
 }
 
 async function probeAudioMeta(audioUrl: string): Promise<{
   totalBytes: number;
   contentType: string;
   supportsRange: boolean;
+  finalUrl: string;
 }> {
   try {
     const headRes = await fetch(audioUrl, {
       method: "HEAD",
-      headers: { "User-Agent": "Mozilla/5.0 LektioAudioAligner/1.0" },
-      signal: AbortSignal.timeout(8_000),
+      headers: { "User-Agent": BROWSER_UA },
+      redirect: "follow",
+      signal: AbortSignal.timeout(5_000),
     });
     if (headRes.ok) {
       const len = Number(headRes.headers.get("content-length") || "0");
       const ct = headRes.headers.get("content-type") || "audio/mpeg";
       const ar = (headRes.headers.get("accept-ranges") || "").toLowerCase();
       if (len > 0) {
-        return { totalBytes: len, contentType: ct, supportsRange: ar !== "none" };
+        return {
+          totalBytes: len,
+          contentType: normalizeAudioMime(ct, headRes.url || audioUrl).contentType,
+          supportsRange: ar !== "none",
+          finalUrl: headRes.url || audioUrl,
+        };
       }
     }
   } catch {
@@ -218,21 +235,34 @@ async function probeAudioMeta(audioUrl: string): Promise<{
   try {
     const rangeRes = await fetch(audioUrl, {
       headers: {
-        "User-Agent": "Mozilla/5.0 LektioAudioAligner/1.0",
+        "User-Agent": BROWSER_UA,
         Range: "bytes=0-0",
       },
-      signal: AbortSignal.timeout(8_000),
+      redirect: "follow",
+      signal: AbortSignal.timeout(5_000),
     });
     const ct = rangeRes.headers.get("content-type") || "audio/mpeg";
     const cr = rangeRes.headers.get("content-range") || "";
+    const finalUrl = rangeRes.url || audioUrl;
+    const len = Number(rangeRes.headers.get("content-length") || "0");
+    await rangeRes.body?.cancel().catch(() => {});
     const m = cr.match(/\/(\d+)$/);
     if (m) {
-      return { totalBytes: Number(m[1]), contentType: ct, supportsRange: true };
+      return {
+        totalBytes: Number(m[1]),
+        contentType: normalizeAudioMime(ct, finalUrl).contentType,
+        supportsRange: true,
+        finalUrl,
+      };
     }
-    const len = Number(rangeRes.headers.get("content-length") || "0");
-    return { totalBytes: len, contentType: ct, supportsRange: rangeRes.status === 206 };
+    return {
+      totalBytes: len,
+      contentType: normalizeAudioMime(ct, finalUrl).contentType,
+      supportsRange: rangeRes.status === 206,
+      finalUrl,
+    };
   } catch {
-    return { totalBytes: 0, contentType: "audio/mpeg", supportsRange: false };
+    return { totalBytes: 0, contentType: "audio/mpeg", supportsRange: false, finalUrl: audioUrl };
   }
 }
 
@@ -253,6 +283,7 @@ async function fetchAudioBufferForAlign(
     totalDurationSec > 10;
 
   const meta = await probeAudioMeta(audioUrl);
+  const fetchTarget = meta.finalUrl || audioUrl;
 
   // When aligning a virtual #t=start,end clip window of a long podcast, fetch only that byte window via HTTP Range
   if (hasClip && meta.totalBytes > 0 && meta.supportsRange) {
@@ -268,57 +299,83 @@ async function fetchAudioBufferForAlign(
       );
       const sliceBytes = endByte - startByte + 1;
       if (sliceBytes > 0 && sliceBytes <= GROQ_MAX_BYTES) {
-        const sliceRes = await fetch(audioUrl, {
+        const sliceRes = await fetch(fetchTarget, {
           headers: {
-            "User-Agent": "Mozilla/5.0 LektioAudioAligner/1.0",
+            "User-Agent": BROWSER_UA,
             Range: `bytes=${startByte}-${endByte}`,
           },
-          signal: AbortSignal.timeout(22_000),
+          redirect: "follow",
+          signal: AbortSignal.timeout(15_000),
         });
-        if (sliceRes.ok) {
-          const arrayBuf = await sliceRes.arrayBuffer();
-          if (arrayBuf.byteLength > 0 && arrayBuf.byteLength <= GROQ_MAX_BYTES) {
-            const contentType = sliceRes.headers.get("content-type") || meta.contentType;
-            const sliceOffsetSec =
-              sliceRes.status === 206 && startByte > 0
-                ? (startByte / meta.totalBytes) * totalDurationSec!
-                : 0;
-            return {
-              arrayBuf,
-              contentType,
-              ext: inferAudioExt(contentType),
-              sliceOffsetSec,
-            };
-          }
+        if (!sliceRes.ok) {
+          await sliceRes.body?.cancel().catch(() => {});
+          throw new Error(`Audio range slice failed (${sliceRes.status})`);
         }
+        // Guard against origins ignoring Range and returning a 200 full oversized file
+        if (sliceRes.status !== 206 && meta.totalBytes > GROQ_MAX_BYTES) {
+          await sliceRes.body?.cancel().catch(() => {});
+          throw new Error(
+            `Upstream ignored Range request (status ${sliceRes.status}, total ${(meta.totalBytes / 1048576).toFixed(1)} MB)`
+          );
+        }
+        const arrayBuf = await sliceRes.arrayBuffer();
+        if (arrayBuf.byteLength > 0 && arrayBuf.byteLength <= GROQ_MAX_BYTES) {
+          const normMime = normalizeAudioMime(
+            sliceRes.headers.get("content-type") || meta.contentType,
+            fetchTarget
+          );
+          const sliceOffsetSec =
+            sliceRes.status === 206 && startByte > 0
+              ? (startByte / meta.totalBytes) * totalDurationSec!
+              : 0;
+          return {
+            arrayBuf,
+            contentType: normMime.contentType,
+            ext: normMime.ext,
+            sliceOffsetSec,
+          };
+        }
+        throw new Error(
+          `Audio slice size invalid (${(arrayBuf.byteLength / 1048576).toFixed(1)} MB > 24.5 MB limit)`
+        );
       }
+      throw new Error(
+        `Clip slice exceeds Groq 24.5 MB limit (${(sliceBytes / 1048576).toFixed(1)} MB)`
+      );
     }
   }
 
   if (meta.totalBytes > GROQ_MAX_BYTES) {
-    return null;
+    throw new Error(
+      `Audio too large for slicing (${(meta.totalBytes / 1048576).toFixed(1)} MB; supportsRange=${meta.supportsRange}, hasClip=${hasClip})`
+    );
   }
 
-  const audioRes = await fetch(audioUrl, {
-    headers: { "User-Agent": "Mozilla/5.0 LektioAudioAligner/1.0" },
-    signal: AbortSignal.timeout(20_000),
+  const audioRes = await fetch(fetchTarget, {
+    headers: { "User-Agent": BROWSER_UA },
+    redirect: "follow",
+    signal: AbortSignal.timeout(15_000),
   });
   if (!audioRes.ok) {
     throw new Error(`Audio download failed (${audioRes.status})`);
   }
   const contentLen = Number(audioRes.headers.get("content-length") || "0");
   if (contentLen > GROQ_MAX_BYTES) {
+    await audioRes.body?.cancel().catch(() => {});
     return null;
   }
   const arrayBuf = await audioRes.arrayBuffer();
   if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > GROQ_MAX_BYTES) {
     return null;
   }
-  const contentType = audioRes.headers.get("content-type") || meta.contentType;
+  const normMime = normalizeAudioMime(
+    audioRes.headers.get("content-type") || meta.contentType,
+    fetchTarget
+  );
   return {
     arrayBuf,
-    contentType,
-    ext: inferAudioExt(contentType),
+    contentType: normMime.contentType,
+    ext: normMime.ext,
     sliceOffsetSec: 0,
   };
 }
@@ -391,7 +448,7 @@ async function transcribeWithGroq(
     method: "POST",
     headers: { Authorization: `Bearer ${groqKey}` },
     body: form,
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(25_000),
   });
   if (!groqRes.ok) {
     const errText = await groqRes.text().catch(() => "");
@@ -443,7 +500,8 @@ async function transcribeWithGroq(
 
 async function transcribeWithDashScope(
   audioUrl: string,
-  language: string
+  language: string,
+  maxPollMs = 30_000
 ): Promise<{ words: TimedWord[]; duration: number; model: string } | null> {
   const dashKey = (process.env.DASHSCOPE_API_KEY || "").trim();
   if (!dashKey) return null;
@@ -481,7 +539,7 @@ async function transcribeWithDashScope(
     throw new Error("DashScope did not return task_id");
   }
 
-  const deadline = Date.now() + 45_000;
+  const deadline = Date.now() + Math.max(5_000, Math.min(35_000, maxPollMs));
   let transcriptionUrl = "";
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 1500));
@@ -653,6 +711,8 @@ export async function POST(request: NextRequest) {
   );
 
   if (hasCloudKey) {
+    const alignStartedAt = Date.now();
+    const remainingBudgetMs = () => Math.max(0, 52_000 - (Date.now() - alignStartedAt));
     let cloudResult: {
       words: TimedWord[];
       duration: number;
@@ -684,21 +744,29 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (!cloudResult && (process.env.DASHSCOPE_API_KEY || "").trim()) {
+    if (!cloudResult && (process.env.DASHSCOPE_API_KEY || "").trim() && remainingBudgetMs() >= 8_000) {
       let tempRelay: { publicUrl: string; deleteUrl: string } | null = null;
       try {
-        let targetUrl = audioUrl;
-        let offsetSec = 0;
-        if (fetchedSlice) {
+        if (!fetchedSlice) {
+          cloudErrors.push("DashScope skipped: audio slice unavailable (avoiding raw overseas redirect)");
+        } else {
           tempRelay = await uploadTempAudioSlice(cacheKey, fetchedSlice);
-          if (tempRelay) {
-            targetUrl = tempRelay.publicUrl;
-            offsetSec = fetchedSlice.sliceOffsetSec;
+          if (!tempRelay) {
+            cloudErrors.push("DashScope skipped: temp relay upload failed");
+          } else {
+            const res = await transcribeWithDashScope(
+              tempRelay.publicUrl,
+              language,
+              remainingBudgetMs() - 3_000
+            );
+            if (res && res.words.length > 0) {
+              cloudResult = {
+                ...res,
+                device: "dashscope-cloud",
+                sliceOffsetSec: fetchedSlice.sliceOffsetSec,
+              };
+            }
           }
-        }
-        const res = await transcribeWithDashScope(targetUrl, language);
-        if (res && res.words.length > 0) {
-          cloudResult = { ...res, device: "dashscope-cloud", sliceOffsetSec: offsetSec };
         }
       } catch (err) {
         cloudErrors.push(err instanceof Error ? err.message : "DashScope failed");
