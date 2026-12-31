@@ -5,10 +5,12 @@ import {
   LAYER2_FORBIDDEN_JARGON,
   V34_GRAMMAR_JARGON,
   countHanChars,
+  dedupeBranches,
   isChineseLocale,
   layer1Issue,
   normalizeAlertMarkers,
   normalizeEntryClass,
+  reconcileCurrentContextBranch,
   scrubInternalTerms,
   type EntryClass,
 } from "./v34Spec";
@@ -239,6 +241,13 @@ export function validatePrewarmItem(
   let coreFramework = scrubInternalTerms(rawCore);
   let extraNoteClean = scrubInternalTerms(extraNote);
   branches = branches.map((b) => scrubInternalTerms(b));
+  if (branches.length > 0) {
+    branches = reconcileCurrentContextBranch(
+      dedupeBranches(branches),
+      contextMeaning,
+      uiLocale.toLowerCase().startsWith("zh")
+    );
+  }
   let finalWordType = wordType;
 
   if (entryClass === "A") {

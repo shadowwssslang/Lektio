@@ -23,6 +23,8 @@ interface YouTubeShelfProps {
   activeLang: LanguageConfig;
   vocabMap?: Record<string, VocabItem>;
   userReadingRating?: number;
+  userListeningRating?: number;
+  listeningConfidence?: number;
   t: UIStrings;
   uiLocale?: UILocale;
   /** @deprecated Pass uiLocale instead */
@@ -63,6 +65,8 @@ export function YouTubeShelf({
   activeLang,
   vocabMap = {},
   userReadingRating,
+  userListeningRating,
+  listeningConfidence,
   t,
   uiLocale,
   isZh,
@@ -120,10 +124,13 @@ export function YouTubeShelf({
     [items]
   );
 
-  const userCefr = useMemo(
-    () => (typeof userReadingRating === "number" ? ratingToCefr(userReadingRating) : null),
-    [userReadingRating]
-  );
+  const userCefr = useMemo(() => {
+    const effectiveRating =
+      typeof userListeningRating === "number" && (listeningConfidence ?? 0) >= 0.2
+        ? userListeningRating
+        : userReadingRating;
+    return typeof effectiveRating === "number" ? ratingToCefr(effectiveRating) : null;
+  }, [userListeningRating, listeningConfidence, userReadingRating]);
 
   const quickQueries = useMemo(() => {
     const base = activeLang.code.split("-")[0].toLowerCase();

@@ -138,7 +138,10 @@ export async function bufferOrCommitShortChunk(
     wordLookups: prev.wordLookups + Math.max(0, input.wordLookups),
     sentenceTranslations: prev.sentenceTranslations + Math.max(0, input.sentenceTranslations),
     activeSeconds: prev.activeSeconds + Math.max(0, input.activeSeconds),
-    mode: prev.mode === "both" || input.mode === "both" ? "both" : input.mode,
+    mode:
+      prev.mode === "both" || input.mode === "both" || (prev.words > 0 && prev.mode !== input.mode)
+        ? "both"
+        : input.mode,
     playbackRate: input.playbackRate ?? prev.playbackRate ?? 1.0,
   };
   if (next.words < minSettleWords) {

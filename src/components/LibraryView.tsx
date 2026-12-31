@@ -811,10 +811,13 @@ export default function LibraryView({
   }, [profile?.id]);
 
   useEffect(() => subscribeProficiencyChanges(() => setProfTick((n) => n + 1)), []);
-  const activeReadingRating = useMemo(() => {
+  const activeProfState = useMemo(() => {
     void profTick;
-    return loadProficiencyRecord(profile.id, profile.active_target_lang).state.readingRating;
+    return loadProficiencyRecord(profile.id, profile.active_target_lang).state;
   }, [profile.id, profile.active_target_lang, profTick]);
+  const activeReadingRating = activeProfState.readingRating;
+  const activeListeningRating = activeProfState.listeningRating;
+  const activeListeningConfidence = activeProfState.listeningConfidence;
 
   // 0 -> A1 Icebreaker Mode: auto-activates per language when Lektio 2.0 readingRating < 1180
   const ICEBREAKER_RATING_THRESHOLD = 1180;
@@ -2035,6 +2038,8 @@ export default function LibraryView({
                           userId={profile.id}
                           activeLang={activeLang}
                           userReadingRating={activeReadingRating}
+                          userListeningRating={activeListeningRating}
+                          listeningConfidence={activeListeningConfidence}
                           vocabMap={vocabMap}
                           t={t}
                           isZh={isZh}
@@ -2162,6 +2167,8 @@ export default function LibraryView({
                       userId={profile.id}
                       activeLang={activeLang}
                       userReadingRating={activeReadingRating}
+                      userListeningRating={activeListeningRating}
+                      listeningConfidence={activeListeningConfidence}
                       vocabMap={vocabMap}
                       t={t}
                       isZh={isZh}
