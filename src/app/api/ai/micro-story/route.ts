@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLanguageConfig } from "@/lib/languages";
-import { getRequestUserId, rateLimit } from "@/lib/supabase/server";
+import {
+  getRequestAuthContext,
+  rateLimit,
+  resolveServerPaidStatus,
+  verifyAllowedOrigin,
+} from "@/lib/supabase/server";
 
 export type MicroStoryStyle = "dry_humor" | "twist" | "slice_of_life" | "scifi";
 
@@ -32,6 +37,9 @@ function buildFallbackStory(
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifyAllowedOrigin(req)) {
+    return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+  }
   try {
     const body = await req.json();
     const languageCode = String(body.languageCode || "en").trim();
@@ -59,8 +67,10 @@ export async function POST(req: NextRequest) {
     ).replace(/\/+$/, "");
     const model = process.env.AI_MODEL || "gemini-2.5-flash";
 
-    const userId = await getRequestUserId(req);
-    const aiAllowed = Boolean(userId) && rateLimit(`micro-story:${userId}`, 15, 10 * 60_000);
+    const ctx = await getRequestAuthContext(req);
+    const isPaidUser = await resolveServerPaidStatus(ctx);
+    const aiAllowed =
+      isPaidUser && Boolean(ctx?.userId) && rateLimit(`micro-story:${ctx!.userId}`, 15, 10 * 60_000);
 
     if (aiAllowed && apiKey && !apiKey.includes("your-ai-api-key")) {
       const explainLang = uiLocale.toLowerCase().startsWith("zh") ? "Simplified Chinese" : "English";
@@ -88,6 +98,10 @@ Rules:
             model,
             temperature: 0.75,
             response_format: { type: "json_object" },
+            ...(process.env.AI_THINKING_DISABLED !== "false" &&
+            (/deepseek/i.test(model) || /deepseek/i.test(baseUrl))
+              ? { thinking: { type: "disabled" } }
+              : {}),
             messages: [
               { role: "system", content: systemPrompt },
               {

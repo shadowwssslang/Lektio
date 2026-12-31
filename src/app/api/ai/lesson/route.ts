@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLanguageConfig } from "@/lib/languages";
-import { getRequestUserId, rateLimit } from "@/lib/supabase/server";
+import {
+  getRequestAuthContext,
+  rateLimit,
+  resolveServerPaidStatus,
+  verifyAllowedOrigin,
+} from "@/lib/supabase/server";
 
 function fallbackSimplify(content: string): string {
   // Clean extractive simplification when AI_API_KEY is not configured:
@@ -19,6 +24,9 @@ function fallbackSimplify(content: string): string {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifyAllowedOrigin(req)) {
+    return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+  }
   try {
     const body = await req.json();
     const title = String(body.title || "Lesson").trim();
@@ -37,8 +45,10 @@ export async function POST(req: NextRequest) {
     ).replace(/\/+$/, "");
     const model = process.env.AI_MODEL || "gemini-2.5-flash";
 
-    const userId = await getRequestUserId(req);
-    const aiAllowed = Boolean(userId) && rateLimit(`lesson-ai:${userId}`, 20, 10 * 60_000);
+    const ctx = await getRequestAuthContext(req);
+    const isPaidUser = await resolveServerPaidStatus(ctx);
+    const aiAllowed =
+      isPaidUser && Boolean(ctx?.userId) && rateLimit(`lesson-ai:${ctx!.userId}`, 20, 10 * 60_000);
     if (aiAllowed && apiKey && !apiKey.includes("your-ai-api-key")) {
       const instruction =
         mode === "simplify"
@@ -56,6 +66,10 @@ export async function POST(req: NextRequest) {
           body: JSON.stringify({
             model,
             temperature: mode === "regenerate" ? 0.7 : 0.3,
+            ...(process.env.AI_THINKING_DISABLED !== "false" &&
+            (/deepseek/i.test(model) || /deepseek/i.test(baseUrl))
+              ? { thinking: { type: "disabled" } }
+              : {}),
             messages: [
               {
                 role: "user",

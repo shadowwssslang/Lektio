@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLanguageConfig, UI_LOCALES } from "@/lib/languages";
-import { getRequestAuthContext, rateLimit, resolveServerPaidStatus } from "@/lib/supabase/server";
+import {
+  getRequestAuthContext,
+  rateLimit,
+  resolveServerPaidStatus,
+  verifyAllowedOrigin,
+} from "@/lib/supabase/server";
 
 function getLocaleName(code: string): string {
   return UI_LOCALES.find((l) => l.code === code)?.label ?? "Simplified Chinese";
@@ -15,9 +20,20 @@ function toGoogleLang(code: string): string {
 export const maxDuration = 30;
 
 export async function POST(req: NextRequest) {
+  if (!verifyAllowedOrigin(req)) {
+    return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+  }
+  const ip =
+    req.headers.get("x-real-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "anon";
+  if (!rateLimit(`translate-ip:${ip}`, 90, 60_000)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
   try {
     const body = await req.json();
-    const sentence = String(body.sentence || "").trim();
+    const sentence = String(body.sentence || "").trim().slice(0, 1500);
     const targetLang = String(body.targetLang || "en");
     const uiLocale = String(body.uiLocale || "zh-CN");
 
@@ -47,9 +63,14 @@ export async function POST(req: NextRequest) {
             "Content-Type": "application/json",
             Authorization: `Bearer ${apiKey}`,
           },
+          signal: AbortSignal.timeout(12000),
           body: JSON.stringify({
             model,
             temperature: 0.2,
+            ...(process.env.AI_THINKING_DISABLED !== "false" &&
+            (/deepseek/i.test(model) || /deepseek/i.test(baseUrl))
+              ? { thinking: { type: "disabled" } }
+              : {}),
             messages: [
               {
                 role: "user",

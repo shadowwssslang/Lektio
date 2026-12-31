@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { ratingToApproxLexileRange } from "@/lib/externalBookRecommender";
+import { getLanguageConfig } from "@/lib/languages";
 import { ratingToCefr } from "@/lib/proficiencyShared";
 import { sendServerAlert } from "@/lib/serverAlert";
 import {
@@ -83,7 +84,7 @@ export async function POST(req: NextRequest) {
   const baseUrl = (process.env.AI_BASE_URL || "https://api.deepseek.com/v1").replace(/\/+$/, "");
   const model = process.env.AI_MODEL || "deepseek-chat";
 
-  const langName = lang === "es" ? "Spanish" : lang === "it" ? "Italian" : "English";
+  const langName = getLanguageConfig(lang).name;
   const systemPrompt = isZh
     ? `你是资深外语原版书单顾问。严格输出合法 JSON（无代码块）。
 只推荐真实出版、口碑好、现代可读性强的 ${langName} 原版书（共 4 本），**严禁编造不存在的书名或作者，严禁编造精确蓝思值数字**，只标大致 CEFR 等级。

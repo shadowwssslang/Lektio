@@ -70,7 +70,7 @@ import {
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { AdminPanel } from "@/components/settings/AdminPanel";
 import { MembershipCard } from "@/components/settings/MembershipCard";
-import { resolveEffectivePlan } from "@/lib/plan";
+import { isEffectivePaidPlan, resolveEffectivePlan } from "@/lib/plan";
 import { UILocale, UserProfile } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
@@ -1360,7 +1360,11 @@ export function SettingsView({
 
             {tab === "ai" && (() => {
               const hasByokKey = Boolean(aiCfg.apiKey.trim());
-              const isPaidMember = profile.role === "admin" || profile.plan_tier === "lifetime" || profile.plan_tier === "pro";
+              const isPaidMember = isEffectivePaidPlan(
+                profile.plan_tier,
+                profile.plan_expires_at,
+                profile.role
+              );
               const showByokForm = byokOpen;
               const lookupMode: "free" | "auto" =
                 aiCfg.lookupMode === "dictionary"
