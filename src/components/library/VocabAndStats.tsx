@@ -53,12 +53,79 @@ import { Lesson, UILocale, VocabItem, VocabStatus } from "@/lib/types";
 
 type VocabSubTab = "all" | "phrases" | "srs" | "implicit";
 
+function parseCsvRows(rawText: string): string[][] {
+  const text = rawText.replace(/^\uFEFF/, "");
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(field);
+      field = "";
+      if (row.some((cell) => cell.trim().length > 0)) {
+        rows.push(row);
+      }
+      row = [];
+    } else {
+      field += ch;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    if (row.some((cell) => cell.trim().length > 0)) {
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
+const CSV_HEADER_NAMES = new Set([
+  "term",
+  "word",
+  "vocabulary",
+  "meaning1",
+  "meaning",
+  "translation",
+  "hint",
+  "status",
+  "extended_status",
+  "phrase",
+  "fragment",
+  "context",
+  "sentence",
+]);
+
 function parseLingqExportFile(fileName: string, rawText: string): BulkVocabImportEntry[] {
   const entries: BulkVocabImportEntry[] = [];
   const lower = fileName.toLowerCase();
+  const cleanText = rawText.replace(/^\uFEFF/, "");
 
-  if (lower.endsWith(".json") || rawText.trim().startsWith("{")) {
-    const parsed = JSON.parse(rawText) as {
+  if (lower.endsWith(".json") || cleanText.trim().startsWith("{")) {
+    const parsed = JSON.parse(cleanText) as {
       cards?: Array<{
         term?: string;
         level?: string | number;
@@ -113,8 +180,93 @@ function parseLingqExportFile(fileName: string, rawText: string): BulkVocabImpor
     return entries;
   }
 
+  // LingQ official CSV & generic CSV vocab export (RFC-4180)
+  const firstNonEmptyLine =
+    cleanText.split(/\r?\n/).find((line) => line.trim().length > 0) || "";
+  const firstLineHasCsvHeader =
+    firstNonEmptyLine.includes(",") &&
+    firstNonEmptyLine
+      .split(",")
+      .map((cell) => cell.replace(/^"|"$/g, "").trim().toLowerCase())
+      .some((cell) =>
+        cell === "term" ||
+        cell === "word" ||
+        cell === "meaning1" ||
+        cell === "meaning" ||
+        cell === "status"
+      );
+
+  if (lower.endsWith(".csv") || firstLineHasCsvHeader) {
+    const rows = parseCsvRows(cleanText);
+    if (rows.length === 0) return entries;
+
+    const headerLower = rows[0].map((cell) => cell.trim().toLowerCase());
+    const hasHeader = headerLower.some((col) => CSV_HEADER_NAMES.has(col));
+
+    if (!hasHeader) {
+      for (const row of rows) {
+        const term = (row[0] || "").trim();
+        if (!term) continue;
+        entries.push({
+          term,
+          is_phrase: /\s/.test(term),
+          status: 5,
+        });
+      }
+      return entries;
+    }
+
+    const findCol = (names: string[]) => headerLower.findIndex((col) => names.includes(col));
+    const termIdx = findCol(["term", "word", "vocabulary"]);
+    const meaning1Idx = findCol(["meaning1"]);
+    const meaningFallbackIdx = findCol(["meaning", "translation", "hint"]);
+    const contextIdx = findCol(["phrase", "fragment", "context", "sentence"]);
+    const statusIdx = findCol(["status"]);
+    const extStatusIdx = findCol(["extended_status"]);
+
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      const term = ((termIdx >= 0 ? row[termIdx] : row[0]) || "").trim();
+      if (!term) continue;
+
+      const meaning1 = meaning1Idx >= 0 ? (row[meaning1Idx] || "").trim() : "";
+      const meaningFallback =
+        meaningFallbackIdx >= 0 ? (row[meaningFallbackIdx] || "").trim() : "";
+      const meaning = meaning1 || meaningFallback;
+      const contextSentence = contextIdx >= 0 ? (row[contextIdx] || "").trim() : "";
+
+      let status: VocabStatus = 5;
+      if (statusIdx >= 0) {
+        const rawStatus = (row[statusIdx] || "").trim().toLowerCase();
+        const rawExtStatus = extStatusIdx >= 0 ? (row[extStatusIdx] || "").trim().toLowerCase() : "";
+        if (rawStatus === "known" || rawStatus === "5" || (rawStatus === "3" && rawExtStatus === "3")) {
+          status = 5;
+        } else if (rawStatus === "4" || rawStatus === "3") {
+          status = 4;
+        } else if (rawStatus === "2") {
+          status = 3;
+        } else if (rawStatus === "1") {
+          status = 2;
+        } else if (rawStatus === "0") {
+          status = 1;
+        } else {
+          status = 5;
+        }
+      }
+
+      entries.push({
+        term,
+        is_phrase: /\s/.test(term),
+        status,
+        meaning,
+        context_sentence: contextSentence,
+      });
+    }
+    return entries;
+  }
+
   // Plain text known-words export (comma or newline separated, ignoring # markdown headers)
-  for (const line of rawText.split(/\r?\n/)) {
+  for (const line of cleanText.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
     for (const part of trimmed.split(/[,，]/)) {
@@ -296,17 +448,17 @@ export function VocabListView({
     await onUpdateStatus({ ...item, is_implicit_known: false }, 1);
   }
 
+  const [renderNow] = useState(() => Date.now());
   const srsDueList = useMemo(() => {
-    const now = Date.now();
     return learningList.slice().sort((a, b) => {
       const ta = a.next_review_at ? Date.parse(a.next_review_at) : 0;
       const tb = b.next_review_at ? Date.parse(b.next_review_at) : 0;
-      const dueA = ta <= now ? 0 : 1;
-      const dueB = tb <= now ? 0 : 1;
+      const dueA = ta <= renderNow ? 0 : 1;
+      const dueB = tb <= renderNow ? 0 : 1;
       if (dueA !== dueB) return dueA - dueB;
       return ta - tb;
     });
-  }, [learningList]);
+  }, [learningList, renderNow]);
 
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 80;
@@ -336,7 +488,13 @@ export function VocabListView({
   }, [subTab, phrasesList, srsDueList, implicitKnownList, enrichedVocabList, statusFilter, query, sortBy]);
 
   useEffect(() => {
-    setPage(1);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setPage(1);
+    });
+    return () => {
+      active = false;
+    };
   }, [subTab, query, statusFilter, sortBy, activeLang.code]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -497,7 +655,7 @@ export function VocabListView({
               <input
                 ref={lingqFileInputRef}
                 type="file"
-                accept=".json,.txt"
+                accept=".json,.csv,.txt"
                 onChange={handleLingqFileChange}
                 className="hidden"
               />
@@ -1160,9 +1318,15 @@ export function StatsView({
   const historyInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setArchive(userId ? getLingqHistoryArchive(userId, activeLang.code) : null);
-    if (!userId) return;
     let active = true;
+    queueMicrotask(() => {
+      if (active) setArchive(userId ? getLingqHistoryArchive(userId, activeLang.code) : null);
+    });
+    if (!userId) {
+      return () => {
+        active = false;
+      };
+    }
     void fetchCloudLingqHistoryArchive(userId, activeLang.code).then(
       ({ archive: cloudArchive, coinsUpdated }) => {
         if (!active || !cloudArchive) return;
@@ -1211,7 +1375,14 @@ export function StatsView({
 
   const [selectedMetric, setSelectedMetric] = useState<TrendMetricId | undefined>(initialMetric);
   useEffect(() => {
-    if (initialMetric) setSelectedMetric(initialMetric);
+    if (!initialMetric) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setSelectedMetric(initialMetric);
+    });
+    return () => {
+      active = false;
+    };
   }, [initialMetric]);
 
   return (
