@@ -4322,7 +4322,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             audioRef.current.pause();
             setPlayingKey(null);
           }
-          el.playbackRate = playbackRate;
+          slowReplayStopAtRef.current = null;
+          slowReplayPrevRateRef.current = null;
+          setReplayingSlowSentence(false);
+          el.playbackRate = Math.max(0.75, playbackRate);
           el.play().catch(() => {});
         }
         return;
@@ -4738,16 +4741,23 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         return;
       }
 
-      if ((lower === "r" || lower === "a") && e.shiftKey && effectiveAudioUrl) {
+      if ((lower === "r" || lower === "s") && e.shiftKey && effectiveAudioUrl) {
         e.preventDefault();
         handleReplaySentenceSlow();
         return;
       }
 
-      // Unified blind listening shortcut: H
-      if (lower === "h" && effectiveAudioUrl) {
+      // Unified blind listening shortcut: C / H
+      if (!e.shiftKey && (lower === "c" || lower === "h") && effectiveAudioUrl) {
         e.preventDefault();
         setListeningLens((v) => !v);
+        return;
+      }
+
+      // Toggle sentence translation in sentence mode: T
+      if (!e.shiftKey && lower === "t" && mode === "sentence") {
+        e.preventDefault();
+        setSentenceTransOpen((v) => !v);
         return;
       }
 
@@ -4831,7 +4841,8 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         return;
       }
 
-      if (lower === "s") {
+      // W: pronounce currently selected word
+      if (!e.shiftKey && lower === "w") {
         if (!selectedToken) return;
         e.preventDefault();
         recordPronunciationReplay();
@@ -4842,20 +4853,24 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         return;
       }
 
-      if (lower === "a") {
+      // Left-hand home row sentence navigation: A (prev) / S (replay) / D (next)
+      if (!e.shiftKey && lower === "a") {
         e.preventDefault();
-        const targetIdx = selectedToken ? selectedToken.token.sentenceIndex : activeSentenceIdx;
-        const cur = sentences.find((sent) => sent.index === targetIdx) ?? sentences[activeSentenceIdx];
-        if (cur) {
-          playNativeTTS(cur.text, `sent-${cur.index}`, {
-            allowLoop: false,
-            sentenceIndex: cur.index,
-          });
-        }
+        jumpToSentence(activeSentenceIdx - 1, true);
+        return;
+      }
+      if (!e.shiftKey && lower === "s") {
+        e.preventDefault();
+        jumpToSentence(activeSentenceIdx, true);
+        return;
+      }
+      if (!e.shiftKey && lower === "d") {
+        e.preventDefault();
+        jumpToSentence(activeSentenceIdx + 1, true);
         return;
       }
 
-      if (lower === "r" && effectiveAudioUrl) {
+      if (!e.shiftKey && lower === "r" && effectiveAudioUrl) {
         e.preventDefault();
         setLoopSentence((v) => !v);
         return;
@@ -4865,7 +4880,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       if (["1", "2", "3", "4"].includes(e.key)) {
         e.preventDefault();
         handleSaveStatus(Number(e.key) as VocabStatus);
-      } else if (lower === "k" || e.key === "Enter") {
+      } else if ((!e.shiftKey && lower === "f") || lower === "k" || e.key === "Enter") {
         e.preventDefault();
         handleSaveStatus(5);
       } else if (lower === "x" || e.key === "Delete" || e.key === "Backspace") {
@@ -4883,9 +4898,11 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     handleReplaySentenceSlow,
     handleSaveStatus,
     inlineAnchor,
+    jumpToSentence,
     mode,
     pageIdx,
     playNativeTTS,
+    recordPronunciationReplay,
     seekPrimaryAudio,
     selectedToken,
     sentences,
@@ -7054,20 +7071,24 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                       ? "自然向下翻屏"
                       : "Natural page scroll",
                   ],
+                  ["Q / Esc", isZhUI ? "关闭查词 / 快捷浮窗" : "Close lookup / modal"],
+                  ["W", isZhUI ? "朗读当前选中词" : "Pronounce selected word"],
+                  ["E", isZhUI ? "展开 / 收起深度解析" : "Expand / collapse detail"],
+                  ["R", isZhUI ? "单句循环开关" : "Toggle sentence loop"],
+                  ["T", isZhUI ? "单句模式译文开关" : "Toggle sentence translation"],
+                  ["A / S / D", isZhUI ? "上一句 / 重听本句 / 下一句" : "Prev / replay / next sentence"],
+                  ["Shift + S / R", isZhUI ? "0.85x 慢速重听本句" : "0.85x slow replay"],
+                  ["1 – 4", r.readerShortcutStatus],
+                  ["F / K / Enter", r.readerShortcutKnown],
+                  ["X / Delete", r.readerShortcutIgnore],
+                  ["C / H", isZhUI ? "盲听模式开关" : "Toggle blind listening"],
+                  ["V", isZhUI ? "纯净无标阅读模式" : "Pure reading mode"],
+                  ["B", isZhUI ? "跳到下一个蓝色新词" : "Next blue new word"],
                   ["← / →", isZhUI ? "上一个 / 下一个在学生词" : "Prev / next learning word"],
                   ["Shift + ← / →", isZhUI ? "上一页 / 下一页" : "Prev / next page"],
-                  ["E", isZhUI ? "展开 / 收起 V3.5 深度解析" : "Expand / collapse V3.5 detail"],
-                  ["S", isZhUI ? "朗读当前选中词" : "Pronounce selected word"],
-                  ["A / Shift+A", isZhUI ? "播放本句 / 0.85x 慢速重听" : "Play sentence / 0.85x replay"],
-                  ["R", isZhUI ? "单句循环开关" : "Toggle sentence loop"],
-                  ["H", isZhUI ? "盲听模式开关" : "Toggle blind listening"],
                   ["J / L", isZhUI ? "音频快退 / 快进 5 秒" : "Seek audio -5s / +5s"],
-                  ["[ / ]", isZhUI ? "调速（0.75x – 1.5x）" : "Speed (0.75x – 1.5x)"],
-                  ["1 – 4", r.readerShortcutStatus],
-                  ["K / Enter", r.readerShortcutKnown],
-                  ["X / Delete", r.readerShortcutIgnore],
-                  ["V", isZhUI ? "纯净无标阅读模式" : "Pure reading mode"],
-                  ["? / Esc / Q", r.readerShortcutHelpClose],
+                  ["[ / ]", isZhUI ? "调速（0.75x – 1.25x）" : "Speed (0.75x – 1.25x)"],
+                  ["?", r.readerShortcutHelpClose],
                 ] as const
               ).map(([keys, desc]) => (
                 <div
