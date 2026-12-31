@@ -1,5 +1,5 @@
 (() => {
-  const EXT_VERSION = "2.7.4";
+  const EXT_VERSION = "2.7.5";
   try {
     document.documentElement.dataset.lektioExtVersion = EXT_VERSION;
   } catch {

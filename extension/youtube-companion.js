@@ -65,6 +65,67 @@
   let showHighlights = true;
   let preferredLearnLang = "auto";
   let translateLang = "zh-CN";
+  const SUB_PROFILES_KEY = "subProfilesByLang";
+  let subProfilesByLang = {};
+  let globalSubDefaults = { showTranslation: false, smartBlind: true, showHighlights: true };
+
+  function getShortLangCode(code) {
+    return String(code || "en").split("-")[0].toLowerCase().trim() || "en";
+  }
+
+  function loadSubProfiles() {
+    return new Promise((resolve) => {
+      try {
+        if (!chrome?.runtime?.id || !chrome?.storage?.local) return resolve({});
+        chrome.storage.local.get({ [SUB_PROFILES_KEY]: {} }, (res) => {
+          if (chrome?.runtime?.lastError) return resolve({});
+          const raw = res?.[SUB_PROFILES_KEY];
+          subProfilesByLang = raw && typeof raw === "object" ? { ...raw } : {};
+          resolve(subProfilesByLang);
+        });
+      } catch {
+        resolve({});
+      }
+    });
+  }
+
+  function applySubProfileForLang(langCode) {
+    const key = getShortLangCode(langCode);
+    const prof = subProfilesByLang && subProfilesByLang[key];
+    if (prof && typeof prof === "object") {
+      showTranslation =
+        typeof prof.showTranslation === "boolean"
+          ? prof.showTranslation
+          : globalSubDefaults.showTranslation;
+      smartBlind =
+        typeof prof.smartBlind === "boolean"
+          ? prof.smartBlind
+          : globalSubDefaults.smartBlind;
+      showHighlights =
+        typeof prof.showHighlights === "boolean"
+          ? prof.showHighlights
+          : globalSubDefaults.showHighlights;
+    } else {
+      showTranslation = globalSubDefaults.showTranslation;
+      smartBlind = globalSubDefaults.smartBlind;
+      showHighlights = globalSubDefaults.showHighlights;
+    }
+  }
+
+  function saveCurrentLangSubProfile() {
+    const key = getShortLangCode(currentLang);
+    if (!key) return;
+    subProfilesByLang[key] = {
+      showTranslation: Boolean(showTranslation),
+      smartBlind: Boolean(smartBlind),
+      showHighlights: Boolean(showHighlights),
+    };
+    try {
+      chrome?.storage?.local?.set({ [SUB_PROFILES_KEY]: subProfilesByLang });
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   let currentVideoId = null;
   let currentVideoTitle = "";
@@ -2582,6 +2643,7 @@
       transBtn.textContent = "译文";
       transBtn.onclick = () => {
         showTranslation = !showTranslation;
+        saveCurrentLangSubProfile();
         try {
           chrome?.storage?.sync?.set({ showTranslation });
         } catch {
@@ -2726,6 +2788,7 @@
       swSmartBlind.setAttribute("aria-label", "智能盲听开关");
       swSmartBlind.onclick = () => {
         smartBlind = !smartBlind;
+        saveCurrentLangSubProfile();
         chrome?.storage?.sync?.set({ smartBlind });
         syncSettingsControls();
         updateSidebarStats();
@@ -2752,6 +2815,7 @@
       swHl.setAttribute("aria-label", "在学词高亮开关");
       swHl.onclick = () => {
         showHighlights = !showHighlights;
+        saveCurrentLangSubProfile();
         chrome?.storage?.sync?.set({ showHighlights });
         applySubtitleAppearance();
         syncSettingsControls();
@@ -3587,6 +3651,7 @@
     if (!parsed || parsed.length === 0) return;
     cues = parsed;
     if (lang) currentLang = lang.split("-")[0].toLowerCase();
+    applySubProfileForLang(currentLang);
     refreshActiveVocabMap();
     currentCueIdx = -1;
     lastAutoPausedIdx = -1;
@@ -3598,7 +3663,10 @@
     translationCache.clear();
     translationInFlight.clear();
     prefetchQueue.length = 0;
+    applySubtitleAppearance();
     applyEnabledState();
+    syncToolbarButtons();
+    syncSettingsControls();
     renderSidebarList();
     if (showTranslation) prefetchUpcomingTranslations(0);
     void analyzeYouTubeVideoDifficulty();
@@ -3696,22 +3764,26 @@
       availableTracks = Array.isArray(event.data.tracks) ? event.data.tracks : [];
       const detectedOrigLang = typeof event.data.originalLang === "string" ? event.data.originalLang : "";
       const cfg = await getConfig();
+      // Default to video's actual original audio language so switching EN -> ES/JA auto-matches track & vocab
       const expectedLang =
-        cfg.lang && cfg.lang !== "auto"
+        detectedOrigLang
+          ? String(detectedOrigLang).split("-")[0].toLowerCase()
+          : cfg.lang && cfg.lang !== "auto"
           ? String(cfg.lang).split("-")[0].toLowerCase()
-          : detectedOrigLang || "en";
+          : "en";
+      const trackPrefLang = detectedOrigLang ? "auto" : cfg.lang;
       // Never wipe existing working cues before the replacement track actually loads & parses!
       if (
         cues.length > 0 &&
         expectedLang &&
         ((currentLang && currentLang !== expectedLang) || !cuesMatchExpectedScript(cues, expectedLang))
       ) {
-        fallbackDirectFetchTrack(availableTracks, cfg.lang, detectedOrigLang, true);
+        fallbackDirectFetchTrack(availableTracks, trackPrefLang, detectedOrigLang, true);
       }
       if (fallbackTimer) clearTimeout(fallbackTimer);
       fallbackTimer = setTimeout(() => {
         if (cues.length === 0) {
-          fallbackDirectFetchTrack(availableTracks, cfg.lang, detectedOrigLang, false);
+          fallbackDirectFetchTrack(availableTracks, trackPrefLang, detectedOrigLang, false);
         }
       }, 1200);
     }
@@ -3745,11 +3817,18 @@
     closePopup();
 
     const cfg = await getConfig();
+    await loadSubProfiles();
     enabled = cfg.ytEnabled;
-    showTranslation = Boolean(cfg.showTranslation);
-    smartBlind = cfg.smartBlind !== false;
+    globalSubDefaults = {
+      showTranslation: Boolean(cfg.showTranslation),
+      smartBlind: cfg.smartBlind !== false,
+      showHighlights: cfg.showHighlights !== false,
+    };
+    showTranslation = globalSubDefaults.showTranslation;
+    smartBlind = globalSubDefaults.smartBlind;
     preferredLearnLang = cfg.lang || "auto";
     currentLang = preferredLearnLang === "auto" ? "en" : preferredLearnLang;
+    applySubProfileForLang(currentLang);
     translateLang = cfg.translateLang || cfg.uiLocale || "zh-CN";
     subBottomPx = cfg.subBottomPx;
     subFontSize = cfg.subFontSize;
@@ -3757,7 +3836,6 @@
     newWordColor = cfg.newWordColor;
     learningWordColor = cfg.learningWordColor;
     subBg = cfg.subBg;
-    showHighlights = cfg.showHighlights;
     await loadVocabCache();
 
     ensurePlayerControlToggle();

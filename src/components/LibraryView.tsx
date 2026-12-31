@@ -2033,6 +2033,7 @@ export default function LibraryView({
                           key={`yt-${activeLang.code}`}
                           userId={profile.id}
                           activeLang={activeLang}
+                          userReadingRating={activeReadingRating}
                           vocabMap={vocabMap}
                           t={t}
                           isZh={isZh}
@@ -2159,6 +2160,7 @@ export default function LibraryView({
                       key={`yt-exp-${activeLang.code}`}
                       userId={profile.id}
                       activeLang={activeLang}
+                      userReadingRating={activeReadingRating}
                       vocabMap={vocabMap}
                       t={t}
                       isZh={isZh}

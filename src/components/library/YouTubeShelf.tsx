@@ -1,10 +1,10 @@
 "use client";
 
-import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
+import { normalizeLevelToCefr, ratingToCefr } from "@/lib/proficiencyShared";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ExternalLink, Loader2, Play, RefreshCw } from "lucide-react";
+import { ArrowRight, ExternalLink, Loader2, Play, RefreshCw, Search } from "lucide-react";
 import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import type { YouTubeFeedItem } from "@/app/api/catalog/youtube-feeds/route";
@@ -22,6 +22,7 @@ interface YouTubeShelfProps {
   userId: string;
   activeLang: LanguageConfig;
   vocabMap?: Record<string, VocabItem>;
+  userReadingRating?: number;
   t: UIStrings;
   uiLocale?: UILocale;
   /** @deprecated Pass uiLocale instead */
@@ -32,10 +33,36 @@ interface YouTubeShelfProps {
   onRemoveFromContinue?: (key: string) => void;
 }
 
+const CEFR_ORDER: Record<string, number> = {
+  A1: 0,
+  A2: 1,
+  B1: 2,
+  B2: 3,
+  C1: 4,
+  C2: 5,
+};
+
+const QUICK_YT_QUERIES: Record<string, string[]> = {
+  en: ["BBC Learning English", "TED-Ed", "English comprehensible input"],
+  es: ["comprehensible input spanish", "dreaming spanish", "slow spanish stories"],
+  ja: ["comprehensible japanese", "N5 日本語 ストーリー", "日本語 ゆっくり 会話"],
+  de: ["comprehensible input german", "Easy German", "slow german stories"],
+  it: ["comprehensible input italian", "Easy Italian", "slow italian stories"],
+  fr: ["comprehensible input french", "Easy French", "slow french stories"],
+  zh: ["comprehensible input chinese", "slow chinese stories", "HSK 1 故事"],
+  ko: ["comprehensible input korean", "slow korean stories", "TTMIK Korean"],
+};
+
+function buildYouTubeSearchUrl(query: string, ccOnly: boolean): string {
+  const base = `https://www.youtube.com/results?search_query=${encodeURIComponent(query.trim())}`;
+  return ccOnly ? `${base}&sp=EgIoAQ%253D%253D` : base;
+}
+
 export function YouTubeShelf({
   userId,
   activeLang,
   vocabMap = {},
+  userReadingRating,
   t,
   uiLocale,
   isZh,
@@ -53,6 +80,8 @@ export function YouTubeShelf({
     activeLang.code.toLowerCase() === "zh-tw" ? "zh-tw" : activeLang.code.split("-")[0];
   const [items, setItems] = useState<YouTubeFeedItem[]>([]);
   const [selectedChannel, setSelectedChannel] = useState<string>("all");
+  const [ytQuery, setYtQuery] = useState("");
+  const [ccOnly, setCcOnly] = useState(true);
   const [loading, setLoading] = useState(true);
   const [importingId, setImportingId] = useState<string | null>(null);
   const [blockedVideo, setBlockedVideo] = useState<YouTubeFeedItem | null>(null);
@@ -91,12 +120,43 @@ export function YouTubeShelf({
     [items]
   );
 
+  const userCefr = useMemo(
+    () => (typeof userReadingRating === "number" ? ratingToCefr(userReadingRating) : null),
+    [userReadingRating]
+  );
+
+  const quickQueries = useMemo(() => {
+    const base = activeLang.code.split("-")[0].toLowerCase();
+    return (
+      QUICK_YT_QUERIES[base] || [
+        `${activeLang.name || activeLang.nativeName} comprehensible input`,
+        `slow ${activeLang.name || activeLang.nativeName} stories`,
+        `${activeLang.name || activeLang.nativeName} listening A1`,
+      ]
+    );
+  }, [activeLang.code, activeLang.name, activeLang.nativeName]);
+
   const filtered = useMemo(() => {
-    return items.filter((item) => {
+    const list = items.filter((item) => {
       if (selectedChannel !== "all" && item.channelName !== selectedChannel) return false;
       return isWithinLevelRange(item.level || item.shortLevel, levelRange);
     });
-  }, [items, selectedChannel, levelRange]);
+    if (selectedChannel === "all" && userCefr) {
+      const targetRank = CEFR_ORDER[userCefr] ?? 2;
+      return [...list].sort((a, b) => {
+        const ra = CEFR_ORDER[normalizeLevelToCefr(a.shortLevel || a.level || "B1")] ?? 2;
+        const rb = CEFR_ORDER[normalizeLevelToCefr(b.shortLevel || b.level || "B1")] ?? 2;
+        return Math.abs(ra - targetRank) - Math.abs(rb - targetRank);
+      });
+    }
+    return list;
+  }, [items, selectedChannel, levelRange, userCefr]);
+
+  function openYouTubeSearch(query: string) {
+    const q = query.trim();
+    if (!q || typeof window === "undefined") return;
+    window.open(buildYouTubeSearchUrl(q, ccOnly), "_blank", "noopener,noreferrer");
+  }
 
   async function handleImportVideo(video: YouTubeFeedItem) {
     if (importingId !== null) return;
@@ -183,6 +243,67 @@ export function YouTubeShelf({
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
+        </div>
+      </div>
+
+      {/* Zero-quota YouTube search bar with toggleable CC filter */}
+      <div className={`rounded-2xl p-3 space-y-2.5 ${theme.card}`}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            openYouTubeSearch(ytQuery);
+          }}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${theme.mutedText}`} />
+            <input
+              type="text"
+              value={ytQuery}
+              onChange={(e) => setYtQuery(e.target.value)}
+              placeholder={
+                isZhLocale
+                  ? `搜 ${activeLang.nativeName} 视频（直达 YouTube，零配额消耗）`
+                  : `Search ${activeLang.nativeName} videos on YouTube`
+              }
+              className={`w-full h-9 pl-8 pr-3 rounded-full border text-xs focus:outline-none ${theme.chipInactive}`}
+            />
+          </div>
+
+          <label className={`inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer select-none px-1 ${theme.bodyText}`}>
+            <input
+              type="checkbox"
+              checked={ccOnly}
+              onChange={(e) => setCcOnly(e.target.checked)}
+              className="w-3.5 h-3.5 rounded accent-emerald-600 cursor-pointer"
+            />
+            <span>{isZhLocale ? "仅看带字幕 (CC)" : "CC subtitles only"}</span>
+          </label>
+
+          <button
+            type="submit"
+            disabled={!ytQuery.trim()}
+            className={`h-9 px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 whitespace-nowrap ${theme.primaryBtn}`}
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            {isZhLocale ? "搜 YouTube" : "Search YouTube"}
+          </button>
+        </form>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={`text-[11px] font-medium mr-0.5 ${theme.mutedText}`}>
+            {isZhLocale ? "快捷找片：" : "Quick:"}
+          </span>
+          {quickQueries.map((q) => (
+            <button
+              key={q}
+              type="button"
+              onClick={() => openYouTubeSearch(q)}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${theme.chipInactive}`}
+            >
+              {q}
+            </button>
+          ))}
         </div>
       </div>
 

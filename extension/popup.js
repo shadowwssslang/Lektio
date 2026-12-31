@@ -8,6 +8,9 @@ const syncDot = document.getElementById("syncDot");
 const syncText = document.getElementById("syncText");
 const syncNowBtn = document.getElementById("syncNowBtn");
 const webLookupToggle = document.getElementById("webLookupToggle");
+const ytSearchInput = document.getElementById("ytSearchInput");
+const ytSearchBtn = document.getElementById("ytSearchBtn");
+const ytCcOnly = document.getElementById("ytCcOnly");
 const verBadge = document.getElementById("verBadge");
 if (verBadge && chrome?.runtime?.getManifest) {
   verBadge.textContent = `v${chrome.runtime.getManifest().version}`;
@@ -38,6 +41,9 @@ const POPUP_I18N = {
     extUiAuto: "跟随浏览器 (Auto)",
     importBtn: "一键导入当前页面 / 视频到 Lektio",
     webLookupHtml: '<b>全网页划词查词</b> <span style="color:#64748b;">(划选外文词同步词库)</span>',
+    ytSearchPlaceholder: "搜 YouTube 视频...",
+    ytSearchBtn: "搜索",
+    ytCcLabel: "仅限 CC 字幕",
     feat1Html: "<b>智能盲听</b>：熟词句自动隐藏练听力，遇到生词句自动浮现",
     feat2Html: "<b>即时译文</b>：提前预加载秒出译文，字号略小于原文不抢眼",
     feat3Html: "<b>全网页划词</b>：刷 Reddit / 博客 / 外刊划词秒查并直通词库",
@@ -66,6 +72,9 @@ const POPUP_I18N = {
     extUiAuto: "Follow Browser (Auto)",
     importBtn: "Import Current Page / Video to Lektio",
     webLookupHtml: '<b>Web Text Lookup</b> <span style="color:#64748b;">(select words to sync vocab)</span>',
+    ytSearchPlaceholder: "Search YouTube videos...",
+    ytSearchBtn: "Search",
+    ytCcLabel: "CC subtitles only",
     feat1Html: "<b>Smart Blind Listen</b>: Hides known lines for listening, reveals lines with unknown words",
     feat2Html: "<b>Instant Translation</b>: Preloads bilingual captions cleanly below the original text",
     feat3Html: "<b>Web Lookup</b>: Highlight words on Reddit, blogs, or news and sync to Lektio",
@@ -108,6 +117,9 @@ function applyPopupLocale(pref) {
   setText("extUiAutoOpt", tr.extUiAuto);
   if (btn && !btn.disabled) btn.textContent = tr.importBtn;
   setHtml("webLookupLabel", tr.webLookupHtml);
+  if (ytSearchInput) ytSearchInput.placeholder = tr.ytSearchPlaceholder;
+  setText("ytSearchBtn", tr.ytSearchBtn);
+  setText("ytCcLabel", tr.ytCcLabel);
   setHtml("feat1", tr.feat1Html);
   setHtml("feat2", tr.feat2Html);
   setHtml("feat3", tr.feat3Html);
@@ -302,6 +314,26 @@ serverEl.addEventListener("change", () => {
 if (webLookupToggle) {
   webLookupToggle.addEventListener("change", () => {
     chrome.storage.sync.set({ webLookupEnabled: webLookupToggle.checked });
+  });
+}
+
+function openPopupYouTubeSearch() {
+  const q = (ytSearchInput?.value || "").trim();
+  if (!q) return;
+  const base = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+  const url = ytCcOnly && ytCcOnly.checked ? `${base}&sp=EgIoAQ%253D%253D` : base;
+  chrome.tabs.create({ url });
+}
+
+if (ytSearchBtn) {
+  ytSearchBtn.addEventListener("click", openPopupYouTubeSearch);
+}
+if (ytSearchInput) {
+  ytSearchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      openPopupYouTubeSearch();
+    }
   });
 }
 
