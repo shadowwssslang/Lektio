@@ -1081,7 +1081,20 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     []
   );
   const [lessonDText, setLessonDText] = useState<number | null>(null);
-  const lessonDTextRef = useRef<number>(cefrToDefaultRating("B1"));
+  const resolveLessonDefaultDText = useCallback((l: Lesson): number => {
+    const raw = (l as Lesson & { cefr_level?: string | null }).cefr_level;
+    const band =
+      raw === "A1" ||
+      raw === "A2" ||
+      raw === "B1" ||
+      raw === "B2" ||
+      raw === "C1" ||
+      raw === "C2"
+        ? raw
+        : "B1";
+    return cefrToDefaultRating(band);
+  }, []);
+  const lessonDTextRef = useRef<number>(resolveLessonDefaultDText(lesson));
   const chunkWordsRef = useRef<number>(0);
   const lessonSettledWordsRef = useRef<number>(0);
   const chunkLookupsRef = useRef<number>(0);
@@ -1300,7 +1313,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     chunkLookedUpSetRef.current.clear();
     lessonLookedUpSetRef.current.clear();
     lastActivityAtRef.current = Date.now();
-    lessonDTextRef.current = cefrToDefaultRating("B1");
+    lessonDTextRef.current = resolveLessonDefaultDText(lesson);
     let cancelled = false;
     const resetRaf = window.requestAnimationFrame(() => {
       if (!cancelled) setLessonDText(null);
@@ -1336,14 +1349,22 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       }
       activeLookupSessionRef.current = null;
       // Preserve unsettled short-lesson words in cross-lesson buffer on switch/unmount
-      if (chunkWordsRef.current > 0 && chunkWordsRef.current < 400 && chunkActiveSecondsRef.current >= 10) {
+      if (
+        chunkWordsRef.current >= 150 &&
+        chunkWordsRef.current < 400 &&
+        chunkActiveSecondsRef.current >= 10
+      ) {
         const audioEl = chapterAudioRef.current;
         const audioPlaying = Boolean(audioEl && !audioEl.paused && !audioEl.ended);
+        const cappedLookups = Math.min(
+          chunkLookupsRef.current,
+          Math.ceil(chunkWordsRef.current * 0.08)
+        );
         void bufferOrCommitShortChunk(profile.id, lesson.language_code, {
           mode: audioPlaying ? "both" : "read",
           dText: lessonDTextRef.current,
           chunkWordCount: chunkWordsRef.current,
-          wordLookups: chunkLookupsRef.current,
+          wordLookups: cappedLookups,
           sentenceTranslations: chunkSentenceTranslationsRef.current,
           activeSeconds: chunkActiveSecondsRef.current,
           playbackRate: audioEl?.playbackRate || 1.0,
@@ -1355,7 +1376,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         chunkLookedUpSetRef.current.clear();
       }
     };
-  }, [lesson.id, lesson.language_code, lesson.content, profile.id]);
+  }, [lesson, profile.id, resolveLessonDefaultDText]);
 
   // 45s idle-guarded active reading/listening heartbeat
   useEffect(() => {

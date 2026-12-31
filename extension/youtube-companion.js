@@ -158,6 +158,7 @@
   let ytChunkWords = 0;
   let ytChunkActiveSec = 0;
   let ytChunkLookups = new Set();
+  let popupLookupFrictionTimer = null;
   let ytSettling = false;
 
   try {
@@ -1211,6 +1212,10 @@
   }
 
   function closePopup() {
+    if (popupLookupFrictionTimer) {
+      clearTimeout(popupLookupFrictionTimer);
+      popupLookupFrictionTimer = null;
+    }
     activePopupController = null;
     clearActiveWordHighlight();
     const old = document.getElementById(POPUP_ID);
@@ -1329,9 +1334,12 @@
     const sentenceMode = isSentenceSelection(term, isPhrase);
     closePopup();
     popupOpenedAt = Date.now();
-    if (!sentenceMode) {
-      const normL = normalizeWord(term);
-      if (normL) ytChunkLookups.add(normL);
+    const lookupNormL = !sentenceMode ? normalizeWord(term) : "";
+    if (lookupNormL) {
+      popupLookupFrictionTimer = setTimeout(() => {
+        popupLookupFrictionTimer = null;
+        ytChunkLookups.add(lookupNormL);
+      }, 2000);
     }
     if (activeEls && activeEls.length > 0) {
       setActiveWordHighlight(activeEls);
@@ -1596,6 +1604,14 @@
           .replace(/[（(]\s*(?:当前语境|current\s*context|this\s*context|本句)\s*[）)]/gi, "")
           .trim();
 
+      const isClassL = data.entry_class === "L" || data.skip === true;
+      if (isClassL && lookupNormL) {
+        if (popupLookupFrictionTimer) {
+          clearTimeout(popupLookupFrictionTimer);
+          popupLookupFrictionTimer = null;
+        }
+        ytChunkLookups.delete(lookupNormL);
+      }
       const isClassA = data.entry_class === "A";
       const coreText = isClassA ? "" : String(data.core_framework || "").trim();
       const rawBranches =

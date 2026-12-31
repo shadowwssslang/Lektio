@@ -168,15 +168,20 @@ export async function POST(req: NextRequest) {
         : 1.0;
 
     const computedDAudio =
-      mode !== "read" && activeSeconds > 0 && chunkWordCount > 0
-        ? computeAudioDifficulty({
-            dText,
-            langCode: lang,
-            wordCount: chunkWordCount,
-            voiceActiveSeconds: activeSeconds,
-            playbackRate,
-          }).dAudio
-        : undefined;
+      typeof body.dAudio === "number" && Number.isFinite(body.dAudio)
+        ? Math.max(1000, Math.min(2000, body.dAudio))
+        : mode !== "read"
+          ? Math.max(
+              1000,
+              Math.min(
+                2000,
+                dText +
+                  Math.round(
+                    Math.max(-60, Math.min(120, (playbackRate - 1.0) * 200))
+                  )
+              )
+            )
+          : undefined;
 
     const { data: existing } = await auth.supabase
       .from("user_proficiency")
