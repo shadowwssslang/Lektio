@@ -15,7 +15,11 @@ import {
   ArrowRight,
   Eye,
   Plus,
+  Volume2,
 } from "lucide-react";
+import { CountryFlag } from "@/components/CountryFlag";
+import { AlphabetPronunciationModal } from "@/components/library/AlphabetPronunciationModal";
+import { getAlphabetChart } from "@/lib/alphabetData";
 import { resolveLessonMeta } from "@/lib/coverHelper";
 import { resolveAndAttachCourseCover } from "@/lib/courseCoverResolver";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
@@ -852,6 +856,11 @@ export default function LibraryView({
 
   const [profTick, setProfTick] = useState(0);
   const [shareCardOpen, setShareCardOpen] = useState(false);
+  const [alphabetOpen, setAlphabetOpen] = useState(false);
+  const activeAlphabetChart = useMemo(
+    () => getAlphabetChart(activeLang.code, activeLang.nativeName),
+    [activeLang.code, activeLang.nativeName]
+  );
 
   // Consume guest /test placement score once after login/signup
   useEffect(() => {
@@ -1644,6 +1653,16 @@ export default function LibraryView({
           isZh={isZh}
         />
 
+        {activeAlphabetChart && (
+          <AlphabetPronunciationModal
+            open={alphabetOpen}
+            onClose={() => setAlphabetOpen(false)}
+            chart={activeAlphabetChart}
+            langConfig={activeLang}
+            isZh={isZh}
+          />
+        )}
+
         <TopHeaderBar
           profile={profile}
           activeLang={activeLang}
@@ -1767,6 +1786,16 @@ export default function LibraryView({
                   </div>
 
                   <div className="hidden sm:flex items-center gap-2 shrink-0">
+                    {activeAlphabetChart && (
+                      <button
+                        type="button"
+                        onClick={() => setAlphabetOpen(true)}
+                        className={`h-8 px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${theme.secondaryBtn}`}
+                      >
+                        <Volume2 className="w-3.5 h-3.5 opacity-75" />
+                        <span>{isZh ? "字母发音" : "Alphabet"}</span>
+                      </button>
+                    )}
                     <Link
                       href={`/courses/guided?lang=${activeLang.code}`}
                       className={`h-8 px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition ${theme.secondaryBtn}`}
@@ -1950,8 +1979,11 @@ export default function LibraryView({
                         <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${theme.accentPill}`}>
                           {isZh ? "A1 破冰模式" : "A1 Icebreaker"}
                         </span>
-                        <span className={`text-xs font-semibold tabular-nums ${theme.headingText}`}>
-                          {activeLang.flag} {isZh ? `能力分 ${activeReadingRating} / ${ICEBREAKER_RATING_THRESHOLD}` : `Rating ${activeReadingRating} / ${ICEBREAKER_RATING_THRESHOLD}`}
+                        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums ${theme.headingText}`}>
+                          <CountryFlag langCode={activeLang.code} size={16} />
+                          <span>
+                            {isZh ? `能力分 ${activeReadingRating} / ${ICEBREAKER_RATING_THRESHOLD}` : `Rating ${activeReadingRating} / ${ICEBREAKER_RATING_THRESHOLD}`}
+                          </span>
                         </span>
                         <div className={`w-24 h-1.5 rounded-full overflow-hidden ${theme.barTrack}`}>
                           <div
@@ -1967,6 +1999,16 @@ export default function LibraryView({
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      {activeAlphabetChart && (
+                        <button
+                          type="button"
+                          onClick={() => setAlphabetOpen(true)}
+                          className={`shrink-0 h-8 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${theme.secondaryBtn}`}
+                        >
+                          <Volume2 className="w-3.5 h-3.5 opacity-75" />
+                          <span>{isZh ? "字母发音" : "Alphabet"}</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setShareCardOpen(true)}

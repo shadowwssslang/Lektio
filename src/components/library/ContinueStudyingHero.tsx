@@ -576,7 +576,7 @@ export function ContinueStudyingHero({
                   <CalmProgressBar knownPct={featured.knownPct} />
                 </div>
                 <span className={`text-[11px] tabular-nums shrink-0 ${theme.mutedText}`}>
-                  {isZh ? `熟悉度 ${featured.knownPct}%` : `${featured.knownPct}% familiar`}
+                  {isZh ? `熟悉度 ${Math.round(featured.knownPct)}%` : `${Math.round(featured.knownPct)}% familiar`}
                   {featured.learningCount > 0
                     ? isZh
                       ? ` · ${featured.learningCount} 个在学词`
@@ -818,7 +818,7 @@ export function ContinueStudyingHero({
                               {item.source} · {normalizeLevelToCefr(item.shortLevel, "B1")} · {item.durationOrMeta}
                             </span>
                             <span className="shrink-0 font-medium">
-                              {isZh ? `熟悉度 ${item.knownPct}%` : `${item.knownPct}% familiar`}
+                              {isZh ? `熟悉度 ${Math.round(item.knownPct)}%` : `${Math.round(item.knownPct)}% familiar`}
                             </span>
                           </div>
                           <CalmProgressBar knownPct={item.knownPct} thin />
