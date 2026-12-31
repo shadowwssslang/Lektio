@@ -159,7 +159,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             body: JSON.stringify(msg.body || {}),
             credentials: "include",
           },
-          12000
+          16000
         );
         const text = await res.text();
         let data = null;

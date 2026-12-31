@@ -787,7 +787,7 @@
               if (settled) return;
               settled = true;
               reject(new Error("lookup timeout"));
-            }, 9000);
+            }, 15000);
             const useDictOnly = cfg.lookupMode === "dictionary";
             const localeParams = resolveYtLookupLocaleParams(currentLang, translateLang || cfg.translateLang);
             const body = {
@@ -1479,9 +1479,20 @@
             setDetailsStatusText("暂无更多 AI 深度解析");
           }
         })
-        .catch(() => {
+        .catch((err) => {
           if (!meaningEl.isConnected) return;
-          meaningEl.textContent = "重新查询失败，请重试";
+          const msg = err instanceof Error ? err.message : String(err || "");
+          if (/context invalidated|runtime unavailable/i.test(msg)) {
+            meaningEl.textContent = "插件已更新，请刷新当前页面后重试";
+          } else if (/403/.test(msg)) {
+            meaningEl.textContent = "查词被拒 (403)，请先登录 Lektio";
+          } else if (/429/.test(msg)) {
+            meaningEl.textContent = "查词过于频繁 (429)，请稍后再试";
+          } else if (/timeout/i.test(msg)) {
+            meaningEl.textContent = "查词超时，请重试";
+          } else {
+            meaningEl.textContent = "重新查询失败，请重试";
+          }
         })
         .finally(() => {
           refreshingLookup = false;
@@ -3045,7 +3056,7 @@
       const footerRow = document.createElement("div");
       footerRow.className = "lektio-sb-set-footer";
       const shortcutSpan = document.createElement("span");
-      shortcutSpan.textContent = "H 盲听 · A/S/D 切句 · Q 句末停 · R 循环 · C 退 3s";
+      shortcutSpan.textContent = "H 盲听 · A/S/D 切句 · Q 句末停 · R 循环 · C 退 3s · W 发音";
       const resetBtn = document.createElement("button");
       resetBtn.type = "button";
       resetBtn.className = "lektio-sb-reset-btn";

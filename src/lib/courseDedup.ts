@@ -16,8 +16,15 @@ const SOURCE_TIEBREAK_BONUS: Record<CourseDedupSource, number> = {
  * Normalizes a course title for cross-source deduplication while preserving
  * numeric series identifiers (e.g. LMA008 and LMA009 stay distinct).
  */
+const SOURCE_TAG_SUFFIX_RE =
+  /\s*(?:\((?:lingq|youtube|yt|podcast|audio|audiobook|curated|official|bbc\s+learning\s+english)\)|\[(?:lingq|youtube|yt|podcast|audio|audiobook|curated|official)\])\s*$/i;
+
 export function normalizeCourseTitleKey(title: string): string {
-  return String(title || "")
+  let cleaned = String(title || "").trim();
+  while (SOURCE_TAG_SUFFIX_RE.test(cleaned)) {
+    cleaned = cleaned.replace(SOURCE_TAG_SUFFIX_RE, "").trim();
+  }
+  return cleaned
     .toLowerCase()
     .replace(/[–—−-]+/g, " ")
     .replace(/[.…]+$/g, "")

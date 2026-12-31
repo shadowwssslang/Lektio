@@ -67,8 +67,15 @@ export function isReadableBookCourse(
 /**
  * Normalize a course/series title into a stable key for cross-shelf deduplication.
  */
+const DEDUPE_SOURCE_TAG_RE =
+  /\s*(?:\((?:lingq|youtube|yt|podcast|audio|audiobook|curated|official|bbc\s+learning\s+english)\)|\[(?:lingq|youtube|yt|podcast|audio|audiobook|curated|official)\])\s*$/i;
+
 export function getCourseDedupeKey(title: string): string {
-  return formatCourseDisplayTitle(title)
+  let cleaned = formatCourseDisplayTitle(title).trim();
+  while (DEDUPE_SOURCE_TAG_RE.test(cleaned)) {
+    cleaned = cleaned.replace(DEDUPE_SOURCE_TAG_RE, "").trim();
+  }
+  return cleaned
     .toLowerCase()
     .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, " ")
     .replace(/\s+/g, " ")

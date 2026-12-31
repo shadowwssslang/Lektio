@@ -156,7 +156,8 @@ function loadAllCuratedPacks(forceRefresh = false, includeDirty = false): Course
         };
 
         // Deduplicate by (lang, normalized title), preferring the version with MORE chapters
-        const dedupKey = `${lang}::${record.title.toLowerCase()}`;
+        const normalizedTitle = normalizeCourseTitleKey(record.title) || record.title.toLowerCase();
+        const dedupKey = `${lang}::${normalizedTitle}`;
         const prev = seenByLangTitle.get(dedupKey);
         if (!prev || record.chapters.length > prev.chapters.length) {
           seenByLangTitle.set(dedupKey, record);
