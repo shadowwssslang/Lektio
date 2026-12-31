@@ -71,6 +71,9 @@ export const FREE_IMPORT_LIMIT = 5;
 /** Official seed user QQ group for feedback, book sharing & fast payment review. */
 export const COMMUNITY_QQ_GROUP_ID = "1135301591";
 export const COMMUNITY_QQ_GROUP_URL = "https://qm.qq.com/q/ikol6ZzPHi";
+/** Official Chrome Web Store listing for Lektio Companion (Chrome / Edge). */
+export const CHROME_EXTENSION_STORE_URL =
+  "https://chromewebstore.google.com/detail/bidaacgknelnejcceomihkhfkipjindh";
 
 /** Pro-only UI themes (Mint, Coral, Indigo remain free for everyone) */
 export const PRO_ONLY_THEMES = new Set<string>(["midnight"]);

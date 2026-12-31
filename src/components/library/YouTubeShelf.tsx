@@ -11,6 +11,7 @@ import type { YouTubeFeedItem } from "@/app/api/catalog/youtube-feeds/route";
 import { UIStrings } from "@/lib/i18n";
 import { getShelfStrings, resolveShelfLocale } from "@/lib/i18n-shelves";
 import { LanguageConfig } from "@/lib/languages";
+import { CHROME_EXTENSION_STORE_URL } from "@/lib/plan";
 import { computeQuickUnknownStats } from "@/lib/quickMetrics";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
 import { createLesson, listLessonHeadersForLibrary } from "@/lib/storage";
@@ -162,8 +163,9 @@ export function YouTubeShelf({
         <div className="flex items-center gap-2 shrink-0">
           {!extInstalled && (
             <a
-              href="/downloads/Lektio-Companion-latest.zip"
-              download="Lektio-Companion-v2.7.4.zip"
+              href={CHROME_EXTENSION_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer whitespace-nowrap ${theme.chipInactive}`}
             >
               {uiLocale?.startsWith("zh") !== false

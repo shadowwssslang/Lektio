@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   Download,
+  ExternalLink,
   FileArchive,
   FileText,
   Film,
@@ -29,7 +30,12 @@ import {
 import { parseEpubToCourse } from "@/lib/epubParser";
 import { UIStrings } from "@/lib/i18n";
 import { LanguageConfig } from "@/lib/languages";
-import { COMMUNITY_QQ_GROUP_ID, COMMUNITY_QQ_GROUP_URL, FREE_IMPORT_LIMIT } from "@/lib/plan";
+import {
+  CHROME_EXTENSION_STORE_URL,
+  COMMUNITY_QQ_GROUP_ID,
+  COMMUNITY_QQ_GROUP_URL,
+  FREE_IMPORT_LIMIT,
+} from "@/lib/plan";
 import { countWords } from "@/lib/tokenizer";
 import { CourseRecord } from "@/lib/types";
 
@@ -914,83 +920,61 @@ export function ImportLessonModal({
                 </div>
               )}
 
-              {/* Free Browser Extension Download Card (Chrome / Edge, zero store fee) */}
-              <div className="rounded-2xl border border-stone-200/90 bg-stone-50/80 p-4 space-y-3">
+              {/* Official Chrome Web Store Extension Card (Chrome / Edge, auto-updating) */}
+              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 space-y-3">
                 <div className="text-xs font-extrabold text-stone-900 flex items-center gap-2 flex-wrap">
-                  <span>Lektio 浏览器扩展（Chrome / Edge 免费版 v2.7.4）</span>
+                  <span>Lektio 浏览器扩展（Chrome / Edge 官方商店版 v2.7.4）</span>
                   <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                    YouTube 多语言字幕侧栏 & 双向词库同步 · 一键导入精读
+                    已上架 · 自动更新
                   </span>
                 </div>
 
-                {/* Separated 2-column download cards: pure extension zip vs. Windows one-click updater script */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Card 1: Pure Extension Files (.zip) */}
-                  <div className="rounded-xl bg-white border border-stone-200/80 p-3.5 flex flex-col justify-between gap-3">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-stone-900">
-                          插件文件包（.zip）
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 text-[10px] font-semibold">
-                          Win / Mac 通用
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-stone-500 leading-relaxed">
-                        纯扩展程序文件，不含脚本。解压到任意固定目录 → 浏览器扩展页开{" "}
-                        <strong className="text-stone-700">开发者模式</strong> →{" "}
-                        <strong className="text-stone-700">加载已解压的扩展程序</strong>。
-                      </p>
+                <div className="rounded-xl bg-white border border-emerald-200/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-extrabold text-stone-900">
+                        Chrome Web Store 官方一键安装
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 text-[10px] font-semibold">
+                        Chrome / Edge 通用
+                      </span>
                     </div>
-                    <a
-                      href="/downloads/Lektio-Companion-latest.zip"
-                      download="Lektio-Companion-v2.7.4.zip"
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-950 hover:bg-stone-800 text-white text-xs font-bold transition whitespace-nowrap"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      下载插件文件包 v2.7.4 (.zip)
-                    </a>
+                    <p className="text-[11px] text-stone-600 leading-relaxed">
+                      YouTube 多语言字幕侧栏、双向词库同步与网页一键导入精读。官方商店直装、自动更新，
+                      <strong className="text-stone-800">无需开启开发者模式或手动解压</strong>。
+                    </p>
                   </div>
-
-                  {/* Card 2: Windows One-Click Update / Install Script (.bat) */}
-                  <div className="rounded-xl bg-white border border-stone-200/80 p-3.5 flex flex-col justify-between gap-3">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-stone-900">
-                          Windows 一键更新脚本（.bat）
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold">
-                          自动拉取最新版
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-stone-500 leading-relaxed">
-                        双击自动下载并覆盖解压到{" "}
-                        <code className="px-1 rounded bg-stone-100 text-stone-700">C:\LektioExt</code>{" "}
-                        并打开扩展页（若提示拦截点 <strong className="text-stone-700">保留 / 仍要运行</strong>；更新后点{" "}
-                        <strong className="text-stone-700">↻</strong> + <strong className="text-stone-700">F5</strong>）。
-                      </p>
-                    </div>
-                    <a
-                      href="/downloads/Lektio-OneClick-Install.bat"
-                      download="Lektio-Update.bat"
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-stone-900 text-xs font-bold transition whitespace-nowrap"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      下载一键更新脚本 (.bat)
-                    </a>
-                  </div>
-                </div>
-
-                <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-stone-500">
-                  <span>安装或同步遇到问题？进群直接发截图反馈：</span>
                   <a
-                    href={COMMUNITY_QQ_GROUP_URL}
+                    href={CHROME_EXTENSION_STORE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-bold text-emerald-700 hover:text-emerald-800 underline underline-offset-2 whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition whitespace-nowrap shrink-0"
                   >
-                    QQ 种子群 {COMMUNITY_QQ_GROUP_ID}
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    前往 Chrome 商店安装
                   </a>
+                </div>
+
+                <div className="pt-0.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
+                  <a
+                    href="/downloads/Lektio-Companion-latest.zip"
+                    download="Lektio-Companion-v2.7.4.zip"
+                    className="inline-flex items-center gap-1 text-stone-400 hover:text-stone-600 underline underline-offset-2 transition"
+                  >
+                    <Download className="w-3 h-3" />
+                    无法访问商店？下载离线压缩包 (.zip)
+                  </a>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>安装或同步遇到问题？</span>
+                    <a
+                      href={COMMUNITY_QQ_GROUP_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-emerald-700 hover:text-emerald-800 underline underline-offset-2 whitespace-nowrap"
+                    >
+                      QQ 种子群 {COMMUNITY_QQ_GROUP_ID}
+                    </a>
+                  </span>
                 </div>
               </div>
             </div>
