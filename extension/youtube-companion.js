@@ -1368,7 +1368,7 @@
     const spkBtn = document.createElement("button");
     spkBtn.type = "button";
     spkBtn.className = "lektio-pop-spk";
-    spkBtn.title = "发音 (S)";
+    spkBtn.title = "发音 (W)";
     spkBtn.textContent = "🔊";
     spkBtn.onclick = () => speakWord(term);
 
@@ -1423,7 +1423,7 @@
       }
     };
     const toggleDetails = () => {
-      if (!hasAiDetails || isPhrase) return;
+      if (!hasAiDetails) return;
       const open = detailsBox.classList.toggle("is-open");
       setChevronOpen(open);
     };
