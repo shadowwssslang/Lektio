@@ -293,9 +293,9 @@ export function ForYouShelf({
     for (const sc of savedCourses) {
       if (!isWithinLevelRange(sc.level || sc.shortLevel, levelRange)) continue;
       if (!sc.chapters.length) continue;
-      const normTitle = sc.title.trim().toLowerCase();
-      if (/^pack[\s_-]+[a-z]{2}[\s_-]+private\b/i.test(normTitle)) continue;
-      if (seenCourseTitles.has(normTitle)) continue;
+      if (/^pack[\s_-]+[a-z]{2}[\s_-]+private\b/i.test(sc.title.trim())) continue;
+      const normTitle = getCourseDedupeKey(sc.title);
+      if (!normTitle || seenCourseTitles.has(normTitle)) continue;
       seenCourseTitles.add(normTitle);
       const st = computeCourseQuickStats(sc.chapters, vocabMap, activeLang.bcp47);
       const fallbackLessonMetric = !st ? lessonMetricByCourseSlug.get(sc.slug) : undefined;
@@ -353,8 +353,8 @@ export function ForYouShelf({
     for (const bc of getGradedCoursesForLang(activeLang.code)) {
       if (!isWithinLevelRange(bc.level || bc.shortLevel, levelRange)) continue;
       if (!bc.chapters.length) continue;
-      const normTitle = bc.title.trim().toLowerCase();
-      if (seenCourseTitles.has(normTitle)) continue;
+      const normTitle = getCourseDedupeKey(bc.title);
+      if (!normTitle || seenCourseTitles.has(normTitle)) continue;
       seenCourseTitles.add(normTitle);
       const st = computeCourseQuickStats(bc.chapters, vocabMap, activeLang.bcp47);
       if (!st) continue;

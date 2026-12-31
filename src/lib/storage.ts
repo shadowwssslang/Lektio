@@ -7,6 +7,7 @@ import {
   getPreloadedArticlesForLang,
   getPreloadedBooksForLang,
 } from "./preloadedCatalog";
+import { pickRepresentativeChapterIndices } from "./quickMetrics";
 import { countWords, normalizeTerm } from "./tokenizer";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "./supabase/client";
 import {
@@ -675,6 +676,11 @@ function getCourseBodyCacheKey(userId: string, languageCode: string, slug: strin
 }
 
 function compactCourseForLocalStorage(userId: string, course: CourseRecord): StoredUserCourse {
+  const repSet = new Set(pickRepresentativeChapterIndices(course.chapters));
+  if (repSet.size === 0) {
+    const firstNonEmpty = course.chapters.findIndex((ch) => (ch.content || "").trim().length > 0);
+    if (firstNonEmpty >= 0) repSet.add(firstNonEmpty);
+  }
   return {
     ...course,
     user_id: userId,
@@ -687,7 +693,7 @@ function compactCourseForLocalStorage(userId: string, course: CourseRecord): Sto
       level: ch.level,
       shortLevel: ch.shortLevel,
       likes: ch.likes,
-      content: idx === 0 && ch.content ? ch.content.slice(0, 400) : "",
+      content: repSet.has(idx) && ch.content ? ch.content.slice(0, 1200) : "",
     })),
   };
 }
@@ -804,8 +810,29 @@ export function hydrateSavedCoursesFromLessons(
   const reconstructed: CourseRecord[] = [];
   for (const [slug, items] of grouped.entries()) {
     const existingLocal = localBySlug.get(slug);
-    // Keep existing local record only if cloud doesn't have more chapters
-    if (existingLocal && items.length <= existingLocal.chapters.length) continue;
+    // Keep existing local record if cloud doesn't have more chapters, but backfill sample previews if previously truncated (< 600 chars)
+    if (existingLocal && items.length <= existingLocal.chapters.length) {
+      const existingSampleChars = existingLocal.chapters.reduce(
+        (sum, ch) => sum + (ch.content || "").trim().length,
+        0
+      );
+      if (existingSampleChars < 600) {
+        const contentByNum = new Map<string, string>();
+        for (const it of items) {
+          if (it.lesson.content && it.lesson.content.trim()) {
+            contentByNum.set(it.num, it.lesson.content);
+          }
+        }
+        if (contentByNum.size > 0) {
+          const patchedChapters = existingLocal.chapters.map((ch) => {
+            const filled = contentByNum.get(ch.num);
+            return filled && !(ch.content || "").trim() ? { ...ch, content: filled } : ch;
+          });
+          updatedLocal.set(slug, { ...existingLocal, chapters: patchedChapters });
+        }
+      }
+      continue;
+    }
 
     items.sort((a, b) =>
       a.num.localeCompare(b.num, undefined, { numeric: true, sensitivity: "base" })
