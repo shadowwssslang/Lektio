@@ -30,7 +30,7 @@ const POS_ABBR =
 const LAYER1_FORBIDDEN_CHARS = /[、/|｜；;()（）\[\]【】]/;
 const IPA_MARKS = /[\u02c8\u02ccˈˌ]/;
 const LEADING_POS =
-  /^(?:(?:abbr|n|v|vt|vi|adj|adv|pron|prep|conj|int|interj|art|num|aux|pl|noun|verb|adjective|adverb|contraction|preposition|conjunction|interjection|pronoun)\s*(?:[.．:：])?\s*(?:&|\/|,|and)?\s*)+/i;
+  /^(?:(?:abbr|n|v|vt|vi|adj|adv|pron|prep|conj|det|int|interj|art|num|aux|pl|noun|verb|adjective|adverb|contraction|preposition|conjunction|interjection|pronoun)(?:\s*[.．:：]\s*(?:(?:&|\/|,)\s*)?|\s+))+/i;
 
 export function isChineseLocale(uiLocale: string): boolean {
   return String(uiLocale || "").toLowerCase().startsWith("zh");
