@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { rateLimit, verifyAllowedOrigin } from "@/lib/supabase/server";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -14,6 +15,17 @@ function getDbClient() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifyAllowedOrigin(req)) {
+    return NextResponse.json({ error: "FORBIDDEN_ORIGIN" }, { status: 403 });
+  }
+  const ip =
+    req.headers.get("x-real-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "anon";
+  if (!rateLimit(`access-req:${ip}`, 5, 10 * 60_000)) {
+    return NextResponse.json({ error: "TOO_MANY_REQUESTS" }, { status: 429 });
+  }
+
   let body: {
     email?: unknown;
     target_languages?: unknown;

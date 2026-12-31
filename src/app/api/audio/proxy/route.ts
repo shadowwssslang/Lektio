@@ -1,6 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rateLimit } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
+
+function isAllowedProxyCaller(request: NextRequest): boolean {
+  const origin = request.headers.get("origin");
+  const referer = request.headers.get("referer");
+  const source = origin || referer;
+  if (!source) return true;
+  try {
+    const host = new URL(source).hostname.toLowerCase();
+    return (
+      host === "lektio.top" ||
+      host.endsWith(".lektio.top") ||
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host.endsWith(".vercel.app")
+    );
+  } catch {
+    return false;
+  }
+}
 
 function isSafeHttpUrl(raw: string): boolean {
   try {
@@ -30,6 +50,17 @@ function isSafeHttpUrl(raw: string): boolean {
 }
 
 async function handleProxy(request: NextRequest, method: "GET" | "HEAD") {
+  const ip =
+    request.headers.get("x-real-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "anon";
+  if (!rateLimit(`audio-proxy-ip:${ip}`, 120, 60_000)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+  if (!isAllowedProxyCaller(request)) {
+    return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+  }
+
   const rawUrl = request.nextUrl.searchParams.get("url")?.trim() || "";
   if (!rawUrl || !isSafeHttpUrl(rawUrl)) {
     return NextResponse.json({ error: "Invalid audio URL" }, { status: 400 });
@@ -51,7 +82,12 @@ async function handleProxy(request: NextRequest, method: "GET" | "HEAD") {
       method,
       headers: upstreamHeaders,
       redirect: "follow",
+      signal: AbortSignal.timeout(25000),
     });
+
+    if (upstream.url && !isSafeHttpUrl(upstream.url)) {
+      return NextResponse.json({ error: "Invalid upstream redirect URL" }, { status: 400 });
+    }
 
     if (!upstream.ok && upstream.status !== 206) {
       return NextResponse.json(

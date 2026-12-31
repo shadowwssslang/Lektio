@@ -59,9 +59,16 @@ function isSafeHttpUrl(raw: string): boolean {
       host === "127.0.0.1" ||
       host === "0.0.0.0" ||
       host === "::1" ||
+      host === "[::1]" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
       host.startsWith("10.") ||
+      host.startsWith("127.") ||
+      host.startsWith("169.254.") ||
       host.startsWith("192.168.") ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^f[cd]|^fe80:/i.test(host.replace(/^\[|\]$/g, ""))
     ) {
       return false;
     }
