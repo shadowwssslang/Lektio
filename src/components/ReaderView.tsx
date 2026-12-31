@@ -6286,30 +6286,51 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                 const range = sel.getRangeAt(0);
                 if (!textScrollRef.current?.contains(range.commonAncestorContainer)) return;
 
-                // LingQ-style: snap selection endpoints to FULL word tokens (never chop half a word like "eying back")
-                const resolveWordEl = (node: Node): HTMLElement | null => {
+                const findSentEl = (node: Node | null): HTMLElement | null => {
+                  if (!node) return null;
                   const el = node.nodeType === 1 ? (node as HTMLElement) : node.parentElement;
-                  return (el?.closest("[data-token-idx]") as HTMLElement | null) ?? null;
+                  return (el?.closest("[data-sentence-idx]") as HTMLElement | null) ?? null;
                 };
-                const startEl = resolveWordEl(range.startContainer);
-                const endEl = resolveWordEl(range.endContainer);
-                if (!startEl || !endEl) return;
+                const startSentEl = findSentEl(range.startContainer);
+                const endSentEl = findSentEl(range.endContainer);
+                const sentEl =
+                  findSentEl(range.commonAncestorContainer) ??
+                  (startSentEl && endSentEl && startSentEl === endSentEl ? startSentEl : null);
+                if (!sentEl) return;
+                if (startSentEl && endSentEl && startSentEl !== endSentEl) return;
 
-                const startSentEl = startEl.closest("[data-sentence-idx]") as HTMLElement | null;
-                const endSentEl = endEl.closest("[data-sentence-idx]") as HTMLElement | null;
-                if (!startSentEl || !endSentEl) return;
-
-                const sIdx = Number(startSentEl.dataset.sentenceIdx);
-                const endSIdx = Number(endSentEl.dataset.sentenceIdx);
-                if (sIdx !== endSIdx) return; // keep phrase within one sentence
-
+                const sIdx = Number(sentEl.dataset.sentenceIdx);
                 const sentObj = sentences.find((s) => s.index === sIdx);
                 if (!sentObj) return;
 
-                const rawStartIdx = Number(startEl.dataset.tokenIdx);
-                const rawEndIdx = Number(endEl.dataset.tokenIdx);
-                const startIdx = Math.min(rawStartIdx, rawEndIdx);
-                const endIdx = Math.max(rawStartIdx, rawEndIdx);
+                // LingQ-style: strictly collect all word tokens overlapped by the drag range
+                // (works even when drag starts/ends on spaces, punctuation, or outer sentence container)
+                const tokenEls = Array.from(sentEl.querySelectorAll<HTMLElement>("[data-token-idx]"));
+                let startIdx = Number.POSITIVE_INFINITY;
+                let endIdx = -1;
+                let firstHitEl: HTMLElement | null = null;
+                let lastHitEl: HTMLElement | null = null;
+                const tokenRange = document.createRange();
+                for (const tkEl of tokenEls) {
+                  const idx = Number(tkEl.dataset.tokenIdx);
+                  if (!Number.isFinite(idx)) continue;
+                  const tk = sentObj.tokens[idx];
+                  if (!tk || !(tk.isWordLike || /\d/.test(tk.text))) continue;
+                  tokenRange.selectNodeContents(tkEl);
+                  const strictlyOverlaps =
+                    range.compareBoundaryPoints(Range.END_TO_START, tokenRange) < 0 &&
+                    range.compareBoundaryPoints(Range.START_TO_END, tokenRange) > 0;
+                  if (!strictlyOverlaps) continue;
+                  if (idx < startIdx) {
+                    startIdx = idx;
+                    firstHitEl = tkEl;
+                  }
+                  if (idx > endIdx) {
+                    endIdx = idx;
+                    lastHitEl = tkEl;
+                  }
+                }
+                if (!Number.isFinite(startIdx) || endIdx < startIdx) return;
 
                 const spannedWords = sentObj.tokens
                   .slice(startIdx, endIdx + 1)
@@ -6324,7 +6345,25 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                   .trim();
                 if (!phraseText) return;
 
-                const rect = range.getBoundingClientRect();
+                const rawRect = range.getBoundingClientRect();
+                const fallbackRect =
+                  firstHitEl && lastHitEl
+                    ? {
+                        left: Math.min(firstHitEl.getBoundingClientRect().left, lastHitEl.getBoundingClientRect().left),
+                        right: Math.max(firstHitEl.getBoundingClientRect().right, lastHitEl.getBoundingClientRect().right),
+                        top: Math.min(firstHitEl.getBoundingClientRect().top, lastHitEl.getBoundingClientRect().top),
+                        bottom: Math.max(firstHitEl.getBoundingClientRect().bottom, lastHitEl.getBoundingClientRect().bottom),
+                      }
+                    : null;
+                const rect =
+                  rawRect.width > 0 || !fallbackRect
+                    ? rawRect
+                    : {
+                        left: fallbackRect.left,
+                        width: fallbackRect.right - fallbackRect.left,
+                        top: fallbackRect.top,
+                        bottom: fallbackRect.bottom,
+                      };
                 const anchorPos = {
                   x: rect.left + rect.width / 2,
                   y: rect.top,
