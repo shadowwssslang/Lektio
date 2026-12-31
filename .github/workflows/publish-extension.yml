@@ -1,0 +1,161 @@
+name: Publish Extension to Chrome Web Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Verify credentials and fetch store status without uploading/publishing"
+        required: false
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "ext-v*"
+
+concurrency:
+  group: cws-publish-lektio
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate extension scripts and manifest
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          for f in extension/*.js; do
+            echo "Checking syntax: $f"
+            node --check "$f"
+          done
+
+          MANIFEST_VERSION="$(node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
+            if (!data.version || typeof data.version !== "string") {
+              console.error("manifest.json missing valid version string");
+              process.exit(1);
+            }
+            process.stdout.write(data.version.trim());
+          ')"
+          echo "manifest.json version: ${MANIFEST_VERSION}"
+          echo "manifest_version=${MANIFEST_VERSION}" >> "$GITHUB_OUTPUT"
+
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [[ "${GITHUB_REF_NAME}" == ext-v* ]]; then
+            TAG_VERSION="${GITHUB_REF_NAME#ext-v}"
+            echo "Tag version: ${TAG_VERSION}"
+            if [ "${TAG_VERSION}" != "${MANIFEST_VERSION}" ]; then
+              echo "::error::Tag version (${TAG_VERSION}) does not match extension/manifest.json version (${MANIFEST_VERSION})."
+              exit 1
+            fi
+          fi
+
+      - name: Package extension zip
+        run: |
+          set -euo pipefail
+          rm -f lektio-extension.zip
+          (
+            cd extension
+            zip -r ../lektio-extension.zip . -x ".DS_Store" "*.map" "README.md"
+          )
+          ls -lh lektio-extension.zip
+          unzip -l lektio-extension.zip | head -n 40
+
+      - name: Upload packaged zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lektio-extension
+          path: lektio-extension.zip
+          retention-days: 30
+
+      - name: Verify Chrome Web Store secrets
+        env:
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          [ -z "${CWS_PUBLISHER_ID}" ] && MISSING+=("CWS_PUBLISHER_ID")
+          [ -z "${CWS_EXTENSION_ID}" ] && MISSING+=("CWS_EXTENSION_ID")
+          [ -z "${CWS_CLIENT_ID}" ] && MISSING+=("CWS_CLIENT_ID")
+          [ -z "${CWS_CLIENT_SECRET}" ] && MISSING+=("CWS_CLIENT_SECRET")
+          [ -z "${CWS_REFRESH_TOKEN}" ] && MISSING+=("CWS_REFRESH_TOKEN")
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Secrets: ${MISSING[*]}"
+            exit 1
+          fi
+          echo "All 5 Chrome Web Store secrets are configured."
+
+      - name: Exchange refresh token for access token
+        id: auth
+        env:
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          RESPONSE="$(curl --silent --show-error --fail-with-body -X POST https://oauth2.googleapis.com/token \
+            -d "client_id=${CWS_CLIENT_ID}" \
+            -d "client_secret=${CWS_CLIENT_SECRET}" \
+            -d "refresh_token=${CWS_REFRESH_TOKEN}" \
+            -d "grant_type=refresh_token")"
+          ACCESS_TOKEN="$(node -e '
+            const data = JSON.parse(process.argv[1]);
+            if (!data.access_token) {
+              console.error("Token response missing access_token");
+              process.exit(1);
+            }
+            process.stdout.write(data.access_token);
+          ' "${RESPONSE}")"
+          echo "::add-mask::${ACCESS_TOKEN}"
+          echo "access_token=${ACCESS_TOKEN}" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch Chrome Web Store item status (API v2)
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail-with-body \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            "https://chromewebstore.googleapis.com/v2/publishers/${CWS_PUBLISHER_ID}/items/${CWS_EXTENSION_ID}:fetchStatus"
+          echo ""
+
+      - name: Upload package to Chrome Web Store (API v2)
+        if: ${{ inputs.dry_run != true }}
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail-with-body -X POST \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Content-Type: application/zip" \
+            --data-binary @lektio-extension.zip \
+            "https://chromewebstore.googleapis.com/upload/v2/publishers/${CWS_PUBLISHER_ID}/items/${CWS_EXTENSION_ID}:upload"
+          echo ""
+
+      - name: Publish item for review (API v2)
+        if: ${{ inputs.dry_run != true }}
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail-with-body -X POST \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"publishType":"DEFAULT_PUBLISH"}' \
+            "https://chromewebstore.googleapis.com/v2/publishers/${CWS_PUBLISHER_ID}/items/${CWS_EXTENSION_ID}:publish"
+          echo ""
