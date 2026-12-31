@@ -72,6 +72,7 @@ export function computeQuickUnknownStats(
   const seenRecentLearn = new Set<string>();
   const seenKnown = new Set<string>();
   const isLatinLang = /^(?:en|es|fr|de|it|pt|nl|sv|pl|tr)/i.test(bcp47);
+  const isGerman = /^de\b/i.test(bcp47);
   const nowMs = Date.now();
 
   for (const b of blocks) {
@@ -89,6 +90,7 @@ export function computeQuickUnknownStats(
       if (
         st === 0 &&
         isLatinLang &&
+        !isGerman &&
         !isSentenceStart &&
         /^\p{Lu}[\p{L}'’-]*$/u.test(tok.text)
       ) {

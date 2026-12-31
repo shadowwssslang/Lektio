@@ -368,10 +368,12 @@ export function SmartRecommendView({
     for (const v of Object.values(vocabMap)) {
       if (v && v.status === 5) vocabKnownCount += 1;
     }
+    const isColdStartVocab = vocabKnownCount < 150;
     const byRange = candidates.filter((c) => isWithinLevelRange(c.shortLevel, levelRange));
-    const byZone = showAllZone
-      ? byRange
-      : byRange.filter((c) => c.unknownTotalPct >= minPct && c.unknownTotalPct <= maxPct);
+    const byZone =
+      showAllZone || isColdStartVocab
+        ? byRange
+        : byRange.filter((c) => c.unknownTotalPct >= minPct && c.unknownTotalPct <= maxPct);
     const list =
       kindFilter === "all" ? byZone : byZone.filter((c) => c.kind === kindFilter);
     const withRecycling = list.map((item) => ({

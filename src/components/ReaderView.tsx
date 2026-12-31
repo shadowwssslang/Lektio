@@ -5418,7 +5418,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         } else {
           const credit = creditNaturalReadingEncounter(
             profile.id,
-            updatedItem,
+            existing,
             fsrsCards[norm],
             nowDate
           );
@@ -5477,21 +5477,25 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       }
       if (fsrsCreditedItems.length > 0) {
         void Promise.allSettled(
-          fsrsCreditedItems.flatMap(({ item, card }) => [
-            putFsrsCard(card),
-            upsertVocabItem(profile.id, {
-              language_code: item.language_code,
-              term: item.term,
-              normalized_term: item.normalized_term,
-              is_phrase: item.is_phrase,
-              status: item.status,
-              meaning: item.meaning,
-              phonetic: item.phonetic,
-              context_sentence: item.context_sentence,
-              next_review_at: item.next_review_at,
-              natural_exposure_articles: item.natural_exposure_articles,
-            }),
-          ])
+          fsrsCreditedItems.flatMap(({ item, card }) =>
+            item.status === 5
+              ? [putFsrsCard(card)]
+              : [
+                  putFsrsCard(card),
+                  upsertVocabItem(profile.id, {
+                    language_code: item.language_code,
+                    term: item.term,
+                    normalized_term: item.normalized_term,
+                    is_phrase: item.is_phrase,
+                    status: item.status,
+                    meaning: item.meaning,
+                    phonetic: item.phonetic,
+                    context_sentence: item.context_sentence,
+                    next_review_at: item.next_review_at,
+                    natural_exposure_articles: item.natural_exposure_articles,
+                  }),
+                ]
+          )
         );
       }
       if (naturallyGraduated.length > 0) {
