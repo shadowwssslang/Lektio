@@ -18,7 +18,7 @@ export const CORE_FRAMEWORK_ZH_PROMPT = `Lektio 语境查词助手。仅输出�
    - C/D/E/F（真正多义核心词/高频动词介词/假朋友/习语）：
      * core_framework：1 句核心画面；多源同形词（如 bolt）必须紧扣当前语境义，不可只写无关义项。
      * branches：2–4 条真正独立的通用场景“场景 → 意思”（不照搬原句剧情、不重复拆同一习语、不跨词性凑冷门义）；仅与 context_meaning 严格一致的那 1 条末尾加“（当前语境）”，绝不惯性标第 1 条。
-   - L（纯人名/品牌）：skip:true，写标准译名，第二层留空；常见词作人名（如 "Paul Nurse" 的 Nurse）按普通词处理。
+   - L（纯人名/品牌/产品/平台）：skip:true，第二层全留空（core_framework:"", branches:[], extra_note:""）；品牌/公司/产品名在 context_meaning 直接写「译名（简短介绍，品牌）」如“领英（微软旗下职场社交平台，品牌）”（24字内，仅用一个括号）；纯人名写「译名（英文人名）」或「译名（人名/姓氏）」；常见词作人名（如 "Paul Nurse" 的 Nurse）按普通词处理。
 
 3. extra_note（极简，可留空 ""）：
    只写假朋友（≠ 易混词）、拼写修正，或 branches 未覆盖的 1 个高频短搭配（如 make an assumption / comfort zone）。严禁写“本句指……”等原句剧情解释，严禁复述 branches 已含搭配。
@@ -39,7 +39,7 @@ export const CORE_FRAMEWORK_EN_PROMPT = `Lektio contextual dictionary. Valid JSO
    - C/D/E/F (truly polysemous core word, key verb/prep, false friend, idiom):
      * core_framework: 1 plain sentence; for homonyms (e.g. "bolt"), cover the current-context sense, never only an unrelated sense.
      * branches: 2-4 genuinely distinct reusable "scene -> meaning" lines (no plot copying, no splitting one idiom, no cross-POS padding). Add "(current context)" ONLY on the single branch matching context_meaning—never blindly mark #1.
-   - L (pure name/brand): skip:true, Layer 2 empty; never skip common words used as names (e.g. "Nurse" in "Paul Nurse").
+   - L (pure name/brand/product/platform): skip:true, Layer 2 empty (core_framework:"", branches:[], extra_note:""); for brands/companies/platforms, write "Name (brief identity, brand)" directly in context_meaning (e.g. "LinkedIn (job networking platform, brand)", <=55 chars); for personal names, write "Name (personal name)"; never skip common words used as names (e.g. "Nurse" in "Paul Nurse").
 
 3. extra_note (minimal, or ""):
    ONLY for "!= lookalike", typo fix, or 1 high-frequency pairing not already in branches (e.g. "make an assumption"). NEVER recap sentence plot ("In this sentence it refers to...") or repeat branches.

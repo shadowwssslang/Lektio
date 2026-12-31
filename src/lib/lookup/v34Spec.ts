@@ -172,7 +172,8 @@ export function sanitizeLayer1Meaning(
   raw: string,
   uiLocale: string,
   maxHanChars = 12,
-  isMultiWordPhrase = false
+  isMultiWordPhrase = false,
+  preserveProperNounNote = false
 ): string {
   let s = String(raw ?? "")
     .replace(/[\r\n]+/g, " ")
@@ -182,10 +183,12 @@ export function sanitizeLayer1Meaning(
   const { main, alert } = splitFalseFriendTail(s);
   s = main;
   s = stripPosPrefix(s);
-  s = stripBracketNotes(s);
+  if (!preserveProperNounNote) {
+    s = stripBracketNotes(s);
+  }
   const firstSegment = s.split(/[、/|｜；;]/)[0] || s;
   s = firstSegment.trim();
-  if (!isChineseLocale(uiLocale) && !isMultiWordPhrase) {
+  if (!isChineseLocale(uiLocale) && !isMultiWordPhrase && !preserveProperNounNote) {
     if (s.includes(",")) {
       s = s.split(",")[0].trim();
     }
@@ -209,6 +212,8 @@ export function sanitizeLayer1Meaning(
       }
       s = chars.slice(0, cut).join("").trim();
     }
+  } else if (preserveProperNounNote && s.length > 64) {
+    s = s.slice(0, 64).trim();
   }
   return alert ? `${s} ${alert}`.trim() : s;
 }

@@ -1188,14 +1188,16 @@ export async function POST(req: NextRequest) {
         const entryClass = normalizeEntryClass(parsed.entry_class);
         const isSkip = Boolean(parsed.skip) || entryClass === "L";
         const rawContextMeaning = String(parsed.context_meaning || parsed.meaning || "").trim();
+        const isClassL = entryClass === "L";
         const sanitizedNativeMeaning =
           sanitizeLayer1Meaning(
             rawContextMeaning,
             targetLoc,
-            isMultiWordPhrase ? 24 : 12,
-            isMultiWordPhrase
+            isClassL ? 26 : isMultiWordPhrase ? 24 : 12,
+            isMultiWordPhrase,
+            isClassL
           ) || scrubInternalTerms(rawContextMeaning);
-        const isSimpleClass = entryClass === "A";
+        const isSimpleClass = entryClass === "A" || isClassL;
         const coreFramework = isSimpleClass
           ? ""
           : scrubInternalTerms(String(parsed.core_framework || "").trim());
