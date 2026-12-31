@@ -539,3 +539,106 @@ export function dedupeRedundantExtraNote(extraNote: string, branches: string[]):
   }
   return note;
 }
+
+function normalizeForMatch(text: string): string {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, "")
+    .replace(/[的了着过地得]/g, "");
+}
+
+function charOverlapScore(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a.includes(b) || b.includes(a)) return 100;
+  const setA = new Set(a);
+  const setB = new Set(b);
+  let shared = 0;
+  for (const ch of setA) {
+    if (setB.has(ch)) shared += 1;
+  }
+  const denom = Math.min(setA.size, setB.size);
+  return denom > 0 ? shared / denom : 0;
+}
+
+/**
+ * Reconciles the `(current context)` / `（当前语境）` marker on Layer-2 `branches`
+ * against Layer-1 `contextMeaning` so homonyms (e.g. `bolted`) never highlight the wrong sense.
+ */
+export function reconcileCurrentContextBranch(
+  branches: string[],
+  contextMeaning: string,
+  isZh: boolean
+): string[] {
+  if (!Array.isArray(branches) || branches.length === 0) return branches;
+  const targetNorm = normalizeForMatch(contextMeaning);
+  if (!targetNorm) return branches;
+
+  const marker = isZh ? "（当前语境）" : " (current context)";
+  const cleaned: string[] = [];
+  const scores: number[] = [];
+  const markedIndices: number[] = [];
+
+  for (let i = 0; i < branches.length; i++) {
+    const raw = String(branches[i] || "").trim();
+    const hasMarker = CURRENT_CTX_MARKER_RE.test(raw);
+    CURRENT_CTX_MARKER_RE.lastIndex = 0;
+    if (hasMarker) markedIndices.push(i);
+
+    const stripped = raw.replace(CURRENT_CTX_MARKER_RE, "").trim();
+    CURRENT_CTX_MARKER_RE.lastIndex = 0;
+    cleaned.push(stripped);
+
+    const parts = stripped.split(/\s*(?:→|->)\s*/);
+    const leftNorm = normalizeForMatch(parts[0] || "");
+    const rightNorm = normalizeForMatch(parts.slice(1).join(" ") || "");
+    const wholeNorm = normalizeForMatch(stripped);
+
+    let score = 0;
+    if (
+      (wholeNorm && (wholeNorm.includes(targetNorm) || targetNorm.includes(wholeNorm))) ||
+      (leftNorm && (leftNorm.includes(targetNorm) || targetNorm.includes(leftNorm))) ||
+      (rightNorm && (rightNorm.includes(targetNorm) || targetNorm.includes(rightNorm)))
+    ) {
+      score = 100;
+    } else {
+      score = Math.max(charOverlapScore(leftNorm, targetNorm), charOverlapScore(rightNorm, targetNorm));
+    }
+    scores.push(score);
+  }
+
+  let bestIdx = -1;
+  let bestScore = -1;
+  for (let i = 0; i < scores.length; i++) {
+    if (scores[i] > bestScore) {
+      bestScore = scores[i];
+      bestIdx = i;
+    }
+  }
+
+  let aiIdx = -1;
+  let aiScore = -1;
+  for (const idx of markedIndices) {
+    if (scores[idx] > aiScore) {
+      aiScore = scores[idx];
+      aiIdx = idx;
+    }
+  }
+
+  const shouldMove =
+    bestIdx >= 0 &&
+    bestIdx !== aiIdx &&
+    (aiIdx < 0
+      ? bestScore >= 0.5
+      : (aiScore < 0.35 && bestScore >= 0.5) ||
+        (bestScore >= aiScore + 0.35 && bestScore >= 0.4));
+
+  const finalIdx = shouldMove ? bestIdx : aiIdx;
+  if (finalIdx < 0) return branches;
+
+  // If there was already a single marker on the right branch, leave untouched
+  if (markedIndices.length === 1 && markedIndices[0] === finalIdx) {
+    return branches;
+  }
+
+  return cleaned.map((text, idx) => (idx === finalIdx ? `${text}${marker}` : text));
+}

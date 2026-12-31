@@ -26,6 +26,7 @@ import {
   isDefinitionStyleEnGloss,
   LAYER2_FORBIDDEN_JARGON,
   normalizeEntryClass,
+  reconcileCurrentContextBranch,
   sanitizeLayer1Meaning,
   scrubInternalTerms,
   stripEnNumberPrefix,
@@ -1202,27 +1203,31 @@ export async function POST(req: NextRequest) {
           isSimpleClass || entryClass === "B"
             ? []
             : Array.isArray(parsed.branches)
-              ? dedupeBranches(
-                  (parsed.branches as unknown[])
-                    .map((b) =>
-                      scrubInternalTerms(normalizeBranchItem(b))
-                        .replace(
-                          /[（(]\s*当前语境\s*[：:][^）)]*[）)]/g,
-                          isChineseLocale(targetLoc) ? "（当前语境）" : "(current context)"
-                        )
-                        .replace(/[（(]\s*current\s+context\s*[：:][^）)]*[）)]/gi, "(current context)")
-                        .replace(
-                          /（当前语境）/g,
-                          isChineseLocale(targetLoc) ? "（当前语境）" : "(current context)"
-                        )
-                    )
-                    .filter(
-                      (b) =>
-                        Boolean(b) &&
-                        !/\[object\s+Object\]/i.test(b) &&
-                        !LAYER2_FORBIDDEN_JARGON.test(b)
-                    )
-                ).slice(0, 4)
+              ? reconcileCurrentContextBranch(
+                  dedupeBranches(
+                    (parsed.branches as unknown[])
+                      .map((b) =>
+                        scrubInternalTerms(normalizeBranchItem(b))
+                          .replace(
+                            /[（(]\s*当前语境\s*[：:][^）)]*[）)]/g,
+                            isChineseLocale(targetLoc) ? "（当前语境）" : "(current context)"
+                          )
+                          .replace(/[（(]\s*current\s+context\s*[：:][^）)]*[）)]/gi, "(current context)")
+                          .replace(
+                            /（当前语境）/g,
+                            isChineseLocale(targetLoc) ? "（当前语境）" : "(current context)"
+                          )
+                      )
+                      .filter(
+                        (b) =>
+                          Boolean(b) &&
+                          !/\[object\s+Object\]/i.test(b) &&
+                          !LAYER2_FORBIDDEN_JARGON.test(b)
+                      )
+                  ).slice(0, 4),
+                  sanitizedNativeMeaning,
+                  isChineseLocale(targetLoc)
+                )
               : [];
         let rawExtraText = scrubInternalTerms(String(parsed.extra_note || "").trim());
         const typoClaimMatch = rawExtraText.match(
