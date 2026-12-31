@@ -359,7 +359,8 @@ export function ContinueStudyingHero({
           ? courseItems.length
           : visibleImportedLessons.length;
 
-  const FIRST_PAGE_SIZE = 4;
+  const useFeaturedLayout = activeTab === "lessons";
+  const FIRST_PAGE_SIZE = useFeaturedLayout ? 4 : 6;
   const OTHER_PAGE_SIZE = 6;
   const totalPages =
     activeCount <= FIRST_PAGE_SIZE
@@ -389,12 +390,15 @@ export function ContinueStudyingHero({
         return { ...toHeroLessonItem(l, true), isPinned: pinnedRankMap.has(pinKey), pinKey };
       });
     }
+    const showFeatured = useFeaturedLayout && safePage === 0;
     return {
-      featured: safePage === 0 ? (pageItems[0] ?? null) : null,
-      compactRows: safePage === 0 ? pageItems.slice(1, FIRST_PAGE_SIZE) : pageItems,
+      featured: showFeatured ? (pageItems[0] ?? null) : null,
+      compactRows: showFeatured ? pageItems.slice(1, FIRST_PAGE_SIZE) : pageItems,
     };
   }, [
     activeTab,
+    useFeaturedLayout,
+    FIRST_PAGE_SIZE,
     safePage,
     courseItems,
     pinnedHeroItems,
