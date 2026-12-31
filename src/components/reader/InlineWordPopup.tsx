@@ -131,11 +131,13 @@ export function InlineWordPopup({
   }, []);
 
   // Reset expand/edit when switching to a different word
-  useEffect(() => {
+  const [prevTerm, setPrevTerm] = useState(term);
+  if (prevTerm !== term) {
+    setPrevTerm(term);
     setExpanded(false);
     setEditing(false);
     setShowDicts(false);
-  }, [term]);
+  }
 
   // Unified Lektio shortcut: E toggles Layer 2 V3.5 detail view without touching the mouse
   useEffect(() => {
@@ -182,12 +184,13 @@ export function InlineWordPopup({
       .filter((b) => Boolean(b) && !/\[object\s+Object\]/i.test(b));
   }, [lookupMeta?.branches, parsed.branches]);
 
+  const metaCollocations = lookupMeta?.collocations;
   const collocations = useMemo(() => {
-    if (lookupMeta?.collocations && lookupMeta.collocations.length > 0) {
-      return lookupMeta.collocations.map((c) => stripStrayPos(c)).filter(Boolean);
+    if (metaCollocations && metaCollocations.length > 0) {
+      return metaCollocations.map((c) => stripStrayPos(c)).filter(Boolean);
     }
     return [];
-  }, [lookupMeta?.collocations]);
+  }, [metaCollocations]);
 
   const extraNote = stripStrayPos(lookupMeta?.extra_note || parsed.extraNote || "");
   const rawFallback = stripStrayPos(parsed.rawFallback || "");
@@ -526,7 +529,7 @@ export function InlineWordPopup({
         )}
 
         {/* Row 2: Optional Output Pocket bookmark + 1-4 / Known Familiarity Strip */}
-        {showCapsuleStatusStrip && (
+        {showCapsuleStatusStrip && !isClassL && (
           <div className="pt-1.5 pr-0.5 border-t border-[var(--reader-border)]">
             <div className="flex items-center justify-between gap-2">
               {onAddToPocket && (
@@ -1047,9 +1050,11 @@ export function InlineWordPopup({
             </div>
           </div>
         )}
-        <div className="px-3.5 py-2 border-t border-[var(--reader-border)] bg-[var(--reader-surface-2)]/40 shrink-0">
-          {statusButtons(false)}
-        </div>
+        {!isClassL && (
+          <div className="px-3.5 py-2 border-t border-[var(--reader-border)] bg-[var(--reader-surface-2)]/40 shrink-0">
+            {statusButtons(false)}
+          </div>
+        )}
       </div>
     </>
   );

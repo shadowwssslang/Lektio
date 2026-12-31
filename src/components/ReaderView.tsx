@@ -143,6 +143,7 @@ import { getEffectiveTranslationLocale, recommendTranslationLocale } from "@/lib
 import {
   bulkMarkWordsKnown,
   createLesson,
+  deleteVocabItem,
   getSavedCourse,
   getVocabMap,
   openOrCreateCourseChapter,
@@ -181,6 +182,8 @@ interface ReaderViewProps {
   profile: UserProfile;
   lesson: Lesson;
 }
+
+const EMPTY_PROPER_NOUN_SET = new Set<string>();
 
 export default function ReaderView({ profile: initialProfile, lesson }: ReaderViewProps) {
   const router = useRouter();
@@ -747,7 +750,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
           zA1: zipfTableState?.zA1,
           zC2: zipfTableState?.zC2,
         });
-        const isAutoIgnored = st === 0 && autoIgnoredNames.has(tok.normalized);
+        const isAutoIgnored =
+          st === 0 &&
+          (autoIgnoredNames.has(tok.normalized) ||
+            lessonProperNounTerms.has(tok.normalized));
         const visualStatus = isAutoIgnored
           ? 5
           : showMicroHint
@@ -1039,6 +1045,41 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     () => buildAutoIgnoredProperNames(sentences, zipfTableState, lesson.language_code),
     [sentences, zipfTableState, lesson.language_code]
   );
+  // Lesson-scoped class L (brand / proper noun) terms: suppresses highlight & auto-save
+  // within this lesson only without writing `-1` (Ignored) to the global vocab table.
+  const [lessonProperNounState, setLessonProperNounState] = useState<{
+    lessonId: string;
+    terms: Set<string>;
+  }>(() => ({ lessonId: lesson.id, terms: new Set() }));
+  const lessonProperNounTerms =
+    lessonProperNounState.lessonId === lesson.id
+      ? lessonProperNounState.terms
+      : EMPTY_PROPER_NOUN_SET;
+  const lessonProperNounTermsRef = useRef<Set<string>>(lessonProperNounTerms);
+  lessonProperNounTermsRef.current = lessonProperNounTerms;
+  const markLessonProperNoun = useCallback(
+    (norm: string) => {
+      if (!norm) return;
+      setLessonProperNounState((prev) => {
+        const base =
+          prev.lessonId === lesson.id ? prev.terms : EMPTY_PROPER_NOUN_SET;
+        if (base.has(norm)) {
+          return prev.lessonId === lesson.id
+            ? prev
+            : { lessonId: lesson.id, terms: base };
+        }
+        const next = new Set(base);
+        next.add(norm);
+        return { lessonId: lesson.id, terms: next };
+      });
+    },
+    [lesson.id]
+  );
+  const isClassLLookupResult = useCallback(
+    (data?: LookupResult | null) =>
+      Boolean(data && (data.entry_class === "L" || data.skip === true)),
+    []
+  );
   const [lessonDText, setLessonDText] = useState<number | null>(null);
   const lessonDTextRef = useRef<number>(cefrToDefaultRating("B1"));
   const chunkWordsRef = useRef<number>(0);
@@ -1056,6 +1097,23 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     vocabWriteSeqRef.current.set(norm, next);
     return next;
   }, []);
+  const revertOptimisticClassLVocab = useCallback(
+    (norm: string, hadVocabBeforeClick: boolean) => {
+      if (!norm || hadVocabBeforeClick) return;
+      const current = vocabMapRef.current[norm];
+      if (!current || current.status !== 1) return;
+      nextVocabWriteSeq(norm);
+      setVocabMap((prev) => {
+        const cur = prev[norm];
+        if (!cur || cur.status !== 1) return prev;
+        const copy = { ...prev };
+        delete copy[norm];
+        return copy;
+      });
+      void deleteVocabItem(profile.id, lesson.language_code, norm).catch(() => {});
+    },
+    [lesson.language_code, nextVocabWriteSeq, profile.id]
+  );
   const fsrsCardsRef = useRef<Record<string, FsrsCard>>({});
   const [fsrsCardsMap, setFsrsCardsMap] = useState<Record<string, FsrsCard>>({});
   useEffect(() => {
@@ -1420,7 +1478,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         const unseen =
           dwellMs >= minImplicitDwellMs
             ? collectUnseenWordsOnPage(leavingPageSentences, vocabMap).filter(
-                (w) => !autoIgnoredNames.has(w.normalized)
+                (w) =>
+                  !autoIgnoredNames.has(w.normalized) &&
+                  !lessonProperNounTermsRef.current.has(w.normalized)
               )
             : [];
         if (unseen.length > 0) {
@@ -1730,7 +1790,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         if (!tok.isWordLike) continue;
         const norm = tok.normalized;
         if (!norm || norm.length < 4 || /^\d+$/.test(norm)) continue;
-        if (autoIgnoredNames.has(norm)) continue;
+        if (autoIgnoredNames.has(norm) || lessonProperNounTerms.has(norm)) continue;
         const st = vocabMap[norm]?.status ?? 0;
         if (st === 5 || st === -1) continue;
         const prev = freq.get(norm);
@@ -1744,7 +1804,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     return Array.from(freq.values())
       .sort((a, b) => (b.count !== a.count ? b.count - a.count : b.norm.length - a.norm.length))
       .slice(0, 5);
-  }, [sentences, vocabMap, autoIgnoredNames]);
+  }, [sentences, vocabMap, autoIgnoredNames, lessonProperNounTerms]);
   const userPhraseTrie = useMemo(() => buildUserPhraseTrie(vocabMap), [vocabMap]);
   const sentencePhrasesByIdx = useMemo(() => {
     const byIdx = new Map<number, ReturnType<typeof detectSentencePhrases>>();
@@ -1988,6 +2048,17 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                 typeof data.grammarNote === "string" ? data.grammarNote.trim() : "";
               if (noteText) {
                 writeSavedVocabNote(item.norm, noteText, targetLookupLocale);
+              }
+              if (isClassLLookupResult(data)) {
+                markLessonProperNoun(item.norm);
+                if (selectedTokenNormRef.current === item.norm) {
+                  setMeaningInput(cleanMeaning);
+                  if (data.phonetic) setPhoneticInput(data.phonetic.trim());
+                  setGrammarNote(noteText);
+                  setLookupMeta(data);
+                }
+                succeeded += 1;
+                continue;
               }
               const existingItem = vocabMapRef.current[item.norm];
               if (existingItem && existingItem.status >= 1 && existingItem.status <= 4) {
@@ -2677,8 +2748,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             const seqBeforeLookup = vocabWriteSeqRef.current.get(item.normalized) ?? 0;
             if (res.ok) {
               const data: LookupResult = await res.json();
-              if (data.skip) {
+              if (isClassLLookupResult(data)) {
                 skipped++;
+                markLessonProperNoun(item.normalized);
                 markV2UpgradedTerms(profile.id, lesson.language_code, [item.normalized]);
               } else if (data.meaning) {
                 // [#4] Skip stale batch overwrite if user manually edited or marked Ignore (-1) / Known (5).
@@ -3265,13 +3337,21 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
       const lang = lesson.language_code;
       const seen = new Set<string>();
+      const cachedClassL: string[] = [];
       const queue: { term: string; norm: string; sentenceText: string }[] = [];
 
       for (const sent of windowSents) {
         for (const tok of sent.tokens) {
           if (!tok.isWordLike || tok.text.length > 40) continue;
           const norm = tok.normalized;
-          if (!norm || seen.has(norm) || autoIgnoredNames.has(norm)) continue;
+          if (
+            !norm ||
+            seen.has(norm) ||
+            autoIgnoredNames.has(norm) ||
+            lessonProperNounTermsRef.current.has(norm)
+          ) {
+            continue;
+          }
           const existing = vocabMapRef.current[norm];
           const isBlue = !existing || existing.status === 0;
           const isYellowMissingMeaning =
@@ -3281,12 +3361,36 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             !String(existing.meaning || "").trim();
           if (!isBlue && !isYellowMissingMeaning) continue;
           const cached = getCachedLookup(lang, norm, sent.text, targetLookupLocale);
-          if (cached && cached.source === "ai") continue;
+          if (cached && cached.source === "ai") {
+            if (isClassLLookupResult(cached)) cachedClassL.push(norm);
+            continue;
+          }
           seen.add(norm);
           queue.push({ term: tok.text.trim(), norm, sentenceText: sent.text });
           if (queue.length >= 14) break;
         }
         if (queue.length >= 14) break;
+      }
+      if (cachedClassL.length > 0) {
+        setLessonProperNounState((prev) => {
+          const base =
+            prev.lessonId === lesson.id ? prev.terms : EMPTY_PROPER_NOUN_SET;
+          let changed = false;
+          for (const n of cachedClassL) {
+            if (!base.has(n)) {
+              changed = true;
+              break;
+            }
+          }
+          if (!changed) {
+            return prev.lessonId === lesson.id
+              ? prev
+              : { lessonId: lesson.id, terms: base };
+          }
+          const next = new Set(base);
+          for (const n of cachedClassL) next.add(n);
+          return { lessonId: lesson.id, terms: next };
+        });
       }
       if (queue.length === 0) return;
 
@@ -3326,6 +3430,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             }
             if (!res.ok || cancelled) continue;
             const data: LookupResult = await res.json();
+            if (isClassLLookupResult(data)) {
+              markLessonProperNoun(item.norm);
+            }
             if (data.source === "ai" && data.meaning) {
               setCachedLookup(lang, item.norm, item.sentenceText, targetLookupLocale, data);
             }
@@ -3513,7 +3620,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     sentenceText: string,
     overrideLocale?: UILocale,
     mode: ContextLookupMode = "ai",
-    options?: { forceRefresh?: boolean }
+    options?: { forceRefresh?: boolean; hadVocabBeforeClick?: boolean }
   ) {
     const targetLookupLocale =
       overrideLocale ||
@@ -3560,6 +3667,19 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         setLookupLoading(false);
         setLookupPhase("idle");
         applyLookupResultToUi(cached);
+        if (norm && isClassLLookupResult(cached)) {
+          markLessonProperNoun(norm);
+          const existedBefore =
+            options?.hadVocabBeforeClick ??
+            Boolean(vocabMapRef.current[norm] && vocabMapRef.current[norm].status !== 0);
+          if (!existedBefore) {
+            revertOptimisticClassLVocab(norm, false);
+          }
+          if (pendingLookupTimerRef.current) {
+            clearTimeout(pendingLookupTimerRef.current);
+            pendingLookupTimerRef.current = null;
+          }
+        }
         return;
       }
     }
@@ -3725,8 +3845,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
 
       const data: LookupResult = await res.json();
       if (lookupReqIdRef.current !== reqId) return;
+      const isClassL = isClassLLookupResult(data);
       const hasMeaning = Boolean(data.meaning && data.meaning.trim());
-      if (!hasMeaning && !data.skip) {
+      if (!hasMeaning && !isClassL) {
         const usedFallback = await tryDictFallback();
         if (usedFallback) return;
       }
@@ -3735,11 +3856,25 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       // Cache in memory + sessionStorage (AI entries are never downgraded by dict results)
       if (norm && hasMeaning) setCachedLookup(lang, norm, sentenceText, targetLookupLocale, data);
 
+      if (isClassL && norm) {
+        markLessonProperNoun(norm);
+        const existedBefore =
+          options?.hadVocabBeforeClick ??
+          Boolean(vocabMapRef.current[norm] && vocabMapRef.current[norm].status !== 0);
+        if (!existedBefore) {
+          revertOptimisticClassLVocab(norm, false);
+        }
+        if (pendingLookupTimerRef.current) {
+          clearTimeout(pendingLookupTimerRef.current);
+          pendingLookupTimerRef.current = null;
+        }
+      }
+
       // Auto-save AI-backed explanations (fresh AI success, or an AI result served from
       // lookup_cache / client cache) to user_vocab + notes, upgrading blue → yellow Status 1.
       // Plain fast dictionary lookups stay lightweight and never touch user_vocab.
       const aiBacked = data.source === "ai" && (sendAi || data.cached === true);
-      if (aiBacked && !data.skip && !isMultiWordPhrase && hasMeaning) {
+      if (aiBacked && !isClassL && !isMultiWordPhrase && hasMeaning) {
         // Real-time blindspot signal for normal readers (>=3 distinct hits auto-promotes domain)
         if (norm) recordLookupBlindspotSignal(profile.id, lang, norm);
         // [#9] Never let a late lookup overwrite an Ignored (-1) word or a newer manual write.
@@ -3902,6 +4037,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     );
 
     const existing = vocabMap[token.normalized];
+    const hadVocabBeforeClick = Boolean(existing && existing.status !== 0);
     const targetLocale =
       lookupLocaleOverride || getEffectiveTranslationLocale(profile, lesson.language_code);
     const isTargetZh = targetLocale.toLowerCase().startsWith("zh");
@@ -3959,12 +4095,24 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     setLookupLoading(false);
 
     playNativeTTS(token.text, `word-${token.normalized}`);
+    if (isClassLLookupResult(cachedResult)) {
+      markLessonProperNoun(token.normalized);
+      if (!hadVocabBeforeClick) {
+        revertOptimisticClassLVocab(token.normalized, false);
+      }
+      if (pendingLookupTimerRef.current) {
+        clearTimeout(pendingLookupTimerRef.current);
+        pendingLookupTimerRef.current = null;
+      }
+    }
     // If we already have both meaning and V3.5 note/cache, stop at 0ms.
     // Otherwise (e.g. legacy LingQ-imported word with only a 2-char meaning), silently enrich V3.5 details in background just like the YouTube extension.
     if (cachedResult || (savedMeaning && savedNote)) {
       return;
     }
-    await runContextualLookup(token.text, sentenceText, undefined, "ai");
+    await runContextualLookup(token.text, sentenceText, undefined, "ai", {
+      hadVocabBeforeClick,
+    });
   }
 
   // Compute next word / smart chunk candidate for MWE "+ 合并" button (never hijacks native selection)
@@ -5136,7 +5284,11 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         for (const tok of s.tokens) {
           if (!tok.isWordLike) continue;
           totalScopeWords += 1;
-          if (!vocabMap[tok.normalized] && !autoIgnoredNames.has(tok.normalized)) {
+          if (
+            !vocabMap[tok.normalized] &&
+            !autoIgnoredNames.has(tok.normalized) &&
+            !lessonProperNounTerms.has(tok.normalized)
+          ) {
             unknownWords.push({
               term: tok.text,
               normalized: tok.normalized,
@@ -5394,7 +5546,12 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         if (item && item.status >= 1 && item.status <= 4) {
           lingqs.push(item);
         } else if (!item || item.status === 0) {
-          if (autoIgnoredNames.has(tok.normalized)) continue;
+          if (
+            autoIgnoredNames.has(tok.normalized) ||
+            lessonProperNounTerms.has(tok.normalized)
+          ) {
+            continue;
+          }
           newWords.push({
             language_code: lesson.language_code,
             term: tok.text,
@@ -5417,19 +5574,31 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       }
     }
     return [...lingqs, ...newWords];
-  }, [sentences, vocabMap, autoIgnoredNames, lesson.content, lesson.language_code]);
+  }, [
+    sentences,
+    vocabMap,
+    autoIgnoredNames,
+    lessonProperNounTerms,
+    lesson.content,
+    lesson.language_code,
+  ]);
 
   const newWordsCount = useMemo(() => {
     const seen = new Set<string>();
     for (const s of sentences) {
       for (const tok of s.tokens) {
-        if (tok.isWordLike && !vocabMap[tok.normalized] && !autoIgnoredNames.has(tok.normalized)) {
+        if (
+          tok.isWordLike &&
+          !vocabMap[tok.normalized] &&
+          !autoIgnoredNames.has(tok.normalized) &&
+          !lessonProperNounTerms.has(tok.normalized)
+        ) {
           seen.add(tok.normalized);
         }
       }
     }
     return seen.size;
-  }, [sentences, vocabMap, autoIgnoredNames]);
+  }, [sentences, vocabMap, autoIgnoredNames, lessonProperNounTerms]);
 
   const isZhUI = profile.ui_locale.startsWith("zh");
   const effectiveTranslationLocale =
