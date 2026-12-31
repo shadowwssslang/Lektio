@@ -3679,6 +3679,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             clearTimeout(pendingLookupTimerRef.current);
             pendingLookupTimerRef.current = null;
           }
+          if (activeLookupSessionRef.current?.normalized === norm) {
+            activeLookupSessionRef.current.resolvedByButton = true;
+            setLookupSessionFriction(0);
+          }
         }
         return;
       }
@@ -3868,6 +3872,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
           clearTimeout(pendingLookupTimerRef.current);
           pendingLookupTimerRef.current = null;
         }
+        if (activeLookupSessionRef.current?.normalized === norm) {
+          activeLookupSessionRef.current.resolvedByButton = true;
+          setLookupSessionFriction(0);
+        }
       }
 
       // Auto-save AI-backed explanations (fresh AI success, or an AI result served from
@@ -4008,15 +4016,20 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       resolvedByButton: false,
       openedAt: Date.now(),
     };
-    pendingLookupTimerRef.current = setTimeout(() => {
-      pendingLookupTimerRef.current = null;
-      const session = activeLookupSessionRef.current;
-      if (!session || session.normalized !== tappedNorm || session.resolvedByButton) return;
-      lessonLookedUpSetRef.current.add(tappedNorm);
-      const isGentleFamiliarSlip = session.prevStatus >= 2 && session.pronunciationReplays === 0;
-      setLookupSessionFriction(isGentleFamiliarSlip ? 0.5 : 1.0);
-      applyGentleAutoRelapseIfNeeded("dwell");
-    }, 2000);
+    if (lessonProperNounTermsRef.current.has(tappedNorm)) {
+      activeLookupSessionRef.current.resolvedByButton = true;
+    } else {
+      pendingLookupTimerRef.current = setTimeout(() => {
+        pendingLookupTimerRef.current = null;
+        const session = activeLookupSessionRef.current;
+        if (!session || session.normalized !== tappedNorm || session.resolvedByButton) return;
+        if (lessonProperNounTermsRef.current.has(tappedNorm)) return;
+        lessonLookedUpSetRef.current.add(tappedNorm);
+        const isGentleFamiliarSlip = session.prevStatus >= 2 && session.pronunciationReplays === 0;
+        setLookupSessionFriction(isGentleFamiliarSlip ? 0.5 : 1.0);
+        applyGentleAutoRelapseIfNeeded("dwell");
+      }, 2000);
+    }
 
     sendReadingEvent({
       event_type: "lookup",
@@ -4103,6 +4116,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       if (pendingLookupTimerRef.current) {
         clearTimeout(pendingLookupTimerRef.current);
         pendingLookupTimerRef.current = null;
+      }
+      if (activeLookupSessionRef.current?.normalized === token.normalized) {
+        activeLookupSessionRef.current.resolvedByButton = true;
+        setLookupSessionFriction(0);
       }
     }
     // If we already have both meaning and V3.5 note/cache, stop at 0ms.

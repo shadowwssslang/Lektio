@@ -885,16 +885,23 @@ function settleSingleTrack(params: {
 }) {
   const E = expectedComprehension(params.rating, params.difficultyD);
   const diff = params.scoreS - E;
-  const isMiss = diff < -0.25;
+  // Sweet-spot comfort zone guard: reading smoothly (<= 5.5% effective lookup rate)
+  // never counts as a miss or penalizes rating, even when D < R (e.g. conversational podcasts).
+  const inComfortZone = params.uEff <= 0.055;
+  const isMiss = !inComfortZone && diff < -0.25;
   const nextMissStreak = isMiss ? params.missStreak + 1 : 0;
   const streakThawed = nextMissStreak >= 3;
 
-  // Bidirectional Cold Start when confidence < 0.50
+  // Bidirectional Cold Start when confidence < 0.50; gentle steady-state downward K
   const isColdStart = params.confidence < 0.5;
   const kUp = isColdStart ? 90 : 28;
-  const kDown = streakThawed ? 48 : isColdStart ? 50 : 24;
+  const kDown = streakThawed ? 36 : isColdStart ? 40 : 12;
 
   let rawDelta = (diff >= 0 ? kUp : kDown) * diff * params.modeWeight;
+
+  if (inComfortZone && rawDelta < 0) {
+    rawDelta = 0;
+  }
 
   // Floor Gate: easy content (D < R - 150) cannot inflate rating
   const floorGated = params.difficultyD < params.rating - 150 && rawDelta > 0;
