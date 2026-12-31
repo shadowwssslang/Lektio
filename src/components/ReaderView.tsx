@@ -4295,7 +4295,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       }
       setReplayingSlowSentence(false);
 
-      if (effectiveAudioUrl && chapterAudioRef.current) {
+      const canSliceChapterAudio = Boolean(
+        lesson.audio_url || (sentenceTimestamps && sentenceTimestamps.length === sentences.length)
+      );
+      if (canSliceChapterAudio && effectiveAudioUrl && chapterAudioRef.current) {
         const el = chapterAudioRef.current;
         const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
         if (audioRef.current) {
@@ -4319,19 +4322,25 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         }
       }
 
+      if (chapterAudioRef.current && !chapterAudioRef.current.paused) {
+        chapterAudioRef.current.pause();
+      }
       sentenceStopAtRef.current = null;
       playNativeTTS(target.text, `sent-${target.index}`, {
         allowLoop: false,
         sentenceIndex: target.index,
       });
     },
-    [chapterDuration, effectiveAudioUrl, playbackRate, playNativeTTS, resolveSentenceRange, sentences]
+    [chapterDuration, effectiveAudioUrl, lesson.audio_url, playbackRate, playNativeTTS, resolveSentenceRange, sentenceTimestamps, sentences]
   );
 
   const togglePrimaryAudio = useCallback(() => {
     // In Sentence Mode, strictly play/pause ONE sentence at a time and stop at its end
     if (mode === "sentence") {
-      if (effectiveAudioUrl && chapterAudioRef.current) {
+      const canSliceChapterAudio = Boolean(
+        lesson.audio_url || (sentenceTimestamps && sentenceTimestamps.length === sentences.length)
+      );
+      if (canSliceChapterAudio && effectiveAudioUrl && chapterAudioRef.current) {
         const el = chapterAudioRef.current;
         if (!el.paused) {
           sentenceStopAtRef.current = null;
@@ -4395,7 +4404,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     const key = `sent-${cur.index}`;
     if (playingKey === key) stopAudio();
     else playNativeTTS(cur.text, key, { allowLoop: true, sentenceIndex: cur.index });
-  }, [activeSentenceIdx, audioClipEnd, audioClipStart, audioProxyFallback, canProxyAudio, effectiveAudioUrl, hasAudioClip, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, profile.ui_locale, sentences, showToast, stopAudio]);
+  }, [activeSentenceIdx, audioClipEnd, audioClipStart, audioProxyFallback, canProxyAudio, effectiveAudioUrl, hasAudioClip, lesson.audio_url, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, profile.ui_locale, sentenceTimestamps, sentences, showToast, stopAudio]);
 
   const seekPrimaryAudio = useCallback(
     (deltaSec: number) => {
@@ -4634,7 +4643,8 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   // Auto-load cached exact sentence timestamps (if pre-aligned via Whisper)
   useEffect(() => {
     let cancelled = false;
-    if (!effectiveAudioUrl || sentences.length === 0) {
+    const alignableUrl = baseAudioUrl && /^https?:\/\//i.test(baseAudioUrl) ? baseAudioUrl : null;
+    if (!alignableUrl || sentences.length === 0) {
       const id = window.requestAnimationFrame(() => {
         if (!cancelled) setSentenceTimestamps(null);
       });
@@ -4647,7 +4657,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        audioUrl: effectiveAudioUrl,
+        audioUrl: alignableUrl,
         sentences: sentences.map((s) => s.text),
         language: lesson.language_code,
         checkOnly: true,
@@ -4664,13 +4674,22 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     return () => {
       cancelled = true;
     };
-  }, [effectiveAudioUrl, lesson.language_code, sentences]);
+  }, [baseAudioUrl, lesson.language_code, sentences]);
 
   const handleAutoAlignAudio = useCallback(
     async (force = false) => {
       if (!effectiveAudioUrl || sentences.length === 0 || aligningAudio) return;
-      setAligningAudio(true);
       const isZhLocale = profile.ui_locale === "zh-CN" || profile.ui_locale === "zh-TW";
+      const alignableUrl = baseAudioUrl && /^https?:\/\//i.test(baseAudioUrl) ? baseAudioUrl : null;
+      if (!alignableUrl) {
+        showToast(
+          isZhLocale
+            ? "本地生成的整篇 AI 语音不支持云端对齐，单句模式已自动逐句精准朗读"
+            : "Local AI audiobook cannot run cloud alignment; Sentence Mode reads each sentence directly"
+        );
+        return;
+      }
+      setAligningAudio(true);
       showToast(
         isZhLocale
           ? "正在云端 AI 逐句精准对齐，请稍候几秒..."
@@ -4681,7 +4700,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            audioUrl: effectiveAudioUrl,
+            audioUrl: alignableUrl,
             sentences: sentences.map((s) => s.text),
             language: lesson.language_code,
             force,
@@ -4728,6 +4747,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     },
     [
       aligningAudio,
+      baseAudioUrl,
       chapterCurrentTime,
       chapterDuration,
       effectiveAudioUrl,
@@ -4745,7 +4765,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     const cur = sentences[activeSentenceIdx];
     if (!cur) return;
 
-    if (effectiveAudioUrl && chapterAudioRef.current) {
+    const canSliceChapterAudio = Boolean(
+      lesson.audio_url || (sentenceTimestamps && sentenceTimestamps.length === sentences.length)
+    );
+    if (canSliceChapterAudio && effectiveAudioUrl && chapterAudioRef.current) {
       const el = chapterAudioRef.current;
       const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
       if (dur > 0) {
@@ -4807,6 +4830,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     chapterDuration,
     effectiveAudioSyncCal,
     effectiveAudioUrl,
+    lesson.audio_url,
     playbackRate,
     playNativeTTS,
     sentenceAudioMap,
