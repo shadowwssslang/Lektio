@@ -24,6 +24,12 @@ import { BookCover } from "@/components/library/BookCover";
 import { BooksCatalogShelf } from "@/components/library/BooksCatalogShelf";
 import { CommandPalette } from "@/components/library/CommandPalette";
 import { ContinueStudyingHero, ContinueTabId } from "@/components/library/ContinueStudyingHero";
+import {
+  fetchCloudPinnedContinueKeys,
+  loadPinnedContinueKeys,
+  savePinnedContinueKeysLocal,
+  togglePinnedContinueKey,
+} from "@/lib/pinnedContinue";
 import { GradedReadingShelf } from "@/components/library/GradedReadingShelf";
 import { ImportLessonModal } from "@/components/library/ImportLessonModal";
 import { ImportedShelf } from "@/components/library/ImportedShelf";
@@ -217,26 +223,85 @@ export default function LibraryView({
   const [pinnedShelves, setPinnedShelves] = useState<ShelfId[]>([]);
   const [hiddenShelves, setHiddenShelves] = useState<ShelfId[]>([]);
   const [dismissedContinueKeys, setDismissedContinueKeys] = useState<Set<string>>(new Set());
+  const [pinnedContinueKeys, setPinnedContinueKeys] = useState<string[]>([]);
+  const pinnedContinueSet = useMemo(() => new Set(pinnedContinueKeys), [pinnedContinueKeys]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    let cancelled = false;
     const id = window.requestAnimationFrame(() => {
+      if (cancelled) return;
       try {
         const raw = window.localStorage.getItem(dismissedContinueStorageKey);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
             setDismissedContinueKeys(new Set(parsed.filter((x): x is string => typeof x === "string")));
-            return;
+          } else {
+            setDismissedContinueKeys(new Set());
           }
+        } else {
+          setDismissedContinueKeys(new Set());
         }
-        setDismissedContinueKeys(new Set());
       } catch {
         setDismissedContinueKeys(new Set());
       }
+      const localPinned = loadPinnedContinueKeys(profile.id, profile.active_target_lang);
+      setPinnedContinueKeys(localPinned);
+      void fetchCloudPinnedContinueKeys(profile.id, profile.active_target_lang).then((cloud) => {
+        if (cancelled || !cloud) return;
+        const synced = savePinnedContinueKeysLocal(profile.id, profile.active_target_lang, cloud);
+        setPinnedContinueKeys(synced);
+      });
     });
-    return () => window.cancelAnimationFrame(id);
-  }, [dismissedContinueStorageKey]);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(id);
+    };
+  }, [dismissedContinueStorageKey, profile.id, profile.active_target_lang]);
+
+  const handleTogglePinContinueKey = useCallback(
+    (key: string) => {
+      const { next, pinned } = togglePinnedContinueKey(
+        profile.id,
+        profile.active_target_lang,
+        pinnedContinueKeys,
+        key
+      );
+      setPinnedContinueKeys(next);
+      if (pinned) {
+        setDismissedContinueKeys((prev) => {
+          if (!prev.has(key)) return prev;
+          const updated = new Set(prev);
+          updated.delete(key);
+          if (typeof window !== "undefined") {
+            try {
+              window.localStorage.setItem(
+                dismissedContinueStorageKey,
+                JSON.stringify(Array.from(updated))
+              );
+            } catch {
+              // ignore quota errors
+            }
+          }
+          return updated;
+        });
+      }
+      setImportLangToast(
+        pinned
+          ? profile.ui_locale.startsWith("zh")
+            ? "已置顶到继续学习"
+            : "Pinned to Continue Studying"
+          : profile.ui_locale.startsWith("zh")
+            ? "已取消置顶"
+            : "Unpinned"
+      );
+      if (typeof window !== "undefined") {
+        window.setTimeout(() => setImportLangToast(null), 2200);
+      }
+    },
+    [profile.id, profile.active_target_lang, profile.ui_locale, pinnedContinueKeys, dismissedContinueStorageKey]
+  );
 
   const handleDismissContinueKey = useCallback(
     (key: string) => {
@@ -1760,6 +1825,8 @@ export default function LibraryView({
                       lastOpenedMap={lastOpenedMap}
                       dismissedKeys={dismissedContinueKeys}
                       onDismissKey={handleDismissContinueKey}
+                      pinnedKeys={pinnedContinueKeys}
+                      onTogglePin={handleTogglePinContinueKey}
                       loading={loading}
                       t={t}
                       isZh={isZh}
@@ -1954,6 +2021,8 @@ export default function LibraryView({
                           onDeleteSeries={handleDeleteSeries}
                           onShareCourseToCircle={handleShareCourseToCircle}
                           onShareAllToCircle={handleShareAllCoursesToCircle}
+                          pinnedKeys={pinnedContinueSet}
+                          onTogglePin={handleTogglePinContinueKey}
                           onRemoveFromContinue={handleDismissContinueKey}
                           sharingCourseSlug={sharingCourseSlug}
                           bulkSharing={bulkSharingCircle}
@@ -2131,6 +2200,9 @@ export default function LibraryView({
                       onDeleteSeries={handleDeleteSeries}
                       onShareCourseToCircle={handleShareCourseToCircle}
                       onShareAllToCircle={handleShareAllCoursesToCircle}
+                      pinnedKeys={pinnedContinueSet}
+                      onTogglePin={handleTogglePinContinueKey}
+                      onRemoveFromContinue={handleDismissContinueKey}
                       sharingCourseSlug={sharingCourseSlug}
                       bulkSharing={bulkSharingCircle}
                       sharedCourseTitles={sharedCircleTitles}

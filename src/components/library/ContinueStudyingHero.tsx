@@ -4,7 +4,7 @@ import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Play, Plus, Search, X } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Pin, Play, Plus, Search, X } from "lucide-react";
 import { BookCover } from "@/components/library/BookCover";
 import { CardOverflowMenu } from "@/components/library/CardOverflowMenu";
 import { isUserImportedLesson } from "@/components/library/ImportedShelf";
@@ -34,6 +34,8 @@ interface HeroContinueItem {
   learningCount: number;
   knownCount: number;
   knownPct: number;
+  isPinned?: boolean;
+  pinKey?: string;
 }
 
 interface ContinueStudyingHeroProps {
@@ -46,6 +48,8 @@ interface ContinueStudyingHeroProps {
   lastOpenedMap: Record<string, number>;
   dismissedKeys: Set<string>;
   onDismissKey: (key: string) => void;
+  pinnedKeys?: string[];
+  onTogglePin?: (key: string) => void;
   loading: boolean;
   t: UIStrings;
   isZh: boolean;
@@ -84,6 +88,8 @@ export function ContinueStudyingHero({
   lastOpenedMap,
   dismissedKeys,
   onDismissKey,
+  pinnedKeys = [],
+  onTogglePin,
   loading,
   t,
   isZh,
@@ -228,6 +234,43 @@ export function ContinueStudyingHero({
     [visibleLessons]
   );
 
+  const pinnedRankMap = useMemo(() => {
+    const map = new Map<string, number>();
+    pinnedKeys.forEach((k, idx) => map.set(k, idx));
+    return map;
+  }, [pinnedKeys]);
+
+  const toHeroCourseItem = useCallback(
+    (course: CourseRecord, isPinned: boolean): HeroContinueItem => {
+      const key = `course:${course.slug}`;
+      const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
+      const newCount = st?.newCount ?? 0;
+      const learningCount = st?.learningCount ?? 0;
+      const knownCount = st
+        ? Math.max(0, st.totalUnique - st.newCount - st.learningCount)
+        : 0;
+      const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : 90;
+      return {
+        key,
+        href: `/courses/${course.slug}?lang=${activeLang.code}`,
+        detailHref: `/courses/${course.slug}?lang=${activeLang.code}`,
+        title: formatCourseDisplayTitle(course.title),
+        source: course.author || activeLang.nativeName,
+        shortLevel: course.shortLevel || "Int 1",
+        durationOrMeta: `${course.chapters.length} ${t.chaptersUnit}`,
+        coverImage: course.coverImageUrl ?? null,
+        seed: `continue-course-${course.slug}`,
+        newCount,
+        learningCount,
+        knownCount,
+        knownPct,
+        isPinned,
+        pinKey: key,
+      };
+    },
+    [vocabMap, activeLang.bcp47, activeLang.code, activeLang.nativeName, t.chaptersUnit]
+  );
+
   const courseItems = useMemo<HeroContinueItem[]>(() => {
     const seen = new Set<string>();
     const openedCourseTime = new Map<string, number>();
@@ -251,45 +294,89 @@ export function ContinueStudyingHero({
     }
 
     unique.sort((a, b) => {
+      const pa = pinnedRankMap.get(`course:${a.slug}`);
+      const pb = pinnedRankMap.get(`course:${b.slug}`);
+      if (pa !== undefined || pb !== undefined) {
+        if (pa === undefined) return 1;
+        if (pb === undefined) return -1;
+        return pa - pb;
+      }
       const ta = openedCourseTime.get(a.slug) ?? 0;
       const tb = openedCourseTime.get(b.slug) ?? 0;
       if (tb !== ta) return tb - ta;
       return b.chapters.length - a.chapters.length;
     });
 
-    return unique
-      .slice(0, 12)
-      .map((course) => {
-        const key = `course:${course.slug}`;
-        const st = computeCourseQuickStats(course.chapters, vocabMap, activeLang.bcp47);
-        const newCount = st?.newCount ?? 0;
-        const learningCount = st?.learningCount ?? 0;
-        const knownCount = st
-          ? Math.max(0, st.totalUnique - st.newCount - st.learningCount)
-          : 0;
-        const knownPct = st ? Math.max(0, 100 - st.unknownTotalPct) : 90;
-        return {
-          key,
-          href: `/courses/${course.slug}?lang=${activeLang.code}`,
-          detailHref: `/courses/${course.slug}?lang=${activeLang.code}`,
-          title: formatCourseDisplayTitle(course.title),
-          source: course.author || activeLang.nativeName,
-          shortLevel: course.shortLevel || "Int 1",
-          durationOrMeta: `${course.chapters.length} ${t.chaptersUnit}`,
-          coverImage: course.coverImageUrl ?? null,
-          seed: `continue-course-${course.slug}`,
-          newCount,
-          learningCount,
-          knownCount,
-          knownPct,
-        };
-      })
-      .filter((item) => !dismissedKeys.has(item.key));
-  }, [savedCourses, allCourses, lessons, lastOpenedMap, vocabMap, activeLang.bcp47, activeLang.code, activeLang.nativeName, t.chaptersUnit, dismissedKeys]);
+    const filtered = unique.filter((c) => !dismissedKeys.has(`course:${c.slug}`));
+    const pinnedCount = filtered.filter((c) => pinnedRankMap.has(`course:${c.slug}`)).length;
+    const cap = Math.max(12, pinnedCount + 6);
+    return filtered
+      .slice(0, cap)
+      .map((course) => toHeroCourseItem(course, pinnedRankMap.has(`course:${course.slug}`)));
+  }, [savedCourses, allCourses, lessons, lastOpenedMap, dismissedKeys, pinnedRankMap, toHeroCourseItem]);
+
+  // Resolve pinned items for the default Lessons tab so pinned books/podcasts stay locked at the very front
+  const { pinnedLessonHeroItems, pinnedConsumedLessonIds } = useMemo(() => {
+    if (pinnedKeys.length === 0) {
+      return { pinnedLessonHeroItems: [] as HeroContinueItem[], pinnedConsumedLessonIds: new Set<string>() };
+    }
+    const latestLessonBySlug = new Map<string, Lesson>();
+    const lessonById = new Map<string, Lesson>();
+    for (const l of visibleLessons) {
+      lessonById.set(l.id, l);
+      const parsed = parseCourseSourceUrl(l.source_url);
+      if (parsed?.courseSlug && !latestLessonBySlug.has(parsed.courseSlug)) {
+        latestLessonBySlug.set(parsed.courseSlug, l);
+      }
+    }
+
+    const items: HeroContinueItem[] = [];
+    const consumedIds = new Set<string>();
+    const seenKeys = new Set<string>();
+
+    for (const pinKey of pinnedKeys) {
+      if (pinKey.startsWith("lesson:")) {
+        const lid = pinKey.slice("lesson:".length);
+        const hit = lessonById.get(lid);
+        if (hit && !seenKeys.has(pinKey)) {
+          seenKeys.add(pinKey);
+          consumedIds.add(hit.id);
+          items.push({ ...toHeroLessonItem(hit, false), isPinned: true, pinKey });
+        }
+      } else if (pinKey.startsWith("course:")) {
+        const slug = pinKey.slice("course:".length);
+        if (seenKeys.has(pinKey)) continue;
+        const latestLesson = latestLessonBySlug.get(slug);
+        if (latestLesson) {
+          seenKeys.add(pinKey);
+          consumedIds.add(latestLesson.id);
+          items.push({ ...toHeroLessonItem(latestLesson, false), isPinned: true, pinKey });
+        } else {
+          const matchedCourse = courseLookupBySlug.get(slug);
+          if (matchedCourse) {
+            seenKeys.add(pinKey);
+            items.push(toHeroCourseItem(matchedCourse, true));
+          }
+        }
+      }
+    }
+
+    return { pinnedLessonHeroItems: items, pinnedConsumedLessonIds: consumedIds };
+  }, [pinnedKeys, visibleLessons, toHeroLessonItem, courseLookupBySlug, toHeroCourseItem]);
+
+  const unpinnedVisibleLessons = useMemo(
+    () =>
+      pinnedConsumedLessonIds.size > 0
+        ? visibleLessons.filter((l) => !pinnedConsumedLessonIds.has(l.id))
+        : visibleLessons,
+    [visibleLessons, pinnedConsumedLessonIds]
+  );
+
+  const lessonsTotalCount = pinnedLessonHeroItems.length + unpinnedVisibleLessons.length;
 
   const activeCount =
     activeTab === "lessons"
-      ? visibleLessons.length
+      ? lessonsTotalCount
       : activeTab === "courses"
         ? courseItems.length
         : visibleImportedLessons.length;
@@ -306,17 +393,45 @@ export function ContinueStudyingHero({
   const { featured, compactRows } = useMemo(() => {
     const sliceStart = safePage === 0 ? 0 : FIRST_PAGE_SIZE + (safePage - 1) * OTHER_PAGE_SIZE;
     const sliceEnd = safePage === 0 ? FIRST_PAGE_SIZE : FIRST_PAGE_SIZE + safePage * OTHER_PAGE_SIZE;
-    const pageItems: HeroContinueItem[] =
-      activeTab === "courses"
-        ? courseItems.slice(sliceStart, sliceEnd)
-        : activeTab === "lessons"
-          ? visibleLessons.slice(sliceStart, sliceEnd).map((l) => toHeroLessonItem(l, false))
-          : visibleImportedLessons.slice(sliceStart, sliceEnd).map((l) => toHeroLessonItem(l, true));
+    let pageItems: HeroContinueItem[] = [];
+    if (activeTab === "courses") {
+      pageItems = courseItems.slice(sliceStart, sliceEnd);
+    } else if (activeTab === "lessons") {
+      const pinnedLen = pinnedLessonHeroItems.length;
+      const fromPinned =
+        sliceStart < pinnedLen ? pinnedLessonHeroItems.slice(sliceStart, Math.min(sliceEnd, pinnedLen)) : [];
+      const remainingStart = Math.max(0, sliceStart - pinnedLen);
+      const remainingEnd = Math.max(0, sliceEnd - pinnedLen);
+      const fromLessons =
+        remainingEnd > remainingStart
+          ? unpinnedVisibleLessons.slice(remainingStart, remainingEnd).map((l) => {
+              const parsed = parseCourseSourceUrl(l.source_url);
+              const pinKey = parsed?.courseSlug ? `course:${parsed.courseSlug}` : `lesson:${l.id}`;
+              return { ...toHeroLessonItem(l, false), isPinned: pinnedRankMap.has(pinKey), pinKey };
+            })
+          : [];
+      pageItems = [...fromPinned, ...fromLessons];
+    } else {
+      pageItems = visibleImportedLessons.slice(sliceStart, sliceEnd).map((l) => {
+        const parsed = parseCourseSourceUrl(l.source_url);
+        const pinKey = parsed?.courseSlug ? `course:${parsed.courseSlug}` : `lesson:${l.id}`;
+        return { ...toHeroLessonItem(l, true), isPinned: pinnedRankMap.has(pinKey), pinKey };
+      });
+    }
     return {
       featured: safePage === 0 ? (pageItems[0] ?? null) : null,
       compactRows: safePage === 0 ? pageItems.slice(1, FIRST_PAGE_SIZE) : pageItems,
     };
-  }, [activeTab, safePage, courseItems, visibleLessons, visibleImportedLessons, toHeroLessonItem]);
+  }, [
+    activeTab,
+    safePage,
+    courseItems,
+    pinnedLessonHeroItems,
+    unpinnedVisibleLessons,
+    visibleImportedLessons,
+    toHeroLessonItem,
+    pinnedRankMap,
+  ]);
 
   const tabs: ReadonlyArray<{ id: ContinueTabId; label: string; count: number }> = [
     { id: "lessons", label: isZh ? "课程" : "Lessons", count: visibleLessons.length },
@@ -438,6 +553,12 @@ export function ContinueStudyingHero({
                 <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${theme.chipActive}`}>
                   {normalizeLevelToCefr(featured.shortLevel)}
                 </span>
+                {featured.isPinned && (
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold shrink-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                    <Pin className="w-2.5 h-2.5" />
+                    {isZh ? "置顶" : "Pinned"}
+                  </span>
+                )}
                 <Link
                   href={featured.href}
                   className={`text-[15px] font-bold leading-snug truncate transition ${theme.headingText} ${theme.hoverAccentText}`}
@@ -477,6 +598,8 @@ export function ContinueStudyingHero({
                 detailHref={featured.detailHref}
                 shareUrl={featured.href}
                 shareTitle={featured.title}
+                isPinned={Boolean(featured.isPinned)}
+                onTogglePin={onTogglePin ? () => onTogglePin(featured.pinKey || featured.key) : undefined}
                 onRemoveFromContinue={() => onDismissKey(featured.key)}
                 isZh={isZh}
               />
@@ -507,12 +630,17 @@ export function ContinueStudyingHero({
                   </Link>
 
                   <div className="flex-1 min-w-0 space-y-1">
-                    <Link
-                      href={item.href}
-                      className={`block text-[12.5px] font-semibold leading-snug truncate transition ${theme.headingText} ${theme.hoverAccentText}`}
-                    >
-                      {item.title}
-                    </Link>
+                    <div className="flex items-center gap-1 min-w-0">
+                      {item.isPinned && (
+                        <Pin className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      )}
+                      <Link
+                        href={item.href}
+                        className={`block text-[12.5px] font-semibold leading-snug truncate transition ${theme.headingText} ${theme.hoverAccentText}`}
+                      >
+                        {item.title}
+                      </Link>
+                    </div>
                     <p className={`text-[10.5px] truncate ${theme.mutedText}`}>
                       {normalizeLevelToCefr(item.shortLevel, "B1")} · {item.durationOrMeta}
                     </p>
@@ -523,6 +651,8 @@ export function ContinueStudyingHero({
                     detailHref={item.detailHref}
                     shareUrl={item.href}
                     shareTitle={item.title}
+                    isPinned={Boolean(item.isPinned)}
+                    onTogglePin={onTogglePin ? () => onTogglePin(item.pinKey || item.key) : undefined}
                     onRemoveFromContinue={() => onDismissKey(item.key)}
                     isZh={isZh}
                   />
@@ -637,7 +767,11 @@ export function ContinueStudyingHero({
                         (l.source_url || "").toLowerCase().includes(q)
                     )
                   : visibleLessons;
-                const shown = filteredRaw.slice(0, 100).map((l) => toHeroLessonItem(l, false));
+                const shown = filteredRaw.slice(0, 100).map((l) => {
+                  const parsed = parseCourseSourceUrl(l.source_url);
+                  const pinKey = parsed?.courseSlug ? `course:${parsed.courseSlug}` : `lesson:${l.id}`;
+                  return { ...toHeroLessonItem(l, false), isPinned: pinnedRankMap.has(pinKey), pinKey };
+                });
                 if (shown.length === 0) {
                   return (
                     <div className={`py-12 text-center text-xs ${theme.mutedText}`}>
@@ -667,13 +801,18 @@ export function ContinueStudyingHero({
                           />
                         </Link>
                         <div className="flex-1 min-w-0 space-y-1">
-                          <Link
-                            href={item.href}
-                            onClick={() => setAllModalOpen(false)}
-                            className={`block text-[13.5px] font-semibold leading-snug truncate transition ${theme.headingText} ${theme.hoverAccentText}`}
-                          >
-                            {item.title}
-                          </Link>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {item.isPinned && (
+                              <Pin className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                            )}
+                            <Link
+                              href={item.href}
+                              onClick={() => setAllModalOpen(false)}
+                              className={`block text-[13.5px] font-semibold leading-snug truncate transition ${theme.headingText} ${theme.hoverAccentText}`}
+                            >
+                              {item.title}
+                            </Link>
+                          </div>
                           <div className={`flex items-center justify-between gap-2 text-[11px] tabular-nums ${theme.mutedText}`}>
                             <span className="truncate">
                               {item.source} · {normalizeLevelToCefr(item.shortLevel, "B1")} · {item.durationOrMeta}
@@ -688,6 +827,8 @@ export function ContinueStudyingHero({
                           detailHref={item.detailHref}
                           shareUrl={item.href}
                           shareTitle={item.title}
+                          isPinned={Boolean(item.isPinned)}
+                          onTogglePin={onTogglePin ? () => onTogglePin(item.pinKey || item.key) : undefined}
                           onRemoveFromContinue={() => onDismissKey(item.key)}
                           isZh={isZh}
                         />

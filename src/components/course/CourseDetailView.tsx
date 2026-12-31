@@ -13,6 +13,7 @@ import {
   Heart,
   Home,
   Loader2,
+  Pin,
   Play,
   Plus,
   Search,
@@ -35,6 +36,12 @@ import {
   ratingToScaleTier,
   type ZipfTable,
 } from "@/lib/proficiencyShared";
+import {
+  fetchCloudPinnedContinueKeys,
+  loadPinnedContinueKeys,
+  savePinnedContinueKeysLocal,
+  togglePinnedContinueKey,
+} from "@/lib/pinnedContinue";
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import {
   buildCourseSourceUrl,
@@ -114,6 +121,25 @@ export function CourseDetailView({
   const [query, setQuery] = useState("");
   const [chapterFilter, setChapterFilter] = useState<"all" | "added">("all");
   const [openingNum, setOpeningNum] = useState<string | null>(null);
+  const [pinnedContinueKeys, setPinnedContinueKeys] = useState<string[]>(() =>
+    loadPinnedContinueKeys(profile.id, langCode)
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const local = loadPinnedContinueKeys(profile.id, langCode);
+    queueMicrotask(() => {
+      if (!cancelled) setPinnedContinueKeys(local);
+    });
+    void fetchCloudPinnedContinueKeys(profile.id, langCode).then((cloud) => {
+      if (cancelled || !cloud) return;
+      const merged = savePinnedContinueKeysLocal(profile.id, langCode, cloud);
+      setPinnedContinueKeys(merged);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id, langCode]);
   const [autoOpeningSingle, setAutoOpeningSingle] = useState(false);
   const autoOpenedSlugRef = useRef<string | null>(null);
 
@@ -877,27 +903,61 @@ export function CourseDetailView({
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={openingNum !== null || !primaryChapter}
-                onClick={() => primaryChapter && handleOpenChapter(primaryChapter)}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-stone-950 text-xs sm:text-sm font-bold shadow-md transition cursor-pointer shrink-0"
-              >
-                {openingNum !== null && openingNum === primaryChapter?.num ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Play className="w-4 h-4 fill-current" />
-                )}
-                <span>
-                  {allChaptersRead
-                    ? isZh
-                      ? "重新阅读 · 第 1 章"
-                      : "Re-read · Chapter 1"
-                    : addedChapterNums.size > 0
-                      ? r.courseContinueChapter(resumeChapter?.num ?? 1)
-                      : r.courseStartChapter1}
-                </span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const { next } = togglePinnedContinueKey(
+                      profile.id,
+                      langCode,
+                      pinnedContinueKeys,
+                      `course:${course.slug}`
+                    );
+                    setPinnedContinueKeys(next);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold backdrop-blur-xs transition cursor-pointer border ${
+                    pinnedContinueKeys.includes(`course:${course.slug}`)
+                      ? "bg-emerald-500/25 border-emerald-300/60 text-emerald-100 hover:bg-emerald-500/35"
+                      : "bg-white/12 border-white/25 text-white hover:bg-white/20"
+                  }`}
+                >
+                  <Pin
+                    className={`w-4 h-4 ${
+                      pinnedContinueKeys.includes(`course:${course.slug}`) ? "fill-current text-emerald-300" : ""
+                    }`}
+                  />
+                  <span>
+                    {pinnedContinueKeys.includes(`course:${course.slug}`)
+                      ? isZh
+                        ? "已置顶在读"
+                        : "Pinned"
+                      : isZh
+                        ? "置顶到在读"
+                        : "Pin to Continue"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={openingNum !== null || !primaryChapter}
+                  onClick={() => primaryChapter && handleOpenChapter(primaryChapter)}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-stone-950 text-xs sm:text-sm font-bold shadow-md transition cursor-pointer shrink-0"
+                >
+                  {openingNum !== null && openingNum === primaryChapter?.num ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-current" />
+                  )}
+                  <span>
+                    {allChaptersRead
+                      ? isZh
+                        ? "重新阅读 · 第 1 章"
+                        : "Re-read · Chapter 1"
+                      : addedChapterNums.size > 0
+                        ? r.courseContinueChapter(resumeChapter?.num ?? 1)
+                        : r.courseStartChapter1}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
 

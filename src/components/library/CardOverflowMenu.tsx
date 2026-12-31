@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Check, EyeOff, Info, MoreVertical, Share2, Trash2 } from "lucide-react";
+import { Check, EyeOff, Info, MoreVertical, Pin, PinOff, Share2, Trash2 } from "lucide-react";
 import { useUiTheme } from "@/lib/uiTheme";
 
 export interface CardOverflowMenuProps {
   detailHref?: string;
   onOpenDetail?: () => void;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
   onRemoveFromContinue?: () => void;
   onDelete?: (e: React.MouseEvent) => void;
   deleteLabel?: string;
@@ -31,6 +33,8 @@ const MENU_GAP = 4;
 export function CardOverflowMenu({
   detailHref,
   onOpenDetail,
+  isPinned = false,
+  onTogglePin,
   onRemoveFromContinue,
   onDelete,
   deleteLabel,
@@ -124,6 +128,13 @@ export function CardOverflowMenu({
     }
   }
 
+  function handleTogglePin(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(false);
+    onTogglePin?.();
+  }
+
   function handleRemove(e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
@@ -204,6 +215,30 @@ export function CardOverflowMenu({
               <Info className="w-3.5 h-3.5 shrink-0 opacity-75" />
               <span className="truncate">{isZh ? "课程详情" : "Course Info"}</span>
             </button>
+
+            {onTogglePin && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleTogglePin}
+                className={`w-full px-3 py-2 text-left flex items-center gap-2 transition cursor-pointer ${theme.bodyText} ${theme.navInactive}`}
+              >
+                {isPinned ? (
+                  <PinOff className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+                ) : (
+                  <Pin className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                )}
+                <span className="truncate">
+                  {isPinned
+                    ? isZh
+                      ? "取消置顶"
+                      : "Unpin"
+                    : isZh
+                      ? "置顶到在读"
+                      : "Pin to Continue"}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"

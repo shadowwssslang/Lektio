@@ -45,6 +45,8 @@ interface ImportedShelfProps {
   bulkSharing?: boolean;
   sharedCourseTitles?: Set<string>;
   excludeKeys?: Set<string>;
+  pinnedKeys?: Set<string>;
+  onTogglePin?: (key: string) => void;
   onRemoveFromContinue?: (key: string) => void;
 }
 
@@ -372,6 +374,8 @@ export function ImportedShelf({
   bulkSharing = false,
   sharedCourseTitles,
   excludeKeys,
+  pinnedKeys,
+  onTogglePin,
   onRemoveFromContinue,
 }: ImportedShelfProps) {
   const { theme } = useUiTheme();
@@ -766,6 +770,8 @@ export function ImportedShelf({
                           onOpenDetail={() => setOpenSeriesKey(group.key)}
                           shareUrl={`/courses/${first.slug}?lang=${activeLang.code}`}
                           shareTitle={group.title}
+                          isPinned={pinnedKeys?.has(`course:${first.slug}`) ?? false}
+                          onTogglePin={onTogglePin ? () => onTogglePin(`course:${first.slug}`) : undefined}
                           onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${first.slug}`)}
                           onDelete={
                             onDeleteSeries
@@ -856,6 +862,8 @@ export function ImportedShelf({
                         detailHref={courseHref}
                         shareUrl={courseHref}
                         shareTitle={course.title}
+                        isPinned={pinnedKeys?.has(`course:${course.slug}`) ?? false}
+                        onTogglePin={onTogglePin ? () => onTogglePin(`course:${course.slug}`) : undefined}
                         onRemoveFromContinue={() => onRemoveFromContinue?.(`course:${course.slug}`)}
                         onDelete={
                           onDeleteCourse
