@@ -8,6 +8,8 @@ export interface QuickUnknownStats {
   newCount: number;
   learningCount: number;
   totalUnique: number;
+  recentLearningPct?: number;
+  recentLearningCount?: number;
 }
 
 /**
@@ -23,20 +25,22 @@ function safeSampleText(text: string, maxChars: number): string {
   return sliced;
 }
 
-function lookupVocabStatus(
+function lookupVocabItem(
   normalized: string,
   vocabMap: Record<string, VocabItem>
-): number {
-  const direct = vocabMap[normalized]?.status;
-  if (typeof direct === "number") return direct;
+): VocabItem | undefined {
+  const direct = vocabMap[normalized];
+  if (direct && typeof direct.status === "number") return direct;
   // Handle simple English possessives (e.g. children's -> children, mine's -> mine)
   if (normalized.endsWith("'s") || normalized.endsWith("’s")) {
     const base = normalized.slice(0, -2);
-    const baseStatus = vocabMap[base]?.status;
-    if (typeof baseStatus === "number") return baseStatus;
+    const baseItem = vocabMap[base];
+    if (baseItem && typeof baseItem.status === "number") return baseItem;
   }
-  return 0;
+  return undefined;
 }
+
+const RECENT_LEARNING_WINDOW_MS = 30 * 86_400_000;
 
 const FRONT_MATTER_TITLE_RE =
   /^(?:cover|title\s*page|copyright|dedication|acknowledg\w*|praise|reviews?|about\s+the\s+author|contents?|table\s+of\s+contents|preface|foreword|front\s*matter|epigraph|blurbs?|also\s+by)\b/i;
@@ -61,11 +65,14 @@ export function computeQuickUnknownStats(
 
   let newTokens = 0;
   let learningTokens = 0;
+  let recentLearningTokens = 0;
   let knownTokens = 0;
   const seenNew = new Set<string>();
   const seenLearn = new Set<string>();
+  const seenRecentLearn = new Set<string>();
   const seenKnown = new Set<string>();
   const isLatinLang = /^(?:en|es|fr|de|it|pt|nl|sv|pl|tr)/i.test(bcp47);
+  const nowMs = Date.now();
 
   for (const b of blocks) {
     let seenWordInSentence = false;
@@ -74,7 +81,8 @@ export function computeQuickUnknownStats(
       const isSentenceStart = !seenWordInSentence;
       seenWordInSentence = true;
 
-      const st = lookupVocabStatus(tok.normalized, vocabMap);
+      const item = lookupVocabItem(tok.normalized, vocabMap);
+      const st = item?.status ?? 0;
       if (st === -1) continue; // ignored
 
       // Skip mid-sentence capitalized proper nouns (Title-Case & ALL-CAPS names/places) when unrecorded
@@ -93,6 +101,14 @@ export function computeQuickUnknownStats(
       } else if (st >= 1 && st <= 3) {
         learningTokens++;
         seenLearn.add(tok.normalized);
+        const rawTs = item?.updated_at || item?.first_seen_at;
+        if (rawTs) {
+          const ts = Date.parse(rawTs);
+          if (!Number.isNaN(ts) && nowMs - ts <= RECENT_LEARNING_WINDOW_MS) {
+            recentLearningTokens++;
+            seenRecentLearn.add(tok.normalized);
+          }
+        }
       } else if (st >= 4) {
         knownTokens++;
         seenKnown.add(tok.normalized);
@@ -107,6 +123,7 @@ export function computeQuickUnknownStats(
 
   const newPct = Math.round((newTokens / totalTokens) * 1000) / 10;
   const learningPct = Math.round((learningTokens / totalTokens) * 1000) / 10;
+  const recentLearningPct = Math.round((recentLearningTokens / totalTokens) * 1000) / 10;
   const unknownTotalPct = Math.round(((newTokens + learningTokens) / totalTokens) * 1000) / 10;
 
   return {
@@ -116,6 +133,8 @@ export function computeQuickUnknownStats(
     newCount: seenNew.size,
     learningCount: seenLearn.size,
     totalUnique,
+    recentLearningPct,
+    recentLearningCount: seenRecentLearn.size,
   };
 }
 

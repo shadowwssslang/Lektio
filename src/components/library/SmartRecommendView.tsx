@@ -56,6 +56,7 @@ interface CandidateItem {
   knownCount: number;
   newPct: number;
   learningPct: number;
+  recentLearningPct?: number;
   unknownTotalPct: number;
   wordCount: number;
   /** Number of unique active learning words (status 1..4) recycled inside this text */
@@ -93,6 +94,7 @@ function scoreText(content: string, bcp47: string, vocabMap: Record<string, Voca
       knownCount: 0,
       newPct: 0,
       learningPct: 0,
+      recentLearningPct: 0,
       unknownTotalPct: 0,
     };
   }
@@ -103,6 +105,7 @@ function scoreText(content: string, bcp47: string, vocabMap: Record<string, Voca
     knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
     newPct: st.newPct,
     learningPct: st.learningPct,
+    recentLearningPct: st.recentLearningPct,
     unknownTotalPct: st.unknownTotalPct,
   };
 }
@@ -170,6 +173,11 @@ export function SmartRecommendView({
     return set;
   }, [vocabMap]);
 
+  const activeLearningPoolSize = useMemo(
+    () => Object.values(vocabMap).filter((v) => v && v.status >= 1 && v.status <= 3).length,
+    [vocabMap]
+  );
+
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
@@ -230,6 +238,7 @@ export function SmartRecommendView({
         knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
         newPct: st.newPct,
         learningPct: st.learningPct,
+        recentLearningPct: st.recentLearningPct,
         unknownTotalPct: st.unknownTotalPct,
       });
     }
@@ -262,6 +271,7 @@ export function SmartRecommendView({
         knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
         newPct: st.newPct,
         learningPct: st.learningPct,
+        recentLearningPct: st.recentLearningPct,
         unknownTotalPct: st.unknownTotalPct,
       });
     }
@@ -295,6 +305,7 @@ export function SmartRecommendView({
         knownCount: Math.max(0, st.totalUnique - st.newCount - st.learningCount),
         newPct: st.newPct,
         learningPct: st.learningPct,
+        recentLearningPct: st.recentLearningPct,
         unknownTotalPct: st.unknownTotalPct,
       });
     }
@@ -375,6 +386,10 @@ export function SmartRecommendView({
             subtitle: a.subtitle,
             tags: a.tags,
             unknownTotalPct: a.unknownTotalPct,
+            newPct: a.newPct,
+            learningPct: a.learningPct,
+            recentLearningPct: a.recentLearningPct,
+            activeLearningPoolSize,
             shortLevel: a.shortLevel,
             isCircle: a.isCircle,
             isModernGraded: a.kind === "stories" || a.kind === "culture_food",
@@ -394,6 +409,10 @@ export function SmartRecommendView({
             subtitle: b.subtitle,
             tags: b.tags,
             unknownTotalPct: b.unknownTotalPct,
+            newPct: b.newPct,
+            learningPct: b.learningPct,
+            recentLearningPct: b.recentLearningPct,
+            activeLearningPoolSize,
             shortLevel: b.shortLevel,
             isCircle: b.isCircle,
             isModernGraded: b.kind === "stories" || b.kind === "culture_food",
@@ -408,7 +427,7 @@ export function SmartRecommendView({
         ) + Math.min(12, (b.recycledCount ?? 0) * 1.5);
       return sb - sa;
     });
-  }, [candidates, kindFilter, levelRange, minPct, maxPct, showAllZone, userId, activeLang.code, activeLearningSet]);
+  }, [candidates, kindFilter, levelRange, minPct, maxPct, showAllZone, userId, activeLang.code, activeLearningSet, activeLearningPoolSize, vocabMap]);
 
   function handleDrawBlindBox(excludeId?: string) {
     const pool = filteredAndRanked.length > 0 ? filteredAndRanked : candidates;

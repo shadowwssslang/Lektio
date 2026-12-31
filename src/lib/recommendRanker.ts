@@ -57,6 +57,14 @@ export interface RankableCandidate {
   userRating?: number;
   /** Optional count of known words in user's vocab for signal blending */
   vocabKnownCount?: number;
+  /** Optional blue (new) word density percentage */
+  newPct?: number;
+  /** Optional yellow (learning status 1-3) word density percentage */
+  learningPct?: number;
+  /** Optional recent (<=30d active) yellow word density percentage */
+  recentLearningPct?: number;
+  /** Optional total count of active learning words (status 1-3) in user's vocab */
+  activeLearningPoolSize?: number;
 }
 
 /**
@@ -142,6 +150,35 @@ export function computeForYouScore(
       if (pat && pat.test(hay)) {
         score += 18;
         break;
+      }
+    }
+  }
+
+  // 6. Dynamic blue/yellow ratio tuning under cognitive-load ceiling
+  if (
+    !useColdStartRating &&
+    typeof item.learningPct === "number" &&
+    pct <= Math.max(maxPct, effectiveCap) + 2
+  ) {
+    const pool = item.activeLearningPoolSize ?? 0;
+    const learnPct = Math.max(0, item.learningPct);
+    const recentPct = Math.max(0, item.recentLearningPct ?? 0);
+    const bluePct = Math.max(0, item.newPct ?? Math.max(0, pct - learnPct));
+
+    if (pool < 300) {
+      // Light inventory expansion phase: do not penalize blue words
+      score += Math.min(6, learnPct * 1.5) + Math.min(4, recentPct * 2);
+    } else if (pool <= 1500) {
+      // Balanced phase
+      score += Math.min(14, learnPct * 3.0) + Math.min(8, recentPct * 4.0);
+      if (bluePct > 4.5) {
+        score -= Math.min(8, (bluePct - 4.5) * 1.5);
+      }
+    } else {
+      // Heavy backlog digestion phase
+      score += Math.min(22, learnPct * 4.5) + Math.min(12, recentPct * 6.0);
+      if (bluePct > 2.5) {
+        score -= Math.min(16, (bluePct - 2.5) * 3.5);
       }
     }
   }

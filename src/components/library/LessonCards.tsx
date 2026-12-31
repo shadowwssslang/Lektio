@@ -170,6 +170,10 @@ export function ForYouShelf({
     () => Object.values(vocabMap).filter((v) => v.status === 5).length,
     [vocabMap]
   );
+  const activeLearningPoolSize = useMemo(
+    () => Object.values(vocabMap).filter((v) => v.status >= 1 && v.status <= 3).length,
+    [vocabMap]
+  );
   const isBeginnerIcebreaker = knownVocabCount < 500;
   const activePreset = DIFFICULTY_PRESETS.find((p) => p.id === difficultyZone);
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
@@ -249,6 +253,10 @@ export function ForYouShelf({
             subtitle: cc.description || cc.author,
             tags: cc.tags,
             unknownTotalPct: metric.unknownTotalPct,
+            newPct: metric.newPct,
+            learningPct: metric.learningPct,
+            recentLearningPct: st?.recentLearningPct,
+            activeLearningPoolSize,
             isCircle: true,
             isModernGraded: true,
             contentAgeMode,
@@ -302,6 +310,10 @@ export function ForYouShelf({
           subtitle: sc.description || sc.author,
           tags: sc.tags,
           unknownTotalPct: metric.unknownTotalPct,
+          newPct: metric.newPct,
+          learningPct: metric.learningPct,
+          recentLearningPct: st?.recentLearningPct,
+          activeLearningPoolSize,
           isCircle: false,
           isModernGraded: true,
           contentAgeMode,
@@ -351,6 +363,10 @@ export function ForYouShelf({
           subtitle: bc.description || bc.author,
           tags: bc.tags,
           unknownTotalPct: metric.unknownTotalPct,
+          newPct: metric.newPct,
+          learningPct: metric.learningPct,
+          recentLearningPct: st?.recentLearningPct,
+          activeLearningPoolSize,
           isModernGraded: true,
           contentAgeMode,
           concreteBlindspots,
@@ -390,6 +406,9 @@ export function ForYouShelf({
             title: lesson.title,
             subtitle: activeLang.nativeName,
             unknownTotalPct: m.unknownTotalPct,
+            newPct: m.newPct,
+            learningPct: m.learningPct,
+            activeLearningPoolSize,
             isCircle: false,
             isModernGraded: !isWiki,
             isWiki,
@@ -441,7 +460,7 @@ export function ForYouShelf({
       return sb - sa;
     });
     return { stacks: [...rotatedHead, ...tail], usedFallbackPool };
-  }, [circleCourses, savedCourses, lessons, metrics, vocabMap, isBeginnerIcebreaker, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, refreshSeed, t.chaptersUnit, t.wordsUnit]);
+  }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLearningPoolSize, isBeginnerIcebreaker, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, refreshSeed, t.chaptersUnit, t.wordsUnit]);
 
   const [expandedAll, setExpandedAll] = useState(false);
   const [randomPickKey, setRandomPickKey] = useState<string | null>(null);
