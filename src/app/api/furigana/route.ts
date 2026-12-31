@@ -2,6 +2,7 @@ import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import kuromoji from "kuromoji";
 import { containsHanzi, katakanaToHiragana } from "@/lib/rubyAnnotator";
+import { rateLimit, verifyAllowedOrigin } from "@/lib/supabase/server";
 
 interface KuromojiToken {
   surface_form: string;
@@ -33,14 +34,54 @@ function getTokenizer(): Promise<KuromojiTokenizer> {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifyAllowedOrigin(req)) {
+    return NextResponse.json(
+      { error: "Forbidden origin", readings: {}, sentenceReadings: {} },
+      { status: 403 }
+    );
+  }
+  const ip =
+    req.headers.get("x-real-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "anon";
+  if (!rateLimit(`furigana-ip:${ip}`, 60, 60_000)) {
+    return NextResponse.json(
+      { error: "Too many requests", readings: {}, sentenceReadings: {} },
+      { status: 429 }
+    );
+  }
+
   try {
     const body = (await req.json()) as {
       sentences?: string[];
       tokens?: string[];
     };
 
-    const sentences = Array.isArray(body.sentences) ? body.sentences.slice(0, 400) : [];
-    const extraTokens = Array.isArray(body.tokens) ? body.tokens.slice(0, 600) : [];
+    const MAX_SENTENCE_LEN = 400;
+    const MAX_TOKEN_LEN = 40;
+    const MAX_TOTAL_CHARS = 30_000;
+
+    const rawSentences = Array.isArray(body.sentences) ? body.sentences.slice(0, 400) : [];
+    const rawTokens = Array.isArray(body.tokens) ? body.tokens.slice(0, 600) : [];
+
+    let totalChars = 0;
+    const sentences: string[] = [];
+    for (const s of rawSentences) {
+      if (typeof s !== "string") continue;
+      const clipped = s.slice(0, MAX_SENTENCE_LEN);
+      if (totalChars + clipped.length > MAX_TOTAL_CHARS) break;
+      totalChars += clipped.length;
+      sentences.push(clipped);
+    }
+
+    const extraTokens: string[] = [];
+    for (const t of rawTokens) {
+      if (typeof t !== "string") continue;
+      const clipped = t.slice(0, MAX_TOKEN_LEN);
+      if (totalChars + clipped.length > MAX_TOTAL_CHARS) break;
+      totalChars += clipped.length;
+      extraTokens.push(clipped);
+    }
 
     if (sentences.length === 0 && extraTokens.length === 0) {
       return NextResponse.json({ readings: {}, sentenceReadings: {} });

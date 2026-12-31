@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkFreeImportLimit } from "@/lib/importQuota";
+import { rateLimit, verifyAllowedOrigin } from "@/lib/supabase/server";
 
 function extractVideoId(input: string): string | null {
   const trimmed = input.trim();
@@ -138,6 +139,16 @@ async function fetchInnertubePlayer(videoId: string): Promise<{
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifyAllowedOrigin(req)) {
+    return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+  }
+  const ip =
+    req.headers.get("x-real-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "anon";
+  if (!rateLimit(`import-yt-ip:${ip}`, 30, 10 * 60_000)) {
+    return NextResponse.json({ error: "Too many import requests. Please try again later." }, { status: 429 });
+  }
   try {
     const body = await req.json();
     const rawUrl = String(body.url || "").trim();
