@@ -38,6 +38,7 @@ import {
 import { computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
 import {
   buildCourseSourceUrl,
+  getLastOpenedMap,
   getSavedCourse,
   getVocabMap,
   hydrateCourseChaptersFromCloud,
@@ -269,11 +270,13 @@ export function CourseDetailView({
         setCourse(saved);
         setLoadingCourse(false);
         const hasMissingContent = saved.chapters.some((ch) => !ch.content || !ch.content.trim());
+        let activeCourse: CourseRecord = saved;
         if (hasMissingContent) {
           try {
             const hydrated = await hydrateCourseChaptersFromCloud(profile.id, langCode, saved);
             if (!active) return;
-            setCourse({ ...saved, chapters: hydrated.chapters });
+            activeCourse = { ...saved, chapters: hydrated.chapters };
+            setCourse(activeCourse);
             if (hydrated.matchedLessons.length > 0) {
               setExistingLessons((prev) => {
                 const map = new Map<string, Lesson>(prev.map((l) => [l.id, l]));
@@ -284,6 +287,31 @@ export function CourseDetailView({
           } catch {
             // keep local saved metadata if cloud hydration fails
           }
+        }
+        // Check curated pack catalog for a more complete chapter list (legacy short slugs)
+        try {
+          const packRes = await fetch(
+            `/api/catalog/curated-packs?slug=${encodeURIComponent(courseKey)}&lang=${encodeURIComponent(langCode)}&title=${encodeURIComponent(saved.title)}`
+          );
+          if (packRes.ok) {
+            const packJson = await packRes.json().catch(() => null);
+            const fullPack = packJson?.course as CourseRecord | undefined;
+            if (
+              active &&
+              fullPack &&
+              Array.isArray(fullPack.chapters) &&
+              fullPack.chapters.length > activeCourse.chapters.length
+            ) {
+              setCourse({
+                ...activeCourse,
+                chapters: fullPack.chapters,
+                coverImageUrl: activeCourse.coverImageUrl || fullPack.coverImageUrl || undefined,
+                description: activeCourse.description || fullPack.description,
+              });
+            }
+          }
+        } catch {
+          // non-fatal: keep existing saved course
         }
         return;
       }
@@ -387,15 +415,16 @@ export function CourseDetailView({
   const addedChapterNums = useMemo(() => {
     const set = new Set<string>();
     if (!course) return set;
+    const openedMap = getLastOpenedMap(profile.id);
     for (const ch of chapters) {
       const expectedSource = buildCourseSourceUrl(course.slug, ch.num);
-      const exists = existingLessons.some(
+      const matched = existingLessons.find(
         (l) => stripSourceUrlQuery(l.source_url) === expectedSource
       );
-      if (exists) set.add(ch.num);
+      if (matched && Boolean(openedMap[matched.id])) set.add(ch.num);
     }
     return set;
-  }, [course, chapters, existingLessons]);
+  }, [course, chapters, existingLessons, profile.id]);
 
   const resumeChapter = useMemo(() => {
     if (chapters.length === 0) return null;

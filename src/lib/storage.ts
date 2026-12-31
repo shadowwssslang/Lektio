@@ -1564,126 +1564,14 @@ export async function bulkImportPrivateCourses(params: {
   courses: CourseRecord[];
   onProgress?: (done: number, total: number) => void;
 }): Promise<{ coursesCount: number; lessonsAdded: number; error?: string }> {
-  const rows: Array<{
-    user_id: string;
-    language_code: string;
-    title: string;
-    content: string;
-    source_url: string;
-    audio_url: string | null;
-    voice_id: string | null;
-    word_count: number;
-    is_public: boolean;
-  }> = [];
-
-  const updates: Array<{ id: string; source_url: string; audio_url?: string | null }> = [];
-
-  for (const course of params.courses) {
-    saveUserCourse(params.userId, course);
-    const langCfg = getLanguageConfig(course.language_code || "en");
-    const existing = await listLessons(params.userId, course.language_code || "en");
-    const existingByUrl = new Map<string, Lesson>();
-    for (const l of existing) {
-      if (l.source_url) {
-        existingByUrl.set(l.source_url, l);
-        const qIdx = l.source_url.indexOf("?");
-        if (qIdx > 0) existingByUrl.set(l.source_url.slice(0, qIdx), l);
-      }
-    }
-
-    for (const ch of course.chapters || []) {
-      const baseKey = buildCourseSourceUrl(course.slug, ch.num);
-      const sourceUrl = buildCourseSourceUrl(course.slug, ch.num, course.coverImageUrl);
-      const existingRow = existingByUrl.get(sourceUrl) || existingByUrl.get(baseKey);
-      if (existingRow) {
-        // Backfill cover URL or audio URL onto legacy rows that were imported without cover/audio
-        const needCover = Boolean(course.coverImageUrl) && existingRow.source_url !== sourceUrl;
-        const needAudio = Boolean(ch.audioUrl) && !existingRow.audio_url;
-        if (needCover || needAudio) {
-          updates.push({
-            id: existingRow.id,
-            source_url: sourceUrl,
-            ...(needAudio ? { audio_url: ch.audioUrl ?? null } : {}),
-          });
-        }
-        continue;
-      }
-      const content = (ch.content || "").trim();
-      if (!content) continue;
-      rows.push({
-        user_id: params.userId,
-        language_code: course.language_code || "en",
-        title: `${course.title} — ${ch.title}`,
-        content,
-        source_url: sourceUrl,
-        audio_url: ch.audioUrl ?? null,
-        voice_id: langCfg.voices[0]?.id || null,
-        word_count: countWords(content, langCfg.bcp47),
-        is_public: false,
-      });
-    }
-  }
-
-  if (updates.length > 0 && isSupabaseConfigured()) {
-    const supabase = getSupabaseBrowserClient()!;
-    for (const upd of updates) {
-      await supabase
-        .from("lessons")
-        .update({
-          source_url: upd.source_url,
-          ...(upd.audio_url !== undefined ? { audio_url: upd.audio_url } : {}),
-        })
-        .eq("id", upd.id);
-    }
-  }
-
-  const total = rows.length;
-  if (total === 0) {
-    return { coursesCount: params.courses.length, lessonsAdded: 0 };
-  }
-
-  if (isSupabaseConfigured()) {
-    const supabase = getSupabaseBrowserClient()!;
-    const BATCH = 20;
-    let added = 0;
-    let lastError: string | undefined;
-    for (let i = 0; i < total; i += BATCH) {
-      const slice = rows.slice(i, i + BATCH);
-      const offloadItems = slice.map((r, idx) => ({
-        id: `${i + idx}-${crypto.randomUUID().slice(0, 8)}`,
-        content: r.content,
-      }));
-      const pointers = await offloadContentsToR2(offloadItems);
-      const payloadSlice = slice.map((r, idx) => ({
-        ...r,
-        content: pointers[offloadItems[idx].id] ?? r.content,
-      }));
-      const { error } = await supabase.from("lessons").insert(payloadSlice);
-      if (error) {
-        lastError = error.message;
-      } else {
-        added += slice.length;
-      }
-      params.onProgress?.(Math.min(i + slice.length, total), total);
-    }
-    return { coursesCount: params.courses.length, lessonsAdded: added, error: lastError };
-  }
-
-  // Local Demo fallback
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    await createLesson({
-      userId: r.user_id,
-      languageCode: r.language_code,
-      title: r.title,
-      content: r.content,
-      sourceUrl: r.source_url,
-      audioUrl: r.audio_url,
-      voiceId: r.voice_id,
-    });
+  const total = params.courses.length;
+  for (let i = 0; i < total; i++) {
+    saveUserCourse(params.userId, params.courses[i]);
     params.onProgress?.(i + 1, total);
   }
-  return { coursesCount: params.courses.length, lessonsAdded: rows.length };
+  // Only store course catalog metadata & chapters locally; individual chapters are
+  // created on demand in Supabase `lessons` when opened via `openOrCreateCourseChapter`.
+  return { coursesCount: total, lessonsAdded: 0 };
 }
 
 function computeNextReviewAt(status: VocabStatus): string | null {

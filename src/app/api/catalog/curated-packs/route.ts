@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { inferCircleBookCategory } from "@/lib/circles";
+import { normalizeCourseTitleKey } from "@/lib/courseDedup";
 import { CourseChapter, CourseRecord, LevelName } from "@/lib/types";
 
 interface RawChapter {
@@ -175,6 +176,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const lang = searchParams.get("lang") || "";
   const slug = searchParams.get("slug") || "";
+  const titleParam = searchParams.get("title") || "";
   const summaryOnly = searchParams.get("summary") === "1";
   const indexOnly = searchParams.get("index") === "1";
   const refresh = searchParams.get("refresh") === "1";
@@ -183,7 +185,30 @@ export async function GET(req: NextRequest) {
   const all = loadAllCuratedPacks(refresh, includeDirty);
 
   if (slug) {
-    const found = all.find((c) => c.slug === slug);
+    const langPool = lang ? all.filter((c) => c.language_code === lang) : all;
+    let found = all.find((c) => c.slug === slug);
+    if (!found && lang) {
+      const prefixed = `pack-${lang}-${slug}`;
+      found = langPool.find((c) => c.slug === prefixed);
+    }
+    if (!found) {
+      const suffix = `-${slug}`;
+      const suffixMatches = langPool.filter((c) => c.slug.endsWith(suffix));
+      if (suffixMatches.length > 0) {
+        found = suffixMatches.sort((a, b) => b.chapters.length - a.chapters.length)[0];
+      }
+    }
+    if (!found && titleParam) {
+      const targetKey = normalizeCourseTitleKey(titleParam);
+      if (targetKey) {
+        const titleMatches = langPool.filter(
+          (c) => normalizeCourseTitleKey(c.title) === targetKey
+        );
+        if (titleMatches.length > 0) {
+          found = titleMatches.sort((a, b) => b.chapters.length - a.chapters.length)[0];
+        }
+      }
+    }
     if (!found) {
       return NextResponse.json({ error: "Pack course not found" }, { status: 404 });
     }

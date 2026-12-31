@@ -14,7 +14,7 @@ const serverPaidPlanCache = new Map<string, { paid: boolean; expiresAt: number }
 
 /**
  * Single source of truth for server-side Pro / Lifetime / Admin entitlement checks.
- * Fast-paths via JWT `app_metadata`, then verifies `user_profiles` (`role`, `plan_tier`, `plan_expires_at`)
+ * Fast-paths via JWT `app_metadata`, then verifies `user_profiles` (`role`, `preferences_json`)
  * with a short 60s in-memory cache so newly redeemed plans take effect immediately and expired plans are enforced.
  */
 export async function resolveServerPaidStatus(
@@ -46,26 +46,13 @@ export async function resolveServerPaidStatus(
     const queryPromise = (async () => {
       const res = await ctx.supabase
         .from("user_profiles")
-        .select("role, plan_tier, plan_expires_at")
+        .select("role, preferences_json")
         .eq("id", ctx.userId)
         .maybeSingle();
-      if (!res.error) {
-        return res.data as {
-          role?: string | null;
-          plan_tier?: string | null;
-          plan_expires_at?: string | null;
-        } | null;
-      }
-      // Graceful fallback if an older DB schema lacks `plan_expires_at`
-      const fallback = await ctx.supabase
-        .from("user_profiles")
-        .select("role, plan_tier")
-        .eq("id", ctx.userId)
-        .maybeSingle();
-      return fallback.data as {
+      if (res.error) return null;
+      return res.data as {
         role?: string | null;
-        plan_tier?: string | null;
-        plan_expires_at?: string | null;
+        preferences_json?: Record<string, unknown> | null;
       } | null;
     })();
 
@@ -82,13 +69,19 @@ export async function resolveServerPaidStatus(
       return cached ? cached.paid : false;
     }
 
-    const effectiveExpiresAt =
-      row && "plan_expires_at" in row && row.plan_expires_at !== undefined
-        ? row.plan_expires_at
-        : appExpiresAt;
+    const prefsPlan =
+      typeof row?.preferences_json?.plan_tier === "string"
+        ? row.preferences_json.plan_tier
+        : null;
+    const prefsExpiresAt =
+      typeof row?.preferences_json?.plan_expires_at === "string"
+        ? row.preferences_json.plan_expires_at
+        : null;
+    const effectivePlan = prefsPlan ?? appPlan;
+    const effectiveExpiresAt = prefsExpiresAt ?? appExpiresAt;
     const paid =
       row?.role === "admin" ||
-      isEffectivePaidPlan(row?.plan_tier, effectiveExpiresAt, row?.role);
+      isEffectivePaidPlan(effectivePlan, effectiveExpiresAt, row?.role);
 
     if (serverPaidPlanCache.size > 4000) serverPaidPlanCache.clear();
     serverPaidPlanCache.set(ctx.userId, { paid, expiresAt: Date.now() + 60_000 });
