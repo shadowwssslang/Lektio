@@ -1,3 +1,4 @@
+import { stripCourseTitleDedupSuffixes } from "@/lib/courseDedup";
 import type { CourseRecord } from "@/lib/types";
 
 const PODCAST_KEYWORDS_RE =
@@ -67,14 +68,8 @@ export function isReadableBookCourse(
 /**
  * Normalize a course/series title into a stable key for cross-shelf deduplication.
  */
-const DEDUPE_SOURCE_TAG_RE =
-  /\s*(?:\((?:lingq|youtube|yt|podcast|audio|audiobook|curated|official|bbc\s+learning\s+english)\)|\[(?:lingq|youtube|yt|podcast|audio|audiobook|curated|official)\])\s*$/i;
-
 export function getCourseDedupeKey(title: string): string {
-  let cleaned = formatCourseDisplayTitle(title).trim();
-  while (DEDUPE_SOURCE_TAG_RE.test(cleaned)) {
-    cleaned = cleaned.replace(DEDUPE_SOURCE_TAG_RE, "").trim();
-  }
+  const cleaned = stripCourseTitleDedupSuffixes(formatCourseDisplayTitle(title));
   return cleaned
     .toLowerCase()
     .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, " ")

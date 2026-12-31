@@ -19,11 +19,32 @@ const SOURCE_TIEBREAK_BONUS: Record<CourseDedupSource, number> = {
 const SOURCE_TAG_SUFFIX_RE =
   /\s*(?:\((?:lingq|youtube|yt|podcast|audio|audiobook|curated|official|bbc\s+learning\s+english)\)|\[(?:lingq|youtube|yt|podcast|audio|audiobook|curated|official)\])\s*$/i;
 
-export function normalizeCourseTitleKey(title: string): string {
+const AUTHOR_BY_SUFFIX_RE =
+  /\s+by\s+((?:[A-Z][a-zA-Z'’\-]*\.?\s+){1,4}[A-Z][a-zA-Z'’\-]*\.?)\s*$/;
+
+const NON_AUTHOR_TOKEN_RE =
+  /\b(?:stories|story|english|french|spanish|italian|german|japanese|chinese|beginners?|intermediate|advanced|listening|reading|speaking|podcast|audio|edition|part|volume|book|level|series|course|lessons?|dialogues?|conversations?|club|news|radio|daily|today)\b/i;
+
+export function stripCourseTitleDedupSuffixes(title: string): string {
   let cleaned = String(title || "").trim();
   while (SOURCE_TAG_SUFFIX_RE.test(cleaned)) {
     cleaned = cleaned.replace(SOURCE_TAG_SUFFIX_RE, "").trim();
   }
+  const byMatch = cleaned.match(AUTHOR_BY_SUFFIX_RE);
+  if (byMatch?.[1] && !NON_AUTHOR_TOKEN_RE.test(byMatch[1])) {
+    const withoutAuthor = cleaned.slice(0, byMatch.index).trim().replace(/[,:;\-–—]+$/, "").trim();
+    if (withoutAuthor.length >= 4) {
+      cleaned = withoutAuthor;
+    }
+  }
+  while (SOURCE_TAG_SUFFIX_RE.test(cleaned)) {
+    cleaned = cleaned.replace(SOURCE_TAG_SUFFIX_RE, "").trim();
+  }
+  return cleaned;
+}
+
+export function normalizeCourseTitleKey(title: string): string {
+  const cleaned = stripCourseTitleDedupSuffixes(title);
   return cleaned
     .toLowerCase()
     .replace(/[–—−-]+/g, " ")

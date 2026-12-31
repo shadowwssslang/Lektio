@@ -242,9 +242,154 @@ export async function GET(req: NextRequest) {
 
   const email = req.nextUrl.searchParams.get("email");
   const lang = (req.nextUrl.searchParams.get("lang") || "en").trim();
+  const view = (req.nextUrl.searchParams.get("view") || "").trim().toLowerCase();
   const user = await resolveUserId(db, email);
   if (!user) {
     return NextResponse.json({ error: "USER_NOT_FOUND" }, { status: 404 });
+  }
+
+  if (view === "vocab") {
+    const rawLimit = Number(req.nextUrl.searchParams.get("limit") || 300);
+    const limit = Math.max(1, Math.min(2000, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 300));
+    const rawStatuses = (req.nextUrl.searchParams.get("statuses") || "1,2,3,4")
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
+    const targetStatuses = rawStatuses.length > 0 ? Array.from(new Set(rawStatuses)) : [1, 2, 3, 4];
+
+    const countByStatus = async (status: number, phraseOnly?: boolean, wordOnly?: boolean) => {
+      let q = db
+        .from("user_vocab")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .eq("language_code", lang)
+        .eq("status", status);
+      if (phraseOnly) q = q.eq("is_phrase", true);
+      if (wordOnly) q = q.eq("is_phrase", false);
+      const res = await q;
+      return res.count ?? 0;
+    };
+
+    const [s1, s2, s3, s4, s5Words, s5Phrases, phrasesLearningRes] = await Promise.all([
+      countByStatus(1),
+      countByStatus(2),
+      countByStatus(3),
+      countByStatus(4),
+      countByStatus(5, false, true),
+      countByStatus(5, true, false),
+      db
+        .from("user_vocab")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .eq("language_code", lang)
+        .in("status", [1, 2, 3, 4])
+        .eq("is_phrase", true),
+    ]);
+
+    const learningItems: {
+      term: string;
+      normalized_term: string;
+      status: number;
+      is_phrase: boolean;
+      meaning: string;
+      updated_at: string | null;
+    }[] = [];
+
+    const pageSize = 1000;
+    for (let offset = 0; offset < limit; offset += pageSize) {
+      const end = Math.min(limit - 1, offset + pageSize - 1);
+      const { data: batch } = await db
+        .from("user_vocab")
+        .select("term,normalized_term,status,is_phrase,meaning,updated_at")
+        .eq("user_id", user.id)
+        .eq("language_code", lang)
+        .in("status", targetStatuses)
+        .order("updated_at", { ascending: false })
+        .range(offset, end);
+      if (!batch || batch.length === 0) break;
+      for (const r of batch) {
+        learningItems.push({
+          term: String(r.term || ""),
+          normalized_term: String(r.normalized_term || ""),
+          status: Number(r.status || 1),
+          is_phrase: Boolean(r.is_phrase),
+          meaning: String(r.meaning || ""),
+          updated_at: r.updated_at ? String(r.updated_at) : null,
+        });
+      }
+      if (batch.length < end - offset + 1) break;
+    }
+
+    const courseMap = new Map<
+      string,
+      { slug: string; sample_title: string; chapters: number; total_words: number; latest_at: string | null }
+    >();
+    const standaloneLessons: { title: string; word_count: number; created_at: string | null }[] = [];
+
+    for (let offset = 0; offset < 2000; offset += 1000) {
+      const { data: lessonRows } = await db
+        .from("lessons")
+        .select("title,source_url,word_count,created_at")
+        .eq("user_id", user.id)
+        .eq("language_code", lang)
+        .order("created_at", { ascending: false })
+        .range(offset, offset + 999);
+      if (!lessonRows || lessonRows.length === 0) break;
+      for (const row of lessonRows) {
+        const src = String(row.source_url || "");
+        const title = String(row.title || "").trim();
+        const wc = Number(row.word_count) || 0;
+        const createdAt = row.created_at ? String(row.created_at) : null;
+        const m = /^lingflow:\/\/course\/([^/?#]+)/i.exec(src);
+        if (m?.[1]) {
+          const slug = decodeURIComponent(m[1]);
+          const prev = courseMap.get(slug);
+          if (prev) {
+            prev.chapters += 1;
+            prev.total_words += wc;
+          } else {
+            courseMap.set(slug, {
+              slug,
+              sample_title: title,
+              chapters: 1,
+              total_words: wc,
+              latest_at: createdAt,
+            });
+          }
+        } else if (standaloneLessons.length < 100 && title) {
+          standaloneLessons.push({ title, word_count: wc, created_at: createdAt });
+        }
+      }
+      if (lessonRows.length < 1000) break;
+    }
+
+    const importedCourses = Array.from(courseMap.values()).sort((a, b) =>
+      String(b.latest_at || "").localeCompare(String(a.latest_at || ""))
+    );
+
+    return NextResponse.json({
+      ok: true,
+      view: "vocab",
+      user,
+      lang,
+      by_status: {
+        status_1: s1,
+        status_2: s2,
+        status_3: s3,
+        status_4: s4,
+        learning_total: s1 + s2 + s3 + s4,
+        learning_phrases: phrasesLearningRes.count ?? 0,
+        known_words: s5Words,
+        known_phrases: s5Phrases,
+        total: s1 + s2 + s3 + s4 + s5Words + s5Phrases,
+      },
+      queried_statuses: targetStatuses,
+      learning_items_count: learningItems.length,
+      learning_items: learningItems,
+      imported_courses_count: importedCourses.length,
+      imported_courses: importedCourses,
+      standalone_lessons: standaloneLessons,
+    });
   }
 
   const [statsRes, vocabTotalRes, knownRes] = await Promise.all([
