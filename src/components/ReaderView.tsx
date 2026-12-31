@@ -4712,7 +4712,11 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         return;
       }
 
-      if (e.key === "Escape") {
+      if (
+        e.key === "Escape" ||
+        (!e.shiftKey && lower === "q" && (selectedToken || inlineAnchor || activePhraseSpan || shortcutsOpen))
+      ) {
+        e.preventDefault();
         setInlineAnchor(null);
         setSelectedToken(null);
         setActivePhraseSpan(null);
@@ -4873,16 +4877,19 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    activePhraseSpan,
     activeSentenceIdx,
     effectiveAudioUrl,
     handleReplaySentenceSlow,
     handleSaveStatus,
+    inlineAnchor,
     mode,
     pageIdx,
     playNativeTTS,
     seekPrimaryAudio,
     selectedToken,
     sentences,
+    shortcutsOpen,
     togglePrimaryAudio,
   ]);
 
@@ -7060,7 +7067,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                   ["K / Enter", r.readerShortcutKnown],
                   ["X / Delete", r.readerShortcutIgnore],
                   ["V", isZhUI ? "纯净无标阅读模式" : "Pure reading mode"],
-                  ["? / Esc", r.readerShortcutHelpClose],
+                  ["? / Esc / Q", r.readerShortcutHelpClose],
                 ] as const
               ).map(([keys, desc]) => (
                 <div
