@@ -1636,7 +1636,7 @@ export function SettingsView({
                                 type="text"
                                 value={aiCfg.model}
                                 onChange={(e) => patchAiCfg({ model: e.target.value })}
-                                placeholder="deepseek-chat / gemini-2.5-flash"
+                                placeholder="deepseek-flash / gemini-3.1-flash-lite"
                                 className={`w-full sm:max-w-sm h-9.5 px-3 rounded-xl text-xs font-mono ${selectCls}`}
                               />
                             )}

@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
   }
 
   const baseUrl = (process.env.AI_BASE_URL || "https://api.deepseek.com/v1").replace(/\/+$/, "");
-  const model = process.env.AI_MODEL || "deepseek-chat";
+  const model = process.env.AI_MODEL || "deepseek-flash";
 
   const langName = getLanguageConfig(lang).name;
   const systemPrompt = isZh

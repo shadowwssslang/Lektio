@@ -31,19 +31,19 @@ export interface AiModelOption {
 export const AI_MODEL_OPTIONS: Record<CustomAiProvider, AiModelOption[]> = {
   deepseek: [
     {
-      id: "deepseek-chat",
-      label: "deepseek-chat (DeepSeek-V3)",
+      id: "deepseek-flash",
+      label: "deepseek-flash (DeepSeek-V4.1-Flash)",
       stars: "★★★★★",
       recommended: true,
-      noteZh: "中文核心画面最强、响应快、¥10 查几万词",
+      noteZh: "中文核心画面最强、响应快、缓存命中极省钱",
       noteEn: "Best Chinese nuance & imagery, fast & ultra-cheap",
     },
     {
-      id: "deepseek-reasoner",
-      label: "deepseek-reasoner (DeepSeek-R1)",
+      id: "deepseek-v4-pro",
+      label: "deepseek-v4-pro (DeepSeek-V4-Pro)",
       stars: "★★★★☆",
-      noteZh: "深度推理版，释义更细但稍慢",
-      noteEn: "Deep reasoning, slower per lookup",
+      noteZh: "旗舰高精版，释义更细但单价更高",
+      noteEn: "Flagship precision, higher per-token cost",
     },
   ],
   gemini: [
@@ -104,7 +104,7 @@ export const AI_PROVIDER_PRESETS: Record<
   deepseek: {
     label: "DeepSeek",
     baseUrl: "https://api.deepseek.com/v1",
-    defaultModel: "deepseek-chat",
+    defaultModel: "deepseek-flash",
     hintZh: "中文释义与生活画面感极强，价格极低。",
     hintEn: "Excellent Chinese explanations & very affordable.",
   },

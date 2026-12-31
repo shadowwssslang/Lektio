@@ -1004,7 +1004,7 @@ export async function POST(req: NextRequest) {
     const effectiveModel =
       (byokKey ? (customAi?.model || "").trim() : "") ||
       process.env.AI_MODEL ||
-      "deepseek-chat";
+      "deepseek-flash";
 
     const rawCustomTemplateOuter = (
       customAi?.promptTemplate?.trim() ||
