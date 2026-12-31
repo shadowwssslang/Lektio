@@ -4696,6 +4696,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
           : "Aligning sentences to audio via AI..."
       );
       try {
+        const el = chapterAudioRef.current;
+        const rawDur =
+          el && Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
         const res = await fetch("/api/audio/align", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -4704,6 +4707,13 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             sentences: sentences.map((s) => s.text),
             language: lesson.language_code,
             force,
+            ...(hasAudioClip
+              ? {
+                  clipStartSec: audioClipStart,
+                  clipEndSec: audioClipEnd ?? undefined,
+                }
+              : {}),
+            ...(rawDur > 0 ? { totalDurationSec: rawDur } : {}),
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -4727,7 +4737,6 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         setSentenceTimestamps(ts);
         saveAudioSyncCalibration(lesson.id, EMPTY_AUDIO_SYNC_CALIBRATION);
         setAudioSyncCal(EMPTY_AUDIO_SYNC_CALIBRATION);
-        const el = chapterAudioRef.current;
         const dur = el && Number.isFinite(el.duration) && el.duration > 0 ? el.duration : chapterDuration;
         const curTime = el ? el.currentTime : chapterCurrentTime;
         if (dur > 0) {
@@ -4747,10 +4756,13 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     },
     [
       aligningAudio,
+      audioClipEnd,
+      audioClipStart,
       baseAudioUrl,
       chapterCurrentTime,
       chapterDuration,
       effectiveAudioUrl,
+      hasAudioClip,
       lesson.id,
       lesson.language_code,
       profile.ui_locale,

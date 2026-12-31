@@ -36,6 +36,9 @@ interface AlignRequestBody {
   language?: string;
   checkOnly?: boolean;
   force?: boolean;
+  clipStartSec?: number;
+  clipEndSec?: number;
+  totalDurationSec?: number;
 }
 
 interface CachedAlignPayload {
@@ -175,12 +178,126 @@ async function writeCloudCachedTimestamps(
   }
 }
 
-async function transcribeWithGroq(
+interface SlicedAudioBuffer {
+  arrayBuf: ArrayBuffer;
+  contentType: string;
+  ext: string;
+  sliceOffsetSec: number;
+}
+
+function inferAudioExt(contentType: string): string {
+  if (contentType.includes("mp4") || contentType.includes("m4a")) return "m4a";
+  if (contentType.includes("wav")) return "wav";
+  if (contentType.includes("ogg")) return "ogg";
+  return "mp3";
+}
+
+async function probeAudioMeta(audioUrl: string): Promise<{
+  totalBytes: number;
+  contentType: string;
+  supportsRange: boolean;
+}> {
+  try {
+    const headRes = await fetch(audioUrl, {
+      method: "HEAD",
+      headers: { "User-Agent": "Mozilla/5.0 LektioAudioAligner/1.0" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (headRes.ok) {
+      const len = Number(headRes.headers.get("content-length") || "0");
+      const ct = headRes.headers.get("content-type") || "audio/mpeg";
+      const ar = (headRes.headers.get("accept-ranges") || "").toLowerCase();
+      if (len > 0) {
+        return { totalBytes: len, contentType: ct, supportsRange: ar !== "none" };
+      }
+    }
+  } catch {
+    // Fall through to 1-byte Range probe
+  }
+
+  try {
+    const rangeRes = await fetch(audioUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 LektioAudioAligner/1.0",
+        Range: "bytes=0-0",
+      },
+      signal: AbortSignal.timeout(8_000),
+    });
+    const ct = rangeRes.headers.get("content-type") || "audio/mpeg";
+    const cr = rangeRes.headers.get("content-range") || "";
+    const m = cr.match(/\/(\d+)$/);
+    if (m) {
+      return { totalBytes: Number(m[1]), contentType: ct, supportsRange: true };
+    }
+    const len = Number(rangeRes.headers.get("content-length") || "0");
+    return { totalBytes: len, contentType: ct, supportsRange: rangeRes.status === 206 };
+  } catch {
+    return { totalBytes: 0, contentType: "audio/mpeg", supportsRange: false };
+  }
+}
+
+async function fetchAudioBufferForAlign(
   audioUrl: string,
-  language: string
-): Promise<{ words: TimedWord[]; duration: number; model: string } | null> {
-  const groqKey = (process.env.GROQ_API_KEY || "").trim();
-  if (!groqKey) return null;
+  clipStartSec?: number,
+  clipEndSec?: number,
+  totalDurationSec?: number
+): Promise<SlicedAudioBuffer | null> {
+  const hasClip =
+    typeof clipStartSec === "number" &&
+    typeof clipEndSec === "number" &&
+    Number.isFinite(clipStartSec) &&
+    Number.isFinite(clipEndSec) &&
+    clipEndSec > clipStartSec + 1 &&
+    typeof totalDurationSec === "number" &&
+    Number.isFinite(totalDurationSec) &&
+    totalDurationSec > 10;
+
+  const meta = await probeAudioMeta(audioUrl);
+
+  // When aligning a virtual #t=start,end clip window of a long podcast, fetch only that byte window via HTTP Range
+  if (hasClip && meta.totalBytes > 0 && meta.supportsRange) {
+    const clipSpan = clipEndSec! - clipStartSec!;
+    if (meta.totalBytes > GROQ_MAX_BYTES || clipSpan < totalDurationSec! * 0.75) {
+      const padStart = Math.max(0, clipStartSec! - 20);
+      const padEnd = Math.min(totalDurationSec!, clipEndSec! + 20);
+      const startByte =
+        padStart <= 0 ? 0 : Math.floor((padStart / totalDurationSec!) * meta.totalBytes);
+      const endByte = Math.min(
+        meta.totalBytes - 1,
+        Math.ceil((padEnd / totalDurationSec!) * meta.totalBytes)
+      );
+      const sliceBytes = endByte - startByte + 1;
+      if (sliceBytes > 0 && sliceBytes <= GROQ_MAX_BYTES) {
+        const sliceRes = await fetch(audioUrl, {
+          headers: {
+            "User-Agent": "Mozilla/5.0 LektioAudioAligner/1.0",
+            Range: `bytes=${startByte}-${endByte}`,
+          },
+          signal: AbortSignal.timeout(22_000),
+        });
+        if (sliceRes.ok) {
+          const arrayBuf = await sliceRes.arrayBuffer();
+          if (arrayBuf.byteLength > 0 && arrayBuf.byteLength <= GROQ_MAX_BYTES) {
+            const contentType = sliceRes.headers.get("content-type") || meta.contentType;
+            const sliceOffsetSec =
+              sliceRes.status === 206 && startByte > 0
+                ? (startByte / meta.totalBytes) * totalDurationSec!
+                : 0;
+            return {
+              arrayBuf,
+              contentType,
+              ext: inferAudioExt(contentType),
+              sliceOffsetSec,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  if (meta.totalBytes > GROQ_MAX_BYTES) {
+    return null;
+  }
 
   const audioRes = await fetch(audioUrl, {
     headers: { "User-Agent": "Mozilla/5.0 LektioAudioAligner/1.0" },
@@ -191,25 +308,79 @@ async function transcribeWithGroq(
   }
   const contentLen = Number(audioRes.headers.get("content-length") || "0");
   if (contentLen > GROQ_MAX_BYTES) {
-    return null; // Too large for Groq 25MB cap — let DashScope handle it
+    return null;
   }
   const arrayBuf = await audioRes.arrayBuffer();
   if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > GROQ_MAX_BYTES) {
     return null;
   }
+  const contentType = audioRes.headers.get("content-type") || meta.contentType;
+  return {
+    arrayBuf,
+    contentType,
+    ext: inferAudioExt(contentType),
+    sliceOffsetSec: 0,
+  };
+}
 
-  const contentType = audioRes.headers.get("content-type") || "audio/mpeg";
-  const ext = contentType.includes("mp4") || contentType.includes("m4a")
-    ? "m4a"
-    : contentType.includes("wav")
-      ? "wav"
-      : contentType.includes("ogg")
-        ? "ogg"
-        : "mp3";
+async function uploadTempAudioSlice(
+  cacheKey: string,
+  slice: SlicedAudioBuffer
+): Promise<{ publicUrl: string; deleteUrl: string } | null> {
+  const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!supabaseUrl || !serviceKey) return null;
+  const objectPath = `audio-align-tmp/${cacheKey}.${slice.ext}`;
+  const uploadUrl = `${supabaseUrl}/storage/v1/object/lektio-media/${objectPath}`;
+  try {
+    const res = await fetch(uploadUrl, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": slice.contentType,
+        "x-upsert": "true",
+      },
+      body: slice.arrayBuf,
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    return {
+      publicUrl: `${supabaseUrl}/storage/v1/object/public/lektio-media/${objectPath}`,
+      deleteUrl: uploadUrl,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function deleteTempAudioSlice(deleteUrl: string): Promise<void> {
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!serviceKey || !deleteUrl) return;
+  try {
+    await fetch(deleteUrl, {
+      method: "DELETE",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+      },
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch {
+    // Non-fatal cleanup
+  }
+}
+
+async function transcribeWithGroq(
+  slice: SlicedAudioBuffer,
+  language: string
+): Promise<{ words: TimedWord[]; duration: number; model: string; sliceOffsetSec: number } | null> {
+  const groqKey = (process.env.GROQ_API_KEY || "").trim();
+  if (!groqKey) return null;
 
   const model = (process.env.GROQ_WHISPER_MODEL || "whisper-large-v3-turbo").trim();
   const form = new FormData();
-  form.append("file", new Blob([arrayBuf], { type: contentType }), `audio.${ext}`);
+  form.append("file", new Blob([slice.arrayBuf], { type: slice.contentType }), `audio.${slice.ext}`);
   form.append("model", model);
   form.append("response_format", "verbose_json");
   form.append("timestamp_granularities[]", "word");
@@ -267,7 +438,7 @@ async function transcribeWithGroq(
         ? words[words.length - 1].endSec
         : 0;
 
-  return { words, duration, model };
+  return { words, duration, model, sliceOffsetSec: slice.sliceOffsetSec };
 }
 
 async function transcribeWithDashScope(
@@ -407,6 +578,18 @@ export async function POST(request: NextRequest) {
   const language = typeof body.language === "string" ? body.language.trim() : "en";
   const checkOnly = Boolean(body.checkOnly);
   const force = Boolean(body.force);
+  const clipStartSec =
+    typeof body.clipStartSec === "number" && Number.isFinite(body.clipStartSec) && body.clipStartSec >= 0
+      ? body.clipStartSec
+      : undefined;
+  const clipEndSec =
+    typeof body.clipEndSec === "number" && Number.isFinite(body.clipEndSec) && body.clipEndSec > 0
+      ? body.clipEndSec
+      : undefined;
+  const totalDurationSec =
+    typeof body.totalDurationSec === "number" && Number.isFinite(body.totalDurationSec) && body.totalDurationSec > 0
+      ? body.totalDurationSec
+      : undefined;
 
   if (!isSafeHttpUrl(audioUrl)) {
     return NextResponse.json({ error: "Invalid audioUrl" }, { status: 400 });
@@ -470,12 +653,29 @@ export async function POST(request: NextRequest) {
   );
 
   if (hasCloudKey) {
-    let cloudResult: { words: TimedWord[]; duration: number; model: string; device: string } | null =
-      null;
+    let cloudResult: {
+      words: TimedWord[];
+      duration: number;
+      model: string;
+      device: string;
+      sliceOffsetSec: number;
+    } | null = null;
 
-    if ((process.env.GROQ_API_KEY || "").trim()) {
+    let fetchedSlice: SlicedAudioBuffer | null = null;
+    try {
+      fetchedSlice = await fetchAudioBufferForAlign(
+        audioUrl,
+        clipStartSec,
+        clipEndSec,
+        totalDurationSec
+      );
+    } catch (err) {
+      cloudErrors.push(err instanceof Error ? err.message : "Audio fetch failed");
+    }
+
+    if (fetchedSlice && (process.env.GROQ_API_KEY || "").trim()) {
       try {
-        const res = await transcribeWithGroq(audioUrl, language);
+        const res = await transcribeWithGroq(fetchedSlice, language);
         if (res && res.words.length > 0) {
           cloudResult = { ...res, device: "groq-cloud" };
         }
@@ -485,28 +685,52 @@ export async function POST(request: NextRequest) {
     }
 
     if (!cloudResult && (process.env.DASHSCOPE_API_KEY || "").trim()) {
+      let tempRelay: { publicUrl: string; deleteUrl: string } | null = null;
       try {
-        const res = await transcribeWithDashScope(audioUrl, language);
+        let targetUrl = audioUrl;
+        let offsetSec = 0;
+        if (fetchedSlice) {
+          tempRelay = await uploadTempAudioSlice(cacheKey, fetchedSlice);
+          if (tempRelay) {
+            targetUrl = tempRelay.publicUrl;
+            offsetSec = fetchedSlice.sliceOffsetSec;
+          }
+        }
+        const res = await transcribeWithDashScope(targetUrl, language);
         if (res && res.words.length > 0) {
-          cloudResult = { ...res, device: "dashscope-cloud" };
+          cloudResult = { ...res, device: "dashscope-cloud", sliceOffsetSec: offsetSec };
         }
       } catch (err) {
         cloudErrors.push(err instanceof Error ? err.message : "DashScope failed");
+      } finally {
+        if (tempRelay) {
+          void deleteTempAudioSlice(tempRelay.deleteUrl);
+        }
       }
     }
 
     if (cloudResult) {
-      const { timestamps, matchedSentences } = alignWordsToSentences(
+      const { timestamps: rawTimestamps, matchedSentences } = alignWordsToSentences(
         sentences,
         cloudResult.words,
         cloudResult.duration
       );
+      const offset = cloudResult.sliceOffsetSec;
+      const timestamps: SentenceTimestamp[] =
+        offset > 0
+          ? rawTimestamps.map((ts) => ({
+              startSec: Number((ts.startSec + offset).toFixed(3)),
+              ...(ts.endSec !== undefined
+                ? { endSec: Number((ts.endSec + offset).toFixed(3)) }
+                : {}),
+            }))
+          : rawTimestamps;
       const payload: CachedAlignPayload = {
         version: 1,
         model: cloudResult.model,
         device: cloudResult.device,
         language,
-        duration: Number(cloudResult.duration.toFixed(3)),
+        duration: Number((cloudResult.duration + offset).toFixed(3)),
         sentenceCount: sentences.length,
         matchedSentences,
         timestamps,
