@@ -706,6 +706,14 @@ export function computeTextDifficulty(params: {
 
   // Score content tokens (skipping pure all-caps acronyms like NASA/FBI and IPA noise)
   const zipfs: number[] = [];
+  const uniqueZipfMap = new Map<string, number>();
+  const recordZipf = (key: string, val: number) => {
+    zipfs.push(val);
+    const prev = uniqueZipfMap.get(key);
+    if (prev === undefined || val < prev) {
+      uniqueZipfMap.set(key, val);
+    }
+  };
   let inTableHits = 0;
 
   for (let i = 0; i < tokens.length; i++) {
@@ -717,24 +725,25 @@ export function computeTextDifficulty(params: {
       continue;
     }
 
+    const low = tok.toLowerCase();
+
     // MWE override (e.g., "put ... off" treated as Zipf 3.9 instead of A1 "put")
     const mweOverride = mweZipfByIdx.get(i);
     if (mweOverride !== undefined) {
-      zipfs.push(mweOverride);
+      recordZipf(low, mweOverride);
       inTableHits++;
       continue;
     }
 
-    const low = tok.toLowerCase();
     if (LOWERCASE_SLANG_SET.has(low)) {
-      zipfs.push(3.85);
+      recordZipf(low, 3.85);
       inTableHits++;
       continue;
     }
 
     const z = lookupTokenZipf(tok, params.zipfTable, adapter.lang);
     if (z !== null) {
-      zipfs.push(z);
+      recordZipf(low, z);
       inTableHits++;
     } else {
       // Mid-sentence capitalized proper noun heuristic (DISABLED for German!)
@@ -744,7 +753,7 @@ export function computeTextDifficulty(params: {
         /^[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+$/.test(tok);
       if (!isLikelyProperNoun && tok.length >= 2) {
         // Rare / out-of-top-30k word gets tail Zipf floor
-        zipfs.push(Math.max(1.8, params.zipfTable.zC2 - 0.85));
+        recordZipf(low, Math.max(1.8, params.zipfTable.zC2 - 0.85));
       }
     }
   }
@@ -753,9 +762,14 @@ export function computeTextDifficulty(params: {
   const sortedAsc = [...zipfs].sort((a, b) => a - b);
   const hardP25 = percentile(sortedAsc, 0.25); // 75th percentile difficulty
   const hardP10 = percentile(sortedAsc, 0.10); // 90th percentile difficulty
+  const uniqueAsc = Array.from(uniqueZipfMap.values()).sort((a, b) => a - b);
 
-  // Blended lexical difficulty Zipf (emphasizes upper tail that drives comprehension friction)
-  const lexicalZipf = 0.55 * hardP25 + 0.45 * hardP10;
+  // Blended lexical difficulty Zipf: mix token-weighted tail with unique-type tail so spoken/podcast
+  // transcripts flooded by high-frequency function words (I/you/so/the) are not under-scored as A1.
+  const lexicalZipf =
+    uniqueAsc.length >= 25
+      ? 0.25 * hardP25 + 0.35 * hardP10 + 0.40 * percentile(uniqueAsc, 0.20)
+      : 0.55 * hardP25 + 0.45 * hardP10;
 
   // 2-point per-language calibration:
   // zA1 (high frequency) -> ~1100, zC2 (rare tail) -> ~1820
