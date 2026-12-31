@@ -18,7 +18,7 @@ import { parseCourseSourceUrl } from "@/lib/storage";
 import { CourseRecord, Lesson, VocabItem } from "@/lib/types";
 import { useUiTheme } from "@/lib/uiTheme";
 
-export type ContinueTabId = "lessons" | "courses" | "imported";
+export type ContinueTabId = "lessons" | "pinned" | "courses" | "imported";
 
 interface HeroContinueItem {
   key: string;
@@ -294,13 +294,6 @@ export function ContinueStudyingHero({
     }
 
     unique.sort((a, b) => {
-      const pa = pinnedRankMap.get(`course:${a.slug}`);
-      const pb = pinnedRankMap.get(`course:${b.slug}`);
-      if (pa !== undefined || pb !== undefined) {
-        if (pa === undefined) return 1;
-        if (pb === undefined) return -1;
-        return pa - pb;
-      }
       const ta = openedCourseTime.get(a.slug) ?? 0;
       const tb = openedCourseTime.get(b.slug) ?? 0;
       if (tb !== ta) return tb - ta;
@@ -308,18 +301,14 @@ export function ContinueStudyingHero({
     });
 
     const filtered = unique.filter((c) => !dismissedKeys.has(`course:${c.slug}`));
-    const pinnedCount = filtered.filter((c) => pinnedRankMap.has(`course:${c.slug}`)).length;
-    const cap = Math.max(12, pinnedCount + 6);
     return filtered
-      .slice(0, cap)
+      .slice(0, 18)
       .map((course) => toHeroCourseItem(course, pinnedRankMap.has(`course:${course.slug}`)));
   }, [savedCourses, allCourses, lessons, lastOpenedMap, dismissedKeys, pinnedRankMap, toHeroCourseItem]);
 
-  // Resolve pinned items for the default Lessons tab so pinned books/podcasts stay locked at the very front
-  const { pinnedLessonHeroItems, pinnedConsumedLessonIds } = useMemo(() => {
-    if (pinnedKeys.length === 0) {
-      return { pinnedLessonHeroItems: [] as HeroContinueItem[], pinnedConsumedLessonIds: new Set<string>() };
-    }
+  // Dedicated Pinned tab items (kept completely separate from pure chronological Recent lessons)
+  const pinnedHeroItems = useMemo<HeroContinueItem[]>(() => {
+    if (pinnedKeys.length === 0) return [];
     const latestLessonBySlug = new Map<string, Lesson>();
     const lessonById = new Map<string, Lesson>();
     for (const l of visibleLessons) {
@@ -331,7 +320,6 @@ export function ContinueStudyingHero({
     }
 
     const items: HeroContinueItem[] = [];
-    const consumedIds = new Set<string>();
     const seenKeys = new Set<string>();
 
     for (const pinKey of pinnedKeys) {
@@ -340,7 +328,6 @@ export function ContinueStudyingHero({
         const hit = lessonById.get(lid);
         if (hit && !seenKeys.has(pinKey)) {
           seenKeys.add(pinKey);
-          consumedIds.add(hit.id);
           items.push({ ...toHeroLessonItem(hit, false), isPinned: true, pinKey });
         }
       } else if (pinKey.startsWith("course:")) {
@@ -349,7 +336,6 @@ export function ContinueStudyingHero({
         const latestLesson = latestLessonBySlug.get(slug);
         if (latestLesson) {
           seenKeys.add(pinKey);
-          consumedIds.add(latestLesson.id);
           items.push({ ...toHeroLessonItem(latestLesson, false), isPinned: true, pinKey });
         } else {
           const matchedCourse = courseLookupBySlug.get(slug);
@@ -361,25 +347,17 @@ export function ContinueStudyingHero({
       }
     }
 
-    return { pinnedLessonHeroItems: items, pinnedConsumedLessonIds: consumedIds };
+    return items;
   }, [pinnedKeys, visibleLessons, toHeroLessonItem, courseLookupBySlug, toHeroCourseItem]);
-
-  const unpinnedVisibleLessons = useMemo(
-    () =>
-      pinnedConsumedLessonIds.size > 0
-        ? visibleLessons.filter((l) => !pinnedConsumedLessonIds.has(l.id))
-        : visibleLessons,
-    [visibleLessons, pinnedConsumedLessonIds]
-  );
-
-  const lessonsTotalCount = pinnedLessonHeroItems.length + unpinnedVisibleLessons.length;
 
   const activeCount =
     activeTab === "lessons"
-      ? lessonsTotalCount
-      : activeTab === "courses"
-        ? courseItems.length
-        : visibleImportedLessons.length;
+      ? visibleLessons.length
+      : activeTab === "pinned"
+        ? pinnedHeroItems.length
+        : activeTab === "courses"
+          ? courseItems.length
+          : visibleImportedLessons.length;
 
   const FIRST_PAGE_SIZE = 4;
   const OTHER_PAGE_SIZE = 6;
@@ -394,23 +372,16 @@ export function ContinueStudyingHero({
     const sliceStart = safePage === 0 ? 0 : FIRST_PAGE_SIZE + (safePage - 1) * OTHER_PAGE_SIZE;
     const sliceEnd = safePage === 0 ? FIRST_PAGE_SIZE : FIRST_PAGE_SIZE + safePage * OTHER_PAGE_SIZE;
     let pageItems: HeroContinueItem[] = [];
-    if (activeTab === "courses") {
+    if (activeTab === "pinned") {
+      pageItems = pinnedHeroItems.slice(sliceStart, sliceEnd);
+    } else if (activeTab === "courses") {
       pageItems = courseItems.slice(sliceStart, sliceEnd);
     } else if (activeTab === "lessons") {
-      const pinnedLen = pinnedLessonHeroItems.length;
-      const fromPinned =
-        sliceStart < pinnedLen ? pinnedLessonHeroItems.slice(sliceStart, Math.min(sliceEnd, pinnedLen)) : [];
-      const remainingStart = Math.max(0, sliceStart - pinnedLen);
-      const remainingEnd = Math.max(0, sliceEnd - pinnedLen);
-      const fromLessons =
-        remainingEnd > remainingStart
-          ? unpinnedVisibleLessons.slice(remainingStart, remainingEnd).map((l) => {
-              const parsed = parseCourseSourceUrl(l.source_url);
-              const pinKey = parsed?.courseSlug ? `course:${parsed.courseSlug}` : `lesson:${l.id}`;
-              return { ...toHeroLessonItem(l, false), isPinned: pinnedRankMap.has(pinKey), pinKey };
-            })
-          : [];
-      pageItems = [...fromPinned, ...fromLessons];
+      pageItems = visibleLessons.slice(sliceStart, sliceEnd).map((l) => {
+        const parsed = parseCourseSourceUrl(l.source_url);
+        const pinKey = parsed?.courseSlug ? `course:${parsed.courseSlug}` : `lesson:${l.id}`;
+        return { ...toHeroLessonItem(l, false), isPinned: pinnedRankMap.has(pinKey), pinKey };
+      });
     } else {
       pageItems = visibleImportedLessons.slice(sliceStart, sliceEnd).map((l) => {
         const parsed = parseCourseSourceUrl(l.source_url);
@@ -426,15 +397,16 @@ export function ContinueStudyingHero({
     activeTab,
     safePage,
     courseItems,
-    pinnedLessonHeroItems,
-    unpinnedVisibleLessons,
+    pinnedHeroItems,
+    visibleLessons,
     visibleImportedLessons,
     toHeroLessonItem,
     pinnedRankMap,
   ]);
 
   const tabs: ReadonlyArray<{ id: ContinueTabId; label: string; count: number }> = [
-    { id: "lessons", label: isZh ? "课程" : "Lessons", count: visibleLessons.length },
+    { id: "lessons", label: isZh ? "最近" : "Recent", count: visibleLessons.length },
+    { id: "pinned", label: isZh ? "置顶" : "Pinned", count: pinnedHeroItems.length },
     { id: "courses", label: isZh ? "系列" : "Courses", count: courseItems.length },
     {
       id: "imported",
@@ -445,7 +417,7 @@ export function ContinueStudyingHero({
 
   return (
     <div className={`h-full rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5 ${theme.heroCard}`}>
-      {/* Header row: Continue Immersion + Lessons / Courses / Imported tabs + See All */}
+      {/* Header row: Continue Immersion + Recent / Pinned / Courses / Imported tabs + See All */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 min-w-0">
           <h1 className={`text-[17px] sm:text-[18px] font-bold tracking-tight ${theme.headingText}`}>
@@ -465,32 +437,38 @@ export function ContinueStudyingHero({
                     setActiveTab(tab.id);
                     setPage(0);
                   }}
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                     isActive ? theme.chipActive : `${theme.mutedText} ${theme.hoverAccentText}`
                   }`}
                 >
-                  {tab.label}
+                  {tab.id === "pinned" && <Pin className="w-3 h-3 shrink-0" />}
+                  <span>{tab.label}</span>
+                  {tab.id === "pinned" && tab.count > 0 && (
+                    <span className="text-[10.5px] opacity-80 tabular-nums">{tab.count}</span>
+                  )}
                 </button>
               );
             })}
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (activeTab === "lessons") {
-              setHistoryQuery("");
-              setAllModalOpen(true);
-            } else {
-              onSeeAll(activeTab);
-            }
-          }}
-          className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.accentText}`}
-        >
-          {t.seeAll}
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        {activeTab !== "pinned" && (
+          <button
+            type="button"
+            onClick={() => {
+              if (activeTab === "lessons") {
+                setHistoryQuery("");
+                setAllModalOpen(true);
+              } else {
+                onSeeAll(activeTab);
+              }
+            }}
+            className={`inline-flex items-center gap-1 text-xs font-semibold transition cursor-pointer shrink-0 ${theme.accentText}`}
+          >
+            {t.seeAll}
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Body: Left Featured Card + Right 3 Compact Rows */}
@@ -501,30 +479,49 @@ export function ContinueStudyingHero({
       ) : activeCount === 0 ? (
         <div className={`flex-1 min-h-[220px] rounded-xl border border-dashed ${theme.divider} p-6 flex flex-col items-center justify-center text-center gap-3`}>
           <p className={`text-sm font-medium ${theme.bodyText}`}>
-            {activeTab === "imported"
+            {activeTab === "pinned"
               ? isZh
-                ? "还没有导入过章节，点击下方导入你的第一篇素材"
-                : "No imported lessons yet. Import your first text or ebook."
-              : t.noLessonsYet}
+                ? "还没有置顶的常追内容 — 点任意卡片右上角「···」→「置顶到在读」即可固定在这里"
+                : "No pinned items yet — open any card's menu and choose \"Pin to Continue\" to keep it here."
+              : activeTab === "imported"
+                ? isZh
+                  ? "还没有导入过章节，点击下方导入你的第一篇素材"
+                  : "No imported lessons yet. Import your first text or ebook."
+                : t.noLessonsYet}
           </p>
           <div className="flex items-center gap-2">
-            {activeTab === "lessons" && (
+            {activeTab === "pinned" ? (
               <button
                 type="button"
-                onClick={onLoadSample}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition ${theme.primaryBtn}`}
+                onClick={() => {
+                  setActiveTab("lessons");
+                  setPage(0);
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition ${theme.secondaryBtn}`}
               >
-                {t.loadSample}
+                {isZh ? "回到最近阅读" : "Back to Recent"}
               </button>
+            ) : (
+              <>
+                {activeTab === "lessons" && (
+                  <button
+                    type="button"
+                    onClick={onLoadSample}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition ${theme.primaryBtn}`}
+                  >
+                    {t.loadSample}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenImport}
+                  className={`inline-flex items-center gap-1 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition ${theme.secondaryBtn}`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {t.importLesson}
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              onClick={onOpenImport}
-              className={`inline-flex items-center gap-1 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition ${theme.secondaryBtn}`}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              {t.importLesson}
-            </button>
           </div>
         </div>
       ) : (
@@ -663,9 +660,13 @@ export function ContinueStudyingHero({
             <div className={`rounded-xl border border-dashed ${theme.divider} px-4 py-3 flex items-center justify-center gap-2 text-center`}>
               <BookOpen className={`w-4 h-4 shrink-0 ${theme.mutedText}`} />
               <p className={`text-xs ${theme.mutedText}`}>
-                {isZh
-                  ? "继续打开下方书架的任意章节，最近进度会自动出现在这里"
-                  : "Open any lesson below and your recent chapters will appear here"}
+                {activeTab === "pinned"
+                  ? isZh
+                    ? "点任意卡片的「···」→「置顶到在读」，最多可在这里固定 12 项常追内容"
+                    : "Pin up to 12 ongoing books or podcasts via any card's menu"
+                  : isZh
+                    ? "继续打开下方书架的任意章节，最近进度会自动出现在这里"
+                    : "Open any lesson below and your recent chapters will appear here"}
               </p>
             </div>
           )}
