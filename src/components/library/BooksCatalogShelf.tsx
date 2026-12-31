@@ -276,7 +276,7 @@ export function BooksCatalogShelf({
         href: `/courses/${preloaded ? preloaded.slug : `gutenberg-${book.id}`}?lang=${activeLang.code}`,
         title: book.title,
         author: book.author,
-        subtitle: preloaded ? `${preloaded.chapters.length} ch` : book.shortLevel,
+        subtitle: preloaded ? `${preloaded.chapters.length} ch` : normalizeLevelToCefr(book.shortLevel, "B1"),
         coverImage: book.coverUrl ?? null,
         shortLevel: book.shortLevel,
         unknownTotalPct: unknownPct,
@@ -540,7 +540,7 @@ export function BooksCatalogShelf({
                     <div className="h-[24px] flex items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5 min-w-0 truncate">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                          {book.shortLevel}
+                          {normalizeLevelToCefr(book.shortLevel, "B1")}
                         </span>
                         <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                           {wordsLabel}

@@ -514,7 +514,7 @@ export function ContinueStudyingHero({
                       {item.title}
                     </Link>
                     <p className={`text-[10.5px] truncate ${theme.mutedText}`}>
-                      {item.shortLevel} · {item.durationOrMeta}
+                      {normalizeLevelToCefr(item.shortLevel, "B1")} · {item.durationOrMeta}
                     </p>
                     <CalmProgressBar knownPct={item.knownPct} thin />
                   </div>
@@ -676,7 +676,7 @@ export function ContinueStudyingHero({
                           </Link>
                           <div className={`flex items-center justify-between gap-2 text-[11px] tabular-nums ${theme.mutedText}`}>
                             <span className="truncate">
-                              {item.source} · {item.shortLevel} · {item.durationOrMeta}
+                              {item.source} · {normalizeLevelToCefr(item.shortLevel, "B1")} · {item.durationOrMeta}
                             </span>
                             <span className="shrink-0 font-medium">
                               {isZh ? `熟悉度 ${item.knownPct}%` : `${item.knownPct}% familiar`}

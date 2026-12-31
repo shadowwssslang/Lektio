@@ -597,8 +597,8 @@ export function ImportedShelf({
                 </h3>
                 <p className={`text-[11px] tabular-nums ${theme.mutedText}`}>
                   {isZhUi
-                    ? `共 ${activeSeriesGroup.courses.length} 本 · ${activeSeriesGroup.totalChapters} ${t.chaptersUnit} · ${activeSeriesGroup.shortLevel}`
-                    : `${activeSeriesGroup.courses.length} books · ${activeSeriesGroup.totalChapters} ${t.chaptersUnit} · ${activeSeriesGroup.shortLevel}`}
+                    ? `共 ${activeSeriesGroup.courses.length} 本 · ${activeSeriesGroup.totalChapters} ${t.chaptersUnit} · ${normalizeLevelToCefr(activeSeriesGroup.shortLevel, "B1")}`
+                    : `${activeSeriesGroup.courses.length} books · ${activeSeriesGroup.totalChapters} ${t.chaptersUnit} · ${normalizeLevelToCefr(activeSeriesGroup.shortLevel, "B1")}`}
                 </p>
               </div>
             </div>
@@ -643,7 +643,7 @@ export function ImportedShelf({
                     </h3>
                     <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] ${theme.mutedText} tabular-nums`}>
                       <span>
-                        {course.chapters.length} {t.chaptersUnit} · {course.shortLevel}
+                        {course.chapters.length} {t.chaptersUnit} · {normalizeLevelToCefr(course.shortLevel, "B1")}
                       </span>
                       {st && <VocabRateBadge stats={st} uiLocale={resolvedLocale} />}
                     </div>
@@ -755,7 +755,7 @@ export function ImportedShelf({
                     <div className="relative h-[24px] flex items-center justify-center px-6">
                       <div className="flex items-center gap-1.5 min-w-0 truncate">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                          {group.shortLevel}
+                          {normalizeLevelToCefr(group.shortLevel, "B1")}
                         </span>
                         <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                           {wordsLabel} {t.wordsUnit}

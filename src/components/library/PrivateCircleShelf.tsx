@@ -24,6 +24,7 @@ import { getEditorialCover } from "@/components/CountryFlag";
 import { SeriesCoverStack } from "@/components/library/SeriesCoverStack";
 import { isWithinLevelRange, LevelRange } from "@/components/library/LevelRangeSlider";
 import { VocabRateBadge } from "@/components/library/VocabRateBadge";
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
 import {
   buildSeriesStacks,
   extractVolumeNumber,
@@ -878,7 +879,7 @@ export function PrivateCircleShelf({
 
                             <div className="relative z-10 flex items-start justify-between gap-1">
                               <span className="px-2 py-0.5 rounded-md bg-stone-950/75 backdrop-blur-xs text-white text-[10px] font-semibold">
-                                {course.shortLevel}
+                                {normalizeLevelToCefr(course.shortLevel, "B1")}
                               </span>
                               {canManage && (
                                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
@@ -925,7 +926,7 @@ export function PrivateCircleShelf({
                               {st ? (
                                 <VocabRateBadge stats={st} uiLocale={profile.ui_locale} />
                               ) : (
-                                <span className={`text-[11px] ${theme.mutedText}`}>{course.shortLevel}</span>
+                                <span className={`text-[11px] ${theme.mutedText}`}>{normalizeLevelToCefr(course.shortLevel, "B1")}</span>
                               )}
                               <ArrowRight className={`w-3.5 h-3.5 shrink-0 ${theme.accentText}`} />
                             </div>
@@ -1051,7 +1052,7 @@ export function PrivateCircleShelf({
                     <div className="min-w-0">
                       <div className="font-semibold text-xs text-stone-950 truncate">{c.title}</div>
                       <div className="text-[11px] text-stone-500">
-                        {c.chapters.length} {t.chaptersUnit} · {c.shortLevel}
+                        {c.chapters.length} {t.chaptersUnit} · {normalizeLevelToCefr(c.shortLevel, "B1")}
                       </div>
                     </div>
                     <button

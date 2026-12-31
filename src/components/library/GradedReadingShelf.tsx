@@ -249,7 +249,7 @@ export function GradedReadingShelf({
           href: `/courses/${course.slug}?lang=${activeLang.code}`,
           title: course.title,
           author: course.author,
-          subtitle: `${course.shortLevel || "Int 1"} · ${course.chapters.length} ${t.chaptersUnit}`,
+          subtitle: `${normalizeLevelToCefr(course.shortLevel, "B1")} · ${course.chapters.length} ${t.chaptersUnit}`,
           coverImage: course.coverImageUrl ?? null,
           shortLevel: course.shortLevel || "Int 1",
           unknownTotalPct: st ? st.unknownTotalPct : 10,
@@ -404,7 +404,7 @@ export function GradedReadingShelf({
                     <div className="relative h-[24px] flex items-center justify-center px-6">
                       <div className="flex items-center gap-1.5 min-w-0 truncate">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                          {first.shortLevel}
+                          {normalizeLevelToCefr(first.shortLevel, "B1")}
                         </span>
                         <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                           {wordsLabel} {t.wordsUnit}

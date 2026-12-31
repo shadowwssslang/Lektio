@@ -27,6 +27,7 @@ import { LanguageConfig } from "@/lib/languages";
 import { DIFFICULTY_PRESETS, DifficultyZoneId } from "@/lib/preferences";
 import { computeCourseQuickStats } from "@/lib/quickMetrics";
 import { computeForYouScore, computeShelfEaseAndFunScore } from "@/lib/recommendRanker";
+import { normalizeLevelToCefr } from "@/lib/proficiencyShared";
 import { loadProficiencyRecord } from "@/lib/proficiencyStore";
 import {
   buildSeriesStacks,
@@ -276,7 +277,7 @@ export function ForYouShelf({
         href: `/courses/${cc.slug}?lang=${activeLang.code}`,
         title: displayTitle,
         author: cc.author || cc.uploader_name || "Club",
-        subtitle: `${cc.chapters.length} ${t.chaptersUnit} · ${cc.shortLevel || "Int 1"}`,
+        subtitle: `${cc.chapters.length} ${t.chaptersUnit} · ${normalizeLevelToCefr(cc.shortLevel, "B1")}`,
         coverImage: cc.coverImageUrl ?? null,
         shortLevel: cc.shortLevel || "Int 1",
         unknownTotalPct: metric.unknownTotalPct,
@@ -336,7 +337,7 @@ export function ForYouShelf({
         href: `/courses/${sc.slug}?lang=${activeLang.code}`,
         title: sc.title,
         author: sc.author || "Private",
-        subtitle: `${sc.chapters.length} ${t.chaptersUnit} · ${sc.shortLevel || "Int 1"}`,
+        subtitle: `${sc.chapters.length} ${t.chaptersUnit} · ${normalizeLevelToCefr(sc.shortLevel, "B1")}`,
         coverImage: sc.coverImageUrl ?? null,
         shortLevel: sc.shortLevel || "Int 1",
         unknownTotalPct: metric.unknownTotalPct,
@@ -391,7 +392,7 @@ export function ForYouShelf({
         href: `/courses/${bc.slug}?lang=${activeLang.code}`,
         title: bc.title,
         author: bc.author || activeLang.nativeName,
-        subtitle: `${bc.chapters.length} ${t.chaptersUnit} · ${bc.shortLevel || "Beg 1"}`,
+        subtitle: `${bc.chapters.length} ${t.chaptersUnit} · ${normalizeLevelToCefr(bc.shortLevel, "A1")}`,
         coverImage: bc.coverImageUrl ?? null,
         shortLevel: bc.shortLevel || "Beg 1",
         unknownTotalPct: metric.unknownTotalPct,
@@ -850,7 +851,7 @@ export function MiniStoriesShelf({
           href: `/courses/${course.slug}?lang=${activeLang.code}`,
           title: course.title,
           author: course.author,
-          subtitle: `${course.shortLevel || "Beg 1"} · ${course.chapters.length} ch`,
+          subtitle: `${normalizeLevelToCefr(course.shortLevel, "A1")} · ${course.chapters.length} ch`,
           coverImage: course.coverImageUrl ?? null,
           shortLevel: course.shortLevel || "Beg 1",
           unknownTotalPct: st ? st.unknownTotalPct : 10,
@@ -952,7 +953,7 @@ export function MiniStoriesShelf({
                   <div className="relative h-[24px] flex items-center justify-center px-6">
                     <div className="flex items-center gap-1.5 min-w-0 truncate">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                        {first.shortLevel}
+                        {normalizeLevelToCefr(first.shortLevel, "A1")}
                       </span>
                       <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                         {wordsLabel} {t.wordsUnit}
@@ -1019,7 +1020,7 @@ export function MiniStoriesShelf({
                 <div className="relative h-[24px] flex items-center justify-center px-6">
                   <div className="flex items-center gap-1.5 min-w-0 truncate">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${theme.knownBadge}`}>
-                      {group.items[0]?.shortLevel || "Beg 1"}
+                      {normalizeLevelToCefr(group.items[0]?.shortLevel, "A1")}
                     </span>
                     <span className={`text-[11px] truncate tabular-nums ${theme.mutedText}`}>
                       {seriesWordsLabel} {t.wordsUnit}
@@ -1133,7 +1134,7 @@ export function GuidedCoursesShelf({
         href: `/courses/${course.slug}?lang=${activeLang.code}`,
         title: course.title,
         author: course.author,
-        subtitle: `${course.shortLevel || "Beg 1"} · ${course.chapters.length} ch`,
+        subtitle: `${normalizeLevelToCefr(course.shortLevel, "A1")} · ${course.chapters.length} ch`,
         coverImage: course.coverImageUrl ?? null,
         shortLevel: course.shortLevel || "Beg 1",
         unknownTotalPct: st ? st.unknownTotalPct : 10,
@@ -1227,7 +1228,7 @@ export function GuidedCoursesShelf({
                       {first.title}
                     </h3>
                     <p className={`text-[12px] line-clamp-1 ${theme.mutedText}`}>
-                      {first.shortLevel} · {first.chaptersCount} ch
+                      {normalizeLevelToCefr(first.shortLevel, "A1")} · {first.chaptersCount} ch
                     </p>
                     {first.knownPctOrNull !== null && (
                       <div className="pt-0.5">
