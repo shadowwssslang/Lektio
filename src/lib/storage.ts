@@ -1,5 +1,7 @@
+import { getCourseDedupeKey } from "./courseMedia";
 import { getGradedCoursesForLang } from "./gradedCourses";
 import { getLanguageConfig } from "./languages";
+import { getKvCache, setKvCache } from "./localDb";
 import {
   ensurePreloadedCatalog,
   getPreloadedArticlesForLang,
@@ -668,6 +670,28 @@ export function getSavedCourse(
   );
 }
 
+function getCourseBodyCacheKey(userId: string, languageCode: string, slug: string): string {
+  return `lektio_course_body_v1_${userId}_${languageCode}_${slug}`;
+}
+
+function compactCourseForLocalStorage(userId: string, course: CourseRecord): StoredUserCourse {
+  return {
+    ...course,
+    user_id: userId,
+    created_at: course.created_at || new Date().toISOString(),
+    chapters: course.chapters.map((ch, idx) => ({
+      num: ch.num,
+      title: ch.title,
+      wordCount: ch.wordCount,
+      audioUrl: ch.audioUrl ?? null,
+      level: ch.level,
+      shortLevel: ch.shortLevel,
+      likes: ch.likes,
+      content: idx === 0 && ch.content ? ch.content.slice(0, 400) : "",
+    })),
+  };
+}
+
 export function saveUserCourse(userId: string, course: CourseRecord): CourseRecord {
   const all = readJson<StoredUserCourse[]>(DEMO_COURSES_KEY, []);
   const record: StoredUserCourse = {
@@ -675,6 +699,17 @@ export function saveUserCourse(userId: string, course: CourseRecord): CourseReco
     user_id: userId,
     created_at: course.created_at || new Date().toISOString(),
   };
+
+  // Persist full chapter bodies in IndexedDB so localStorage NEVER blows the 5MB quota
+  if (typeof window !== "undefined" && record.chapters.some((ch) => ch.content && ch.content.trim())) {
+    void setKvCache(
+      getCourseBodyCacheKey(userId, course.language_code, course.slug),
+      record.chapters
+    );
+  }
+
+  // Store only lightweight metadata (first-chapter 400-char preview) in localStorage
+  const compactRecord = compactCourseForLocalStorage(userId, record);
   const idx = all.findIndex(
     (c) =>
       c.user_id === userId &&
@@ -682,20 +717,14 @@ export function saveUserCourse(userId: string, course: CourseRecord): CourseReco
       c.slug === course.slug
   );
   if (idx >= 0) {
-    all[idx] = record;
+    all[idx] = compactRecord;
   } else {
-    all.unshift(record);
+    all.unshift(compactRecord);
   }
   try {
     writeJson(DEMO_COURSES_KEY, all);
   } catch {
-    // If localStorage quota is exceeded by large books, keep the most recent saved courses
-    const trimmed = all.slice(0, Math.max(1, Math.min(all.length - 1, 6)));
-    try {
-      writeJson(DEMO_COURSES_KEY, trimmed);
-    } catch {
-      writeJson(DEMO_COURSES_KEY, [record]);
-    }
+    // Never truncate or discard existing user courses on localStorage quota errors
   }
   return record;
 }
@@ -731,8 +760,10 @@ export function hydrateSavedCoursesFromLessons(
     ...getPreloadedBooksForLang(languageCode).map((c) => c.slug),
     ...SEEDED_PRELOADED_BOOK_SLUGS,
   ]);
+  const isSharedCatalogSlug = (slug: string) =>
+    slug.startsWith("pack-") || slug.startsWith("circle-");
   const localCourses = listSavedCourses(userId, languageCode).filter(
-    (c) => !builtInSlugs.has(c.slug)
+    (c) => !builtInSlugs.has(c.slug) && !isSharedCatalogSlug(c.slug)
   );
   const localBySlug = new Map<string, CourseRecord>();
   for (const c of localCourses) {
@@ -747,13 +778,27 @@ export function hydrateSavedCoursesFromLessons(
     if (lesson.language_code !== languageCode) continue;
     const parsed = parseCourseSourceUrl(lesson.source_url);
     if (!parsed) continue;
-    if (builtInSlugs.has(parsed.courseSlug)) continue;
+    if (builtInSlugs.has(parsed.courseSlug) || isSharedCatalogSlug(parsed.courseSlug)) continue;
     const arr = grouped.get(parsed.courseSlug) || [];
     arr.push({ num: parsed.chapterNum, lesson, coverImageUrl: parsed.coverImageUrl });
     grouped.set(parsed.courseSlug, arr);
   }
 
-  if (grouped.size === 0) return localCourses;
+  if (grouped.size === 0) {
+    const dedupedLocal = new Map<string, CourseRecord>();
+    for (const c of localCourses) {
+      const key = getCourseDedupeKey(c.title) || c.slug;
+      const prev = dedupedLocal.get(key);
+      if (
+        !prev ||
+        c.chapters.length > prev.chapters.length ||
+        (c.chapters.length === prev.chapters.length && Boolean(c.coverImageUrl) && !prev.coverImageUrl)
+      ) {
+        dedupedLocal.set(key, c);
+      }
+    }
+    return Array.from(dedupedLocal.values());
+  }
 
   const updatedLocal = new Map<string, CourseRecord>(localBySlug);
   const reconstructed: CourseRecord[] = [];
@@ -812,23 +857,29 @@ export function hydrateSavedCoursesFromLessons(
     }
   }
 
+  // Merge & dedupe by normalized title (prefer more chapters, then having a cover)
+  const dedupedMap = new Map<string, CourseRecord>();
+  for (const c of [...reconstructed, ...updatedLocal.values()]) {
+    const key = getCourseDedupeKey(c.title) || c.slug;
+    const prev = dedupedMap.get(key);
+    if (
+      !prev ||
+      c.chapters.length > prev.chapters.length ||
+      (c.chapters.length === prev.chapters.length && Boolean(c.coverImageUrl) && !prev.coverImageUrl)
+    ) {
+      dedupedMap.set(key, c);
+    }
+  }
+  const mergedAll = Array.from(dedupedMap.values());
+
   // Persist ALL courses in a single compact write (strip heavy chapter bodies so localStorage NEVER blows 5MB quota!)
-  const mergedAll = [...reconstructed, ...updatedLocal.values()];
   try {
     const existingOtherUsers = readJson<StoredUserCourse[]>(DEMO_COURSES_KEY, []).filter(
       (c) => !(c.user_id === userId && c.language_code === languageCode)
     );
-    const compactCurrent: StoredUserCourse[] = mergedAll.map((c) => ({
-      ...c,
-      user_id: userId,
-      chapters: c.chapters.map((ch, idx) => ({
-        num: ch.num,
-        title: ch.title,
-        wordCount: ch.wordCount,
-        audioUrl: ch.audioUrl ?? null,
-        content: idx === 0 && ch.content ? ch.content.slice(0, 400) : "",
-      })),
-    }));
+    const compactCurrent: StoredUserCourse[] = mergedAll.map((c) =>
+      compactCourseForLocalStorage(userId, c)
+    );
     writeJson(DEMO_COURSES_KEY, [...compactCurrent, ...existingOtherUsers]);
   } catch {
     // Never truncate the in-memory returned list on storage quota errors
@@ -1032,7 +1083,23 @@ export async function openOrCreateCourseChapter(params: {
   let resolvedContent = chapter.content;
   let resolvedAudio = chapter.audioUrl ?? null;
 
-  // Fallback: hydrate from cloud lessons if chapter content is empty (e.g., circle-shared books)
+  // Fallback 1: load full chapter bodies from IndexedDB cache (written by saveUserCourse)
+  if ((!resolvedContent || !resolvedContent.trim()) && typeof window !== "undefined") {
+    try {
+      const cachedChapters = await getKvCache<CourseChapter[]>(
+        getCourseBodyCacheKey(params.userId, params.course.language_code, params.course.slug)
+      );
+      const cachedCh = cachedChapters?.find((c) => c.num === chapter.num);
+      if (cachedCh?.content && cachedCh.content.trim()) {
+        resolvedContent = cachedCh.content;
+        resolvedAudio = cachedCh.audioUrl ?? resolvedAudio;
+      }
+    } catch {
+      // fall through to cloud hydration
+    }
+  }
+
+  // Fallback 2: hydrate from cloud lessons if chapter content is still empty (e.g., circle-shared books)
   if (!resolvedContent || !resolvedContent.trim()) {
     const hydrated = await hydrateCourseChaptersFromCloud(
       params.userId,

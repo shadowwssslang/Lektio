@@ -133,6 +133,7 @@ import {
   type FsrsCard,
   type PassiveLookupIntensity,
 } from "@/lib/srs/fsrs6";
+import { getCircleCourseBySlug } from "@/lib/circles";
 import { getBuiltInCourseBySlug } from "@/lib/gradedCourses";
 import { ensurePreloadedCatalog } from "@/lib/preloadedCatalog";
 import { getUIStrings } from "@/lib/i18n";
@@ -208,20 +209,80 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         window.cancelAnimationFrame(id);
       };
     }
-    const saved = getSavedCourse(profile.id, lesson.language_code, courseRef.courseSlug);
-    if (saved) {
-      const id = window.requestAnimationFrame(() => {
+
+    const slug = courseRef.courseSlug;
+    const langCode = lesson.language_code;
+
+    const resolveCourse = async () => {
+      // (a) Server-side curated club packs (`pack-*`)
+      if (slug.startsWith("pack-")) {
+        try {
+          const res = await fetch(
+            `/api/catalog/curated-packs?slug=${encodeURIComponent(slug)}&lang=${encodeURIComponent(langCode)}`
+          );
+          if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (!cancelled && data?.course) {
+              setCourseContext(data.course as CourseRecord);
+              return;
+            }
+          }
+        } catch {
+          // fall through
+        }
+      }
+
+      // (b) Private Circle shared cloud courses (`circle-*`)
+      if (slug.startsWith("circle-")) {
+        try {
+          const circleCourse = await getCircleCourseBySlug(slug);
+          if (!cancelled && circleCourse) {
+            setCourseContext(circleCourse);
+            return;
+          }
+        } catch {
+          // fall through
+        }
+      }
+
+      // (c) Local saved course + silent curated-pack chapter-list upgrade
+      const saved = getSavedCourse(profile.id, langCode, slug);
+      if (saved) {
         if (!cancelled) setCourseContext(saved);
-      });
-      return () => {
-        cancelled = true;
-        window.cancelAnimationFrame(id);
-      };
-    }
-    void ensurePreloadedCatalog(lesson.language_code).then(() => {
+        try {
+          const packRes = await fetch(
+            `/api/catalog/curated-packs?slug=${encodeURIComponent(slug)}&lang=${encodeURIComponent(langCode)}&title=${encodeURIComponent(saved.title)}`
+          );
+          if (packRes.ok) {
+            const packJson = await packRes.json().catch(() => null);
+            const fullPack = packJson?.course as CourseRecord | undefined;
+            if (
+              !cancelled &&
+              fullPack &&
+              Array.isArray(fullPack.chapters) &&
+              fullPack.chapters.length > saved.chapters.length
+            ) {
+              setCourseContext({
+                ...saved,
+                chapters: fullPack.chapters,
+                coverImageUrl: saved.coverImageUrl || fullPack.coverImageUrl || undefined,
+                description: saved.description || fullPack.description,
+              });
+            }
+          }
+        } catch {
+          // non-fatal: keep local saved course
+        }
+        return;
+      }
+
+      // (d) Fallback to built-in graded series / preloaded catalog
+      await ensurePreloadedCatalog(langCode);
       if (cancelled) return;
-      setCourseContext(getBuiltInCourseBySlug(lesson.language_code, courseRef.courseSlug));
-    });
+      setCourseContext(getBuiltInCourseBySlug(langCode, slug));
+    };
+
+    void resolveCourse();
     return () => {
       cancelled = true;
     };

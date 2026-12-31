@@ -406,13 +406,33 @@ export function ImportedShelf({
     });
   }, [lessons, savedCourses, vocabMap, activeLang.bcp47]);
   const sortedCourses = useMemo(() => {
-    return [...savedCourses]
+    const filtered = savedCourses
       .filter((c) => {
         if (expanded || !excludeKeys || excludeKeys.size === 0) return true;
         return !excludeKeys.has(getCourseDedupeKey(c.title));
       })
-      .map((c) => ({ ...c, title: formatCourseDisplayTitle(c.title) }))
-      .sort((a, b) => {
+      .map((c) => ({ ...c, title: formatCourseDisplayTitle(c.title) }));
+
+    // Defensive dedupe by normalized title (prefer more chapters, then having a cover)
+    const deduped = new Map<string, typeof filtered[number]>();
+    for (const c of filtered) {
+      const key = getCourseDedupeKey(c.title) || c.slug;
+      const existing = deduped.get(key);
+      if (!existing) {
+        deduped.set(key, c);
+        continue;
+      }
+      const nextMore = c.chapters.length > existing.chapters.length;
+      const sameButHasCover =
+        c.chapters.length === existing.chapters.length &&
+        Boolean(c.coverImageUrl) &&
+        !existing.coverImageUrl;
+      if (nextMore || sameButHasCover) {
+        deduped.set(key, c);
+      }
+    }
+
+    return Array.from(deduped.values()).sort((a, b) => {
       const sa = computeShelfEaseAndFunScore({
         title: a.title,
         summary: a.description,
