@@ -2565,6 +2565,14 @@
     const text = cue ? cue.text : lastDomCaption;
     if (!text) {
       bar.style.display = "none";
+      bar.dataset.sentence = "";
+      const primaryEl = bar.querySelector(".lektio-sub-primary");
+      const transEl = bar.querySelector(".lektio-sub-translation");
+      if (primaryEl) primaryEl.innerHTML = "";
+      if (transEl) {
+        transEl.textContent = "";
+        transEl.style.display = "none";
+      }
       if (cues.length === 0) {
         document.body.classList.remove("lektio-hide-native-cc");
       }
@@ -3472,7 +3480,7 @@
           .map((el) => (el.textContent || "").trim())
           .filter(Boolean);
         const joined = segs.join(" ").replace(/\s+/g, " ").trim();
-        if (joined && joined !== lastDomCaption) {
+        if (joined !== lastDomCaption) {
           lastDomCaption = joined;
           renderActiveSubtitle(true);
         }
@@ -3815,6 +3823,7 @@
     stopYtWindowPrewarm();
     lastDomCaption = "";
     closePopup();
+    renderActiveSubtitle(true);
 
     const cfg = await getConfig();
     await loadSubProfiles();
@@ -3840,6 +3849,7 @@
 
     ensurePlayerControlToggle();
     ensureSubtitleBar();
+    renderActiveSubtitle(true);
     ensureSidebar();
     renderSidebarList();
     startSyncLoop();
