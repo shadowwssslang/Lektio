@@ -158,7 +158,7 @@ export function computeForYouScore(
   if (
     !useColdStartRating &&
     typeof item.learningPct === "number" &&
-    pct <= Math.max(maxPct, effectiveCap) + 2
+    pct <= effectiveCap + 2
   ) {
     const pool = item.activeLearningPoolSize ?? 0;
     const learnPct = Math.max(0, item.learningPct);

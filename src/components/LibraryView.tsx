@@ -1961,6 +1961,7 @@ export default function LibraryView({
                       node = (
                         <div key={`foryou-${activeLang.code}`} data-tour="for-you-shelf">
                           <ForYouShelf
+                            userId={profile.id}
                             lessons={filteredLessons}
                             savedCourses={filteredSavedCourses}
                             circleCourses={circleCourses}

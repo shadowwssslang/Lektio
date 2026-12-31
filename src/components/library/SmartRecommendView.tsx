@@ -379,52 +379,50 @@ export function SmartRecommendView({
       recycledCount: countRecycledActiveWords(item.content, activeLearningSet),
     }));
     return withRecycling.sort((a, b) => {
-      const sa =
-        computeForYouScore(
-          {
-            title: a.title,
-            subtitle: a.subtitle,
-            tags: a.tags,
-            unknownTotalPct: a.unknownTotalPct,
-            newPct: a.newPct,
-            learningPct: a.learningPct,
-            recentLearningPct: a.recentLearningPct,
-            activeLearningPoolSize,
-            shortLevel: a.shortLevel,
-            isCircle: a.isCircle,
-            isModernGraded: a.kind === "stories" || a.kind === "culture_food",
-            isWiki: a.kind === "wiki",
-            contentAgeMode,
-            concreteBlindspots,
-            userRating,
-            vocabKnownCount,
-          },
-          minPct,
-          maxPct
-        ) + Math.min(12, (a.recycledCount ?? 0) * 1.5);
-      const sb =
-        computeForYouScore(
-          {
-            title: b.title,
-            subtitle: b.subtitle,
-            tags: b.tags,
-            unknownTotalPct: b.unknownTotalPct,
-            newPct: b.newPct,
-            learningPct: b.learningPct,
-            recentLearningPct: b.recentLearningPct,
-            activeLearningPoolSize,
-            shortLevel: b.shortLevel,
-            isCircle: b.isCircle,
-            isModernGraded: b.kind === "stories" || b.kind === "culture_food",
-            isWiki: b.kind === "wiki",
-            contentAgeMode,
-            concreteBlindspots,
-            userRating,
-            vocabKnownCount,
-          },
-          minPct,
-          maxPct
-        ) + Math.min(12, (b.recycledCount ?? 0) * 1.5);
+      const sa = computeForYouScore(
+        {
+          title: a.title,
+          subtitle: a.subtitle,
+          tags: a.tags,
+          unknownTotalPct: a.unknownTotalPct,
+          newPct: a.newPct,
+          learningPct: a.learningPct,
+          recentLearningPct: a.recentLearningPct,
+          activeLearningPoolSize,
+          shortLevel: a.shortLevel,
+          isCircle: a.isCircle,
+          isModernGraded: a.kind === "stories" || a.kind === "culture_food",
+          isWiki: a.kind === "wiki",
+          contentAgeMode,
+          concreteBlindspots,
+          userRating,
+          vocabKnownCount,
+        },
+        minPct,
+        maxPct
+      );
+      const sb = computeForYouScore(
+        {
+          title: b.title,
+          subtitle: b.subtitle,
+          tags: b.tags,
+          unknownTotalPct: b.unknownTotalPct,
+          newPct: b.newPct,
+          learningPct: b.learningPct,
+          recentLearningPct: b.recentLearningPct,
+          activeLearningPoolSize,
+          shortLevel: b.shortLevel,
+          isCircle: b.isCircle,
+          isModernGraded: b.kind === "stories" || b.kind === "culture_food",
+          isWiki: b.kind === "wiki",
+          contentAgeMode,
+          concreteBlindspots,
+          userRating,
+          vocabKnownCount,
+        },
+        minPct,
+        maxPct
+      );
       return sb - sa;
     });
   }, [candidates, kindFilter, levelRange, minPct, maxPct, showAllZone, userId, activeLang.code, activeLearningSet, activeLearningPoolSize, vocabMap]);

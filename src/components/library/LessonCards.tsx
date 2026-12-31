@@ -118,6 +118,7 @@ function FannedSeriesCover({
 }
 
 export function ForYouShelf({
+  userId,
   lessons,
   savedCourses = [],
   circleCourses = [],
@@ -134,6 +135,7 @@ export function ForYouShelf({
   onChangeCustomRange,
   onSeeAll,
 }: {
+  userId?: string;
   lessons: Lesson[];
   savedCourses?: CourseRecord[];
   circleCourses?: CircleCourseRecord[];
@@ -179,11 +181,12 @@ export function ForYouShelf({
   const minPct = difficultyZone === "custom" ? customRange.min : (activePreset?.minPct ?? 5);
   const maxPct = difficultyZone === "custom" ? customRange.max : (activePreset?.maxPct ?? 8);
   const profRecord = useMemo(
-    () => loadProficiencyRecord(lessons[0]?.user_id, activeLang.code),
-    [lessons, activeLang.code]
+    () => loadProficiencyRecord(userId ?? lessons[0]?.user_id, activeLang.code),
+    [userId, lessons, activeLang.code]
   );
   const contentAgeMode = profRecord.state.contentAgeMode;
   const concreteBlindspots = profRecord.concreteBlindspots;
+  const userRating = profRecord.state.readingRating;
 
   const { stacks: seriesStacks, usedFallbackPool } = useMemo(() => {
     const pool: ForYouCardItem[] = [];
@@ -257,6 +260,9 @@ export function ForYouShelf({
             learningPct: metric.learningPct,
             recentLearningPct: st?.recentLearningPct,
             activeLearningPoolSize,
+            shortLevel: cc.shortLevel || "Int 1",
+            userRating,
+            vocabKnownCount: knownVocabCount,
             isCircle: true,
             isModernGraded: true,
             contentAgeMode,
@@ -314,6 +320,9 @@ export function ForYouShelf({
           learningPct: metric.learningPct,
           recentLearningPct: st?.recentLearningPct,
           activeLearningPoolSize,
+          shortLevel: sc.shortLevel || "Int 1",
+          userRating,
+          vocabKnownCount: knownVocabCount,
           isCircle: false,
           isModernGraded: true,
           contentAgeMode,
@@ -367,6 +376,9 @@ export function ForYouShelf({
           learningPct: metric.learningPct,
           recentLearningPct: st?.recentLearningPct,
           activeLearningPoolSize,
+          shortLevel: bc.shortLevel || "Beg 1",
+          userRating,
+          vocabKnownCount: knownVocabCount,
           isModernGraded: true,
           contentAgeMode,
           concreteBlindspots,
@@ -409,6 +421,9 @@ export function ForYouShelf({
             newPct: m.newPct,
             learningPct: m.learningPct,
             activeLearningPoolSize,
+            shortLevel: meta.shortLevel || estimateLevel(m.unknownTotalPct),
+            userRating,
+            vocabKnownCount: knownVocabCount,
             isCircle: false,
             isModernGraded: !isWiki,
             isWiki,
@@ -460,7 +475,7 @@ export function ForYouShelf({
       return sb - sa;
     });
     return { stacks: [...rotatedHead, ...tail], usedFallbackPool };
-  }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLearningPoolSize, isBeginnerIcebreaker, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, refreshSeed, t.chaptersUnit, t.wordsUnit]);
+  }, [circleCourses, savedCourses, lessons, metrics, vocabMap, activeLearningPoolSize, knownVocabCount, userRating, isBeginnerIcebreaker, activeLang.code, activeLang.bcp47, activeLang.nativeName, levelRange, minPct, maxPct, showAllZone, refreshSeed, t.chaptersUnit, t.wordsUnit]);
 
   const [expandedAll, setExpandedAll] = useState(false);
   const [randomPickKey, setRandomPickKey] = useState<string | null>(null);
