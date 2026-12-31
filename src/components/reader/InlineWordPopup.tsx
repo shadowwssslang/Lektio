@@ -438,7 +438,7 @@ export function InlineWordPopup({
             <div
               className={`text-[14px] font-semibold leading-snug transition ${
                 hasVisibleLayer2Content ? "group-hover:text-[var(--reader-accent)]" : ""
-              } ${isPhrase ? "line-clamp-2 whitespace-normal" : "truncate"}`}
+              } ${isPhrase || isClassL ? "line-clamp-2 whitespace-normal" : "truncate"}`}
             >
               {fastLoading && !cleanMeaning ? (
                 <span className="inline-flex items-center gap-1.5 text-[var(--reader-muted)] font-normal text-xs">
