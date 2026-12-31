@@ -2,10 +2,14 @@
 
 import { useSyncExternalStore } from "react";
 import { ExternalLink, X } from "lucide-react";
-import { CHROME_EXTENSION_STORE_URL } from "@/lib/plan";
+import {
+  CHROME_EXTENSION_STORE_URL,
+  COMMUNITY_QQ_GROUP_ID,
+  COMMUNITY_QQ_GROUP_URL,
+} from "@/lib/plan";
 import type { UILocale } from "@/lib/types";
 
-const NOTICE_STORAGE_KEY = "lektio_notice_cws_live_v1";
+const NOTICE_STORAGE_KEY = "lektio_notice_cws_qq_v2";
 
 const listeners = new Set<() => void>();
 
@@ -62,12 +66,12 @@ export function SiteAnnouncementBanner({ uiLocale }: { uiLocale?: UILocale }) {
         </span>
         <p className="text-xs sm:text-[13px] leading-relaxed font-medium text-emerald-950/90">
           {isZh
-            ? "Lektio 浏览器插件已正式上架 Chrome 商店！支持一键安装与自动更新，之前使用离线压缩包的用户建议卸载旧版后从商店重装。"
-            : "Lektio Companion is now live on the Chrome Web Store! Install in one click with automatic updates."}
+            ? "Lektio 浏览器插件已正式上架 Chrome 商店（支持一键安装与自动更新，旧离线包用户建议卸载重装）；反馈建议与交流欢迎加入官方 QQ 群。"
+            : "Lektio Companion is live on the Chrome Web Store (one-click install & auto-updates). Join our community group for feedback and updates."}
         </p>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+      <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
         <a
           href={CHROME_EXTENSION_STORE_URL}
           target="_blank"
@@ -76,6 +80,14 @@ export function SiteAnnouncementBanner({ uiLocale }: { uiLocale?: UILocale }) {
         >
           <ExternalLink className="w-3.5 h-3.5" />
           {isZh ? "前往 Chrome 商店" : "Chrome Web Store"}
+        </a>
+        <a
+          href={COMMUNITY_QQ_GROUP_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-emerald-100/70 border border-emerald-300/80 text-emerald-800 text-xs font-semibold transition whitespace-nowrap"
+        >
+          {isZh ? `加入 QQ 群 ${COMMUNITY_QQ_GROUP_ID}` : `QQ Group ${COMMUNITY_QQ_GROUP_ID}`}
         </a>
         <button
           type="button"
