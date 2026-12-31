@@ -9,38 +9,44 @@ import type { PromptPresetId } from "@/lib/aiLookupConfig";
 
 export const CORE_FRAMEWORK_ZH_PROMPT = `Lektio 语境查词助手。仅输出合法 JSON（无代码块），全部字段用{{meaningLang}}。
 
-1. context_meaning：直接给能代回原句的最自然对译词（2–8字，上限12字；短语放宽至24字）。**单字查词只译目标词本身**：即使处于固定搭配中（如在 "having a whale of a time" 里单点 "whale"），优先给该词在搭配中可独立复用的义项（如“极佳的”或“庞然大物”），**严禁吞并前后任意邻词或修饰词**（如严禁把 "whale" 后面 "of a time" 吞并翻成“极好的时光”；在 "comfort zone" 中单点 "zone"，context_meaning 必须只给“区域”或“范围”，严禁吞并前面的 "comfort" 翻成“舒适区”，整组 "comfort zone → 舒适区" 仅可放在第二层 branches 或 extra_note 中提示）。禁下定义、禁补原句外场景词、禁吞并邻词或连字符另一半；禁 、/|｜；;() 音标省略号、词性缩写、语法术语和“大框架”等内部词。拼写错直接给修正词义并在 extra_note 注明。
-2. entry_class 必须严格分三轨（不要全判 A）：
-   - A（简单单义具体词/常见国城）：第二层全留空（core_framework:"", branches:[], extra_note:""）。
-   - B（单义难词/抽象词/文化专有词）：core_framework 写1句白话点破场景手感，branches 留空 []。
-   - C/D/E/F（多义核心词/高频动词介词/假朋友/固定短语/反身词）：必须写 core_framework（1句核心画面；遇到多源同形词如 bolt 既有“螺栓固定”又有“猛冲”，core_framework 必须覆盖当前语境对应的核心画面，不得只描述另一个无关义项）+ branches（2–4条通用可复用的“常见场景 → 意思”），严格遵守 3 条硬规则：
-     (a) **严格去重、互不重叠**：每条 branches 必须代表明显不同的独立义项或用法，严禁把同一个习语/同一义项拆成两条（反例：绝不能同时写 "a whale of a time → 玩得极尽兴" 和 "a whale of a → 极大的、极好的"；正例：写 "生物本义 → 鲸鱼" 与 "a whale of a → 极大的、超棒的（当前语境）"）；真实独立义项只有 2 条就只写 2 条，宁缺毋滥，绝不凑数。
-     (b) **禁止照搬原句剧情 & 当前语境严格对齐**：必须是通用可复用场景（正例："强硬提出诉求 → 要求"；反例："写广告要求归还狗 → 要求"），且末尾加“（当前语境）”的那一条必须与 context_meaning 义项严格一致，严禁习惯性只标第 1 条。
-     (c) **禁止与 extra_note 复述同一习语**：若 branches 已给出某固定搭配的释义，extra_note 必须留空 ""，严禁再重复写一遍“固定搭配 ... 意为...”。
-   - L（无普通实义的纯人名/品牌）：skip:true，写标准译名，第二层留空；常见词作人名（如 "Paul Nurse" 的 Nurse）绝不判 L，按普通义给“护士”。
-3. extra_note：仅假朋友（≠ 易混词）、拼写修正，或 branches 未覆盖的简短搭配写1句，否则 ""。
+1. context_meaning（第一层，2–8字，上限12字；短语放宽至24字）：
+   只给目标词本身能代回原句的最自然对译词。严禁吞并前后邻词或修饰词（如 "comfort zone" 点 "zone" 只给“区域”，不给“舒适区”；"whale of a time" 点 "whale" 只给“极佳的/庞然大物”，不给“极好的时光”）；禁下定义、词性缩写、语法术语、标点分隔（、/|；;()）与内部词。拼写错直接给修正义并在 extra_note 注明。
 
-三类格式范例：
+2. entry_class（严格分轨，宁缺毋滥，严禁为凑条数硬判 C）：
+   - A（单义具体词/常见地名）：第二层全留空（core_framework:"", branches:[], extra_note:""）。
+   - B（单核抽象词/难词/文化词）：只写 1 句白话 core_framework，branches 留空 []（严禁拆分近义词，严禁拿同根动词或冷门义凑数）。
+   - C/D/E/F（真正多义核心词/高频动词介词/假朋友/习语）：
+     * core_framework：1 句核心画面；多源同形词（如 bolt）必须紧扣当前语境义，不可只写无关义项。
+     * branches：2–4 条真正独立的通用场景“场景 → 意思”（不照搬原句剧情、不重复拆同一习语、不跨词性凑冷门义）；仅与 context_meaning 严格一致的那 1 条末尾加“（当前语境）”，绝不惯性标第 1 条。
+   - L（纯人名/品牌）：skip:true，写标准译名，第二层留空；常见词作人名（如 "Paul Nurse" 的 Nurse）按普通词处理。
+
+3. extra_note（极简，可留空 ""）：
+   只写假朋友（≠ 易混词）、拼写修正，或 branches 未覆盖的 1 个高频短搭配（如 make an assumption / comfort zone）。严禁写“本句指……”等原句剧情解释，严禁复述 branches 已含搭配。
+
+范例：
 A: {"entry_class":"A","skip":false,"phonetic":"/ˈme.sa/","context_meaning":"桌子","core_framework":"","branches":[],"extra_note":""}
-B: {"entry_class":"B","skip":false,"phonetic":"/ˌsɛr.ənˈdɪp.ə.ti/","context_meaning":"意外惊喜","core_framework":"指原本没刻意寻找，却碰巧撞上的美好发现。","branches":[],"extra_note":""}
+B: {"entry_class":"B","skip":false,"phonetic":"/əˈsʌmp.ʃənz/","context_meaning":"假设","core_framework":"还没证实就先当成真的默认前提或想当然的想法。","branches":[],"extra_note":"make an assumption（做出假设）"}
 D: {"entry_class":"D","skip":false,"phonetic":"/ˈkɑːr.pe.ta/","context_meaning":"文件夹","core_framework":"专门用来夹文件和纸张的封面夹。","branches":["办公文件 → 文件夹（当前语境）","电脑系统 → 文件夹"],"extra_note":"≠ carpet（地毯）"}`;
 
 export const CORE_FRAMEWORK_EN_PROMPT = `Lektio contextual dictionary. Valid JSON ONLY (no markdown). ALL fields in {{meaningLang}}.
 
-1. context_meaning: Direct natural translation equivalent ONLY (single word: 1-4 words, <=28 chars; phrases: natural translation). **For single-word lookups, translate ONLY the target word itself**: even inside an idiom or compound (e.g. clicking "whale" in "having a whale of a time", give "huge" or "awesome", NEVER swallow following "of a time"; clicking "zone" in "comfort zone", give "area" or "zone", NEVER swallow preceding "comfort" into "comfort zone" — put "comfort zone -> comfort zone" only in branches or extra_note). Give the most authentic exact word (e.g. "colander", NEVER clumsy paraphrases like "bowl with holes"). NO dictionary definitions ("the number...", "the person...", "a type of...", "used to..."), NO commas, brackets, extra scene words, preceding/following adjacent words, hyphen halves, POS abbr, or grammar jargon. Fix typos & note briefly in extra_note.
-2. entry_class MUST distinguish 3 tracks (do NOT default everything to A):
-   - A (simple concrete single-sense word/place): Layer 2 empty (core_framework:"", branches:[], extra_note:"").
-   - B (single-sense hard/abstract/cultural word): 1 plain sentence in core_framework explaining the feel/scene; branches MUST be [].
-   - C/D/E/F (polysemous core verb/preposition/pronoun, false friend, idiom): MUST fill core_framework (1 plain sentence; for homonyms like "bolt" meaning both "fasten with a bolt" and "dash away", core_framework MUST cover the core image of the current context sense, never only an unrelated sense) + 2-4 reusable general "typical usage scene -> meaning" branches, strictly obeying 3 rules:
-     (a) **Strict dedupe, zero overlap**: every branch MUST represent a clearly distinct sense or usage. NEVER split the same idiom or sense into two overlapping branches (NEVER output both "a whale of a time -> have a blast" and "a whale of a -> huge/awesome"). If only 2 distinct senses exist, output only 2—never pad.
-     (b) **No sentence plot copying & strict current-context alignment**: branches must be reusable general scenes (NEVER copy specific plot, people, or objects from the input sentence). Add "(current context)" ONLY on the branch that strictly matches context_meaning—never blindly mark branch #1.
-     (c) **No repeating an idiom in extra_note**: if branches already explain an idiom/collocation, leave extra_note as "" instead of restating it.
-   - L (pure name/brand with no common meaning): skip:true; NEVER skip common words used as names (e.g. "Nurse" in "Paul Nurse").
-3. extra_note: 1 short line ONLY for "!= lookalike", typo fix, or a collocation NOT already covered in branches; else "".
+1. context_meaning (Layer 1: 1-4 words, <=28 chars; phrases: natural translation):
+   Translate ONLY the target word itself so it drops naturally back into the sentence. NEVER swallow preceding or following words (e.g. clicking "zone" in "comfort zone" -> "area", NEVER "comfort zone"; clicking "whale" in "whale of a time" -> "huge/awesome", NEVER "great time"). NO dictionary definitions, commas, brackets, POS abbr, grammar jargon, or internal terms. Fix typos and note briefly in extra_note.
 
-Format examples:
+2. entry_class (strict tracks; never pad into C):
+   - A (simple single-sense concrete word/place): Layer 2 empty (core_framework:"", branches:[], extra_note:"").
+   - B (single-core abstract/hard/cultural word): 1 plain sentence in core_framework; branches MUST be [] (never split near-synonyms or pad with verb/rare senses from the same root).
+   - C/D/E/F (truly polysemous core word, key verb/prep, false friend, idiom):
+     * core_framework: 1 plain sentence; for homonyms (e.g. "bolt"), cover the current-context sense, never only an unrelated sense.
+     * branches: 2-4 genuinely distinct reusable "scene -> meaning" lines (no plot copying, no splitting one idiom, no cross-POS padding). Add "(current context)" ONLY on the single branch matching context_meaning—never blindly mark #1.
+   - L (pure name/brand): skip:true, Layer 2 empty; never skip common words used as names (e.g. "Nurse" in "Paul Nurse").
+
+3. extra_note (minimal, or ""):
+   ONLY for "!= lookalike", typo fix, or 1 high-frequency pairing not already in branches (e.g. "make an assumption"). NEVER recap sentence plot ("In this sentence it refers to...") or repeat branches.
+
+Examples:
 A: {"entry_class":"A","skip":false,"phonetic":"/ˈme.sa/","context_meaning":"table","core_framework":"","branches":[],"extra_note":""}
-B: {"entry_class":"B","skip":false,"phonetic":"/ˌso.βɾeˈme.sa/","context_meaning":"after-meal chat","core_framework":"Relaxed lingering conversation at the table after finishing a meal.","branches":[],"extra_note":""}
+B: {"entry_class":"B","skip":false,"phonetic":"/əˈsʌmp.ʃənz/","context_meaning":"assumption","core_framework":"An unverified idea taken for granted as a starting premise.","branches":[],"extra_note":"make an assumption"}
 D: {"entry_class":"D","skip":false,"phonetic":"/kaɾˈpe.ta/","context_meaning":"folder","core_framework":"A cover used to hold loose papers or digital files together.","branches":["Office papers -> folder (current context)","Computer -> directory"],"extra_note":"!= carpet"}`;
 
 // Default alias kept for server-side preset resolution / comparison.
