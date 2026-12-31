@@ -714,13 +714,26 @@ export function deleteUserCourse(userId: string, languageCode: string, slug: str
  * Reconstruct user-imported courses from cloud Supabase `lessons` rows when switching
  * domains/devices (where localStorage DEMO_COURSES_KEY is empty).
  */
+const SEEDED_PRELOADED_BOOK_SLUGS = new Set([
+  "gutenberg-21",
+  "gutenberg-120",
+  "gutenberg-31173",
+  "gutenberg-13507",
+]);
+
 export function hydrateSavedCoursesFromLessons(
   userId: string,
   languageCode: string,
   lessons: Lesson[]
 ): CourseRecord[] {
-  const localCourses = listSavedCourses(userId, languageCode);
-  const builtInSlugs = new Set(getGradedCoursesForLang(languageCode).map((c) => c.slug));
+  const builtInSlugs = new Set<string>([
+    ...getGradedCoursesForLang(languageCode).map((c) => c.slug),
+    ...getPreloadedBooksForLang(languageCode).map((c) => c.slug),
+    ...SEEDED_PRELOADED_BOOK_SLUGS,
+  ]);
+  const localCourses = listSavedCourses(userId, languageCode).filter(
+    (c) => !builtInSlugs.has(c.slug)
+  );
   const localBySlug = new Map<string, CourseRecord>();
   for (const c of localCourses) {
     localBySlug.set(c.slug, c);
@@ -1166,19 +1179,11 @@ export async function ensureStarterLibrarySeeded(
     }
   }
 
-  // 2. Seed Chapter 1 of 2 flagship preloaded classic books (with LibriVox human MP3!)
-  const preloadedBooks = getPreloadedBooksForLang(shortLang).slice(0, 2);
-  for (const book of preloadedBooks) {
-    const ch1 = book.chapters[0];
-    if (!ch1) continue;
-    const sourceUrl = buildCourseSourceUrl(book.slug, ch1.num);
-    const title = `${book.title} — ${ch1.title}`;
-    if (!existingUrls.has(sourceUrl) && !existingTitles.has(title)) {
-      toCreate.push({ title, content: ch1.content, sourceUrl, audioUrl: ch1.audioUrl ?? null });
-    }
-  }
+  // NOTE: Do NOT seed preloaded public-domain books (e.g. Treasure Island, Aesop's Fables)
+  // into a new user's private lessons table — they are already browsable from the catalog
+  // and must never appear inside "My Imported Courses".
 
-  // 3. Seed 2 preloaded Wikipedia articles
+  // 2. Seed 2 preloaded Wikipedia articles
   const preloadedArticles = getPreloadedArticlesForLang(shortLang).slice(0, 2);
   for (const art of preloadedArticles) {
     const sourceUrl = `lingflow://wiki/${art.source}/${encodeURIComponent(art.title)}`;
