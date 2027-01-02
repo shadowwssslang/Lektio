@@ -604,7 +604,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
           <span
             key={`drag-ph-${i}-${spanEnd}`}
             onClick={(e) => e.stopPropagation()}
-            className="ling-selected !bg-amber-300/45 !ring-2 !ring-amber-500/95 rounded-[4px] px-1 -mx-0.5"
+            className="ling-selected !ring-2 !ring-emerald-600/80 rounded-[4px] px-1 -mx-0.5"
           >
             {sliceTokens.map((tItem, offset) => (
               <span key={i + offset} data-token-idx={i + offset} className={tItem.isWordLike ? "ling-word" : undefined}>
@@ -658,7 +658,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                 startIdx
               );
             }}
-            className={`ling-word ${statusClass} ${phraseGrayClass} ${isPhraseSelected ? "ling-selected !bg-amber-300/45 !ring-2 !ring-amber-500/95 !rounded-[4px]" : ""}`}
+            className={`ling-word ${statusClass} ${phraseGrayClass} ${isPhraseSelected ? "ling-selected !ring-2 !ring-emerald-600/80 !rounded-[4px]" : ""}`}
           >
             {innerTokens.map((innerTok, offset) => {
               const absIdx = startIdx + offset;
@@ -712,7 +712,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                     }
                   }}
                   className={`${innerStatusClass ? `rounded px-0.5 ${innerStatusClass}` : ""} ${
-                    isInnerSelected ? "ling-selected !bg-amber-300/45 !ring-2 !ring-amber-500/95 !rounded-[4px] px-0.5" : ""
+                    isInnerSelected ? "ling-selected !ring-2 !ring-emerald-600/80 !rounded-[4px] px-0.5" : ""
                   }`}
                 >
                   {renderTokenText(innerTok, s.index)}
@@ -826,7 +826,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
               void handleSelectWord(tok, s.text, isGreyPhrase, anchorPos, idx, idx);
             }}
             className={`ling-word ling-status-${visualStatus} ${
-              isSelected ? "ling-selected !bg-amber-300/45 !ring-2 !ring-amber-500/95 !rounded-[4px]" : ""
+              isSelected ? "ling-selected !ring-2 !ring-emerald-600/80 !rounded-[4px]" : ""
             }`}
           >
             {renderTokenText(tok, s.index)}
@@ -2991,63 +2991,19 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     return ttsCacheHandleRef.current;
   }, []);
 
-  const fetchDictionaryWordAudioUrl = useCallback(
-    async (
-      rawWord: string,
-      accent: "US" | "UK",
-      options?: { timeoutMs?: number }
-    ): Promise<string | null> => {
-      const clean = rawWord.trim();
-      if (!clean || !/^[a-zA-Z'-]{1,40}$/.test(clean)) return null;
-      const norm = clean.toLowerCase();
-      const cacheKey = `dict-en-${accent}::${norm}`;
-      const mem = audioCacheRef.current.get(cacheKey);
-      if (mem) return mem;
-
-      const diskKey = `https://lektio-tts-cache.local/dict-en-${accent}/${encodeURIComponent(norm)}`;
-      const cache = await getTtsDiskCache();
-      if (cache) {
-        try {
-          const hit = await cache.match(diskKey);
-          if (hit) {
-            const blob = await hit.blob();
-            if (blob.size > 400) {
-              const objUrl = URL.createObjectURL(blob);
-              audioCacheRef.current.set(cacheKey, objUrl);
-              return objUrl;
-            }
-          }
-        } catch {
-          // ignore cache read errors
-        }
+  // Map Multilingual voices to classic monolingual neural voices for single words
+  // to avoid short-word truncation while keeping consistent timbre and loudness.
+  const resolveTtsVoice = useCallback(
+    (isWord: boolean): string => {
+      if (!isWord || !voiceId.includes("Multilingual")) return voiceId;
+      if (voiceId === "en-US-AndrewMultilingualNeural") return "en-US-GuyNeural";
+      if (voiceId === "en-US-AvaMultilingualNeural") return "en-US-AriaNeural";
+      if (lesson.language_code.toLowerCase().startsWith("en")) {
+        return enAccent === "UK" ? "en-GB-SoniaNeural" : "en-US-AriaNeural";
       }
-
-      const typeCode = accent === "UK" ? "1" : "2";
-      const targetUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&type=${typeCode}`;
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), options?.timeoutMs ?? 900);
-      try {
-        const res = await fetch(`/api/audio/proxy?url=${encodeURIComponent(targetUrl)}`, {
-          signal: ctrl.signal,
-        });
-        if (!res.ok) return null;
-        const blob = await res.blob();
-        if (blob.size <= 400) return null;
-        const objUrl = URL.createObjectURL(blob);
-        audioCacheRef.current.set(cacheKey, objUrl);
-        if (cache) {
-          void cache
-            .put(diskKey, new Response(blob, { headers: { "Content-Type": "audio/mpeg" } }))
-            .catch(() => {});
-        }
-        return objUrl;
-      } catch {
-        return null;
-      } finally {
-        clearTimeout(timer);
-      }
+      return voiceId;
     },
-    [getTtsDiskCache]
+    [enAccent, lesson.language_code, voiceId]
   );
 
   const normalizeWordForTts = useCallback(
@@ -3096,10 +3052,11 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       text: string,
       rateParam: string,
       ttsText: string,
-      options?: { timeoutMs?: number }
+      options?: { timeoutMs?: number; voiceOverride?: string }
     ): Promise<string> => {
+      const effectiveVoice = options?.voiceOverride || voiceId;
       const normKeyText = (ttsText || text).trim().toLowerCase();
-      const cacheKey = `${voiceId}::${rateParam}::${normKeyText}`;
+      const cacheKey = `${effectiveVoice}::${rateParam}::${normKeyText}`;
       const mem = audioCacheRef.current.get(cacheKey);
       if (mem) return mem;
 
@@ -3107,7 +3064,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       if (existingInFlight) return existingInFlight;
 
       const work = (async (): Promise<string> => {
-        const diskKey = `https://lektio-tts-cache.local/${encodeURIComponent(voiceId)}/${encodeURIComponent(rateParam)}/${encodeURIComponent(normKeyText)}`;
+        const diskKey = `https://lektio-tts-cache.local/${encodeURIComponent(effectiveVoice)}/${encodeURIComponent(rateParam)}/${encodeURIComponent(normKeyText)}`;
         const cache = await getTtsDiskCache();
         if (cache) {
           try {
@@ -3136,7 +3093,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             body: JSON.stringify({
               text: ttsText,
               lang: lesson.language_code,
-              voice: voiceId,
+              voice: effectiveVoice,
               rate: rateParam,
             }),
           });
@@ -3169,22 +3126,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     (rawText: string) => {
       const text = rawText.trim();
       if (!text || text.length > 48) return;
-      const isEnglishSingleWord =
-        lesson.language_code.toLowerCase().startsWith("en") && /^[a-zA-Z'-]{1,40}$/.test(text);
-      if (isEnglishSingleWord) {
-        const dictKey = `dict-en-${enAccent}::${text.toLowerCase()}`;
-        if (audioCacheRef.current.has(dictKey) || ttsPrefetchingRef.current.has(dictKey)) return;
-        if (ttsPrefetchingRef.current.size >= 8) return;
-        ttsPrefetchingRef.current.add(dictKey);
-        void fetchDictionaryWordAudioUrl(text, enAccent, { timeoutMs: 1200 })
-          .catch(() => {})
-          .finally(() => {
-            ttsPrefetchingRef.current.delete(dictKey);
-          });
-        return;
-      }
+      const wordVoice = resolveTtsVoice(true);
       const ttsText = normalizeWordForTts(text, true);
-      const cacheKey = `${voiceId}::+0%::${ttsText.trim().toLowerCase()}`;
+      const cacheKey = `${wordVoice}::+0%::${ttsText.trim().toLowerCase()}`;
       if (
         audioCacheRef.current.has(cacheKey) ||
         ttsInFlightRef.current.has(cacheKey) ||
@@ -3194,7 +3138,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       }
       if (ttsPrefetchingRef.current.size >= 8) return;
       ttsPrefetchingRef.current.add(cacheKey);
-      void fetchAndCacheTtsUrl(text, "+0%", ttsText, { timeoutMs: 2500 })
+      void fetchAndCacheTtsUrl(text, "+0%", ttsText, {
+        timeoutMs: 2500,
+        voiceOverride: wordVoice,
+      })
         .catch(() => {
           // silent background prefetch
         })
@@ -3202,7 +3149,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
           ttsPrefetchingRef.current.delete(cacheKey);
         });
     },
-    [enAccent, fetchAndCacheTtsUrl, fetchDictionaryWordAudioUrl, lesson.language_code, normalizeWordForTts, voiceId]
+    [fetchAndCacheTtsUrl, normalizeWordForTts, resolveTtsVoice]
   );
 
   // Background pre-warmer: silently cache unknown & learning words in the current sentence first
@@ -3211,7 +3158,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     const pageSents = pages[pageIdx] ?? [];
     if (pageSents.length === 0) return;
     let cancelled = false;
-    const isEnglish = lesson.language_code.toLowerCase().startsWith("en");
+    const wordVoice = resolveTtsVoice(true);
     const timer = setTimeout(() => {
       if (cancelled) return;
       const seen = new Set<string>();
@@ -3228,10 +3175,8 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
           const st = vocabMapRef.current[tok.normalized]?.status;
           // Prioritize blue (new) and learning (1-3) words the user is most likely to click
           if (st === 4 || st === 5 || st === -1) continue;
-          const dictKey = `dict-en-${enAccent}::${lower}`;
-          const cacheKey = `${voiceId}::+0%::${lower}`;
+          const cacheKey = `${wordVoice}::+0%::${lower}`;
           if (
-            (isEnglish && audioCacheRef.current.has(dictKey)) ||
             audioCacheRef.current.has(cacheKey) ||
             ttsInFlightRef.current.has(cacheKey)
           ) {
@@ -3251,12 +3196,11 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
           const word = queue[cursor++];
           if (!word) break;
           try {
-            if (isEnglish && /^[a-zA-Z'-]{1,40}$/.test(word)) {
-              const dictUrl = await fetchDictionaryWordAudioUrl(word, enAccent, { timeoutMs: 1200 });
-              if (dictUrl) continue;
-            }
             const ttsWord = normalizeWordForTts(word, true);
-            await fetchAndCacheTtsUrl(word, "+0%", ttsWord, { timeoutMs: 2500 });
+            await fetchAndCacheTtsUrl(word, "+0%", ttsWord, {
+              timeoutMs: 2500,
+              voiceOverride: wordVoice,
+            });
           } catch {
             // silent pre-warm miss
           }
@@ -3269,7 +3213,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [activeSentenceIdx, enAccent, fetchAndCacheTtsUrl, fetchDictionaryWordAudioUrl, lesson.id, lesson.language_code, normalizeWordForTts, pageIdx, pages, voiceId]);
+  }, [activeSentenceIdx, fetchAndCacheTtsUrl, lesson.id, normalizeWordForTts, pageIdx, pages, resolveTtsVoice]);
 
   // Track tab visibility & top-visible sentence index in scroll mode for rolling-window prewarm.
   const [isTabVisible, setIsTabVisible] = useState(true);
@@ -3500,42 +3444,17 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       const myReqId = ++audioReqIdRef.current;
       const rateParam = options?.slow ? "-15%" : "+0%";
       const isWordAudio = !options?.allowLoop && typeof options?.sentenceIndex !== "number";
-      const cleanText = text.trim();
-      const isEnglishSingleWord =
-        isWordAudio &&
-        lesson.language_code.toLowerCase().startsWith("en") &&
-        /^[a-zA-Z'-]{1,40}$/.test(cleanText);
+      const effectiveVoice = resolveTtsVoice(isWordAudio || key.startsWith("word-"));
       const ttsText = normalizeWordForTts(text, key.startsWith("word-"));
-      const cacheKey = `${voiceId}::${rateParam}::${ttsText.trim().toLowerCase()}`;
+      const cacheKey = `${effectiveVoice}::${rateParam}::${ttsText.trim().toLowerCase()}`;
 
       try {
-        let url: string | undefined;
-
-        // English single words prefer real dictionary audio (US/UK) first to avoid
-        // Edge Neural multilingual voices truncating/mispronouncing short words like "lice".
-        if (isEnglishSingleWord) {
-          const dictKey = `dict-en-${enAccent}::${cleanText.toLowerCase()}`;
-          url = audioCacheRef.current.get(dictKey);
-          if (!url) {
-            setAudioLoadingKey(key);
-            const dictUrl = await fetchDictionaryWordAudioUrl(cleanText, enAccent, {
-              timeoutMs: 900,
-            });
-            if (audioReqIdRef.current !== myReqId) return;
-            if (dictUrl) {
-              url = dictUrl;
-              setAudioLoadingKey(null);
-            }
-          }
-        }
-
-        if (!url) {
-          url = audioCacheRef.current.get(cacheKey);
-        }
+        let url = audioCacheRef.current.get(cacheKey);
         if (!url) {
           setAudioLoadingKey(key);
           url = await fetchAndCacheTtsUrl(text, rateParam, ttsText, {
             timeoutMs: isWordAudio ? 1500 : undefined,
+            voiceOverride: effectiveVoice,
           });
           if (audioReqIdRef.current !== myReqId) return;
           setAudioLoadingKey(null);
@@ -3620,7 +3539,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         }
       }
     },
-    [enAccent, fetchAndCacheTtsUrl, fetchDictionaryWordAudioUrl, langConfig.bcp47, lesson.language_code, normalizeWordForTts, playbackRate, sentences, stopAudio, voiceId, wordVolume]
+    [fetchAndCacheTtsUrl, langConfig.bcp47, normalizeWordForTts, playbackRate, resolveTtsVoice, sentences, stopAudio, wordVolume]
   );
 
   type ContextLookupMode = "fast" | "ai";
@@ -5683,7 +5602,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       while (!cancelled && idx < queue.length) {
         const w = queue[idx++];
         try {
-          await fetchAndCacheTtsUrl(w, "+0%", w);
+          await fetchAndCacheTtsUrl(w, "+0%", w, {
+            voiceOverride: resolveTtsVoice(true),
+          });
         } catch {
           // silent background pre-warm
         }
@@ -5698,7 +5619,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [mode, pageIdx, activeSentenceIdx, visibleSentences, sentences, vocabMap, voiceId, fetchAndCacheTtsUrl]);
+  }, [mode, pageIdx, activeSentenceIdx, visibleSentences, sentences, vocabMap, resolveTtsVoice, fetchAndCacheTtsUrl]);
 
   const currentSentence = sentences[activeSentenceIdx] ?? sentences[0];
 
