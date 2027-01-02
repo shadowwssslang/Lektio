@@ -1113,11 +1113,21 @@ export async function POST(req: NextRequest) {
           isHyphenHalf,
         });
       } else if (isCoreFrameworkRequestOuter) {
-        systemRule = getCoreFrameworkSystemPrompt({
-          targetLang,
-          uiLangName: targetUiLangName,
-          uiLocale: targetLoc,
-        });
+        const classLContextRule = isChineseLocale(targetLoc)
+          ? `\n\n【L类语境专名判定强化（最高优先级）】
+- 只要被点击词在**当前句子/语境中**充当专有名词——包括报刊/杂志名（如 STYLIST、GUARDIAN、SUN、HEAT、MIRROR、PRIMA、FABULOUS）、品牌/公司/产品名、人名、地名、书名/作品名——即使该词本身有常见普通实词义（如 stylist 造型师、guardian 监护人、fabulous 极好的），也**必须**归为 entry_class:"L"、skip:true，绝不归为 A/B/C/D。
+- 常见行业缩略词豁免：CRM、OKR、API、RAG、CEO、VP、ETA 等通用缩略词仍作为可学词，不判 L 类。
+- 对「本身是普通词、但在当前语境作专有名词」的 L 类词：context_meaning 简短写明当前专有名词含义（如“《Stylist》杂志”），extra_note 可用一句简短白话附注其常见普通词义（如“普通词义为“造型师”，此处作英国杂志名”）。`
+          : `\n\n[Strict Context-Based Class L Rule (Highest Priority)]
+- If the clicked word functions as a proper noun IN THIS SENTENCE/CONTEXT — including magazines/newspapers (e.g. STYLIST, GUARDIAN, SUN, HEAT, MIRROR, PRIMA, FABULOUS), brands/companies/products, people, places, or book/work titles — you MUST classify it as entry_class:"L", skip:true (NEVER A/B/C/D), even if it shares a common dictionary word (e.g. stylist, guardian, fabulous).
+- Acronym exemption: common industry acronyms (e.g. CRM, OKR, API, RAG, CEO, VP, ETA) remain learnable words and must NOT be classified as class L.
+- For class L words that share a common word, write the specific proper-noun meaning in context_meaning (e.g. "Stylist magazine") and optionally add one brief plain-language note about its common meaning in extra_note (e.g. "Normally means 'fashion stylist'; used here as a UK magazine name.").`;
+        systemRule =
+          getCoreFrameworkSystemPrompt({
+            targetLang,
+            uiLangName: targetUiLangName,
+            uiLocale: targetLoc,
+          }) + classLContextRule;
         userMessage = buildCoreFrameworkUserMessage({
           term,
           sentence: promptSentence,
@@ -1254,7 +1264,7 @@ export async function POST(req: NextRequest) {
           !isBogusSameWordTypo && /拼写|错拼|typo|misspell/i.test(rawExtraText);
         const isContextualClassANote =
           isTypoCorrectionNote ||
-          /特指|典故|专名|专有|人名|地名|搭配|整体|连用|本句|allusion|proper\s+noun|phrase|collocation|refers?\s+to/i.test(
+          /特指|典故|专名|专有|人名|地名|杂志|报刊|品牌|公司|产品|书名|作品|普通词义|搭配|整体|连用|本句|allusion|proper\s+noun|magazine|newspaper|brand|company|product|common\s+meaning|ordinary\s+meaning|normally\s+means|phrase|collocation|refers?\s+to/i.test(
             rawExtraText
           );
         const extraNoteRaw = isSimpleClass && !isContextualClassANote ? "" : rawExtraText;
@@ -1275,11 +1285,13 @@ export async function POST(req: NextRequest) {
               : "Proper noun / brand (press X to ignore)");
         }
         const isTypoNoteOut = /拼写|错拼|typo|misspell/i.test(extraNote || String(parsed.grammarNote || ""));
+        const keepClassLExtraNote =
+          isSkip && (isTypoNoteOut || isContextualClassANote) && Boolean(extraNote);
         const structuredNote =
           coreFramework || branches.length > 0
             ? formatFrameworkNote(coreFramework, branches, extraNote)
             : scrubInternalTerms(String(parsed.grammarNote || extraNote || "").trim());
-        const grammarNoteOut = isSkip && !isTypoNoteOut ? "" : structuredNote;
+        const grammarNoteOut = isSkip && !keepClassLExtraNote ? "" : structuredNote;
         const phoneticOut = String(parsed.phonetic || "");
 
         const isGenericSkipFallback =
@@ -1310,7 +1322,7 @@ export async function POST(req: NextRequest) {
           context_meaning: contextMeaning,
           core_framework: isSkip ? "" : coreFramework,
           branches: isSkip ? [] : branches,
-          extra_note: isSkip ? "" : extraNote,
+          extra_note: isSkip && !keepClassLExtraNote ? "" : extraNote,
           skip: isSkip,
           resolvedLocale: targetLoc,
           dictionaries: [],
