@@ -2300,6 +2300,16 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     [effectiveAudioUrl, lesson.source_url]
   );
   const ytPlayerRef = useRef<YouTubePlayerHandle | null>(null);
+  const ytPausedByPopupRef = useRef(false);
+
+  useEffect(() => {
+    if (!selectedToken && ytPausedByPopupRef.current) {
+      ytPausedByPopupRef.current = false;
+      if (ytPlayerRef.current && ytPlayerRef.current.isPaused()) {
+        ytPlayerRef.current.play();
+      }
+    }
+  }, [selectedToken]);
   const [ytViewMode, setYtViewMode] = useState<YouTubeViewMode>(() =>
     loadYouTubeViewMode()
   );
@@ -3113,6 +3123,9 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     }
     if (chapterAudioRef.current && !chapterAudioRef.current.paused) {
       chapterAudioRef.current.pause();
+    }
+    if (ytPlayerRef.current && !ytPlayerRef.current.isPaused()) {
+      ytPlayerRef.current.pause();
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -4074,6 +4087,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     ) {
       playNativeTTS(token.text, `word-${token.normalized}`);
       return;
+    }
+    if (ytPlayerRef.current && !ytPlayerRef.current.isPaused()) {
+      ytPausedByPopupRef.current = true;
+      ytPlayerRef.current.pause();
     }
     lookupReqIdRef.current += 1;
     if (!isPhrase) setActivePhraseSpan(null);
