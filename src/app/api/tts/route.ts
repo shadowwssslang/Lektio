@@ -99,6 +99,7 @@ export async function POST(req: NextRequest) {
     const langCode = String(body.lang || "en");
     const requestedVoice = body.voice ? String(body.voice) : "";
     const rate = typeof body.rate === "string" ? body.rate : "+0%";
+    const strictVoice = body.strictVoice === true;
 
     if (!text) {
       return NextResponse.json({ error: "Missing text" }, { status: 400 });
@@ -109,7 +110,7 @@ export async function POST(req: NextRequest) {
 
     const langConfig = getLanguageConfig(langCode);
     const voiceId = requestedVoice || langConfig.voices[0]?.id || "en-US-AndrewMultilingualNeural";
-    const cacheKey = `${voiceId}::${rate}::${text}`;
+    const cacheKey = `${voiceId}::${rate}::${strictVoice ? "strict" : "auto"}::${text}`;
 
     // Fast path: serve from server LRU cache in <5ms
     const cached = getCachedTts(cacheKey);
@@ -129,16 +130,43 @@ export async function POST(req: NextRequest) {
     // Deduplicate concurrent hover-prefetch + click for the exact same word
     let pending = ttsInFlight.get(cacheKey);
     if (!pending) {
-      const candidates: string[] = [voiceId, ...(STATIC_FALLBACKS[voiceId] || [])];
-      const sameLocale = langConfig.voices
-        .map((v) => v.id)
-        .filter((id) => id.split("-").slice(0, 2).join("-") === voiceId.split("-").slice(0, 2).join("-"));
-      for (const id of [...sameLocale, ...langConfig.voices.map((v) => v.id)]) {
-        if (!candidates.includes(id)) candidates.push(id);
+      const candidates: string[] = strictVoice
+        ? [voiceId]
+        : [voiceId, ...(STATIC_FALLBACKS[voiceId] || [])];
+      if (!strictVoice) {
+        const sameLocale = langConfig.voices
+          .map((v) => v.id)
+          .filter((id) => id.split("-").slice(0, 2).join("-") === voiceId.split("-").slice(0, 2).join("-"));
+        for (const id of [...sameLocale, ...langConfig.voices.map((v) => v.id)]) {
+          if (!candidates.includes(id)) candidates.push(id);
+        }
       }
 
       pending = (async () => {
         let lastErr: unknown = null;
+        if (strictVoice) {
+          // Strict single-narrator mode: retry the exact same voice up to 2 times, never silently switch narrator.
+          const maxAttempts = 3;
+          for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            try {
+              const audioBuffer = await synthesize(voiceId, text, rate);
+              const result = { buf: audioBuffer, voice: voiceId };
+              setCachedTts(cacheKey, result);
+              return result;
+            } catch (err) {
+              lastErr = err;
+              console.error(
+                `TTS strict voice ${voiceId} attempt ${attempt + 1}/${maxAttempts} failed:`,
+                err instanceof Error ? err.message : err
+              );
+              if (attempt < maxAttempts - 1) {
+                await new Promise((r) => setTimeout(r, 350));
+              }
+            }
+          }
+          throw lastErr ?? new Error(`TTS strict voice ${voiceId} failed`);
+        }
+
         for (const v of candidates.slice(0, 3)) {
           try {
             const audioBuffer = await synthesize(v, text, rate);

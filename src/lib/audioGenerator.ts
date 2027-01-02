@@ -192,76 +192,97 @@ export async function generateFullLessonAudio(params: {
   let completed = 0;
   params.onProgress?.(0, chunks.length);
 
-  // 3-way parallel synthesis for fast, serverless-safe generation
-  const CONCURRENCY = 3;
-  let cursor = 0;
+  const RETRY_DELAYS_MS = [600, 1400];
 
-  async function worker() {
-    while (cursor < chunks.length) {
+  async function synthesizeChunk(
+    chunkText: string,
+    voice: string,
+    strictVoice: boolean
+  ): Promise<{ buffer: ArrayBuffer; resolvedVoice: string }> {
+    let lastErr: Error | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
       if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      const idx = cursor++;
-      const chunkText = chunks[idx];
-      let lastErr: Error | null = null;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-        const chunkCtrl = new AbortController();
-        const timer = setTimeout(() => chunkCtrl.abort(), 18000);
-        const onParentAbort = () => chunkCtrl.abort();
-        params.signal?.addEventListener("abort", onParentAbort, { once: true });
-        try {
-          const res = await fetch("/api/tts", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: chunkCtrl.signal,
-            body: JSON.stringify({
-              text: chunkText,
-              lang: params.langCode,
-              voice: params.voiceId,
-              rate: "+0%",
-            }),
-          });
-          if (!res.ok) {
-            let errMsg = `TTS HTTP ${res.status}`;
-            try {
-              const errJson = (await res.json()) as {
-                error?: unknown;
-                detail?: unknown;
-              };
-              const parts = [
-                typeof errJson?.error === "string" ? errJson.error.trim() : "",
-                typeof errJson?.detail === "string" ? errJson.detail.trim() : "",
-              ].filter(Boolean);
-              if (parts.length > 0) {
-                errMsg = `TTS HTTP ${res.status}: ${parts.join(" - ")}`;
-              }
-            } catch {
-              // ignore non-JSON error body
+      const chunkCtrl = new AbortController();
+      const timer = setTimeout(() => chunkCtrl.abort(), 18000);
+      const onParentAbort = () => chunkCtrl.abort();
+      params.signal?.addEventListener("abort", onParentAbort, { once: true });
+      try {
+        const res = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: chunkCtrl.signal,
+          body: JSON.stringify({
+            text: chunkText,
+            lang: params.langCode,
+            voice,
+            rate: "+0%",
+            ...(strictVoice ? { strictVoice: true } : {}),
+          }),
+        });
+        if (!res.ok) {
+          let errMsg = `TTS HTTP ${res.status}`;
+          try {
+            const errJson = (await res.json()) as {
+              error?: unknown;
+              detail?: unknown;
+            };
+            const parts = [
+              typeof errJson?.error === "string" ? errJson.error.trim() : "",
+              typeof errJson?.detail === "string" ? errJson.detail.trim() : "",
+            ].filter(Boolean);
+            if (parts.length > 0) {
+              errMsg = `TTS HTTP ${res.status}: ${parts.join(" - ")}`;
             }
-            throw new Error(errMsg);
+          } catch {
+            // ignore non-JSON error body
           }
-          buffers[idx] = await res.arrayBuffer();
-          lastErr = null;
-          break;
-        } catch (err) {
-          if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-          lastErr = err instanceof Error ? err : new Error(String(err));
-          if (attempt === 0) {
-            await new Promise((r) => setTimeout(r, 600));
-          }
-        } finally {
-          clearTimeout(timer);
-          params.signal?.removeEventListener("abort", onParentAbort);
+          throw new Error(errMsg);
         }
+        const resolvedVoice = res.headers.get("X-TTS-Voice")?.trim() || voice;
+        const buffer = await res.arrayBuffer();
+        return { buffer, resolvedVoice };
+      } catch (err) {
+        if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        if (attempt < RETRY_DELAYS_MS.length) {
+          await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+        }
+      } finally {
+        clearTimeout(timer);
+        params.signal?.removeEventListener("abort", onParentAbort);
       }
-      if (lastErr) throw lastErr;
-      completed++;
-      params.onProgress?.(completed, chunks.length);
     }
+    throw lastErr ?? new Error("TTS chunk generation failed");
   }
 
-  await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, chunks.length) }, () => worker())
-  );
+  // Synthesize the first chunk without strictVoice to discover the effective narrator voice,
+  // then lock all remaining chunks strictly to that single narrator so the voice never flips mid-chapter.
+  const first = await synthesizeChunk(chunks[0], params.voiceId, false);
+  const lockedVoice = first.resolvedVoice || params.voiceId;
+  buffers[0] = first.buffer;
+  completed = 1;
+  params.onProgress?.(completed, chunks.length);
+
+  if (chunks.length > 1) {
+    // Lower concurrency from 3 -> 2 to reduce Edge TTS rate-limiting/truncation
+    const CONCURRENCY = 2;
+    let cursor = 1;
+
+    async function worker() {
+      while (cursor < chunks.length) {
+        if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        const idx = cursor++;
+        const result = await synthesizeChunk(chunks[idx], lockedVoice, true);
+        buffers[idx] = result.buffer;
+        completed++;
+        params.onProgress?.(completed, chunks.length);
+      }
+    }
+
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, chunks.length - 1) }, () => worker())
+    );
+  }
 
   if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
   const fullBlob = new Blob(buffers, { type: "audio/mpeg" });
