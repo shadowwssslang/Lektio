@@ -3782,6 +3782,30 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             activeLookupSessionRef.current.resolvedByButton = true;
             setLookupSessionFriction(0);
           }
+        } else if (norm && !term.trim().includes(" ") && cached.meaning?.trim()) {
+          const existingItem = vocabMapRef.current[norm];
+          if (!existingItem || existingItem.status === 0) {
+            recordLookupBlindspotSignal(profile.id, lang, norm);
+            const writeSeq = nextVocabWriteSeq(norm);
+            const noteText = typeof cached.grammarNote === "string" ? cached.grammarNote.trim() : "";
+            if (noteText) writeSavedVocabNote(norm, noteText, targetLookupLocale);
+            upsertVocabItem(profile.id, {
+              language_code: lang,
+              term,
+              normalized_term: norm,
+              is_phrase: false,
+              status: 1,
+              meaning: cached.meaning.trim(),
+              phonetic: (cached.phonetic || existingItem?.phonetic || "").trim(),
+              context_sentence: sentenceText,
+            })
+              .then((saved) => {
+                if (vocabWriteSeqRef.current.get(norm) !== writeSeq) return;
+                setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+                markV2UpgradedTerms(profile.id, lang, [norm]);
+              })
+              .catch(() => {});
+          }
         }
         return;
       }
@@ -4229,6 +4253,34 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         activeLookupSessionRef.current.resolvedByButton = true;
         setLookupSessionFriction(0);
       }
+    } else if (
+      !isPhrase &&
+      !hadVocabBeforeClick &&
+      cachedResult &&
+      cachedResult.meaning?.trim() &&
+      vocabMapRef.current[token.normalized]?.status !== -1
+    ) {
+      // Cached/pre-warmed blue word: still auto-upgrade to Level 1 just like fresh AI lookups
+      recordLookupBlindspotSignal(profile.id, lesson.language_code, token.normalized);
+      const writeSeq = nextVocabWriteSeq(token.normalized);
+      const noteText = typeof cachedResult.grammarNote === "string" ? cachedResult.grammarNote.trim() : "";
+      if (noteText) writeSavedVocabNote(token.normalized, noteText, targetLocale);
+      upsertVocabItem(profile.id, {
+        language_code: lesson.language_code,
+        term: token.text,
+        normalized_term: token.normalized,
+        is_phrase: false,
+        status: 1,
+        meaning: cachedResult.meaning.trim(),
+        phonetic: (cachedResult.phonetic || existing?.phonetic || "").trim(),
+        context_sentence: sentenceText,
+      })
+        .then((saved) => {
+          if (vocabWriteSeqRef.current.get(token.normalized) !== writeSeq) return;
+          setVocabMap((prev) => ({ ...prev, [saved.normalized_term]: saved }));
+          markV2UpgradedTerms(profile.id, lesson.language_code, [token.normalized]);
+        })
+        .catch(() => {});
     }
     // If we already have both meaning and V3.5 note/cache, stop at 0ms.
     // Otherwise (e.g. legacy LingQ-imported word with only a 2-char meaning), silently enrich V3.5 details in background just like the YouTube extension.
