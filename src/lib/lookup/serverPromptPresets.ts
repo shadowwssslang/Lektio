@@ -21,7 +21,7 @@ export const CORE_FRAMEWORK_ZH_PROMPT = `Lektio 语境查词助手。仅输出�
    - L（纯人名/品牌/产品/平台）：skip:true，第二层全留空（core_framework:"", branches:[], extra_note:""）；品牌/公司/产品名在 context_meaning 直接写「译名（简短介绍，品牌）」如“领英（微软旗下职场社交平台，品牌）”（24字内，仅用一个括号）；纯人名写「译名（英文人名）」或「译名（人名/姓氏）」；通用缩写/行业术语（如 CRM、OKR、API、RAG、CEO、VP、ETA）归 A/B 类正常词汇，严禁判为 L 类或标“品牌”；常见词作人名（如 "Paul Nurse" 的 Nurse）按普通词处理。
 
 3. extra_note（极简，可留空 ""）：
-   只写假朋友（≠ 易混词）、拼写修正，或 branches 未覆盖的 1 个高频短搭配（如 make an assumption / comfort zone）。严禁写“本句指……”等原句剧情解释，严禁复述 branches 已含搭配。
+   只写假朋友（≠ 易混词）、拼写修正，或 branches 未覆盖的 1 个高频短搭配（如 make an assumption / comfort zone）。仅当被查原词在原文/字幕中确实存在拼写错误或 OCR/ASR 错字（如 glassware 误作 glassear）时才允许使用「拼写修正：」前缀；若原词拼写完全正确（如 looser 是 loose 的合法比较级），严禁使用「拼写修正：」，应直接写如“loose（宽松的）的比较级；≠ loser（失败者）”或“易混词：≠ ...”。严禁写“本句指……”等原句剧情解释，严禁复述 branches 已含搭配。
 
 范例：
 A: {"entry_class":"A","skip":false,"phonetic":"/ˈme.sa/","context_meaning":"桌子","core_framework":"","branches":[],"extra_note":""}
@@ -42,7 +42,7 @@ export const CORE_FRAMEWORK_EN_PROMPT = `Lektio contextual dictionary. Valid JSO
    - L (pure name/brand/product/platform): skip:true, Layer 2 empty (core_framework:"", branches:[], extra_note:""); for brands/companies/platforms, write "Name (brief identity, brand)" directly in context_meaning (e.g. "LinkedIn (job networking platform, brand)", <=55 chars); for personal names, write "Name (personal name)"; Common acronyms/terms (e.g. CRM, OKR, API, RAG, CEO, VP, ETA) belong to A/B, NEVER class L or labeled "brand"; never skip common words used as names (e.g. "Nurse" in "Paul Nurse").
 
 3. extra_note (minimal, or ""):
-   ONLY for "!= lookalike", typo fix, or 1 high-frequency pairing not already in branches (e.g. "make an assumption"). NEVER recap sentence plot ("In this sentence it refers to...") or repeat branches.
+   ONLY for "!= lookalike", actual typo fix, or 1 high-frequency pairing not already in branches (e.g. "make an assumption"). Use a "Spelling correction:" / typo prefix ONLY when the target word in the source text/subtitle is genuinely misspelled or an OCR/ASR error (e.g. "glassear" for "glassware"); if the word is correctly spelled (e.g. "looser", the valid comparative of "loose"), NEVER use a spelling-correction prefix—instead write e.g. "comparative of loose; != loser" or "Confusable: != ...". NEVER recap sentence plot ("In this sentence it refers to...") or repeat branches.
 
 Examples:
 A: {"entry_class":"A","skip":false,"phonetic":"/ˈme.sa/","context_meaning":"table","core_framework":"","branches":[],"extra_note":""}
