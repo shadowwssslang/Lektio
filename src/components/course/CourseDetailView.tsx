@@ -411,9 +411,9 @@ export function CourseDetailView({
     }
     const deduped = Array.from(byNum.values());
     if (deduped.length <= 1 || !course) return deduped;
-    // Auto-merge short already-imported books (<= 10,000 words) without distinct per-chapter audio
+    // Never auto-merge while chapters are still partially hydrated from localStorage compact cache
     const withContent = deduped.filter((ch) => ch.content && ch.content.trim().length > 0);
-    if (withContent.length === 0) return deduped;
+    if (withContent.length !== deduped.length) return deduped;
     const totalWords = withContent.reduce(
       (sum, ch) => sum + (ch.wordCount || countWords(ch.content, langConfig.bcp47)),
       0
@@ -631,7 +631,7 @@ export function CourseDetailView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadingCourse, isCollectionPage, course, chapters]);
 
-  if (loadingCourse || (autoOpeningSingle && !courseError)) {
+  if (loadingCourse || (autoOpeningSingle && chapters.length === 1 && !courseError)) {
     return (
       <div className="min-h-screen bg-[#fafaf9] flex flex-col items-center justify-center gap-2.5 text-sm text-stone-500">
         <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
