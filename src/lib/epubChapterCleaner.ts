@@ -29,17 +29,53 @@ export function estimateChapterWords(text: string): number {
 }
 
 const JUNK_FILE_OR_TITLE_RE =
-  /\b(?:contents|table\s+of\s+contents|toc|cover|title\s*page|half\s*title|copyright|imprint|colophon|dedication|acknowledg(?:e)?ments?|about\s+the\s+author|about\s+the\s+publisher|author\s+bio|credits|excerpt\s+from|praise|acclaim|reviews?|also\s+by|books\s+by|other\s+books\s+by|newsletter|back\s*ad|front\s*matter|titlepage)\b/i;
+  /(?:\b(?:contents|table\s+of\s+contents|toc|cover|title\s*page|half\s*title|copyright|imprint|colophon|dedication|acknowledg(?:e)?ments?|about\s+the\s+author|about\s+the\s+publisher|author\s+bio|credits|excerpt\s+from|praise|acclaim|reviews?|also\s+by|books\s+by|other\s+books\s+by|newsletter|back\s*ad|front\s*matter|titlepage|welcome)\b|índice|indice|créditos|creditos|portadilla|dedicatoria|agradecimientos|sobre\s+el\s+autor|acerca\s+del\s+autor)/i;
 
 const COPYRIGHT_BODY_RE =
-  /(?:\bISBN(?:-1[03])?\b|\beISBN\b|all\s+rights\s+reserved|first\s+published|catalog(?:u)?ing-in-publication|copyright\s*©|©\s*\d{4})/i;
+  /(?:\bISBN(?:-1[03])?\b|\beISBN\b|all\s+rights\s+reserved|first\s+published|catalog(?:u)?ing-in-publication|copyright\s*©|©\s*\d{4}|provided\s+this\s+e-?book|supports\s+the\s+right\s+to\s+free\s+expression|hachette\s+book\s+group)/i;
 
 const ALSO_BY_BODY_RE =
-  /^\s*(?:also\s+by|books\s+by|other\s+books\s+by)\b/im;
+  /^\s*(?:also\s+by|books\s+by|other\s+books\s+by|by\s+[A-Z][\p{L}.'\s-]{2,40})\b/imu;
 
 const PRAISE_TITLE_RE = /\b(?:praise|acclaim|reviews?)\b/i;
 
 const EPIGRAPH_TITLE_RE = /\b(?:epigraph|opening\s+quote|frontispiece)\b/i;
+
+const JUNK_XHTML_PATH_RE =
+  /(?:toc|contents|nav|alsoby|also[-_]?by|copyright|praise|dedication|acknow|about)/i;
+
+/** Check EPUB spine item path/idref for common publishing/TOC junk names. */
+export function isJunkXhtmlPathOrId(filePath?: string, idref?: string): boolean {
+  const combined = `${filePath || ""} ${idref || ""}`;
+  return JUNK_XHTML_PATH_RE.test(combined);
+}
+
+/** Check raw XHTML for EPUB3 toc nav or >= 8 internal .xhtml links. */
+export function isJunkTocXhtml(rawXhtml: string): boolean {
+  if (!rawXhtml) return false;
+  if (/<nav\b[^>]*\bepub:type\s*=\s*["']toc["']/i.test(rawXhtml)) return true;
+  const xhtmlLinks = rawXhtml.match(/<a\b[^>]*\bhref\s*=\s*["'][^"'#]*\.xhtml(?:#[^"']*)?["']/gi);
+  return Boolean(xhtmlLinks && xhtmlLinks.length >= 8);
+}
+
+/**
+ * Pure-text fallback for TOC / "Also by" booklist pages in the first 8 chapters:
+ * wordCount >= 40, very low period ratio (< 1% of words), and >= 45% capitalized words.
+ */
+function isJunkTocOrListText(text: string, wordCount: number): boolean {
+  if (wordCount < 40 || wordCount >= 650) return false;
+  const words = text.split(/\s+/).filter((w) => /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(w));
+  if (words.length < 40) return false;
+  const dotCount = (text.match(/\./g) || []).length;
+  const periodRatio = dotCount / words.length;
+  if (periodRatio >= 0.01) return false;
+  let capCount = 0;
+  for (const w of words) {
+    const clean = w.replace(/^[^A-Za-zÀ-ÖØ-öø-ÿ]+/, "");
+    if (/^\p{Lu}/u.test(clean)) capCount += 1;
+  }
+  return capCount / words.length >= 0.45;
+}
 
 function isAllCapsMediaPraiseBlock(text: string, wordCount: number): boolean {
   if (wordCount <= 0 || wordCount > 450) return false;
@@ -76,7 +112,7 @@ export function classifyChapterNoise(input: {
   total: number;
 }): { drop: boolean; reason: string | null } {
   const { index, total } = input;
-  const isFront = index <= 4;
+  const isFront = index <= 7;
   const isBack = index >= Math.max(0, total - 5);
   if (!isFront && !isBack) {
     return { drop: false, reason: null };
@@ -131,6 +167,11 @@ export function classifyChapterNoise(input: {
   // 4. TOC / Cover / Title Page / Dedication / Acknowledgements / About the Author / Publisher / Credits / Colophon / Excerpt
   if (JUNK_FILE_OR_TITLE_RE.test(title) || (fileBase && JUNK_FILE_OR_TITLE_RE.test(fileBase))) {
     return { drop: true, reason: "publishing_boilerplate" };
+  }
+
+  // 4.5 Pure-text fallback for bare TOC / "Also by" booklist pages in the first 8 chapters
+  if (isFront && isJunkTocOrListText(content, wordCount)) {
+    return { drop: true, reason: "toc_or_booklist_text" };
   }
 
   // Subtle body-opening boilerplate check for untitled front/back matter

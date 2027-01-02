@@ -1,5 +1,9 @@
 import JSZip from "jszip";
-import { cleanAndRenumberChapters } from "./epubChapterCleaner";
+import {
+  cleanAndRenumberChapters,
+  isJunkTocXhtml,
+  isJunkXhtmlPathOrId,
+} from "./epubChapterCleaner";
 import { CourseChapter, CourseRecord } from "./types";
 
 function extractReadableText(xhtml: string): { heading: string; text: string } {
@@ -7,21 +11,105 @@ function extractReadableText(xhtml: string): { heading: string; text: string } {
   const doc = parser.parseFromString(xhtml, "text/html");
   doc.querySelectorAll("script, style, nav, svg").forEach((el) => el.remove());
 
-  const headingEl = doc.querySelector("h1, h2, h3, title");
-  const heading = (headingEl?.textContent || "").replace(/\s+/g, " ").trim();
+  const body = doc.body;
+  // Never read <head><title>; only search headings inside <body>
+  const headingEl = body?.querySelector("h1, h2, h3, h4") ?? null;
+  let heading = (headingEl?.textContent || "").replace(/\s+/g, " ").trim();
 
   const blocks: string[] = [];
-  doc.querySelectorAll("p, h1, h2, h3, h4, blockquote, li").forEach((el) => {
+  (body ?? doc).querySelectorAll("p, h1, h2, h3, h4, blockquote, li").forEach((el) => {
     const t = (el.textContent || "").replace(/\s+/g, " ").trim();
     if (t.length >= 15) blocks.push(t);
   });
 
+  if (!heading && blocks.length > 0) {
+    const first = blocks[0];
+    if (first.length <= 80 && !/[.!?。！？;；]$/.test(first)) {
+      heading = first;
+    }
+  }
+
   const text =
     blocks.length > 0
       ? blocks.join("\n\n")
-      : (doc.body?.textContent || "").replace(/\s+/g, " ").trim();
+      : (body?.textContent || "").replace(/\s+/g, " ").trim();
 
   return { heading, text };
+}
+
+function normalizeTocTitle(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim().slice(0, 120);
+}
+
+async function buildEpubTocTitleMap(
+  zip: JSZip,
+  manifestItems: Array<{ id: string; href: string; mediaType: string; properties: string }>,
+  baseDir: string
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  const parser = new DOMParser();
+
+  // 1. Prefer EPUB3 nav.xhtml (`properties="nav"`)
+  const navEntry =
+    manifestItems.find((it) => /\bnav\b/i.test(it.properties)) ||
+    manifestItems.find((it) => /nav\.xhtml$/i.test(it.href));
+  if (navEntry) {
+    const navPath = resolveZipPath(baseDir, navEntry.href);
+    const navFile = zip.file(navPath);
+    if (navFile) {
+      try {
+        const navXml = await navFile.async("string");
+        const navDoc = parser.parseFromString(navXml, "text/html");
+        const navDir = navPath.includes("/") ? navPath.slice(0, navPath.lastIndexOf("/")) : "";
+        const tocNav =
+          navDoc.querySelector('nav[epub\\:type="toc"], nav[role="doc-toc"], nav') ?? navDoc;
+        tocNav.querySelectorAll("a[href]").forEach((a) => {
+          const href = a.getAttribute("href") || "";
+          const label = normalizeTocTitle(a.textContent || "");
+          if (!href || !label) return;
+          const resolved = resolveZipPath(navDir, href);
+          if (resolved && !map.has(resolved)) {
+            map.set(resolved, label);
+          }
+        });
+      } catch {
+        // fall through to NCX
+      }
+    }
+  }
+
+  // 2. Fallback to EPUB2 toc.ncx
+  if (map.size === 0) {
+    const ncxEntry = manifestItems.find(
+      (it) => /dtbncx\+xml/i.test(it.mediaType) || /\.ncx$/i.test(it.href)
+    );
+    if (ncxEntry) {
+      const ncxPath = resolveZipPath(baseDir, ncxEntry.href);
+      const ncxFile = zip.file(ncxPath);
+      if (ncxFile) {
+        try {
+          const ncxXml = await ncxFile.async("string");
+          const ncxDoc = parser.parseFromString(ncxXml, "application/xml");
+          const ncxDir = ncxPath.includes("/") ? ncxPath.slice(0, ncxPath.lastIndexOf("/")) : "";
+          ncxDoc.querySelectorAll("navPoint").forEach((np) => {
+            const label = normalizeTocTitle(
+              np.querySelector("navLabel > text, text")?.textContent || ""
+            );
+            const src = np.querySelector("content")?.getAttribute("src") || "";
+            if (!src || !label) return;
+            const resolved = resolveZipPath(ncxDir, src);
+            if (resolved && !map.has(resolved)) {
+              map.set(resolved, label);
+            }
+          });
+        } catch {
+          // ignore invalid NCX
+        }
+      }
+    }
+  }
+
+  return map;
 }
 
 function resolveZipPath(baseDir: string, relHref: string): string {
@@ -59,7 +147,8 @@ export async function parseEpubToCourse(
 
   let bookTitle = file.name.replace(/\.epub$/i, "");
   let bookAuthor = "Imported Ebook";
-  const orderedPaths: string[] = [];
+  const orderedPaths: Array<{ path: string; idref?: string }> = [];
+  let tocTitleMap = new Map<string, string>();
 
   if (opfPath && zip.file(opfPath)) {
     const opfXml = await zip.file(opfPath)!.async("string");
@@ -73,19 +162,25 @@ export async function parseEpubToCourse(
     if (creatorNode?.textContent?.trim()) bookAuthor = creatorNode.textContent.trim();
 
     const manifestMap = new Map<string, { href: string; mediaType: string }>();
+    const manifestItems: Array<{ id: string; href: string; mediaType: string; properties: string }> = [];
     doc.querySelectorAll("manifest item").forEach((item) => {
       const id = item.getAttribute("id") || "";
       const href = item.getAttribute("href") || "";
       const mediaType = item.getAttribute("media-type") || "";
-      if (id && href) manifestMap.set(id, { href, mediaType });
+      const properties = item.getAttribute("properties") || "";
+      if (id && href) {
+        manifestMap.set(id, { href, mediaType });
+        manifestItems.push({ id, href, mediaType, properties });
+      }
     });
 
     const baseDir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/")) : "";
+    tocTitleMap = await buildEpubTocTitleMap(zip, manifestItems, baseDir);
     doc.querySelectorAll("spine itemref").forEach((ref) => {
       const idref = ref.getAttribute("idref") || "";
       const entry = manifestMap.get(idref);
       if (entry && /html|xhtml/i.test(entry.mediaType || entry.href)) {
-        orderedPaths.push(resolveZipPath(baseDir, entry.href));
+        orderedPaths.push({ path: resolveZipPath(baseDir, entry.href), idref });
       }
     });
   }
@@ -96,14 +191,18 @@ export async function parseEpubToCourse(
       ...Object.keys(zip.files)
         .filter((k) => /\.(xhtml|html|htm)$/i.test(k) && !/toc|nav/i.test(k))
         .sort()
+        .map((path) => ({ path }))
     );
   }
 
   const rawChapters: Array<CourseChapter & { filePath?: string }> = [];
-  for (const p of orderedPaths) {
+  for (const item of orderedPaths) {
+    const p = item.path;
+    if (isJunkXhtmlPathOrId(p, item.idref)) continue;
     const entry = zip.file(p);
     if (!entry) continue;
     const raw = await entry.async("string");
+    if (isJunkTocXhtml(raw)) continue;
     const { heading, text } = extractReadableText(raw);
     const trimmedText = text.trim();
     const cjkChars = (trimmedText.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u0e00-\u0e7f]/g) || []).length;
@@ -112,9 +211,13 @@ export async function parseEpubToCourse(
     if (wordCount < 45) continue;
 
     const num = String(rawChapters.length + 1).padStart(2, "0");
+    const tocHeading = tocTitleMap.get(p) || "";
+    const resolvedHeading = tocHeading || heading;
     const chTitle =
-      heading && heading.length <= 80 && heading.toLowerCase() !== bookTitle.toLowerCase()
-        ? `${num} - ${heading}`
+      resolvedHeading &&
+      resolvedHeading.length <= 100 &&
+      resolvedHeading.toLowerCase() !== bookTitle.toLowerCase()
+        ? `${num} - ${resolvedHeading}`
         : `Chapter ${rawChapters.length + 1} — ${bookTitle}`;
 
     rawChapters.push({
