@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { cleanAndRenumberChapters } from "./epubChapterCleaner";
 import { CourseChapter, CourseRecord } from "./types";
 
 function extractReadableText(xhtml: string): { heading: string; text: string } {
@@ -98,7 +99,7 @@ export async function parseEpubToCourse(
     );
   }
 
-  const chapters: CourseChapter[] = [];
+  const rawChapters: Array<CourseChapter & { filePath?: string }> = [];
   for (const p of orderedPaths) {
     const entry = zip.file(p);
     if (!entry) continue;
@@ -110,22 +111,26 @@ export async function parseEpubToCourse(
     const wordCount = cjkChars > spaceWords ? Math.round(cjkChars / 1.6) : spaceWords;
     if (wordCount < 45) continue;
 
-    const num = String(chapters.length + 1).padStart(2, "0");
+    const num = String(rawChapters.length + 1).padStart(2, "0");
     const chTitle =
       heading && heading.length <= 80 && heading.toLowerCase() !== bookTitle.toLowerCase()
         ? `${num} - ${heading}`
-        : `Chapter ${chapters.length + 1} — ${bookTitle}`;
+        : `Chapter ${rawChapters.length + 1} — ${bookTitle}`;
 
-    chapters.push({
+    rawChapters.push({
       num,
       title: chTitle,
       content: text,
       level: "Intermediate 1",
       shortLevel: "Int 1",
       wordCount,
+      filePath: p,
     });
-    if (chapters.length >= 45) break;
+    if (rawChapters.length >= 60) break;
   }
+
+  const { chapters: cleanedChapters } = cleanAndRenumberChapters(rawChapters, bookTitle);
+  const chapters = cleanedChapters.slice(0, 45);
 
   if (chapters.length === 0) {
     throw new Error("No readable chapters were found inside this .epub file.");

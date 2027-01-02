@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { CEFR_TO_LEVEL_NAME, CefrLevel, classifyDifficulty } from "./bookClassifier";
 import { splitBookIntoChapters } from "./bookSplitter";
+import { cleanAndRenumberChapters } from "./epubChapterCleaner";
 import { parseEpubToCourse } from "./epubParser";
 import { getLanguageConfig } from "./languages";
 import { offloadContentsToR2 } from "./r2Client";
@@ -631,24 +632,28 @@ export async function runBrowserBatchImport(params: {
         if (!rawChapters || rawChapters.length === 0) {
           throw new Error("未检测到有效章节内容");
         }
-        const totalWords = rawChapters.reduce(
+        const { chapters: cleanedChapters } = cleanAndRenumberChapters(
+          rawChapters,
+          bookTitle
+        );
+        const totalWords = cleanedChapters.reduce(
           (sum, ch) => sum + (ch.wordCount ?? countWords(ch.content, langCfg.bcp47)),
           0
         );
         const chapters: CourseChapter[] =
-          rawChapters.length > 1 && totalWords <= 10000
+          cleanedChapters.length > 1 && totalWords <= 10000
             ? [
                 {
                   num: "01",
                   title: `01 - ${bookTitle}`,
-                  content: rawChapters
+                  content: cleanedChapters
                     .map((ch) => ch.content.trim())
                     .filter(Boolean)
                     .join("\n\n"),
                   wordCount: totalWords,
                 },
               ]
-            : rawChapters;
+            : cleanedChapters;
         const slug = `book-${slugify(bookTitle)}-${fnv1aHex(`${languageCode}:${normalizeBookKey(bookTitle)}`, 6)}`;
         course = {
           slug,
