@@ -437,7 +437,7 @@ export function SettingsView({
   });
   const [mcpFreshToken, setMcpFreshToken] = useState<string | null>(null);
   const [mcpMessage, setMcpMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-  const [mcpCopiedKey, setMcpCopiedKey] = useState<"token" | "json" | null>(null);
+  const [mcpCopiedKey, setMcpCopiedKey] = useState<"token" | "json" | "url" | null>(null);
 
   useEffect(() => {
     if (tab !== "ai") return;
@@ -585,7 +585,7 @@ export function SettingsView({
     }
   }
 
-  async function handleCopyMcpText(kind: "token" | "json", text: string) {
+  async function handleCopyMcpText(kind: "token" | "json" | "url", text: string) {
     try {
       await navigator.clipboard.writeText(text);
       setMcpCopiedKey(kind);
@@ -2097,11 +2097,13 @@ export function SettingsView({
                       )}
 
                       {mcpFreshToken && (() => {
+                        const baseMcpUrl = mcpStatus.mcpUrl || "https://lektio.top/api/mcp";
+                        const geminiMcpUrl = `${baseMcpUrl}?token=${encodeURIComponent(mcpFreshToken)}`;
                         const mcpJsonSnippet = JSON.stringify(
                           {
                             mcpServers: {
                               lektio: {
-                                url: mcpStatus.mcpUrl || "https://lektio.top/api/mcp",
+                                url: baseMcpUrl,
                                 headers: {
                                   Authorization: `Bearer ${mcpFreshToken}`,
                                 },
@@ -2119,7 +2121,7 @@ export function SettingsView({
                                   ? "仅本次显示：请妥善保存你的专属密钥"
                                   : "Shown once: save your personal key securely"}
                               </span>
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <button
                                   type="button"
                                   onClick={() => void handleCopyMcpText("token", mcpFreshToken)}
@@ -2138,6 +2140,26 @@ export function SettingsView({
                                       : useZhLabels
                                         ? "复制密钥"
                                         : "Copy Key"}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyMcpText("url", geminiMcpUrl)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold border ${borderCls} bg-white/80 dark:bg-black/20 hover:opacity-85 cursor-pointer`}
+                                >
+                                  {mcpCopiedKey === "url" ? (
+                                    <Check className="w-3 h-3 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
+                                  <span>
+                                    {mcpCopiedKey === "url"
+                                      ? useZhLabels
+                                        ? "已复制链接"
+                                        : "Copied URL"
+                                      : useZhLabels
+                                        ? "复制 Gemini 链接"
+                                        : "Copy Gemini URL"}
                                   </span>
                                 </button>
                                 <button
@@ -2162,6 +2184,11 @@ export function SettingsView({
                                 </button>
                               </div>
                             </div>
+                            <p className="text-[11.5px] text-amber-800/90 dark:text-amber-200/90">
+                              {useZhLabels
+                                ? "Gemini 桌面端 Connectors → Custom 直接粘贴此链接到 MCP Server URL 即可，无需填写 OAuth"
+                                : "In Gemini Desktop → Connectors → Custom, paste the Gemini URL directly into MCP Server URL (no OAuth required)."}
+                            </p>
                             <div className="font-mono text-[12px] break-all rounded-lg bg-black/5 dark:bg-black/30 px-3 py-2 select-all">
                               {mcpFreshToken}
                             </div>

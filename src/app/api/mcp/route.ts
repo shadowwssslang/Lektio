@@ -787,13 +787,35 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
 
+export async function GET() {
+  return new NextResponse(
+    JSON.stringify(
+      rpcError(null, -32601, "Method Not Allowed: use HTTP POST for MCP JSON-RPC requests")
+    ),
+    {
+      status: 405,
+      headers: {
+        ...CORS_HEADERS,
+        "Content-Type": "application/json",
+        Allow: "POST, OPTIONS",
+      },
+    }
+  );
+}
+
 export async function POST(req: NextRequest) {
   const authHeader = req.headers.get("authorization") || "";
-  const match = /^Bearer\s+(lkt_[a-f0-9]+)$/i.exec(authHeader.trim());
-  const rawToken = match?.[1]?.trim() || "";
+  const headerMatch = /^Bearer\s+(lkt_[a-f0-9]+)$/i.exec(authHeader.trim());
+  const queryTokenRaw = req.nextUrl.searchParams.get("token")?.trim() || "";
+  const queryMatch = /^(lkt_[a-f0-9]+)$/i.exec(queryTokenRaw);
+  const rawToken = headerMatch?.[1]?.trim() || queryMatch?.[1]?.trim() || "";
   if (!rawToken) {
     return jsonWithCors(
-      rpcError(null, -32001, "Unauthorized: Bearer lkt_ personal MCP token required"),
+      rpcError(
+        null,
+        -32001,
+        "Unauthorized: Bearer lkt_ token or ?token=lkt_ query parameter required"
+      ),
       401
     );
   }
