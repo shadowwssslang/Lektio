@@ -117,33 +117,33 @@ function bridgeRatingToZipfThreshold(rating: number): number {
 
 function lookupEnWordZipf(word: string, table: ZipfTable): number | null {
   const low = word.toLowerCase();
-  const direct = table.map.get(low);
-  if (direct !== undefined) return direct;
+  let best: number | null = table.map.get(low) ?? null;
+  const consider = (candidate: string) => {
+    const z = table.map.get(candidate);
+    if (z !== undefined && (best === null || z > best)) {
+      best = z;
+    }
+  };
+  // Always compare against regular base lemmas so common verbs like "buys" (Zipf ~3.93)
+  // inherit the true familiarity of "buy" (Zipf ~5.33) instead of falsely falling back to L1.
   if (low.endsWith("ies") && low.length > 4) {
-    const z = table.map.get(`${low.slice(0, -3)}y`);
-    if (z !== undefined) return z;
+    consider(`${low.slice(0, -3)}y`);
   }
   if (low.endsWith("es") && low.length > 3) {
-    const z = table.map.get(low.slice(0, -2));
-    if (z !== undefined) return z;
+    consider(low.slice(0, -2));
   }
   if (low.endsWith("s") && !low.endsWith("ss") && low.length > 3) {
-    const z = table.map.get(low.slice(0, -1));
-    if (z !== undefined) return z;
+    consider(low.slice(0, -1));
   }
   if (low.endsWith("ed") && low.length > 4) {
-    const z1 = table.map.get(low.slice(0, -2));
-    if (z1 !== undefined) return z1;
-    const z2 = table.map.get(low.slice(0, -1));
-    if (z2 !== undefined) return z2;
+    consider(low.slice(0, -2));
+    consider(low.slice(0, -1));
   }
   if (low.endsWith("ing") && low.length > 5) {
-    const z1 = table.map.get(low.slice(0, -3));
-    if (z1 !== undefined) return z1;
-    const z2 = table.map.get(`${low.slice(0, -3)}e`);
-    if (z2 !== undefined) return z2;
+    consider(low.slice(0, -3));
+    consider(`${low.slice(0, -3)}e`);
   }
-  return null;
+  return best;
 }
 
 /**
