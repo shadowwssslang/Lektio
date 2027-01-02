@@ -416,12 +416,14 @@ export function SettingsView({
 
   // Personal read-only MCP token state
   const [showMcpPanel, setShowMcpPanel] = useState(false);
+  const [showMcpSecret, setShowMcpSecret] = useState(false);
   const [mcpLoading, setMcpLoading] = useState(false);
   const [mcpBusy, setMcpBusy] = useState(false);
   const [mcpStatus, setMcpStatus] = useState<{
     eligible: boolean;
     isAdmin: boolean;
     hasToken: boolean;
+    token: string | null;
     tokenPrefix: string | null;
     createdAt: string | null;
     lastUsedAt: string | null;
@@ -430,12 +432,12 @@ export function SettingsView({
     eligible: resolveEffectivePlan(profile.plan_tier, profile.plan_expires_at, profile.role) !== "free",
     isAdmin: profile.role === "admin",
     hasToken: false,
+    token: null,
     tokenPrefix: null,
     createdAt: null,
     lastUsedAt: null,
     mcpUrl: "https://lektio.top/api/mcp",
   });
-  const [mcpFreshToken, setMcpFreshToken] = useState<string | null>(null);
   const [mcpMessage, setMcpMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [mcpCopiedKey, setMcpCopiedKey] = useState<"token" | "json" | "url" | null>(null);
 
@@ -452,6 +454,7 @@ export function SettingsView({
           eligible?: boolean;
           isAdmin?: boolean;
           hasToken?: boolean;
+          token?: string | null;
           tokenPrefix?: string | null;
           createdAt?: string | null;
           lastUsedAt?: string | null;
@@ -462,6 +465,7 @@ export function SettingsView({
           eligible: typeof data.eligible === "boolean" ? data.eligible : prev.eligible,
           isAdmin: typeof data.isAdmin === "boolean" ? data.isAdmin : prev.isAdmin,
           hasToken: Boolean(data.hasToken),
+          token: typeof data.token === "string" ? data.token : null,
           tokenPrefix: data.tokenPrefix ?? null,
           createdAt: data.createdAt ?? null,
           lastUsedAt: data.lastUsedAt ?? null,
@@ -516,11 +520,11 @@ export function SettingsView({
         });
         return;
       }
-      setMcpFreshToken(data.token);
       setMcpStatus((prev) => ({
         ...prev,
         eligible: true,
         hasToken: true,
+        token: data.token || null,
         tokenPrefix: data.tokenPrefix || null,
         createdAt: data.createdAt || null,
         lastUsedAt: data.lastUsedAt ?? null,
@@ -529,8 +533,8 @@ export function SettingsView({
       setMcpMessage({
         type: "ok",
         text: useZhLabels
-          ? "专属密钥已生成，请立即复制保存（离开页面后不再显示明文）。"
-          : "Personal key generated. Copy it now — it will only be shown once.",
+          ? "专属密钥已生成，随时可在本页复制或展开查看。"
+          : "Personal key generated. You can copy or reveal it here anytime.",
       });
     } catch {
       setMcpMessage({
@@ -562,10 +566,11 @@ export function SettingsView({
         });
         return;
       }
-      setMcpFreshToken(null);
+      setShowMcpSecret(false);
       setMcpStatus((prev) => ({
         ...prev,
         hasToken: false,
+        token: null,
         tokenPrefix: null,
         createdAt: null,
         lastUsedAt: null,
@@ -2096,16 +2101,25 @@ export function SettingsView({
                         </div>
                       )}
 
-                      {mcpFreshToken && (() => {
+                      {mcpStatus.hasToken && !mcpStatus.token && mcpStatus.eligible && (
+                        <div className={`text-[12.5px] rounded-xl px-3.5 py-2.5 border ${borderCls} ${theme.mutedText}`}>
+                          {useZhLabels
+                            ? "旧版密钥未保存可回显副本，点一次「重新生成」后即可永久随时查看与复制。"
+                            : "This older key has no revealable copy. Click Regenerate once to enable anytime viewing and one-click copy."}
+                        </div>
+                      )}
+
+                      {mcpStatus.hasToken && mcpStatus.token && (() => {
+                        const activeToken = mcpStatus.token;
                         const baseMcpUrl = mcpStatus.mcpUrl || "https://lektio.top/api/mcp";
-                        const geminiMcpUrl = `${baseMcpUrl}?token=${encodeURIComponent(mcpFreshToken)}`;
+                        const geminiMcpUrl = `${baseMcpUrl}?token=${encodeURIComponent(activeToken)}`;
                         const mcpJsonSnippet = JSON.stringify(
                           {
                             mcpServers: {
                               lektio: {
                                 url: baseMcpUrl,
                                 headers: {
-                                  Authorization: `Bearer ${mcpFreshToken}`,
+                                  Authorization: `Bearer ${activeToken}`,
                                 },
                               },
                             },
@@ -2114,23 +2128,18 @@ export function SettingsView({
                           2
                         );
                         return (
-                          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
+                          <div className={`rounded-xl border ${borderCls} p-4 space-y-3`}>
                             <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <span className="text-[12px] font-semibold text-amber-800 dark:text-amber-200">
-                                {useZhLabels
-                                  ? "仅本次显示：请妥善保存你的专属密钥"
-                                  : "Shown once: save your personal key securely"}
-                              </span>
                               <div className="flex items-center gap-2 flex-wrap">
                                 <button
                                   type="button"
-                                  onClick={() => void handleCopyMcpText("token", mcpFreshToken)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold border ${borderCls} bg-white/80 dark:bg-black/20 hover:opacity-85 cursor-pointer`}
+                                  onClick={() => void handleCopyMcpText("token", activeToken)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold border ${borderCls} hover:opacity-85 cursor-pointer`}
                                 >
                                   {mcpCopiedKey === "token" ? (
-                                    <Check className="w-3 h-3 text-emerald-600" />
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
                                   ) : (
-                                    <Copy className="w-3 h-3" />
+                                    <Copy className="w-3.5 h-3.5" />
                                   )}
                                   <span>
                                     {mcpCopiedKey === "token"
@@ -2145,12 +2154,12 @@ export function SettingsView({
                                 <button
                                   type="button"
                                   onClick={() => void handleCopyMcpText("url", geminiMcpUrl)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold border ${borderCls} bg-white/80 dark:bg-black/20 hover:opacity-85 cursor-pointer`}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold border ${borderCls} hover:opacity-85 cursor-pointer`}
                                 >
                                   {mcpCopiedKey === "url" ? (
-                                    <Check className="w-3 h-3 text-emerald-600" />
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
                                   ) : (
-                                    <Copy className="w-3 h-3" />
+                                    <Copy className="w-3.5 h-3.5" />
                                   )}
                                   <span>
                                     {mcpCopiedKey === "url"
@@ -2165,12 +2174,12 @@ export function SettingsView({
                                 <button
                                   type="button"
                                   onClick={() => void handleCopyMcpText("json", mcpJsonSnippet)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold border ${borderCls} bg-white/80 dark:bg-black/20 hover:opacity-85 cursor-pointer`}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold border ${borderCls} hover:opacity-85 cursor-pointer`}
                                 >
                                   {mcpCopiedKey === "json" ? (
-                                    <Check className="w-3 h-3 text-emerald-600" />
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
                                   ) : (
-                                    <Copy className="w-3 h-3" />
+                                    <Copy className="w-3.5 h-3.5" />
                                   )}
                                   <span>
                                     {mcpCopiedKey === "json"
@@ -2183,18 +2192,45 @@ export function SettingsView({
                                   </span>
                                 </button>
                               </div>
+
+                              <button
+                                type="button"
+                                onClick={() => setShowMcpSecret((v) => !v)}
+                                className={`inline-flex items-center gap-1 text-[12px] font-medium ${theme.mutedText} hover:opacity-80 cursor-pointer`}
+                              >
+                                <span>
+                                  {showMcpSecret
+                                    ? useZhLabels
+                                      ? "隐藏"
+                                      : "Hide"
+                                    : useZhLabels
+                                      ? "查看完整配置"
+                                      : "Reveal Full Config"}
+                                </span>
+                                {showMcpSecret ? (
+                                  <ChevronUp className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                )}
+                              </button>
                             </div>
-                            <p className="text-[11.5px] text-amber-800/90 dark:text-amber-200/90">
+
+                            <p className={`text-[11.5px] ${theme.mutedText}`}>
                               {useZhLabels
                                 ? "Gemini 桌面端 Connectors → Custom 直接粘贴此链接到 MCP Server URL 即可，无需填写 OAuth"
                                 : "In Gemini Desktop → Connectors → Custom, paste the Gemini URL directly into MCP Server URL (no OAuth required)."}
                             </p>
-                            <div className="font-mono text-[12px] break-all rounded-lg bg-black/5 dark:bg-black/30 px-3 py-2 select-all">
-                              {mcpFreshToken}
-                            </div>
-                            <pre className="font-mono text-[11px] leading-relaxed overflow-x-auto rounded-lg bg-black/5 dark:bg-black/30 px-3 py-2 select-all">
-                              {mcpJsonSnippet}
-                            </pre>
+
+                            {showMcpSecret && (
+                              <div className="space-y-2.5 pt-1">
+                                <div className="font-mono text-[12px] break-all rounded-lg bg-black/5 dark:bg-black/30 px-3 py-2 select-all">
+                                  {activeToken}
+                                </div>
+                                <pre className="font-mono text-[11px] leading-relaxed overflow-x-auto rounded-lg bg-black/5 dark:bg-black/30 px-3 py-2 select-all">
+                                  {mcpJsonSnippet}
+                                </pre>
+                              </div>
+                            )}
                           </div>
                         );
                       })()}
