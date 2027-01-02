@@ -139,29 +139,6 @@ export function InlineWordPopup({
     setShowDicts(false);
   }
 
-  // Unified Lektio shortcut: E toggles Layer 2 V3.5 detail view without touching the mouse
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (editing || e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (e.key.toLowerCase() === "e") {
-        e.preventDefault();
-        setExpanded((v) => !v);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editing]);
-
   const aiLoading = lookupLoading && lookupPhase === "ai";
   const fastLoading = lookupLoading && lookupPhase !== "ai";
 
@@ -254,15 +231,6 @@ export function InlineWordPopup({
     hasVisibleLayer2Content || aiLoading || (canMergeNext && onMergeNextWord) || dictionaries.length > 0
   );
 
-  // Notify parent when user opens Layer 2 (feeds gentle continuous familiarity nudge)
-  const expandNotifiedRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!expanded) return;
-    if (expandNotifiedRef.current === term) return;
-    expandNotifiedRef.current = term;
-    onExpandLayer2?.();
-  }, [expanded, onExpandLayer2, term]);
-
   // Silently backfill V3.5 Layer 2 when opening a saved word with empty grammarNote
   const autoAiFiredRef = useRef<string | null>(null);
   useEffect(() => {
@@ -279,11 +247,44 @@ export function InlineWordPopup({
   const canRenderLayer2 = Boolean(
     hasVisibleLayer2Content || (!fastLoading && !aiLoading && !cleanMeaning) || editing
   );
+  const isLayer2Expanded = expanded && canRenderLayer2;
+
+  // Unified Lektio shortcut: E toggles Layer 2 V3.5 detail view without touching the mouse
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!canRenderLayer2 || editing || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        setExpanded((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canRenderLayer2, editing]);
+
+  // Notify parent when user opens Layer 2 (feeds gentle continuous familiarity nudge)
+  const expandNotifiedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isLayer2Expanded) return;
+    if (expandNotifiedRef.current === term) return;
+    expandNotifiedRef.current = term;
+    onExpandLayer2?.();
+  }, [isLayer2Expanded, onExpandLayer2, term]);
 
   // Desktop smart positioning (tight YouTube-like proportions, never covers current sentence line or bottom audio bar)
   const desktopStyle: React.CSSProperties = useMemo(() => {
     if (typeof window === "undefined" || isMobile) return {};
-    const width = expanded
+    const width = isLayer2Expanded
       ? Math.min(348, window.innerWidth - 28)
       : Math.min(Math.max(296, cleanMeaning.length * 14 + 132), Math.min(348, window.innerWidth - 28));
     const left = Math.min(Math.max(16, anchor.x - width / 2), window.innerWidth - width - 16);
@@ -291,7 +292,7 @@ export function InlineWordPopup({
     const bottomReserve = 88;
     const topSafe = 56;
     const maxCardHeight = Math.max(240, window.innerHeight - topSafe - bottomReserve);
-    const estimatedHeight = expanded ? Math.min(maxCardHeight, 560) : 104;
+    const estimatedHeight = isLayer2Expanded ? Math.min(maxCardHeight, 560) : 104;
     const spaceBelow = window.innerHeight - wordBottom - bottomReserve;
     const spaceAbove = anchor.y - topSafe - 10;
     const placeAbove =
@@ -300,10 +301,10 @@ export function InlineWordPopup({
     if (placeAbove) {
       return {
         left,
-        width: expanded ? width : undefined,
+        width: isLayer2Expanded ? width : undefined,
         maxWidth: width,
         bottom: Math.max(bottomReserve, window.innerHeight - anchor.y + 10),
-        maxHeight: expanded ? Math.max(220, Math.min(maxCardHeight, spaceAbove)) : undefined,
+        maxHeight: isLayer2Expanded ? Math.max(220, Math.min(maxCardHeight, spaceAbove)) : undefined,
       };
     }
     const clampedTop = Math.max(
@@ -312,12 +313,12 @@ export function InlineWordPopup({
     );
     return {
       left,
-      width: expanded ? width : undefined,
+      width: isLayer2Expanded ? width : undefined,
       maxWidth: width,
       top: clampedTop,
-      maxHeight: expanded ? Math.max(220, Math.min(maxCardHeight, window.innerHeight - bottomReserve - clampedTop)) : undefined,
+      maxHeight: isLayer2Expanded ? Math.max(220, Math.min(maxCardHeight, window.innerHeight - bottomReserve - clampedTop)) : undefined,
     };
-  }, [anchor.bottom, anchor.x, anchor.y, cleanMeaning.length, expanded, isMobile]);
+  }, [anchor.bottom, anchor.x, anchor.y, cleanMeaning.length, isLayer2Expanded, isMobile]);
 
   const statusButtons = (compact = false) => (
     <div className="flex items-center justify-between gap-1">
@@ -394,7 +395,7 @@ export function InlineWordPopup({
   // ============================================================================
   // LAYER 1: Single-line capsule (zero sentence occlusion, MWE "+ 合并下词", no POS)
   // ============================================================================
-  if (!expanded || !canRenderLayer2) {
+  if (!isLayer2Expanded) {
     const mobileSheetClass = isMobile
       ? "ling-sheet-enter fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 rounded-2xl border px-3.5 py-3 space-y-2.5"
       : "ling-popup-enter fixed z-50 rounded-2xl border px-3 py-2 space-y-2";
