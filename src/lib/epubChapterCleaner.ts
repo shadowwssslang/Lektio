@@ -29,7 +29,7 @@ export function estimateChapterWords(text: string): number {
 }
 
 const JUNK_FILE_OR_TITLE_RE =
-  /(?:\b(?:contents|table\s+of\s+contents|toc|cover|title\s*page|half\s*title|copyright|imprint|colophon|dedication|acknowledg(?:e)?ments?|about\s+the\s+author|about\s+the\s+publisher|author\s+bio|credits|excerpt\s+from|praise|acclaim|reviews?|also\s+by|books\s+by|other\s+books\s+by|newsletter|back\s*ad|front\s*matter|titlepage|welcome)\b|índice|indice|créditos|creditos|portadilla|dedicatoria|agradecimientos|sobre\s+el\s+autor|acerca\s+del\s+autor)/i;
+  /(?:\b(?:contents|table\s+of\s+contents|toc|cover|title\s*page|half\s*title|copyright|imprint|colophon|dedication|acknowledg(?:e)?ments?|about\s+the\s+author|about\s+the\s+publisher|author\s+bio|credits|excerpt\s+from|praise|acclaim|reviews?|also\s+by|books\s+by|other\s+books\s+by|newsletter|back\s*ad|front\s*matter|titlepage)\b|índice|indice|créditos|creditos|portadilla|dedicatoria|agradecimientos|sobre\s+el\s+autor|acerca\s+del\s+autor)/i;
 
 const COPYRIGHT_BODY_RE =
   /(?:\bISBN(?:-1[03])?\b|\beISBN\b|all\s+rights\s+reserved|first\s+published|catalog(?:u)?ing-in-publication|copyright\s*©|©\s*\d{4}|provided\s+this\s+e-?book|supports\s+the\s+right\s+to\s+free\s+expression|hachette\s+book\s+group)/i;
@@ -132,8 +132,16 @@ export function classifyChapterNoise(input: {
     ?.replace(/\.(?:xhtml|html|htm)$/i, "")
     .replace(/[_-]+/g, " ") || "";
 
-  // Never drop substantial body chapters
-  if (wordCount >= 650) {
+  // Hard floor: never drop chapters >= 500 words unless explicitly a copyright page
+  // containing ISBN or "Copyright ©" plus copyright features.
+  if (wordCount >= 500) {
+    if (
+      wordCount < 650 &&
+      /(?:\bISBN(?:-1[03])?\b|copyright\s*©)/i.test(content) &&
+      COPYRIGHT_BODY_RE.test(content)
+    ) {
+      return { drop: true, reason: "copyright_page" };
+    }
     return { drop: false, reason: null };
   }
 
@@ -165,6 +173,12 @@ export function classifyChapterNoise(input: {
   }
 
   // 4. TOC / Cover / Title Page / Dedication / Acknowledgements / About the Author / Publisher / Credits / Colophon / Excerpt
+  if (
+    wordCount < 200 &&
+    /^(?:welcome|bienvenido)$/i.test(title)
+  ) {
+    return { drop: true, reason: "welcome_page" };
+  }
   if (JUNK_FILE_OR_TITLE_RE.test(title) || (fileBase && JUNK_FILE_OR_TITLE_RE.test(fileBase))) {
     return { drop: true, reason: "publishing_boilerplate" };
   }
