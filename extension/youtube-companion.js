@@ -1881,7 +1881,19 @@
     }
     try {
       const cfg = await getConfig();
-      const fullText = cues.map((c) => c.text).join(" ").replace(/\s{2,}/g, " ").trim();
+      const cleanCueText = (txt) =>
+        String(txt || "")
+          .replace(/(?:&gt;|>){2,}\s*/g, "")
+          .replace(/\s{2,}/g, " ")
+          .trim();
+      const cleanedCues = cues
+        .map((c) => ({
+          start: Math.max(0, Math.round((Number(c.start) || 0) * 100) / 100),
+          end: Math.max(0, Math.round((Number(c.end) || Number(c.start) + 2 || 0) * 100) / 100),
+          text: cleanCueText(c.text),
+        }))
+        .filter((c) => Boolean(c.text));
+      const fullText = cleanedCues.map((c) => c.text).join(" ").replace(/\s{2,}/g, " ").trim();
       const sentences = fullText.split(/(?<=[.!?。！？])\s+/).filter(Boolean);
       const paras = [];
       for (let i = 0; i < sentences.length; i += 5) {
@@ -1900,13 +1912,25 @@
           : cfg.lang && cfg.lang !== "auto"
           ? cfg.lang
           : "en";
+      const ytCues = cleanedCues.map((c) => [c.start, c.end, c.text]);
       const payload = {
         title,
         content: paras.join("\n\n"),
         language: resolvedLang.split("-")[0],
         sourceUrl: window.location.href,
+        ytCues,
       };
-      const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
+      let jsonStr = JSON.stringify(payload);
+      // Keep URL hash compact for long videos by trimming cue text if payload exceeds 120 KB
+      if (jsonStr.length > 120000) {
+        payload.ytCues = cleanedCues.map((c) => [c.start, c.end, c.text.slice(0, 48)]);
+        jsonStr = JSON.stringify(payload);
+      }
+      if (jsonStr.length > 160000) {
+        payload.ytCues = cleanedCues.map((c) => [c.start, c.end, ""]);
+        jsonStr = JSON.stringify(payload);
+      }
+      const jsonBytes = new TextEncoder().encode(jsonStr);
       let bin = "";
       for (let i = 0; i < jsonBytes.length; i++) bin += String.fromCharCode(jsonBytes[i]);
       const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

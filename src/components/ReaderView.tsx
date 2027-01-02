@@ -35,6 +35,18 @@ import {
 import { ChapterCapsule } from "@/components/reader/ChapterCapsule";
 import { InlineWordPopup } from "@/components/reader/InlineWordPopup";
 import { ProgressStatsPopover } from "@/components/reader/ProgressStatsPopover";
+import {
+  YouTubePlayerDock,
+  type YouTubePlayerHandle,
+} from "@/components/reader/YouTubePlayerDock";
+import {
+  buildSentenceTimestampsFromYouTubeCues,
+  extractYouTubeVideoId,
+  loadYouTubeRawCues,
+  loadYouTubeViewMode,
+  saveYouTubeViewMode,
+  type YouTubeViewMode,
+} from "@/lib/youtubeTimestamps";
 import { ReaderMoreMenu, TextLayoutMode } from "@/components/reader/ReaderMoreMenu";
 import {
   DEFAULT_READER_APPEARANCE,
@@ -1486,9 +1498,10 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       const visible = document.visibilityState === "visible";
       isWindowVisibleRef.current = visible;
       const audioPlaying = Boolean(
-        chapterAudioRef.current &&
+        (chapterAudioRef.current &&
           !chapterAudioRef.current.paused &&
-          !chapterAudioRef.current.ended
+          !chapterAudioRef.current.ended) ||
+          (ytPlayerRef.current && !ytPlayerRef.current.isPaused())
       );
       const withinIdle = now - lastActivityAtRef.current <= READING_IDLE_TIMEOUT_MS;
       const canCountReading =
@@ -2282,6 +2295,31 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const [audioProxyFallback, setAudioProxyFallback] = useState(false);
   const pendingAutoPlayAfterProxyRef = useRef(false);
   const effectiveAudioUrl = lesson.audio_url || generatedAudioUrl;
+  const youtubeVideoId = useMemo(
+    () => (!effectiveAudioUrl ? extractYouTubeVideoId(lesson.source_url) : null),
+    [effectiveAudioUrl, lesson.source_url]
+  );
+  const ytPlayerRef = useRef<YouTubePlayerHandle | null>(null);
+  const [ytViewMode, setYtViewMode] = useState<YouTubeViewMode>(() =>
+    loadYouTubeViewMode()
+  );
+  const handleYouTubeViewModeChange = useCallback((next: YouTubeViewMode) => {
+    setYtViewMode(next);
+    saveYouTubeViewMode(next);
+  }, []);
+
+  // Load native YouTube sentence timestamps saved by /import-bridge (0ms exact sync, no align API)
+  useEffect(() => {
+    if (!youtubeVideoId || sentences.length === 0) return;
+    const raw = loadYouTubeRawCues(lesson.id, youtubeVideoId);
+    if (!raw || raw.length === 0) return;
+    const aligned = buildSentenceTimestampsFromYouTubeCues(raw, sentences);
+    if (!aligned || aligned.length !== sentences.length) return;
+    const id = window.requestAnimationFrame(() => {
+      setSentenceTimestamps(aligned);
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [lesson.id, sentences, youtubeVideoId]);
   const { baseAudioUrl, audioClipStart, audioClipEnd, hasAudioClip } = useMemo(() => {
     if (!effectiveAudioUrl) {
       return {
@@ -2595,6 +2633,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       pitchEl.mozPreservesPitch = true;
       pitchEl.webkitPreservesPitch = true;
     }
+    ytPlayerRef.current?.setPlaybackRate(safeRate);
   }, [playbackRate]);
 
   // Abort ongoing full-audio synthesis & revoke all cached ObjectURLs on unmount
@@ -4539,6 +4578,24 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         }
       }
 
+      if (!effectiveAudioUrl && youtubeVideoId && ytPlayerRef.current) {
+        const p = ytPlayerRef.current;
+        const dur = p.getDuration() || chapterDuration;
+        if (audioRef.current) {
+          audioRef.current.pause();
+          setPlayingKey(null);
+        }
+        if (dur > 0) {
+          const { startSec, endSec } = resolveSentenceRange(clamped, dur);
+          p.setPlaybackRate(Math.max(0.75, playbackRate));
+          p.seekTo(startSec);
+          setChapterCurrentTime(startSec);
+          sentenceStopAtRef.current = endSec > startSec + 0.15 ? endSec : null;
+          p.play();
+          return;
+        }
+      }
+
       if (chapterAudioRef.current && !chapterAudioRef.current.paused) {
         chapterAudioRef.current.pause();
       }
@@ -4548,10 +4605,32 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         sentenceIndex: target.index,
       });
     },
-    [chapterDuration, effectiveAudioUrl, lesson.audio_url, playbackRate, playNativeTTS, resolveSentenceRange, sentenceTimestamps, sentences]
+    [chapterDuration, effectiveAudioUrl, lesson.audio_url, playbackRate, playNativeTTS, resolveSentenceRange, sentenceTimestamps, sentences, youtubeVideoId]
   );
 
   const togglePrimaryAudio = useCallback(() => {
+    // YouTube IFrame primary audio control (when lesson has no MP3 audio_url)
+    if (!effectiveAudioUrl && youtubeVideoId && ytPlayerRef.current) {
+      const p = ytPlayerRef.current;
+      if (!p.isPaused()) {
+        sentenceStopAtRef.current = null;
+        p.pause();
+      } else {
+        if (audioRef.current) {
+          audioRef.current.pause();
+          setPlayingKey(null);
+        }
+        if (mode === "sentence") {
+          playSingleSentence(activeSentenceIdx);
+        } else {
+          sentenceStopAtRef.current = null;
+          p.setPlaybackRate(Math.max(0.75, playbackRate));
+          p.play();
+        }
+      }
+      return;
+    }
+
     // In Sentence Mode, strictly play/pause ONE sentence at a time and stop at its end
     if (mode === "sentence") {
       const canSliceChapterAudio = Boolean(
@@ -4621,10 +4700,18 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     const key = `sent-${cur.index}`;
     if (playingKey === key) stopAudio();
     else playNativeTTS(cur.text, key, { allowLoop: true, sentenceIndex: cur.index });
-  }, [activeSentenceIdx, audioClipEnd, audioClipStart, audioProxyFallback, canProxyAudio, effectiveAudioUrl, hasAudioClip, lesson.audio_url, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, profile.ui_locale, sentenceTimestamps, sentences, showToast, stopAudio]);
+  }, [activeSentenceIdx, audioClipEnd, audioClipStart, audioProxyFallback, canProxyAudio, effectiveAudioUrl, hasAudioClip, lesson.audio_url, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, profile.ui_locale, sentenceTimestamps, sentences, showToast, stopAudio, youtubeVideoId]);
 
   const seekPrimaryAudio = useCallback(
     (deltaSec: number) => {
+      if (!effectiveAudioUrl && youtubeVideoId && ytPlayerRef.current) {
+        const p = ytPlayerRef.current;
+        const dur = p.getDuration() || chapterDuration || 99999;
+        const next = Math.min(dur, Math.max(0, p.getCurrentTime() + deltaSec));
+        p.seekTo(next);
+        setChapterCurrentTime(next);
+        return;
+      }
       if (effectiveAudioUrl && chapterAudioRef.current) {
         const el = chapterAudioRef.current;
         const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 99999;
@@ -4641,7 +4728,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         setActiveSentenceIdx((i) => Math.min(sentences.length - 1, i + 1));
       }
     },
-    [audioClipEnd, audioClipStart, effectiveAudioUrl, sentences.length, stopAudio]
+    [audioClipEnd, audioClipStart, chapterDuration, effectiveAudioUrl, sentences.length, stopAudio, youtubeVideoId]
   );
 
   const jumpToSentence = useCallback(
@@ -4653,6 +4740,31 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       const clamped = Math.max(0, Math.min(sentences.length - 1, targetIdx));
       setActiveSentenceIdx(clamped);
       sentenceStopAtRef.current = null;
+
+      if (!effectiveAudioUrl && youtubeVideoId && ytPlayerRef.current) {
+        const p = ytPlayerRef.current;
+        const dur = p.getDuration() || chapterDuration;
+        if (dur > 0) {
+          const targetSec = resolveTimeForSentence(
+            clamped,
+            dur,
+            sentenceAudioMap,
+            effectiveAudioSyncCal,
+            sentenceTimestamps
+          );
+          p.seekTo(targetSec);
+          setChapterCurrentTime(targetSec);
+        }
+        if (autoPlay || !p.isPaused()) {
+          if (audioRef.current) {
+            audioRef.current.pause();
+            setPlayingKey(null);
+          }
+          p.setPlaybackRate(Math.max(0.75, playbackRate));
+          p.play();
+        }
+        return;
+      }
 
       if (effectiveAudioUrl && chapterAudioRef.current) {
         const el = chapterAudioRef.current;
@@ -4691,7 +4803,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         });
       }
     },
-    [chapterDuration, effectiveAudioSyncCal, effectiveAudioUrl, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, sentenceAudioMap, sentenceTimestamps, sentences]
+    [chapterDuration, effectiveAudioSyncCal, effectiveAudioUrl, mode, playbackRate, playNativeTTS, playSingleSentence, playingKey, sentenceAudioMap, sentenceTimestamps, sentences, youtubeVideoId]
   );
 
   const handleNudgeAudioOffset = useCallback(
@@ -5107,28 +5219,28 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         return;
       }
 
-      // Space: control audio when lesson has audio OR in sentence mode (single-sentence play/pause)
+      // Space: control audio when lesson has audio/YouTube OR in sentence mode
       if (e.code === "Space") {
-        if (!effectiveAudioUrl && mode !== "sentence") return;
+        if (!effectiveAudioUrl && !youtubeVideoId && mode !== "sentence") return;
         e.preventDefault();
         togglePrimaryAudio();
         return;
       }
 
-      if (lower === "p" && effectiveAudioUrl) {
+      if (lower === "p" && (effectiveAudioUrl || youtubeVideoId)) {
         e.preventDefault();
         togglePrimaryAudio();
         return;
       }
 
-      if ((lower === "r" || lower === "s") && e.shiftKey && effectiveAudioUrl) {
+      if ((lower === "r" || lower === "s") && e.shiftKey && (effectiveAudioUrl || youtubeVideoId)) {
         e.preventDefault();
         handleReplaySentenceSlow();
         return;
       }
 
       // Unified blind listening shortcut: C / H
-      if (!e.shiftKey && (lower === "c" || lower === "h") && effectiveAudioUrl) {
+      if (!e.shiftKey && (lower === "c" || lower === "h") && (effectiveAudioUrl || youtubeVideoId)) {
         e.preventDefault();
         setListeningLens((v) => !v);
         return;
@@ -5189,18 +5301,18 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
       }
 
       // J / L: seek audio -5s / +5s
-      if (lower === "j" && (effectiveAudioUrl || mode === "sentence")) {
+      if (lower === "j" && (effectiveAudioUrl || youtubeVideoId || mode === "sentence")) {
         e.preventDefault();
         seekPrimaryAudio(-5);
         return;
       }
-      if (lower === "l" && (effectiveAudioUrl || mode === "sentence")) {
+      if (lower === "l" && (effectiveAudioUrl || youtubeVideoId || mode === "sentence")) {
         e.preventDefault();
         seekPrimaryAudio(5);
         return;
       }
 
-      if (e.key === "[" && effectiveAudioUrl) {
+      if (e.key === "[" && (effectiveAudioUrl || youtubeVideoId)) {
         e.preventDefault();
         setPlaybackRate((cur) => {
           const idx = RATES.findIndex((rate) => rate >= cur - 0.01);
@@ -5210,7 +5322,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         });
         return;
       }
-      if (e.key === "]" && effectiveAudioUrl) {
+      if (e.key === "]" && (effectiveAudioUrl || youtubeVideoId)) {
         e.preventDefault();
         setPlaybackRate((cur) => {
           const idx = RATES.findIndex((rate) => rate >= cur - 0.01);
@@ -5844,7 +5956,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const activeSentenceKey = `sent-${activeSentenceIdx}`;
   const theme = PAPER_THEME_META[appearance.paperTheme];
   const fontOpt = getFontOption(appearance.fontId);
-  const hasFullAudio = Boolean(effectiveAudioUrl);
+  const hasFullAudio = Boolean(effectiveAudioUrl || youtubeVideoId);
   const learningWordsCount = useMemo(
     () => lessonVocabList.filter((v) => v.status >= 1 && v.status <= 4).length,
     [lessonVocabList]
@@ -5996,7 +6108,41 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             </button>
           )}
 
-          {!effectiveAudioUrl && (
+          {!effectiveAudioUrl && youtubeVideoId ? (
+            <button
+              type="button"
+              onClick={() =>
+                handleYouTubeViewModeChange(
+                  ytViewMode === "hidden"
+                    ? "mini"
+                    : ytViewMode === "mini"
+                      ? "expanded"
+                      : "hidden"
+                )
+              }
+              className="h-8 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 text-[var(--reader-muted)] hover:text-[var(--reader-ink)] hover:bg-[var(--reader-surface-2)]"
+              title={
+                isZhUI
+                  ? "切换 YouTube 画面：隐藏 / 小窗 / 展开"
+                  : "Cycle YouTube view: hidden / mini / expanded"
+              }
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {ytViewMode === "hidden"
+                  ? isZhUI
+                    ? "显示视频"
+                    : "Show Video"
+                  : ytViewMode === "mini"
+                    ? isZhUI
+                      ? "展开视频"
+                      : "Expand Video"
+                    : isZhUI
+                      ? "隐藏视频"
+                      : "Hide Video"}
+              </span>
+            </button>
+          ) : !effectiveAudioUrl && (
             <button
               type="button"
               onClick={() => void handleGenerateLessonAudio()}
@@ -6530,6 +6676,83 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
             >
               <ChevronRight className="w-5 h-5 stroke-[1.75]" />
             </button>
+          )}
+
+          {youtubeVideoId && !effectiveAudioUrl && (
+            <div className={ytViewMode === "expanded" ? "px-5 sm:px-12 pt-4 shrink-0" : ""}>
+              <YouTubePlayerDock
+                ref={ytPlayerRef}
+                videoId={youtubeVideoId}
+                viewMode={ytViewMode}
+                isZh={isZhUI}
+                onViewModeChange={handleYouTubeViewModeChange}
+                onReady={(dur) => {
+                  if (dur > 0) setChapterDuration(dur);
+                }}
+                onPlayStateChange={(isPlaying) => {
+                  if (isPlaying && audioRef.current) {
+                    audioRef.current.pause();
+                    setPlayingKey(null);
+                  }
+                  setChapterPlaying(isPlaying);
+                }}
+                onTimeUpdate={(curTime, dur) => {
+                  if (dur > 0) setChapterDuration(dur);
+                  if (
+                    sentenceStopAtRef.current !== null &&
+                    curTime >= sentenceStopAtRef.current
+                  ) {
+                    sentenceStopAtRef.current = null;
+                    ytPlayerRef.current?.pause();
+                    return;
+                  }
+                  const sec = Math.floor(curTime);
+                  setChapterCurrentTime((prev) =>
+                    Math.floor(prev) === sec ? prev : curTime
+                  );
+                  if (listenLastTimeRef.current !== null) {
+                    const dt = curTime - listenLastTimeRef.current;
+                    if (dt > 0 && dt < 3.0) {
+                      listenAccumSecRef.current += dt;
+                      if (
+                        listenAccumSecRef.current >=
+                        LINGQ_COIN_RULES.LISTEN_SECONDS_PER_COIN
+                      ) {
+                        const earnedCoins = Math.floor(
+                          listenAccumSecRef.current /
+                            LINGQ_COIN_RULES.LISTEN_SECONDS_PER_COIN
+                        );
+                        listenAccumSecRef.current -=
+                          earnedCoins * LINGQ_COIN_RULES.LISTEN_SECONDS_PER_COIN;
+                        setActivity(
+                          awardCoins(profile.id, lesson.language_code, earnedCoins)
+                        );
+                        recordDailyStat(profile.id, lesson.language_code, {
+                          listen_minutes:
+                            Math.round(
+                              ((earnedCoins *
+                                LINGQ_COIN_RULES.LISTEN_SECONDS_PER_COIN) /
+                                60) *
+                                100
+                            ) / 100,
+                        });
+                      }
+                    }
+                  }
+                  listenLastTimeRef.current = curTime;
+                  if (mode !== "sentence" && dur > 0 && sentences.length > 0) {
+                    const lo = resolveSentenceAtTime(
+                      curTime,
+                      dur,
+                      sentenceAudioMap,
+                      effectiveAudioSyncCal,
+                      sentenceTimestamps
+                    );
+                    setActiveSentenceIdx((prev) => (prev === lo ? prev : lo));
+                  }
+                }}
+              />
+            </div>
           )}
 
           <div
@@ -7621,6 +7844,11 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
         onNext={() => seekPrimaryAudio(5)}
         onTogglePlay={togglePrimaryAudio}
         onSeek={(sec) => {
+          if (!effectiveAudioUrl && youtubeVideoId && ytPlayerRef.current) {
+            ytPlayerRef.current.seekTo(sec);
+            setChapterCurrentTime(sec);
+            return;
+          }
           if (chapterAudioRef.current) {
             const targetSec = hasAudioClip
               ? Math.min(clipWindowEnd || Infinity, Math.max(audioClipStart, audioClipStart + sec))

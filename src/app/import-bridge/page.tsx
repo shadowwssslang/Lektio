@@ -4,6 +4,11 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { createLesson, getCurrentProfile, updateUserPreferences } from "@/lib/storage";
+import {
+  extractYouTubeVideoId,
+  saveYouTubeRawCues,
+  type RawYouTubeCue,
+} from "@/lib/youtubeTimestamps";
 
 function ImportBridgeInner() {
   const searchParams = useSearchParams();
@@ -35,6 +40,7 @@ function ImportBridgeInner() {
           content?: string;
           language?: string;
           sourceUrl?: string;
+          ytCues?: RawYouTubeCue[];
           error?: string;
         };
 
@@ -78,6 +84,14 @@ function ImportBridgeInner() {
           content: data.content,
           sourceUrl: data.sourceUrl,
         });
+
+        if (Array.isArray(data.ytCues) && data.ytCues.length > 0) {
+          saveYouTubeRawCues(
+            lesson.id,
+            extractYouTubeVideoId(data.sourceUrl),
+            data.ytCues
+          );
+        }
 
         router.replace(`/lessons/${lesson.id}`);
       } catch (err) {
