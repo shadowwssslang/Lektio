@@ -1527,6 +1527,7 @@
 
     // Row 2: Exact Lektio 1 / 2 / 3 / 4 / K / 无视 Familiarity Strip
     let applyPopupStatus = null;
+    let setClassLStripMode = null;
     if (!isPhrase) {
       const strip = document.createElement("div");
       strip.className = "lektio-pop-strip";
@@ -1562,6 +1563,12 @@
         strip.appendChild(b);
       }
       syncBtns();
+      setClassLStripMode = (isClassLOnly) => {
+        const hideNumericAndKnown = Boolean(isClassLOnly && getWordStatus(term) <= 0);
+        btns.forEach(({ el, lvl }) => {
+          el.style.display = hideNumericAndKnown && lvl.val !== -1 ? "none" : "";
+        });
+      };
       popup.appendChild(strip);
     }
 
@@ -1605,6 +1612,9 @@
           .trim();
 
       const isClassL = data.entry_class === "L" || data.skip === true;
+      if (setClassLStripMode) {
+        setClassLStripMode(isClassL);
+      }
       if (isClassL && lookupNormL) {
         if (popupLookupFrictionTimer) {
           clearTimeout(popupLookupFrictionTimer);
