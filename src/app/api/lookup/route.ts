@@ -1115,13 +1115,15 @@ export async function POST(req: NextRequest) {
       } else if (isCoreFrameworkRequestOuter) {
         const classLContextRule = isChineseLocale(targetLoc)
           ? `\n\n【L类语境专名判定强化（最高优先级）】
-- 只要被点击词在**当前句子/语境中**充当专有名词——包括报刊/杂志名（如 STYLIST、GUARDIAN、SUN、HEAT、MIRROR、PRIMA、FABULOUS）、品牌/公司/产品名、人名、地名、书名/作品名——即使该词本身有常见普通实词义（如 stylist 造型师、guardian 监护人、fabulous 极好的），也**必须**归为 entry_class:"L"、skip:true，绝不归为 A/B/C/D。
+- 仅当被点击词在**当前句子/语境中**是独立专有名词——包括独立报刊/杂志名（如 STYLIST、GUARDIAN、SUN、HEAT、MIRROR、PRIMA、FABULOUS）、品牌/公司/产品名（如 LEGO、DoorDash）、人名、地名——才归为 entry_class:"L"、skip:true。
+- **多词书名/节目名/标题里的普通实词豁免**：当普通实词出现在多词书名、节目名或标题中且保留常见本义（如《Cocktails Illustrated》里的 Cocktails、《In The Test Kitchen》里的 Kitchen、《Lessons in Chemistry》里的 Chemistry），**绝不判 L 类**，按正常可学词（A/B/C/D）给出普通实词义（如“鸡尾酒”），仅可在 extra_note 顺带注一句“此处为书名/节目名《…》”。
 - 常见行业缩略词豁免：CRM、OKR、API、RAG、CEO、VP、ETA 等通用缩略词仍作为可学词，不判 L 类。
-- 对「本身是普通词、但在当前语境作专有名词」的 L 类词：context_meaning 简短写明当前专有名词含义（如“《Stylist》杂志”），extra_note 可用一句简短白话附注其常见普通词义（如“普通词义为“造型师”，此处作英国杂志名”）。`
+- 对「本身是普通词、但在当前语境作独立专有名词」的 L 类词：context_meaning 简短写明当前专有名词含义（如“《Stylist》杂志”），extra_note 可用一句简短白话附注其常见普通词义（如“普通词义为“造型师”，此处作英国杂志名”）。`
           : `\n\n[Strict Context-Based Class L Rule (Highest Priority)]
-- If the clicked word functions as a proper noun IN THIS SENTENCE/CONTEXT — including magazines/newspapers (e.g. STYLIST, GUARDIAN, SUN, HEAT, MIRROR, PRIMA, FABULOUS), brands/companies/products, people, places, or book/work titles — you MUST classify it as entry_class:"L", skip:true (NEVER A/B/C/D), even if it shares a common dictionary word (e.g. stylist, guardian, fabulous).
+- Classify as entry_class:"L", skip:true ONLY when the clicked word functions as a standalone proper noun IN THIS SENTENCE/CONTEXT — including standalone magazines/newspapers (e.g. STYLIST, GUARDIAN, SUN, HEAT, MIRROR, PRIMA, FABULOUS), brands/companies/products (e.g. LEGO, DoorDash), people, or places.
+- Multi-word title exemption: When an ordinary content word appears inside a multi-word book, show, or article title and retains its normal dictionary sense (e.g. "Cocktails" in "Cocktails Illustrated", "Kitchen" in "In The Test Kitchen", "Chemistry" in "Lessons in Chemistry"), do NOT classify it as class L — treat it as a normal learnable word (A/B/C/D) with its ordinary meaning (e.g. "cocktails"), and optionally mention the title in extra_note.
 - Acronym exemption: common industry acronyms (e.g. CRM, OKR, API, RAG, CEO, VP, ETA) remain learnable words and must NOT be classified as class L.
-- For class L words that share a common word, write the specific proper-noun meaning in context_meaning (e.g. "Stylist magazine") and optionally add one brief plain-language note about its common meaning in extra_note (e.g. "Normally means 'fashion stylist'; used here as a UK magazine name.").`;
+- For standalone class L words that share a common word, write the specific proper-noun meaning in context_meaning (e.g. "Stylist magazine") and optionally add one brief plain-language note about its common meaning in extra_note (e.g. "Normally means 'fashion stylist'; used here as a UK magazine name.").`;
         systemRule =
           getCoreFrameworkSystemPrompt({
             targetLang,
