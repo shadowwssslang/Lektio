@@ -140,8 +140,7 @@ export function CourseDetailView({
       cancelled = true;
     };
   }, [profile.id, langCode]);
-  const [autoOpeningSingle, setAutoOpeningSingle] = useState(false);
-  const autoOpenedSlugRef = useRef<string | null>(null);
+  // Always render the course detail page on /courses/[slug] instead of auto-redirecting into Chapter 1
 
   useEffect(() => {
     let active = true;
@@ -409,34 +408,8 @@ export function CourseDetailView({
       const curScore = (ch.content?.trim().length || 0) + (ch.wordCount || 0) * 5;
       if (curScore > prevScore) byNum.set(key, ch);
     }
-    const deduped = Array.from(byNum.values());
-    if (deduped.length <= 1 || !course) return deduped;
-    // Never auto-merge while chapters are still partially hydrated from localStorage compact cache
-    const withContent = deduped.filter((ch) => ch.content && ch.content.trim().length > 0);
-    if (withContent.length !== deduped.length) return deduped;
-    const totalWords = withContent.reduce(
-      (sum, ch) => sum + (ch.wordCount || countWords(ch.content, langConfig.bcp47)),
-      0
-    );
-    const distinctAudios = new Set(
-      deduped.map((ch) => ch.audioUrl?.trim()).filter((u): u is string => Boolean(u))
-    );
-    if (totalWords > 0 && totalWords <= 10000 && distinctAudios.size <= 1) {
-      const firstAudio = distinctAudios.size === 1 ? Array.from(distinctAudios)[0] : undefined;
-      return [
-        {
-          num: "full",
-          title: course.title,
-          content: withContent.map((ch) => ch.content.trim()).join("\n\n"),
-          level: deduped[0].level || course.level,
-          shortLevel: deduped[0].shortLevel || course.shortLevel,
-          wordCount: totalWords,
-          ...(firstAudio ? { audioUrl: firstAudio } : {}),
-        },
-      ];
-    }
-    return deduped;
-  }, [course, langConfig]);
+    return Array.from(byNum.values());
+  }, [course]);
 
   const addedChapterNums = useMemo(() => {
     const set = new Set<string>();
@@ -615,23 +588,12 @@ export function CourseDetailView({
     } catch (err) {
       const msg = err instanceof Error ? err.message : "打开章节失败，请重试。";
       setCourseError(msg);
-      setAutoOpeningSingle(false);
     } finally {
       setOpeningNum(null);
     }
   }
 
-  // Single-chapter courses skip the intermediate course detail page and jump straight into the reader
-  useEffect(() => {
-    if (loadingCourse || isCollectionPage || !course || chapters.length !== 1) return;
-    if (autoOpenedSlugRef.current === course.slug) return;
-    autoOpenedSlugRef.current = course.slug;
-    setAutoOpeningSingle(true);
-    void handleOpenChapter(chapters[0], true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadingCourse, isCollectionPage, course, chapters]);
-
-  if (loadingCourse || (autoOpeningSingle && chapters.length === 1 && !courseError)) {
+  if (loadingCourse) {
     return (
       <div className="min-h-screen bg-[#fafaf9] flex flex-col items-center justify-center gap-2.5 text-sm text-stone-500">
         <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />

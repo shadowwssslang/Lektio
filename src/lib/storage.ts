@@ -810,8 +810,16 @@ export function hydrateSavedCoursesFromLessons(
   const reconstructed: CourseRecord[] = [];
   for (const [slug, items] of grouped.entries()) {
     const existingLocal = localBySlug.get(slug);
-    // Keep existing local record if cloud doesn't have more chapters, but backfill sample previews if previously truncated (< 600 chars)
-    if (existingLocal && items.length <= existingLocal.chapters.length) {
+    // Only keep existing local record when cloud chapter count & boundary titles still match;
+    // otherwise rebuild from cloud (e.g., after EPUB front-matter cleanup reduces 49->45 or 60->26 chapters).
+    const sortedCloudNums = [...items]
+      .sort((a, b) => a.num.localeCompare(b.num, undefined, { numeric: true, sensitivity: "base" }))
+      .map((it) => it.num);
+    const localNumsMatch =
+      existingLocal &&
+      items.length === existingLocal.chapters.length &&
+      sortedCloudNums.every((n, i) => String(existingLocal.chapters[i]?.num) === n);
+    if (localNumsMatch) {
       const existingSampleChars = existingLocal.chapters.reduce(
         (sum, ch) => sum + (ch.content || "").trim().length,
         0
