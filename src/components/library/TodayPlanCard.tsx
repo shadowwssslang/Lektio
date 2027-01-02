@@ -4,6 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, BookOpen, Check, Coins, Headphones, Settings2, Sparkles, Zap } from "lucide-react";
 import { getTodayDailyStat } from "@/lib/dailyStats";
 import {
+  computeAdaptiveDailyTargets,
+  readCustomTargets,
+} from "@/components/reader/ProgressStatsPopover";
+import {
+  loadProficiencyRecord,
+  subscribeProficiencyChanges,
+} from "@/lib/proficiencyStore";
+import {
   ACTIVATE_TODAY_COIN_COST,
   getLast7DaysCheckin,
   isTodayCheckedIn,
@@ -60,6 +68,18 @@ export function TodayPlanCard({
   const x = getExtraStrings(locale);
   const [coinFeedback, setCoinFeedback] = useState<string | null>(null);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [targetsTick, setTargetsTick] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const bump = () => setTargetsTick((n) => n + 1);
+    const unsubProf = subscribeProficiencyChanges(bump);
+    window.addEventListener("lektio:daily-targets-updated", bump);
+    return () => {
+      unsubProf();
+      window.removeEventListener("lektio:daily-targets-updated", bump);
+    };
+  }, []);
 
   const prefsKey = `lektio_today_rhythm_prefs_v1_${userId || "guest"}`;
   const [prefs, setPrefs] = useState<RhythmPrefs>(DEFAULT_RHYTHM_PREFS);
@@ -112,11 +132,42 @@ export function TodayPlanCard({
   const todayStat =
     userId && langCode ? getTodayDailyStat(userId, langCode) : null;
   const todayWords = todayStat?.words_read ?? 0;
-  const todayListenMin = todayStat?.listen_minutes ?? 0;
+  const todayListenMin = Math.round(todayStat?.listen_minutes ?? 0);
+  const todayNewCards = Math.max(0, Math.round(todayStat?.lingqs_created ?? 0));
+  const todayGraduated = Math.max(0, Math.round(todayStat?.lexemes_graduated ?? 0));
   const estReadMin = Math.round(todayWords / 150);
   const todayTotalMin = Math.max(0, todayListenMin + estReadMin);
   const goalMin = Math.max(10, prefs.dailyMinGoal || 30);
   const ringPct = Math.min(100, Math.round((todayTotalMin / goalMin) * 100));
+
+  const { readingGoal, listenMinutesGoal } = useMemo(() => {
+    void targetsTick;
+    const profRating =
+      userId && langCode
+        ? loadProficiencyRecord(userId, langCode).state.readingRating
+        : 1400;
+    const adaptive = computeAdaptiveDailyTargets(
+      profRating,
+      activity?.dailyGoal ?? 100
+    );
+    const saved = userId && langCode ? readCustomTargets(userId, langCode) : {};
+    const dailyReading =
+      saved.reading && saved.reading > 0 ? saved.reading : adaptive.reading;
+    const dailyListenHrs =
+      saved.listeningHours && saved.listeningHours > 0
+        ? saved.listeningHours
+        : adaptive.listeningHours;
+    return {
+      readingGoal: Math.max(1, Math.round(dailyReading)),
+      listenMinutesGoal: Math.max(5, Math.round(dailyListenHrs * 60)),
+    };
+  }, [activity?.dailyGoal, langCode, targetsTick, userId]);
+
+  const readingPct = Math.min(100, Math.round((todayWords / readingGoal) * 100));
+  const listeningPct = Math.min(100, Math.round((todayListenMin / listenMinutesGoal) * 100));
+  const readingReached = todayWords >= readingGoal && readingGoal > 0;
+  const listeningReached = todayListenMin >= listenMinutesGoal && listenMinutesGoal > 0;
+  const bothInputsReached = readingReached && listeningReached;
 
   const activeLearningCount = useMemo(() => {
     if (!vocabMap) return 0;
@@ -236,18 +287,87 @@ export function TodayPlanCard({
         </div>
 
         <div className="min-w-0 flex-1 space-y-1">
-          <div className={`text-[14px] font-bold tracking-tight tabular-nums ${theme.headingText}`}>
-            {isZhUi ? `今日沉浸 ${todayTotalMin} / ${goalMin} 分钟` : `${todayTotalMin} / ${goalMin} min today`}
+          <div className="flex items-center justify-between gap-2">
+            <div className={`text-[14px] font-bold tracking-tight tabular-nums ${theme.headingText}`}>
+              {isZhUi ? `今日沉浸 ${todayTotalMin} / ${goalMin} 分钟` : `${todayTotalMin} / ${goalMin} min today`}
+            </div>
+            {bothInputsReached && (
+              <span className="text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                {isZhUi ? "今日已达标 ✓" : "Goals met ✓"}
+              </span>
+            )}
           </div>
-          <div className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] tabular-nums ${theme.mutedText}`}>
-            <span className="inline-flex items-center gap-1">
+          <div className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] tabular-nums ${theme.mutedText}`}>
+            <span>
+              {isZhUi
+                ? `新词卡 ${todayNewCards.toLocaleString()} · 自然毕业 ${todayGraduated.toLocaleString()}`
+                : `New cards ${todayNewCards.toLocaleString()} · Graduated ${todayGraduated.toLocaleString()}`}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Compact Core Input Progress Bars (Single source of truth with top-right popover) */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-1 text-[11px] tabular-nums">
+            <span className={`inline-flex items-center gap-1 font-medium ${theme.mutedText}`}>
               <BookOpen className="w-3 h-3 opacity-80" />
-              {isZhUi ? `阅读 ${todayWords.toLocaleString()} 词` : `${todayWords.toLocaleString()} words`}
+              {isZhUi ? "阅读" : "Read"}
             </span>
             <span className="inline-flex items-center gap-1">
-              <Headphones className="w-3 h-3 opacity-80" />
-              {isZhUi ? `听力 ${todayListenMin} 分钟` : `${todayListenMin}m listen`}
+              <span className={`font-semibold ${theme.headingText}`}>
+                {todayWords.toLocaleString()}
+                <span className={`font-normal ${theme.mutedText}`}>/{readingGoal.toLocaleString()}</span>
+              </span>
+              {readingReached && (
+                <span
+                  title={isZhUi ? "阅读已达标" : "Reading goal reached"}
+                  className="w-3.5 h-3.5 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center shrink-0"
+                >
+                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                </span>
+              )}
             </span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-slate-200/75 dark:bg-slate-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${
+                readingReached ? "bg-emerald-500" : "bg-emerald-500/75"
+              }`}
+              style={{ width: `${readingPct}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-1 text-[11px] tabular-nums">
+            <span className={`inline-flex items-center gap-1 font-medium ${theme.mutedText}`}>
+              <Headphones className="w-3 h-3 opacity-80" />
+              {isZhUi ? "听力" : "Listen"}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className={`font-semibold ${theme.headingText}`}>
+                {todayListenMin}
+                <span className={`font-normal ${theme.mutedText}`}>/{listenMinutesGoal}m</span>
+              </span>
+              {listeningReached && (
+                <span
+                  title={isZhUi ? "听力已达标" : "Listening goal reached"}
+                  className="w-3.5 h-3.5 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center shrink-0"
+                >
+                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                </span>
+              )}
+            </span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-slate-200/75 dark:bg-slate-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${
+                listeningReached ? "bg-emerald-500" : "bg-emerald-500/75"
+              }`}
+              style={{ width: `${listeningPct}%` }}
+            />
           </div>
         </div>
       </div>

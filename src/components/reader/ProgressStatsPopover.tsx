@@ -80,7 +80,7 @@ interface CustomDailyTargets {
 
 const CUSTOM_TARGETS_PREFIX = "lektio_custom_daily_targets_v1_";
 
-function readCustomTargets(userId: string, lang: string): CustomDailyTargets {
+export function readCustomTargets(userId: string, lang: string): CustomDailyTargets {
   if (typeof window === "undefined" || !userId || !lang) return {};
   try {
     const raw = window.localStorage.getItem(`${CUSTOM_TARGETS_PREFIX}${userId}_${lang}`);
@@ -101,13 +101,14 @@ function writeCustomTargets(userId: string, lang: string, targets: CustomDailyTa
     } else {
       window.localStorage.setItem(key, JSON.stringify(targets));
     }
+    window.dispatchEvent(new CustomEvent("lektio:daily-targets-updated"));
   } catch {
     // ignore storage quota errors
   }
 }
 
 /** Level-adaptive daily defaults calibrated to Lektio 2.0 1000–2000 Scale. */
-function computeAdaptiveDailyTargets(readingRating: number, dailyGoal: number) {
+export function computeAdaptiveDailyTargets(readingRating: number, dailyGoal: number) {
   const goalScale = Math.max(0.5, dailyGoal / 100);
   const isBeginner = readingRating < 1300;
   const isAdvanced = readingRating >= 1650;
@@ -280,15 +281,14 @@ export function ProgressStatsPopover({
   function handleSaveTargets(e: React.FormEvent) {
     e.preventDefault();
     if (!userId) return;
-    const next: CustomDailyTargets = {};
+    // Preserve legacy lingqs/known custom fields non-destructively while editing the 2 input goals
+    const next: CustomDailyTargets = { ...savedCustom };
     const rVal = Math.round(Number(draftTargets.reading));
     const lVal = Math.round(Number(draftTargets.listeningHours) * 100) / 100;
-    const cVal = Math.round(Number(draftTargets.lingqs));
-    const kVal = Math.round(Number(draftTargets.known));
     if (Number.isFinite(rVal) && rVal > 0) next.reading = rVal;
+    else delete next.reading;
     if (Number.isFinite(lVal) && lVal > 0) next.listeningHours = lVal;
-    if (Number.isFinite(cVal) && cVal > 0) next.lingqs = cVal;
-    if (Number.isFinite(kVal) && kVal > 0) next.known = kVal;
+    else delete next.listeningHours;
     writeCustomTargets(userId, langCode, next);
     setTargetsEditOpen(false);
     setRefreshTick((v) => v + 1);
@@ -367,6 +367,8 @@ export function ProgressStatsPopover({
 
   const listenMinutesGoal = Math.max(5, Math.round(listeningHoursGoal * 60));
   const listenMinutesDone = Math.round(aggregated.listen_minutes || 0);
+  const newCardsDone = Math.max(0, Math.round(aggregated.lingqs_created || 0));
+  const graduatedDone = Math.max(0, Math.round(aggregated.lexemes_graduated || 0));
 
   const metricRows: Array<{
     id: TrendMetricId;
@@ -374,6 +376,7 @@ export function ProgressStatsPopover({
     doneText: string;
     goalText: string;
     pct: number;
+    reached: boolean;
     editable?: "reading" | "listening";
   }> = [
     {
@@ -382,6 +385,7 @@ export function ProgressStatsPopover({
       doneText: aggregated.words_read.toLocaleString(),
       goalText: readingGoal.toLocaleString(),
       pct: Math.min(100, Math.round((aggregated.words_read / Math.max(1, readingGoal)) * 100)),
+      reached: aggregated.words_read >= readingGoal && readingGoal > 0,
       editable: "reading",
     },
     {
@@ -390,14 +394,8 @@ export function ProgressStatsPopover({
       doneText: `${listenMinutesDone}`,
       goalText: `${listenMinutesGoal}m`,
       pct: Math.min(100, Math.round((listenMinutesDone / Math.max(1, listenMinutesGoal)) * 100)),
+      reached: listenMinutesDone >= listenMinutesGoal && listenMinutesGoal > 0,
       editable: "listening",
-    },
-    {
-      id: "lingqs",
-      label: isZh ? "词卡" : "Cards",
-      doneText: aggregated.lingqs_created.toLocaleString(),
-      goalText: lingqsGoal.toLocaleString(),
-      pct: Math.min(100, Math.round((aggregated.lingqs_created / Math.max(1, lingqsGoal)) * 100)),
     },
   ];
 
@@ -692,32 +690,6 @@ export function ProgressStatsPopover({
                   className="w-full h-7 px-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-500"
                 />
               </label>
-              <label className="space-y-1">
-                <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                  {isZh ? "新建词卡 / 天" : "LingQs / day"}
-                </span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={draftTargets.lingqs}
-                  onChange={(e) => setDraftTargets((p) => ({ ...p, lingqs: e.target.value }))}
-                  className="w-full h-7 px-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-500"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                  {isZh ? "自然毕业词 / 天" : "Graduated words / day"}
-                </span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={draftTargets.known}
-                  onChange={(e) => setDraftTargets((p) => ({ ...p, known: e.target.value }))}
-                  className="w-full h-7 px-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold tabular-nums focus:outline-none focus:border-emerald-500"
-                />
-              </label>
             </div>
             <div className="flex items-center justify-end gap-1.5 pt-0.5">
               <button
@@ -780,7 +752,7 @@ export function ProgressStatsPopover({
           </form>
         )}
 
-        <div className="grid grid-cols-3 divide-x divide-slate-200/80 dark:divide-slate-800">
+        <div className="grid grid-cols-2 gap-2.5">
           {metricRows.map((m) => (
             <div
               key={m.id}
@@ -797,48 +769,84 @@ export function ProgressStatsPopover({
                   onViewAllStats(m.id);
                 }
               }}
-              className="group px-2 first:pl-0 last:pr-0 space-y-1.5 cursor-pointer"
+              className={`group rounded-xl p-2.5 border transition cursor-pointer space-y-1.5 ${
+                m.reached
+                  ? "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-800/70"
+                  : "bg-white/80 dark:bg-slate-900/50 border-slate-200/70 dark:border-slate-800"
+              }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
+                <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition">
                   {m.label}
                 </span>
-                {m.editable && userId && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setManualEdit(manualEdit === m.editable ? null : m.editable!);
-                      setManualInput("");
-                    }}
-                    title={
-                      m.editable === "reading"
-                        ? isZh
-                          ? "手动补录阅读字数"
-                          : "Log reading words"
-                        : isZh
-                          ? "手动补录听力时长"
-                          : "Log listening minutes"
-                    }
-                    className="p-0.5 rounded text-slate-400 hover:text-emerald-700 transition cursor-pointer"
-                  >
-                    <Pencil className="w-2.5 h-2.5" />
-                  </button>
-                )}
+                <div className="flex items-center gap-1">
+                  {m.reached && (
+                    <span
+                      title={isZh ? "已达标" : "Goal reached"}
+                      className="w-4 h-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center shrink-0"
+                    >
+                      <Check className="w-2.5 h-2.5 stroke-[3]" />
+                    </span>
+                  )}
+                  {m.editable && userId && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setManualEdit(manualEdit === m.editable ? null : m.editable!);
+                        setManualInput("");
+                      }}
+                      title={
+                        m.editable === "reading"
+                          ? isZh
+                            ? "手动补录阅读字数"
+                            : "Log reading words"
+                          : isZh
+                            ? "手动补录听力时长"
+                            : "Log listening minutes"
+                      }
+                      className="p-0.5 rounded text-slate-400 hover:text-emerald-700 transition cursor-pointer"
+                    >
+                      <Pencil className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="text-xs tabular-nums truncate">
                 <span className="font-bold text-slate-900 dark:text-slate-100">{m.doneText}</span>
                 <span className="text-[10.5px] text-slate-400 dark:text-slate-500"> / {m.goalText}</span>
               </div>
-              <div className="h-1 w-full rounded-full bg-slate-200/70 dark:bg-slate-800 overflow-hidden">
+              <div className="h-1.5 w-full rounded-full bg-slate-200/75 dark:bg-slate-800 overflow-hidden">
                 <div
-                  className="h-full bg-emerald-500 rounded-full transition-all"
+                  className={`h-full rounded-full transition-all ${
+                    m.reached ? "bg-emerald-500" : "bg-emerald-500/80"
+                  }`}
                   style={{ width: `${m.pct}%` }}
                 />
               </div>
             </div>
           ))}
         </div>
+
+        {/* Natural vocab outcomes (no target denominator) */}
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onViewAllStats("lingqs");
+          }}
+          className="w-full px-2.5 py-1.5 rounded-lg bg-white/60 dark:bg-slate-800/40 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/40 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-center gap-1.5 tabular-nums transition cursor-pointer"
+        >
+          <span>
+            {timeRange === "today"
+              ? isZh
+                ? `今日新词卡 ${newCardsDone.toLocaleString()} · 自然毕业 ${graduatedDone.toLocaleString()}`
+                : `Today: ${newCardsDone.toLocaleString()} new cards · ${graduatedDone.toLocaleString()} graduated`
+              : isZh
+                ? `新词卡 ${newCardsDone.toLocaleString()} · 自然毕业 ${graduatedDone.toLocaleString()}`
+                : `${newCardsDone.toLocaleString()} new cards · ${graduatedDone.toLocaleString()} graduated`}
+          </span>
+        </button>
 
         <button
           type="button"
