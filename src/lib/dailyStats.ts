@@ -23,6 +23,7 @@ export type StatsTimeRange = "today" | "7d" | "30d" | "month" | "90d" | "180d" |
 
 const LOCAL_DAILY_STATS_PREFIX = "lektio_daily_stats_v1_";
 const MAX_DAILY_STATS_SPAN = 1825; // Keep up to 5 years for multi-year LingQ/Lektio history
+const backfilledListenKeys = new Set<string>();
 
 function toDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -194,10 +195,13 @@ export function recordDailyStat(
   localMap[today] = next;
   writeLocalDailyStats(userId, lang, localMap);
 
+  const prevWholeListen = Math.floor(existing.listen_minutes);
+  const nextWholeListen = Math.floor(next.listen_minutes);
+
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient();
     const rpcWords = Math.max(0, Math.round(dw));
-    const rpcListen = Math.max(0, Math.round(dl));
+    const rpcListen = dl > 0 ? Math.max(0, nextWholeListen - prevWholeListen) : 0;
     const rpcGrad = Math.max(0, Math.round(dg));
     if (supabase && (rpcWords > 0 || rpcListen > 0 || rpcGrad > 0)) {
       void Promise.resolve(
@@ -294,9 +298,11 @@ export async function fetchDailyStats(
       allRows.push(...(res.data as Record<string, unknown>[]));
       if (res.data.length < PAGE) break;
     }
+    const cloudListenByDate = new Map<string, number>();
     for (const raw of allRows) {
       const key = String(raw.stat_date || "").slice(0, 10);
       if (!key) continue;
+      cloudListenByDate.set(key, Number(raw.listen_minutes) || 0);
       const local = merged[key];
       const wordsRead = Math.max(local?.words_read ?? 0, Number(raw.words_read) || 0);
       const listenMin = Math.max(local?.listen_minutes ?? 0, Number(raw.listen_minutes) || 0);
@@ -314,6 +320,31 @@ export async function fetchDailyStats(
         lingqs_created: local?.lingqs_created ?? 0,
         words_learned: local?.words_learned ?? 0,
       };
+    }
+    // Backfill recent local-only whole listening minutes that were dropped before whole-minute delta tracking
+    const recentCutoff = buildDateKeys(14)[0];
+    for (const [dateKey, localRow] of Object.entries(localMap)) {
+      if (dateKey < recentCutoff) continue;
+      const localWholeListen = Math.floor(Number(localRow.listen_minutes) || 0);
+      if (localWholeListen <= 0) continue;
+      const cloudWholeListen = Math.floor(cloudListenByDate.get(dateKey) ?? 0);
+      const missingListen = localWholeListen - cloudWholeListen;
+      if (missingListen <= 0) continue;
+      const dedupeKey = `${userId}:${lang}:${dateKey}:${localWholeListen}`;
+      if (backfilledListenKeys.has(dedupeKey)) continue;
+      backfilledListenKeys.add(dedupeKey);
+      void Promise.resolve(
+        supabase.rpc("increment_user_daily_stat", {
+          p_lang: lang,
+          p_stat_date: dateKey,
+          p_words_read: 0,
+          p_listen_minutes: missingListen,
+          p_lexemes_graduated: 0,
+          p_forms_graduated: 0,
+        })
+      ).then(() => undefined, () => {
+        backfilledListenKeys.delete(dedupeKey);
+      });
     }
     return merged;
   } catch {
