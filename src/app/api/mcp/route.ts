@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+import { isEffectivePaidPlan } from "@/lib/plan";
 import { rateLimit } from "@/lib/supabase/server";
 
 const PROTOCOL_VERSION = "2024-11-05";
@@ -509,9 +510,163 @@ async function handleGetReadingLibrary(
   };
 }
 
+const ADMIN_TARGET_PROPERTIES = {
+  target_user_id: {
+    type: "string",
+    description:
+      "Admin only: optional target user UUID. Omit to query your own account.",
+  },
+  target_email: {
+    type: "string",
+    description:
+      "Admin only: optional target user email. Omit to query your own account.",
+  },
+};
+
+const ADMIN_LIST_USERS_TOOL = {
+  name: "admin_list_users",
+  description:
+    "Admin only, read-only: list Lektio users with pagination and optional email/display_name search.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      limit: {
+        type: "integer",
+        description: "Users per page (default 30, max 100).",
+      },
+      offset: {
+        type: "integer",
+        description: "Pagination offset (default 0).",
+      },
+      search: {
+        type: "string",
+        description: "Optional substring search against email or display_name.",
+      },
+    },
+    additionalProperties: false,
+  },
+};
+
+function getToolsForRole(isAdmin: boolean) {
+  if (!isAdmin) return TOOL_DEFINITIONS;
+  const extended = TOOL_DEFINITIONS.map((tool) => ({
+    ...tool,
+    inputSchema: {
+      ...tool.inputSchema,
+      properties: {
+        ...tool.inputSchema.properties,
+        ...ADMIN_TARGET_PROPERTIES,
+      },
+    },
+  }));
+  return [...extended, ADMIN_LIST_USERS_TOOL];
+}
+
+async function resolveAdminTargetUserId(
+  db: ServiceDb,
+  callerUserId: string,
+  args: Record<string, unknown>
+): Promise<{ userId: string; error?: string }> {
+  const targetUserId =
+    typeof args.target_user_id === "string" ? args.target_user_id.trim() : "";
+  if (targetUserId) {
+    return { userId: targetUserId };
+  }
+  const targetEmail =
+    typeof args.target_email === "string" ? args.target_email.trim().toLowerCase() : "";
+  if (!targetEmail) {
+    return { userId: callerUserId };
+  }
+
+  const { data: profileMatch } = await db
+    .from("user_profiles")
+    .select("id")
+    .ilike("email", targetEmail)
+    .maybeSingle();
+  if (profileMatch?.id) {
+    return { userId: String(profileMatch.id) };
+  }
+
+  let page = 1;
+  while (page <= 10) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) break;
+    const users = data?.users ?? [];
+    const hit = users.find((u) => (u.email || "").trim().toLowerCase() === targetEmail);
+    if (hit?.id) return { userId: hit.id };
+    if (users.length < 200) break;
+    page += 1;
+  }
+  return { userId: callerUserId, error: `User not found for email: ${targetEmail}` };
+}
+
+async function handleAdminListUsers(
+  db: ServiceDb,
+  args: Record<string, unknown>
+) {
+  const rawLimit = Number(args.limit ?? 30);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.max(1, Math.min(100, Math.floor(rawLimit)))
+    : 30;
+  const rawOffset = Number(args.offset ?? 0);
+  const offset = Number.isFinite(rawOffset)
+    ? Math.max(0, Math.floor(rawOffset))
+    : 0;
+  const search =
+    typeof args.search === "string" ? args.search.trim().replace(/[%,]/g, "") : "";
+
+  let query = db
+    .from("user_profiles")
+    .select(
+      "id,email,display_name,role,active_target_lang,created_at,preferences_json",
+      { count: "exact" }
+    )
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  if (search) {
+    query = query.or(`email.ilike.%${search}%,display_name.ilike.%${search}%`);
+  }
+
+  const { data, count, error } = await query;
+  if (error) {
+    throw new Error(error.message || "failed_to_list_users");
+  }
+
+  return {
+    total: count ?? 0,
+    limit,
+    offset,
+    search: search || null,
+    users: (data ?? []).map((row) => {
+      const prefs =
+        row.preferences_json && typeof row.preferences_json === "object"
+          ? (row.preferences_json as Record<string, unknown>)
+          : {};
+      const planTier =
+        typeof prefs.plan_tier === "string" ? prefs.plan_tier : "free";
+      const planExpiresAt =
+        typeof prefs.plan_expires_at === "string" ? prefs.plan_expires_at : null;
+      return {
+        id: String(row.id || ""),
+        email: row.email ? String(row.email) : null,
+        display_name: row.display_name ? String(row.display_name) : null,
+        role: row.role ? String(row.role) : "member",
+        plan_tier: planTier,
+        plan_expires_at: planExpiresAt,
+        active_target_lang: row.active_target_lang
+          ? String(row.active_target_lang)
+          : null,
+        created_at: row.created_at ? String(row.created_at) : null,
+      };
+    }),
+  };
+}
+
 async function dispatchJsonRpc(
   db: ServiceDb,
   userId: string,
+  isAdmin: boolean,
   message: JsonRpcRequest
 ): Promise<{ status?: number; body: Record<string, unknown> | null }> {
   const method = String(message?.method || "");
@@ -536,7 +691,7 @@ async function dispatchJsonRpc(
   }
 
   if (method === "tools/list") {
-    return { body: rpcOk(id, { tools: TOOL_DEFINITIONS }) };
+    return { body: rpcOk(id, { tools: getToolsForRole(isAdmin) }) };
   }
 
   if (method === "tools/call") {
@@ -547,20 +702,59 @@ async function dispatchJsonRpc(
         ? (params.arguments as Record<string, unknown>)
         : {};
 
+    if (toolName === "admin_list_users") {
+      if (!isAdmin) {
+        return {
+          body: rpcError(id, -32003, "Forbidden: admin privileges required."),
+        };
+      }
+      try {
+        const data = await handleAdminListUsers(db, rawArgs);
+        return {
+          body: rpcOk(id, {
+            content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+            structuredContent: data,
+          }),
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "tool_execution_failed";
+        return {
+          body: rpcOk(id, {
+            content: [{ type: "text", text: JSON.stringify({ error: msg }) }],
+            isError: true,
+          }),
+        };
+      }
+    }
+
+    let effectiveUserId = userId;
+    if (isAdmin) {
+      const resolved = await resolveAdminTargetUserId(db, userId, rawArgs);
+      if (resolved.error) {
+        return {
+          body: rpcOk(id, {
+            content: [{ type: "text", text: JSON.stringify({ error: resolved.error }) }],
+            isError: true,
+          }),
+        };
+      }
+      effectiveUserId = resolved.userId;
+    }
+
     try {
       let data: unknown;
       switch (toolName) {
         case "get_learning_overview":
-          data = await handleGetLearningOverview(db, userId, rawArgs);
+          data = await handleGetLearningOverview(db, effectiveUserId, rawArgs);
           break;
         case "get_vocab_summary":
-          data = await handleGetVocabSummary(db, userId, rawArgs);
+          data = await handleGetVocabSummary(db, effectiveUserId, rawArgs);
           break;
         case "get_activity_history":
-          data = await handleGetActivityHistory(db, userId, rawArgs);
+          data = await handleGetActivityHistory(db, effectiveUserId, rawArgs);
           break;
         case "get_reading_library":
-          data = await handleGetReadingLibrary(db, userId, rawArgs);
+          data = await handleGetReadingLibrary(db, effectiveUserId, rawArgs);
           break;
         default:
           return {
@@ -629,6 +823,34 @@ export async function POST(req: NextRequest) {
 
   const userId = String(tokenRow.user_id);
 
+  const { data: profile } = await db
+    .from("user_profiles")
+    .select("role, preferences_json")
+    .eq("id", userId)
+    .maybeSingle();
+
+  const prefs =
+    profile?.preferences_json && typeof profile.preferences_json === "object"
+      ? (profile.preferences_json as Record<string, unknown>)
+      : {};
+  const prefsPlan = typeof prefs.plan_tier === "string" ? prefs.plan_tier : null;
+  const prefsExpiresAt =
+    typeof prefs.plan_expires_at === "string" ? prefs.plan_expires_at : null;
+  const isAdmin = profile?.role === "admin";
+  const isPaid =
+    isAdmin || isEffectivePaidPlan(prefsPlan, prefsExpiresAt, profile?.role);
+
+  if (!isPaid) {
+    return jsonWithCors(
+      rpcError(
+        null,
+        -32003,
+        "Lektio Pro or Lifetime membership is required to use MCP."
+      ),
+      403
+    );
+  }
+
   if (!rateLimit(`mcp:${userId}`, 30, 60_000)) {
     return jsonWithCors(
       rpcError(null, -32029, "Rate limit exceeded (max 30 requests/min)"),
@@ -660,7 +882,7 @@ export async function POST(req: NextRequest) {
         responses.push(rpcError(null, -32600, "Invalid Request"));
         continue;
       }
-      const res = await dispatchJsonRpc(db, userId, item as JsonRpcRequest);
+      const res = await dispatchJsonRpc(db, userId, isAdmin, item as JsonRpcRequest);
       if (res.body) responses.push(res.body);
     }
     if (responses.length === 0) {
@@ -673,7 +895,7 @@ export async function POST(req: NextRequest) {
     return jsonWithCors(rpcError(null, -32600, "Invalid Request"), 400);
   }
 
-  const res = await dispatchJsonRpc(db, userId, payload as JsonRpcRequest);
+  const res = await dispatchJsonRpc(db, userId, isAdmin, payload as JsonRpcRequest);
   if (!res.body) {
     return new NextResponse(null, { status: res.status ?? 202, headers: CORS_HEADERS });
   }

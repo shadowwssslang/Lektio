@@ -415,15 +415,20 @@ export function SettingsView({
   const washFileInputRef = useRef<HTMLInputElement>(null);
 
   // Personal read-only MCP token state
+  const [showMcpPanel, setShowMcpPanel] = useState(false);
   const [mcpLoading, setMcpLoading] = useState(false);
   const [mcpBusy, setMcpBusy] = useState(false);
   const [mcpStatus, setMcpStatus] = useState<{
+    eligible: boolean;
+    isAdmin: boolean;
     hasToken: boolean;
     tokenPrefix: string | null;
     createdAt: string | null;
     lastUsedAt: string | null;
     mcpUrl: string;
   }>({
+    eligible: resolveEffectivePlan(profile.plan_tier, profile.plan_expires_at, profile.role) !== "free",
+    isAdmin: profile.role === "admin",
     hasToken: false,
     tokenPrefix: null,
     createdAt: null,
@@ -444,6 +449,8 @@ export function SettingsView({
         if (!res.ok) return;
         const data = (await res.json()) as {
           ok?: boolean;
+          eligible?: boolean;
+          isAdmin?: boolean;
           hasToken?: boolean;
           tokenPrefix?: string | null;
           createdAt?: string | null;
@@ -451,13 +458,15 @@ export function SettingsView({
           mcpUrl?: string;
         };
         if (cancelled || !data?.ok) return;
-        setMcpStatus({
+        setMcpStatus((prev) => ({
+          eligible: typeof data.eligible === "boolean" ? data.eligible : prev.eligible,
+          isAdmin: typeof data.isAdmin === "boolean" ? data.isAdmin : prev.isAdmin,
           hasToken: Boolean(data.hasToken),
           tokenPrefix: data.tokenPrefix ?? null,
           createdAt: data.createdAt ?? null,
           lastUsedAt: data.lastUsedAt ?? null,
           mcpUrl: data.mcpUrl || "https://lektio.top/api/mcp",
-        });
+        }));
       } catch {
         // silent fallback
       } finally {
@@ -496,21 +505,27 @@ export function SettingsView({
         setMcpMessage({
           type: "err",
           text:
-            data?.error ||
-            (useZhLabels
-              ? "生成失败，请确认已登录且数据库迁移已完成"
-              : "Failed to generate token. Ensure you are signed in and migration is applied."),
+            data?.error === "pro_required"
+              ? useZhLabels
+                ? "此功能仅限 Pro / 永久会员使用，请先升级会员。"
+                : "Lektio Pro or Lifetime membership is required."
+              : data?.error ||
+                (useZhLabels
+                  ? "生成失败，请确认已登录且数据库迁移已完成"
+                  : "Failed to generate token. Ensure you are signed in and migration is applied."),
         });
         return;
       }
       setMcpFreshToken(data.token);
-      setMcpStatus({
+      setMcpStatus((prev) => ({
+        ...prev,
+        eligible: true,
         hasToken: true,
         tokenPrefix: data.tokenPrefix || null,
         createdAt: data.createdAt || null,
         lastUsedAt: data.lastUsedAt ?? null,
         mcpUrl: data.mcpUrl || "https://lektio.top/api/mcp",
-      });
+      }));
       setMcpMessage({
         type: "ok",
         text: useZhLabels
@@ -524,6 +539,7 @@ export function SettingsView({
       });
     } finally {
       setMcpBusy(false);
+      setMcpLoading(false);
     }
   }
 
@@ -565,6 +581,7 @@ export function SettingsView({
       });
     } finally {
       setMcpBusy(false);
+      setMcpLoading(false);
     }
   }
 
@@ -1881,38 +1898,75 @@ export function SettingsView({
                     )}
                   </div>
 
-                  {/* Personal Read-Only Remote MCP Card */}
+                  {/* Personal Read-Only Remote MCP Card (Collapsible) */}
                   <div className={`${CARD_CLASS} overflow-hidden`}>
-                    <div className={`px-6 py-4 border-b ${borderCls} flex items-center justify-between gap-3`}>
+                    <button
+                      type="button"
+                      onClick={() => setShowMcpPanel((v) => !v)}
+                      className={`w-full px-6 py-4 flex items-center justify-between gap-3 text-left cursor-pointer transition ${
+                        showMcpPanel ? `border-b ${borderCls}` : ""
+                      } hover:bg-black/[0.02] dark:hover:bg-white/[0.02]`}
+                    >
                       <div className="flex items-center gap-2 min-w-0">
                         <KeyRound className={`w-4 h-4 shrink-0 ${theme.mutedText}`} />
-                        <h3 className={`text-[15px] font-semibold ${theme.headingText} tracking-tight`}>
+                        <h3 className={`text-[15px] font-semibold ${theme.headingText} tracking-tight truncate`}>
                           {useZhLabels
                             ? "AI / MCP 个人数据接入（只读）"
                             : "AI / MCP Personal Data Access (Read-Only)"}
                         </h3>
+                        {(profile.role === "admin" || mcpStatus.isAdmin) && (
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 shrink-0">
+                            Admin
+                          </span>
+                        )}
                       </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
-                          mcpStatus.hasToken
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : "bg-stone-500/15 text-stone-600 dark:text-stone-300"
-                        }`}
-                      >
-                        {mcpLoading
-                          ? useZhLabels
-                            ? "读取中…"
-                            : "Loading…"
-                          : mcpStatus.hasToken
-                            ? useZhLabels
-                              ? "已启用"
-                              : "Active"
-                            : useZhLabels
-                              ? "未生成"
-                              : "Not set"}
-                      </span>
-                    </div>
 
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            !mcpStatus.eligible
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : mcpStatus.hasToken
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : "bg-stone-500/15 text-stone-600 dark:text-stone-300"
+                          }`}
+                        >
+                          {mcpLoading
+                            ? useZhLabels
+                              ? "读取中…"
+                              : "Loading…"
+                            : !mcpStatus.eligible
+                              ? useZhLabels
+                                ? "Pro 专属"
+                                : "Pro Only"
+                              : mcpStatus.hasToken
+                                ? useZhLabels
+                                  ? "已启用"
+                                  : "Active"
+                                : useZhLabels
+                                  ? "未启用"
+                                  : "Not set"}
+                        </span>
+                        <span className={`inline-flex items-center gap-1 text-[12px] font-medium ${theme.mutedText}`}>
+                          <span>
+                            {showMcpPanel
+                              ? useZhLabels
+                                ? "收起"
+                                : "Collapse"
+                              : useZhLabels
+                                ? "展开配置"
+                                : "Configure"}
+                          </span>
+                          {showMcpPanel ? (
+                            <ChevronUp className="w-4 h-4" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4" />
+                          )}
+                        </span>
+                      </div>
+                    </button>
+
+                    {showMcpPanel && (
                     <div className="p-6 space-y-4">
                       <p className={`text-[13px] leading-relaxed ${theme.mutedText}`}>
                         {useZhLabels
@@ -1920,72 +1974,115 @@ export function SettingsView({
                           : "Generate your personal read-only key to connect MCP-compatible AI clients (Gemini Desktop, Antigravity, Claude, Cursor) to your own vocabulary, proficiency ratings, and study logs. Strictly isolated per user and revocable anytime."}
                       </p>
 
-                      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12.5px] rounded-xl border ${borderCls} p-3.5`}>
-                        <div>
-                          <div className={`text-[11px] ${theme.mutedText}`}>
-                            {useZhLabels ? "当前密钥" : "Current Key"}
+                      {(profile.role === "admin" || mcpStatus.isAdmin) && (
+                        <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-indigo-800 dark:text-indigo-200">
+                          {useZhLabels
+                            ? "提示：管理员密钥支持全站只读查询（admin_list_users 与按用户查询），请妥善保管、切勿外泄。"
+                            : "Admin notice: your key supports site-wide read-only queries (admin_list_users and per-user lookup). Keep it strictly secret."}
+                        </div>
+                      )}
+
+                      {!mcpStatus.eligible ? (
+                        <div className={`rounded-xl border ${borderCls} p-4 space-y-3`}>
+                          <div className={`text-[13px] font-medium ${theme.headingText}`}>
+                            {useZhLabels
+                              ? "此功能仅限 Pro / 永久会员使用。"
+                              : "This feature is available for Pro and Lifetime members only."}
                           </div>
-                          <div className={`font-mono font-semibold mt-0.5 ${theme.headingText}`}>
-                            {mcpStatus.hasToken && mcpStatus.tokenPrefix
-                              ? mcpStatus.tokenPrefix
-                              : useZhLabels
-                                ? "尚未生成"
-                                : "Not generated"}
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setTab("account")}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold bg-[var(--accent,#0f766e)] text-white hover:opacity-90 transition cursor-pointer"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>
+                                {useZhLabels ? "前往升级会员" : "Upgrade to Pro"}
+                              </span>
+                            </button>
+                            {mcpStatus.hasToken && (
+                              <button
+                                type="button"
+                                onClick={handleRevokeMcpToken}
+                                disabled={mcpBusy}
+                                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold border ${borderCls} text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-50 transition cursor-pointer`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{useZhLabels ? "吊销旧密钥" : "Revoke Old Key"}</span>
+                              </button>
+                            )}
                           </div>
                         </div>
-                        <div>
-                          <div className={`text-[11px] ${theme.mutedText}`}>
-                            {useZhLabels ? "上次使用时间" : "Last Used"}
+                      ) : (
+                        <>
+                          <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12.5px] rounded-xl border ${borderCls} p-3.5`}>
+                            <div>
+                              <div className={`text-[11px] ${theme.mutedText}`}>
+                                {useZhLabels ? "当前密钥" : "Current Key"}
+                              </div>
+                              <div className={`font-mono font-semibold mt-0.5 ${theme.headingText}`}>
+                                {mcpStatus.hasToken && mcpStatus.tokenPrefix
+                                  ? mcpStatus.tokenPrefix
+                                  : useZhLabels
+                                    ? "尚未生成"
+                                    : "Not generated"}
+                              </div>
+                            </div>
+                            <div>
+                              <div className={`text-[11px] ${theme.mutedText}`}>
+                                {useZhLabels ? "上次使用时间" : "Last Used"}
+                              </div>
+                              <div className={`font-medium mt-0.5 ${theme.headingText}`}>
+                                {mcpStatus.lastUsedAt
+                                  ? new Date(mcpStatus.lastUsedAt).toLocaleString(
+                                      useZhLabels ? "zh-CN" : "en-US"
+                                    )
+                                  : useZhLabels
+                                    ? "尚未使用"
+                                    : "Never"}
+                              </div>
+                            </div>
                           </div>
-                          <div className={`font-medium mt-0.5 ${theme.headingText}`}>
-                            {mcpStatus.lastUsedAt
-                              ? new Date(mcpStatus.lastUsedAt).toLocaleString(
-                                  useZhLabels ? "zh-CN" : "en-US"
-                                )
-                              : useZhLabels
-                                ? "尚未使用"
-                                : "Never"}
+
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={handleGenerateMcpToken}
+                              disabled={mcpBusy}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold bg-[var(--accent,#0f766e)] text-white hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              {mcpBusy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : mcpStatus.hasToken ? (
+                                <RefreshCw className="w-3.5 h-3.5" />
+                              ) : (
+                                <KeyRound className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {mcpStatus.hasToken
+                                  ? useZhLabels
+                                    ? "重新生成"
+                                    : "Regenerate Key"
+                                  : useZhLabels
+                                    ? "生成专属密钥"
+                                    : "Generate Key"}
+                              </span>
+                            </button>
+
+                            {mcpStatus.hasToken && (
+                              <button
+                                type="button"
+                                onClick={handleRevokeMcpToken}
+                                disabled={mcpBusy}
+                                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold border ${borderCls} text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-50 transition cursor-pointer`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{useZhLabels ? "吊销密钥" : "Revoke Key"}</span>
+                              </button>
+                            )}
                           </div>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={handleGenerateMcpToken}
-                          disabled={mcpBusy}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold bg-[var(--accent,#0f766e)] text-white hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
-                        >
-                          {mcpBusy ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : mcpStatus.hasToken ? (
-                            <RefreshCw className="w-3.5 h-3.5" />
-                          ) : (
-                            <KeyRound className="w-3.5 h-3.5" />
-                          )}
-                          <span>
-                            {mcpStatus.hasToken
-                              ? useZhLabels
-                                ? "重新生成"
-                                : "Regenerate Key"
-                              : useZhLabels
-                                ? "生成专属密钥"
-                                : "Generate Key"}
-                          </span>
-                        </button>
-
-                        {mcpStatus.hasToken && (
-                          <button
-                            type="button"
-                            onClick={handleRevokeMcpToken}
-                            disabled={mcpBusy}
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold border ${borderCls} text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-50 transition cursor-pointer`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>{useZhLabels ? "吊销密钥" : "Revoke Key"}</span>
-                          </button>
-                        )}
-                      </div>
+                        </>
+                      )}
 
                       {mcpMessage && (
                         <div
@@ -2075,6 +2172,7 @@ export function SettingsView({
                         );
                       })()}
                     </div>
+                    )}
                   </div>
                 </div>
               );

@@ -1,7 +1,11 @@
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { getRequestAuthContext, verifyAllowedOrigin } from "@/lib/supabase/server";
+import {
+  getRequestAuthContext,
+  resolveServerPaidStatus,
+  verifyAllowedOrigin,
+} from "@/lib/supabase/server";
 
 const MCP_PUBLIC_URL = "https://lektio.top/api/mcp";
 
@@ -29,12 +33,23 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
 
-  const { data, error } = await auth.supabase
-    .from("user_mcp_tokens")
-    .select("token_prefix,created_at,last_used_at,revoked_at")
-    .eq("user_id", auth.userId)
-    .is("revoked_at", null)
-    .maybeSingle();
+  const [eligible, profileRes, tokenRes] = await Promise.all([
+    resolveServerPaidStatus(auth),
+    auth.supabase
+      .from("user_profiles")
+      .select("role")
+      .eq("id", auth.userId)
+      .maybeSingle(),
+    auth.supabase
+      .from("user_mcp_tokens")
+      .select("token_prefix,created_at,last_used_at,revoked_at")
+      .eq("user_id", auth.userId)
+      .is("revoked_at", null)
+      .maybeSingle(),
+  ]);
+
+  const isAdmin = profileRes.data?.role === "admin";
+  const { data, error } = tokenRes;
 
   if (error) {
     return NextResponse.json(
@@ -46,6 +61,8 @@ export async function GET(req: NextRequest) {
   if (!data) {
     return NextResponse.json({
       ok: true,
+      eligible,
+      isAdmin,
       hasToken: false,
       tokenPrefix: null,
       createdAt: null,
@@ -56,6 +73,8 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
+    eligible,
+    isAdmin,
     hasToken: true,
     tokenPrefix: String(data.token_prefix || ""),
     createdAt: data.created_at ? String(data.created_at) : null,
@@ -72,6 +91,11 @@ export async function POST(req: NextRequest) {
   const auth = await getRequestAuthContext(req);
   if (!auth?.userId) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  }
+
+  const eligible = await resolveServerPaidStatus(auth);
+  if (!eligible) {
+    return NextResponse.json({ ok: false, error: "pro_required" }, { status: 403 });
   }
 
   const db = getServiceClient();
