@@ -7078,8 +7078,8 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                     </div>
                   )}
 
-                  {/* Subtle Next Sentence Context */}
-                  {activeSentenceIdx < sentences.length - 1 && sentences[activeSentenceIdx + 1] && (
+                  {/* Subtle Next Sentence Context or Complete Lesson on Last Sentence */}
+                  {activeSentenceIdx < sentences.length - 1 && sentences[activeSentenceIdx + 1] ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -7092,6 +7092,39 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
                     >
                       {sentences[activeSentenceIdx + 1].text}
                     </button>
+                  ) : (
+                    sentences.length > 0 && (
+                      <div className="pt-3 space-y-2.5">
+                        <button
+                          type="button"
+                          disabled={finishingLesson}
+                          onClick={() => handleFinishLesson("ignore")}
+                          className="w-full py-3 rounded-xl bg-[var(--reader-accent)] hover:opacity-92 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+                        >
+                          {finishingLesson ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-4 h-4" />
+                          )}
+                          <span>{isZhUI ? "完成本课" : "Complete Lesson"}</span>
+                        </button>
+                        {courseContext && nextChapter && (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              disabled={switchingChapter}
+                              onClick={() => handleGoToChapter(nextChapter.num)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--reader-muted)] hover:text-[var(--reader-ink)] cursor-pointer transition"
+                            >
+                              <span className="max-w-[220px] truncate">
+                                {isZhUI ? `下一章：${nextChapter.title}` : `Next: ${nextChapter.title}`}
+                              </span>
+                              <ChevronRight className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )
                   )}
                 </div>
 
