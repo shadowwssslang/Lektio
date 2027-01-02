@@ -1103,6 +1103,42 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   const chunkLookedUpSetRef = useRef<Set<string>>(new Set());
   const lessonLookedUpSetRef = useRef<Set<string>>(new Set());
   const lastActivityAtRef = useRef<number>(Date.now());
+  const isWindowVisibleRef = useRef<boolean>(
+    typeof document === "undefined" ? true : document.visibilityState === "visible"
+  );
+  const isWindowFocusedRef = useRef<boolean>(
+    typeof document === "undefined" ? true : document.hasFocus()
+  );
+  const pageDwellAccumMsRef = useRef<number>(0);
+  const pageDwellStartAtRef = useRef<number | null>(
+    typeof document === "undefined" ||
+      (document.visibilityState === "visible" && document.hasFocus())
+      ? Date.now()
+      : null
+  );
+  const pausePageDwellSegment = useCallback((now = Date.now()) => {
+    if (pageDwellStartAtRef.current !== null) {
+      pageDwellAccumMsRef.current += Math.max(0, now - pageDwellStartAtRef.current);
+      pageDwellStartAtRef.current = null;
+    }
+  }, []);
+  const resumePageDwellSegment = useCallback((now = Date.now()) => {
+    if (pageDwellStartAtRef.current === null) {
+      pageDwellStartAtRef.current = now;
+    }
+  }, []);
+  const consumePageDwellMs = useCallback(
+    (now = Date.now()) => {
+      pausePageDwellSegment(now);
+      const total = pageDwellAccumMsRef.current;
+      pageDwellAccumMsRef.current = 0;
+      if (isWindowVisibleRef.current && isWindowFocusedRef.current) {
+        pageDwellStartAtRef.current = now;
+      }
+      return total;
+    },
+    [pausePageDwellSegment]
+  );
   const pendingLookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vocabWriteSeqRef = useRef<Map<string, number>>(new Map());
   const nextVocabWriteSeq = useCallback((norm: string) => {
@@ -1312,7 +1348,15 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     chunkActiveSecondsRef.current = 0;
     chunkLookedUpSetRef.current.clear();
     lessonLookedUpSetRef.current.clear();
-    lastActivityAtRef.current = Date.now();
+    const initNow = Date.now();
+    lastActivityAtRef.current = initNow;
+    pageDwellAccumMsRef.current = 0;
+    const initVis =
+      typeof document === "undefined" ? true : document.visibilityState === "visible";
+    const initFocus = typeof document === "undefined" ? true : document.hasFocus();
+    isWindowVisibleRef.current = initVis;
+    isWindowFocusedRef.current = initFocus;
+    pageDwellStartAtRef.current = initVis && initFocus ? initNow : null;
     lessonDTextRef.current = resolveLessonDefaultDText(lesson);
     let cancelled = false;
     const resetRaf = window.requestAnimationFrame(() => {
@@ -1378,35 +1422,98 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
     };
   }, [lesson, profile.id, resolveLessonDefaultDText]);
 
-  // 45s idle-guarded active reading/listening heartbeat
+  // Accurate reading/dwell heartbeat:
+  // - Counts reading seconds & page dwell ONLY when tab is visible, window is focused,
+  //   and (active interaction within 90s OR lesson audio is playing).
+  // - Listening time is tracked independently by the chapter <audio> onTimeUpdate handler,
+  //   so background/unfocused audio playback continues counting listening time only.
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const READING_IDLE_TIMEOUT_MS = 90_000;
+    isWindowVisibleRef.current = document.visibilityState === "visible";
+    isWindowFocusedRef.current = document.hasFocus();
+    if (isWindowVisibleRef.current && isWindowFocusedRef.current) {
+      resumePageDwellSegment(Date.now());
+    } else {
+      pausePageDwellSegment(Date.now());
+    }
+
     const markActive = () => {
-      lastActivityAtRef.current = Date.now();
+      const now = Date.now();
+      lastActivityAtRef.current = now;
+      if (document.visibilityState === "visible") {
+        isWindowVisibleRef.current = true;
+        isWindowFocusedRef.current = true;
+        resumePageDwellSegment(now);
+      }
     };
+    const handleVisibilityChange = () => {
+      const now = Date.now();
+      const visible = document.visibilityState === "visible";
+      isWindowVisibleRef.current = visible;
+      if (!visible) {
+        pausePageDwellSegment(now);
+      } else if (isWindowFocusedRef.current) {
+        lastActivityAtRef.current = now;
+        resumePageDwellSegment(now);
+      }
+    };
+    const handleBlur = () => {
+      isWindowFocusedRef.current = false;
+      pausePageDwellSegment(Date.now());
+    };
+    const handleFocus = () => {
+      const now = Date.now();
+      isWindowFocusedRef.current = true;
+      isWindowVisibleRef.current = document.visibilityState === "visible";
+      if (isWindowVisibleRef.current) {
+        lastActivityAtRef.current = now;
+        resumePageDwellSegment(now);
+      }
+    };
+
     window.addEventListener("pointerdown", markActive, { passive: true });
     window.addEventListener("keydown", markActive, { passive: true });
+    window.addEventListener("wheel", markActive, { passive: true });
     window.addEventListener("scroll", markActive, { passive: true });
     window.addEventListener("touchstart", markActive, { passive: true });
+    window.addEventListener("blur", handleBlur);
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     const timer = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      const visible = document.visibilityState === "visible";
+      isWindowVisibleRef.current = visible;
       const audioPlaying = Boolean(
-        chapterAudioRef.current && !chapterAudioRef.current.paused && !chapterAudioRef.current.ended
+        chapterAudioRef.current &&
+          !chapterAudioRef.current.paused &&
+          !chapterAudioRef.current.ended
       );
-      if (audioPlaying || Date.now() - lastActivityAtRef.current <= 45_000) {
+      const withinIdle = now - lastActivityAtRef.current <= READING_IDLE_TIMEOUT_MS;
+      const canCountReading =
+        visible && isWindowFocusedRef.current && (withinIdle || audioPlaying);
+      if (canCountReading) {
+        resumePageDwellSegment(now);
         chunkActiveSecondsRef.current += 1;
+      } else {
+        pausePageDwellSegment(now);
       }
     }, 1000);
 
     return () => {
       window.removeEventListener("pointerdown", markActive);
       window.removeEventListener("keydown", markActive);
+      window.removeEventListener("wheel", markActive);
       window.removeEventListener("scroll", markActive);
       window.removeEventListener("touchstart", markActive);
+      window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.clearInterval(timer);
+      pausePageDwellSegment(Date.now());
     };
-  }, []);
+  }, [pausePageDwellSegment, resumePageDwellSegment]);
 
   const flushProficiencyChunk = useCallback(
     (minWords = 550) => {
@@ -1469,7 +1576,7 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   function goToPage(nextIdx: number) {
     const clamped = Math.max(0, Math.min(totalPages - 1, nextIdx));
     if (clamped !== pageIdx) {
-      const dwellMs = Date.now() - pageEnteredAtRef.current;
+      const dwellMs = consumePageDwellMs(Date.now());
       const isForwardSingleStep = clamped === pageIdx + 1;
       const leavingPageSentences = pages[pageIdx] ?? [];
 
@@ -3910,6 +4017,11 @@ export default function ReaderView({ profile: initialProfile, lesson }: ReaderVi
   ) {
     if (!token.isWordLike) return;
     lastActivityAtRef.current = Date.now();
+    if (typeof document !== "undefined" && document.visibilityState === "visible") {
+      isWindowVisibleRef.current = true;
+      isWindowFocusedRef.current = true;
+      resumePageDwellSegment(Date.now());
+    }
     // Clicking the exact same already-open word keeps the popup anchored & skips re-mount flicker; just replay audio.
     if (
       !isPhrase &&
