@@ -221,7 +221,23 @@ export async function generateFullLessonAudio(params: {
             }),
           });
           if (!res.ok) {
-            throw new Error(`TTS HTTP ${res.status}`);
+            let errMsg = `TTS HTTP ${res.status}`;
+            try {
+              const errJson = (await res.json()) as {
+                error?: unknown;
+                detail?: unknown;
+              };
+              const parts = [
+                typeof errJson?.error === "string" ? errJson.error.trim() : "",
+                typeof errJson?.detail === "string" ? errJson.detail.trim() : "",
+              ].filter(Boolean);
+              if (parts.length > 0) {
+                errMsg = `TTS HTTP ${res.status}: ${parts.join(" - ")}`;
+              }
+            } catch {
+              // ignore non-JSON error body
+            }
+            throw new Error(errMsg);
           }
           buffers[idx] = await res.arrayBuffer();
           lastErr = null;

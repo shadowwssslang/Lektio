@@ -11,6 +11,15 @@ const STATIC_FALLBACKS: Record<string, string[]> = {
   "en-US-AvaMultilingualNeural": ["en-US-AriaNeural", "en-US-JennyNeural"],
 };
 
+/** Strip XML 1.0 illegal control chars and escape XML entities before injecting into Edge TTS SSML. */
+function escapeXmlForSsml(input: string): string {
+  return input
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 async function synthesize(voiceId: string, text: string, rate: string): Promise<Buffer> {
   const tts = new MsEdgeTTS();
   await Promise.race([
@@ -20,7 +29,7 @@ async function synthesize(voiceId: string, text: string, rate: string): Promise<
     ),
   ]);
 
-  const { audioStream } = tts.toStream(text, { rate });
+  const { audioStream } = tts.toStream(escapeXmlForSsml(text), { rate });
   const chunks: Buffer[] = [];
 
   await new Promise<void>((resolve, reject) => {

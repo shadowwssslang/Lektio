@@ -1612,6 +1612,18 @@
         }
         ytChunkLookups.delete(lookupNormL);
       }
+      const aiBacked = data.source === "ai" || data.cached === true;
+      if (
+        !isPhrase &&
+        !sentenceMode &&
+        !isClassL &&
+        best &&
+        aiBacked &&
+        applyPopupStatus &&
+        getWordStatus(term) === 0
+      ) {
+        applyPopupStatus(1);
+      }
       const isClassA = data.entry_class === "A";
       const coreText = isClassA ? "" : String(data.core_framework || "").trim();
       const rawBranches =
