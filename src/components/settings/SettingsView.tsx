@@ -10,10 +10,13 @@ import {
   ChevronDown,
   ChevronUp,
   CloudUpload,
+  Copy,
   Info,
+  KeyRound,
   Languages,
   Loader2,
   Pencil,
+  RefreshCw,
   Settings,
   Shield,
   Sparkles,
@@ -410,6 +413,173 @@ export function SettingsView({
   const [washPreview, setWashPreview] = useState<LingqWashResult | null>(null);
   const [washError, setWashError] = useState<string | null>(null);
   const washFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Personal read-only MCP token state
+  const [mcpLoading, setMcpLoading] = useState(false);
+  const [mcpBusy, setMcpBusy] = useState(false);
+  const [mcpStatus, setMcpStatus] = useState<{
+    hasToken: boolean;
+    tokenPrefix: string | null;
+    createdAt: string | null;
+    lastUsedAt: string | null;
+    mcpUrl: string;
+  }>({
+    hasToken: false,
+    tokenPrefix: null,
+    createdAt: null,
+    lastUsedAt: null,
+    mcpUrl: "https://lektio.top/api/mcp",
+  });
+  const [mcpFreshToken, setMcpFreshToken] = useState<string | null>(null);
+  const [mcpMessage, setMcpMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [mcpCopiedKey, setMcpCopiedKey] = useState<"token" | "json" | null>(null);
+
+  useEffect(() => {
+    if (tab !== "ai") return;
+    let cancelled = false;
+    void (async () => {
+      setMcpLoading(true);
+      try {
+        const res = await fetch("/api/mcp/token", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          ok?: boolean;
+          hasToken?: boolean;
+          tokenPrefix?: string | null;
+          createdAt?: string | null;
+          lastUsedAt?: string | null;
+          mcpUrl?: string;
+        };
+        if (cancelled || !data?.ok) return;
+        setMcpStatus({
+          hasToken: Boolean(data.hasToken),
+          tokenPrefix: data.tokenPrefix ?? null,
+          createdAt: data.createdAt ?? null,
+          lastUsedAt: data.lastUsedAt ?? null,
+          mcpUrl: data.mcpUrl || "https://lektio.top/api/mcp",
+        });
+      } catch {
+        // silent fallback
+      } finally {
+        if (!cancelled) setMcpLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tab]);
+
+  async function handleGenerateMcpToken() {
+    if (mcpBusy) return;
+    if (mcpStatus.hasToken) {
+      const ok = window.confirm(
+        useZhLabels
+          ? "重新生成后，旧密钥会立即失效，已连接的 AI 客户端需要更新新密钥。确定继续吗？"
+          : "Regenerating will immediately invalidate your old key. Connected AI clients must be updated. Continue?"
+      );
+      if (!ok) return;
+    }
+    setMcpBusy(true);
+    setMcpMessage(null);
+    try {
+      const res = await fetch("/api/mcp/token", { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        token?: string;
+        tokenPrefix?: string;
+        createdAt?: string;
+        lastUsedAt?: string | null;
+        mcpUrl?: string;
+        error?: string;
+      };
+      if (!res.ok || !data?.ok || !data?.token) {
+        setMcpMessage({
+          type: "err",
+          text:
+            data?.error ||
+            (useZhLabels
+              ? "生成失败，请确认已登录且数据库迁移已完成"
+              : "Failed to generate token. Ensure you are signed in and migration is applied."),
+        });
+        return;
+      }
+      setMcpFreshToken(data.token);
+      setMcpStatus({
+        hasToken: true,
+        tokenPrefix: data.tokenPrefix || null,
+        createdAt: data.createdAt || null,
+        lastUsedAt: data.lastUsedAt ?? null,
+        mcpUrl: data.mcpUrl || "https://lektio.top/api/mcp",
+      });
+      setMcpMessage({
+        type: "ok",
+        text: useZhLabels
+          ? "专属密钥已生成，请立即复制保存（离开页面后不再显示明文）。"
+          : "Personal key generated. Copy it now — it will only be shown once.",
+      });
+    } catch {
+      setMcpMessage({
+        type: "err",
+        text: useZhLabels ? "网络异常，请稍后重试" : "Network error. Please retry.",
+      });
+    } finally {
+      setMcpBusy(false);
+    }
+  }
+
+  async function handleRevokeMcpToken() {
+    if (mcpBusy || !mcpStatus.hasToken) return;
+    const ok = window.confirm(
+      useZhLabels
+        ? "确定吊销当前专属密钥吗？吊销后所有已连接的 AI 工具将立即失去只读访问权限。"
+        : "Revoke your current personal key? All connected AI tools will lose read-only access immediately."
+    );
+    if (!ok) return;
+    setMcpBusy(true);
+    setMcpMessage(null);
+    try {
+      const res = await fetch("/api/mcp/token", { method: "DELETE" });
+      if (!res.ok) {
+        setMcpMessage({
+          type: "err",
+          text: useZhLabels ? "吊销失败，请稍后重试" : "Failed to revoke token.",
+        });
+        return;
+      }
+      setMcpFreshToken(null);
+      setMcpStatus((prev) => ({
+        ...prev,
+        hasToken: false,
+        tokenPrefix: null,
+        createdAt: null,
+        lastUsedAt: null,
+      }));
+      setMcpMessage({
+        type: "ok",
+        text: useZhLabels ? "密钥已吊销。" : "Key revoked.",
+      });
+    } catch {
+      setMcpMessage({
+        type: "err",
+        text: useZhLabels ? "网络异常，请稍后重试" : "Network error. Please retry.",
+      });
+    } finally {
+      setMcpBusy(false);
+    }
+  }
+
+  async function handleCopyMcpText(kind: "token" | "json", text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMcpCopiedKey(kind);
+      window.setTimeout(() => setMcpCopiedKey(null), 1800);
+    } catch {
+      setMcpMessage({
+        type: "err",
+        text: useZhLabels ? "复制失败，请手动选中复制" : "Copy failed — please copy manually.",
+      });
+    }
+  }
 
   useEffect(() => {
     return subscribeProficiencyChanges(() => setProfTick((n) => n + 1));
@@ -1709,6 +1879,202 @@ export function SettingsView({
                         </div>
                       </div>
                     )}
+                  </div>
+
+                  {/* Personal Read-Only Remote MCP Card */}
+                  <div className={`${CARD_CLASS} overflow-hidden`}>
+                    <div className={`px-6 py-4 border-b ${borderCls} flex items-center justify-between gap-3`}>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <KeyRound className={`w-4 h-4 shrink-0 ${theme.mutedText}`} />
+                        <h3 className={`text-[15px] font-semibold ${theme.headingText} tracking-tight`}>
+                          {useZhLabels
+                            ? "AI / MCP 个人数据接入（只读）"
+                            : "AI / MCP Personal Data Access (Read-Only)"}
+                        </h3>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                          mcpStatus.hasToken
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-stone-500/15 text-stone-600 dark:text-stone-300"
+                        }`}
+                      >
+                        {mcpLoading
+                          ? useZhLabels
+                            ? "读取中…"
+                            : "Loading…"
+                          : mcpStatus.hasToken
+                            ? useZhLabels
+                              ? "已启用"
+                              : "Active"
+                            : useZhLabels
+                              ? "未生成"
+                              : "Not set"}
+                      </span>
+                    </div>
+
+                    <div className="p-6 space-y-4">
+                      <p className={`text-[13px] leading-relaxed ${theme.mutedText}`}>
+                        {useZhLabels
+                          ? "生成你的专属只读密钥，可接入支持 MCP 的 AI 工具（Gemini 桌面端、Antigravity、Claude、Cursor 等）安全读取本人词库、能力分与学习记录。严格隔离，不会泄露他人数据，随时可重置或吊销。"
+                          : "Generate your personal read-only key to connect MCP-compatible AI clients (Gemini Desktop, Antigravity, Claude, Cursor) to your own vocabulary, proficiency ratings, and study logs. Strictly isolated per user and revocable anytime."}
+                      </p>
+
+                      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12.5px] rounded-xl border ${borderCls} p-3.5`}>
+                        <div>
+                          <div className={`text-[11px] ${theme.mutedText}`}>
+                            {useZhLabels ? "当前密钥" : "Current Key"}
+                          </div>
+                          <div className={`font-mono font-semibold mt-0.5 ${theme.headingText}`}>
+                            {mcpStatus.hasToken && mcpStatus.tokenPrefix
+                              ? mcpStatus.tokenPrefix
+                              : useZhLabels
+                                ? "尚未生成"
+                                : "Not generated"}
+                          </div>
+                        </div>
+                        <div>
+                          <div className={`text-[11px] ${theme.mutedText}`}>
+                            {useZhLabels ? "上次使用时间" : "Last Used"}
+                          </div>
+                          <div className={`font-medium mt-0.5 ${theme.headingText}`}>
+                            {mcpStatus.lastUsedAt
+                              ? new Date(mcpStatus.lastUsedAt).toLocaleString(
+                                  useZhLabels ? "zh-CN" : "en-US"
+                                )
+                              : useZhLabels
+                                ? "尚未使用"
+                                : "Never"}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={handleGenerateMcpToken}
+                          disabled={mcpBusy}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold bg-[var(--accent,#0f766e)] text-white hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
+                        >
+                          {mcpBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : mcpStatus.hasToken ? (
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          ) : (
+                            <KeyRound className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {mcpStatus.hasToken
+                              ? useZhLabels
+                                ? "重新生成"
+                                : "Regenerate Key"
+                              : useZhLabels
+                                ? "生成专属密钥"
+                                : "Generate Key"}
+                          </span>
+                        </button>
+
+                        {mcpStatus.hasToken && (
+                          <button
+                            type="button"
+                            onClick={handleRevokeMcpToken}
+                            disabled={mcpBusy}
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold border ${borderCls} text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-50 transition cursor-pointer`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>{useZhLabels ? "吊销密钥" : "Revoke Key"}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {mcpMessage && (
+                        <div
+                          className={`text-[12.5px] rounded-xl px-3.5 py-2.5 border ${
+                            mcpMessage.type === "ok"
+                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                              : "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                          }`}
+                        >
+                          {mcpMessage.text}
+                        </div>
+                      )}
+
+                      {mcpFreshToken && (() => {
+                        const mcpJsonSnippet = JSON.stringify(
+                          {
+                            mcpServers: {
+                              lektio: {
+                                url: mcpStatus.mcpUrl || "https://lektio.top/api/mcp",
+                                headers: {
+                                  Authorization: `Bearer ${mcpFreshToken}`,
+                                },
+                              },
+                            },
+                          },
+                          null,
+                          2
+                        );
+                        return (
+                          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span className="text-[12px] font-semibold text-amber-800 dark:text-amber-200">
+                                {useZhLabels
+                                  ? "仅本次显示：请妥善保存你的专属密钥"
+                                  : "Shown once: save your personal key securely"}
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyMcpText("token", mcpFreshToken)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold border ${borderCls} bg-white/80 dark:bg-black/20 hover:opacity-85 cursor-pointer`}
+                                >
+                                  {mcpCopiedKey === "token" ? (
+                                    <Check className="w-3 h-3 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
+                                  <span>
+                                    {mcpCopiedKey === "token"
+                                      ? useZhLabels
+                                        ? "已复制"
+                                        : "Copied"
+                                      : useZhLabels
+                                        ? "复制密钥"
+                                        : "Copy Key"}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyMcpText("json", mcpJsonSnippet)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold border ${borderCls} bg-white/80 dark:bg-black/20 hover:opacity-85 cursor-pointer`}
+                                >
+                                  {mcpCopiedKey === "json" ? (
+                                    <Check className="w-3 h-3 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
+                                  <span>
+                                    {mcpCopiedKey === "json"
+                                      ? useZhLabels
+                                        ? "已复制 JSON"
+                                        : "Copied JSON"
+                                      : useZhLabels
+                                        ? "复制标准 MCP JSON 配置"
+                                        : "Copy MCP JSON Config"}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                            <div className="font-mono text-[12px] break-all rounded-lg bg-black/5 dark:bg-black/30 px-3 py-2 select-all">
+                              {mcpFreshToken}
+                            </div>
+                            <pre className="font-mono text-[11px] leading-relaxed overflow-x-auto rounded-lg bg-black/5 dark:bg-black/30 px-3 py-2 select-all">
+                              {mcpJsonSnippet}
+                            </pre>
+                          </div>
+                        );
+                      })()}
+                    </div>
                   </div>
                 </div>
               );
