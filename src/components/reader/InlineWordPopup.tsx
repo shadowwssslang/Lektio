@@ -287,7 +287,12 @@ export function InlineWordPopup({
     const width = isLayer2Expanded
       ? Math.min(348, window.innerWidth - 28)
       : Math.min(Math.max(296, cleanMeaning.length * 14 + 132), Math.min(348, window.innerWidth - 28));
-    const left = Math.min(Math.max(16, anchor.x - width / 2), window.innerWidth - width - 16);
+    // Compact layer-1 capsule shrinks to fit content; center via standalone CSS `translate` so it never collides with ling-popup-enter's transform animation.
+    const estHalf = Math.min(width / 2, Math.max(48, (cleanMeaning.length * 14 + 68) / 2));
+    const left = isLayer2Expanded
+      ? Math.min(Math.max(16, anchor.x - width / 2), window.innerWidth - width - 16)
+      : Math.min(Math.max(16 + estHalf, anchor.x), window.innerWidth - 16 - estHalf);
+    const translateProp = isLayer2Expanded ? undefined : "-50% 0";
     const wordBottom = anchor.bottom ?? anchor.y + 26;
     const bottomReserve = 88;
     const topSafe = 56;
@@ -301,6 +306,7 @@ export function InlineWordPopup({
     if (placeAbove) {
       return {
         left,
+        translate: translateProp,
         width: isLayer2Expanded ? width : undefined,
         maxWidth: width,
         bottom: Math.max(bottomReserve, window.innerHeight - anchor.y + 10),
@@ -313,6 +319,7 @@ export function InlineWordPopup({
     );
     return {
       left,
+      translate: translateProp,
       width: isLayer2Expanded ? width : undefined,
       maxWidth: width,
       top: clampedTop,
